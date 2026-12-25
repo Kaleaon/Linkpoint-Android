@@ -891,4 +891,67 @@ class InventoryUndoCoordinatorTest {
         assertTrue(failedRedo is InventoryUndoOutcome.Failed)
         assertFalse(coordinator.state.value.canRedo)
     }
+
+    @Test
+    fun batchCommandUndoesInReverseOrderAndRedoesInForwardOrder() = runTest {
+        val invAfterTriage = sampleInventory(
+            item1Parent = trashId,
+            item2Parent = trashId,
+            subFolderParent = folderB,
+        )
+        val executor = FakeInventoryUndoExecutor(invAfterTriage)
+        val coordinator = InventoryUndoCoordinator()
+
+        val batch = InventoryUndoCommand.Batch(
+            commands = listOf(
+                InventoryUndoCommand.Trash(
+                    entries = listOf(
+                        InventoryUndoCommand.TrashedEntry(item1Id, false, "Jacket", subFolderId),
+                        InventoryUndoCommand.TrashedEntry(item2Id, false, "Boots", subFolderId),
+                    ),
+                ),
+                InventoryUndoCommand.Move(
+                    entries = listOf(
+                        InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                    ),
+                    destinationFolderId = folderB,
+                    destinationName = "Folder B",
+                ),
+            ),
+        )
+        coordinator.record(batch)
+        assertEquals(1, coordinator.state.value.undoStack.size)
+
+        // Undo reverses in reverse order: Move back to folderA first, then restore trashed items to subFolderId
+        val undoOutcome = coordinator.undo(executor)
+        assertTrue(undoOutcome is InventoryUndoOutcome.Applied)
+        assertEquals(
+            listOf(
+                "moveFolder:$subFolderId:$folderA",
+                "moveBulk:0:2:$subFolderId",
+            ),
+            executor.calls,
+        )
+        assertFalse(coordinator.state.value.canUndo)
+        assertTrue(coordinator.state.value.canRedo)
+
+        // Redo replays in forward order: Trash items first, then move folder to folderB
+        executor.calls.clear()
+        executor.inv = sampleInventory(
+            item1Parent = subFolderId,
+            item2Parent = subFolderId,
+            subFolderParent = folderA,
+        )
+        val redoOutcome = coordinator.redo(executor)
+        assertTrue(redoOutcome is InventoryUndoOutcome.Applied)
+        assertEquals(
+            listOf(
+                "trashBulk:0:2",
+                "moveFolder:$subFolderId:$folderB",
+            ),
+            executor.calls,
+        )
+        assertTrue(coordinator.state.value.canUndo)
+        assertFalse(coordinator.state.value.canRedo)
+    }
 }

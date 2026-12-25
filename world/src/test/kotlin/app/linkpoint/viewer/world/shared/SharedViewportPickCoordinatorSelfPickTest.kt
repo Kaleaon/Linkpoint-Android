@@ -18,8 +18,10 @@ import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -180,7 +182,14 @@ class SharedViewportPickCoordinatorSelfPickTest {
 
             visibility = MouselookSelfVisibility.SHOW_ALL
             assertNull(coordinator.effectiveIgnoreLocalId())
-            assertEquals(MouselookSelfVisibilitySnapshot.SHOW_ALL, coordinator.resolveMouselookSelfVisibilitySnapshot())
+            val showAllSnap = coordinator.resolveMouselookSelfVisibilitySnapshot()
+            assertTrue(showAllSnap.isMouselook)
+            assertEquals(MouselookSelfVisibility.SHOW_ALL, showAllSnap.visibility)
+            assertEquals(SELF_AVATAR_LOCAL_ID, showAllSnap.selfLocalId)
+            assertEquals(SELF_AVATAR_UUID, showAllSnap.selfAvatarId)
+            assertTrue(showAllSnap.headRiggedAttachmentRootIds.isEmpty())
+            assertFalse(showAllSnap.shouldHideSelfAvatarForRender())
+            assertTrue(showAllSnap.shouldSkipSelfAvatarInPick())
         } finally {
             pool.shutdown()
         }
@@ -623,6 +632,115 @@ class SharedViewportPickCoordinatorSelfPickTest {
             assertEquals(WORN_ATTACHMENT_LOCAL_ID, centerHit?.obj?.localId)
         } finally {
             pool.shutdown()
+        }
+    }
+
+    @Test
+    fun mouselookShowAllFromMouselookEyeHitsDistantWorldPrimAndVisibleWornAttachmentAcrossAllEntrypoints() {
+        // True mouselook eye pose inside the standing self avatar OBB at (70, 70, 27) with scale.z = 2.0
+        // (half-height 1.0m, eyeOffsetZ = 0.835m -> eye at z = 27.835m).
+        val mouselookEyePose = CameraPose(
+            eye = Vec3(70f, 70f, 27.835f),
+            center = Vec3(70f, 75f, 27.835f),
+            up = Vec3(0f, 0f, 1f),
+        )
+
+        // 1. Without a worn attachment blocking the forward mouselook ray, all six pick entrypoints
+        //    (plus stylus context pick) must skip the self avatar OBB and hit BACKGROUND_PRIM_LOCAL_ID.
+        val sceneWithoutAttachment = buildScene(includeWornAttachment = false)
+        val publishedShowAll1 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = sceneWithoutAttachment,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.SHOW_ALL,
+            selfLocalId = SELF_AVATAR_LOCAL_ID,
+            selfAvatarId = SELF_AVATAR_UUID,
+        )
+        val cameraRig1 = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits1 = ArrayList<PickHit>()
+        val secondaryHits1 = ArrayList<PickHit>()
+        val (coordinator1, pool1) = buildCoordinator(
+            scene = sceneWithoutAttachment,
+            cameraRig = cameraRig1,
+            pose = mouselookEyePose,
+            mouselookSelfVisibility = { MouselookSelfVisibility.SHOW_ALL },
+            mouselookSelfVisibilitySnapshotProvider = { publishedShowAll1 },
+            onWorldPick = { tapHits1 += it },
+            onSecondaryPick = { secondaryHits1 += it },
+        )
+        try {
+            assertSame(
+                "SHOW_ALL mouselook must reuse matching published frame snapshot",
+                publishedShowAll1,
+                coordinator1.resolveMouselookSelfVisibilitySnapshot(),
+            )
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator1,
+                tapHits = tapHits1,
+                secondaryHits = secondaryHits1,
+                expectedLocalId = BACKGROUND_PRIM_LOCAL_ID,
+                label = "Mouselook SHOW_ALL distant background prim",
+            )
+            assertTrue(coordinator1.dispatchAltFocusPick(500f, 500f, 1000, 1000) { it() })
+            assertEquals(CameraMode.FOCUS, cameraRig1.mode)
+            assertEquals(BACKGROUND_PRIM_LOCAL_ID, cameraRig1.focusTarget?.localId)
+        } finally {
+            pool1.shutdown()
+        }
+
+        // 2. With a visible worn attachment placed along the forward mouselook ray,
+        //    all six pick entrypoints (plus stylus context pick) must hit the worn attachment.
+        val forwardAttachmentLocalId = 105L
+        val sceneWithForwardAttachment = buildScene(includeWornAttachment = false).apply {
+            putForTest(
+                SimObject(
+                    localId = forwardAttachmentLocalId,
+                    fullId = UUID(0xA002L, forwardAttachmentLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 1, // Chest (non-HUD body attachment)
+                    position = Vec3(0f, 1.0f, 0.5f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                ),
+            )
+        }
+        val publishedShowAll2 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = sceneWithForwardAttachment,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.SHOW_ALL,
+            selfLocalId = SELF_AVATAR_LOCAL_ID,
+            selfAvatarId = SELF_AVATAR_UUID,
+        )
+        val cameraRig2 = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits2 = ArrayList<PickHit>()
+        val secondaryHits2 = ArrayList<PickHit>()
+        val (coordinator2, pool2) = buildCoordinator(
+            scene = sceneWithForwardAttachment,
+            cameraRig = cameraRig2,
+            pose = mouselookEyePose,
+            mouselookSelfVisibility = { MouselookSelfVisibility.SHOW_ALL },
+            mouselookSelfVisibilitySnapshotProvider = { publishedShowAll2 },
+            onWorldPick = { tapHits2 += it },
+            onSecondaryPick = { secondaryHits2 += it },
+        )
+        try {
+            assertSame(
+                "SHOW_ALL mouselook must reuse matching published frame snapshot",
+                publishedShowAll2,
+                coordinator2.resolveMouselookSelfVisibilitySnapshot(),
+            )
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator2,
+                tapHits = tapHits2,
+                secondaryHits = secondaryHits2,
+                expectedLocalId = forwardAttachmentLocalId,
+                label = "Mouselook SHOW_ALL visible worn attachment",
+            )
+            assertTrue(coordinator2.dispatchAltFocusPick(500f, 500f, 1000, 1000) { it() })
+            assertEquals(CameraMode.FOCUS, cameraRig2.mode)
+            assertEquals(forwardAttachmentLocalId, cameraRig2.focusTarget?.localId)
+        } finally {
+            pool2.shutdown()
         }
     }
 

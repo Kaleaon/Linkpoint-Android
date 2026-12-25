@@ -67,6 +67,26 @@ class ForegroundAlertRouter(
     private val isAppInForeground: () -> Boolean = { true },
     private val isConversationOpenInBubble: (String) -> Boolean = { false },
     private val isVipFriend: (UUID) -> Boolean = { false },
+    private val playCompanionSound: (
+        accountScope: String,
+        effect: UiSoundEffect,
+        senderId: UUID?,
+        respectDoNotDisturb: Boolean,
+        bypassSystemDnd: Boolean,
+        channel: AlertBackgroundChannel?,
+        cooldownBucket: UiSoundCooldownBucket,
+    ) -> Unit = { _, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
+        playSound(effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket)
+    },
+    private val companionFilterPolicy: CompanionAlertFilterResolver = object : CompanionAlertFilterResolver {
+        override fun isDoNotDisturb(accountScope: String): Boolean = false
+
+        override fun mutedIds(accountScope: String): Set<UUID> = emptySet()
+
+        override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
+
+        override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+    },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -100,6 +120,7 @@ class ForegroundAlertRouter(
     private fun dispatch(
         classification: AlertClassification?,
         bubbleConversationKey: String? = null,
+        companionAccountScope: String? = null,
     ) {
         if (classification == null) return
         if (!isAppInForeground()) {
@@ -113,14 +134,26 @@ class ForegroundAlertRouter(
         val channel = classification.backgroundChannel.takeIf {
             classification.soundEffect != UiSoundEffect.PAYMENT
         }
-        playSound(
-            classification.soundEffect,
-            classification.senderId,
-            classification.respectDoNotDisturb,
-            classification.bypassSystemDnd,
-            channel,
-            classification.cooldownBucket,
-        )
+        if (companionAccountScope != null) {
+            playCompanionSound(
+                companionAccountScope,
+                classification.soundEffect,
+                classification.senderId,
+                classification.respectDoNotDisturb,
+                classification.bypassSystemDnd,
+                channel,
+                classification.cooldownBucket,
+            )
+        } else {
+            playSound(
+                classification.soundEffect,
+                classification.senderId,
+                classification.respectDoNotDisturb,
+                classification.bypassSystemDnd,
+                channel,
+                classification.cooldownBucket,
+            )
+        }
     }
 
     private fun observeChat() {
@@ -130,18 +163,14 @@ class ForegroundAlertRouter(
             chat.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
-                    lastSoundedChatId =
-                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+                    lastSoundedChatId = entries.latestLiveChatId() ?: Long.MIN_VALUE
                     return@collect
                 }
                 if (entries.isEmpty()) {
                     lastSoundedChatId = Long.MIN_VALUE
                     return@collect
                 }
-                for (entry in entries) {
-                    if (entry.isHistorical) continue
-                    if (entry.id <= lastSoundedChatId) continue
-                    lastSoundedChatId = entry.id
+                lastSoundedChatId = entries.forEachNewLiveChatEntry(lastSoundedChatId) { entry ->
                     val classification = AlertEventClassifier.classifyChat(
                         entry,
                         keywordMatcher = keywordMatcherProvider(),
@@ -169,7 +198,7 @@ class ForegroundAlertRouter(
                 if (firstEmission) {
                     firstEmission = false
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestLiveGroupChatId()?.let { maxId ->
                             lastSoundedGroupIds[gid] = maxId
                         }
                     }
@@ -181,23 +210,21 @@ class ForegroundAlertRouter(
                 }
                 val _ = lastSoundedGroupIds.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.isHistorical) continue
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
-                        if (isGroupMuted(gid)) continue
-                        val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
-                        dispatch(
-                            classification,
-                            bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
-                        )
-                        if (classification != null) {
-                            onSpokenAlert(SpokenAlertEvent.GroupChat(entry = entry, classification = classification))
+                    val lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
+                    val updatedId = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
+                        if (!isGroupMuted(gid)) {
+                            val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
+                            dispatch(
+                                classification,
+                                bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
+                            )
+                            if (classification != null) {
+                                onSpokenAlert(SpokenAlertEvent.GroupChat(entry = entry, classification = classification))
+                            }
                         }
                     }
-                    if (lastId != Long.MIN_VALUE) {
-                        lastSoundedGroupIds[gid] = lastId
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastSoundedGroupIds[gid] = updatedId
                     }
                 }
             }
@@ -212,7 +239,7 @@ class ForegroundAlertRouter(
                 if (firstEmission) {
                     firstEmission = false
                     for ((sid, list) in byConference) {
-                        list.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestConferenceChatId()?.let { maxId ->
                             lastSoundedConferenceIds[sid] = maxId
                         }
                     }
@@ -228,10 +255,8 @@ class ForegroundAlertRouter(
                         val _ = lastSoundedConferenceIds.remove(sid)
                         continue
                     }
-                    var lastId = lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
+                    val lastId = lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE
+                    val updatedId = list.forEachNewConferenceChatEntry(lastId) { entry ->
                         val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider())
                         dispatch(
                             classification,
@@ -241,8 +266,8 @@ class ForegroundAlertRouter(
                             onSpokenAlert(SpokenAlertEvent.ConferenceChat(entry = entry, classification = classification))
                         }
                     }
-                    if (lastId != Long.MIN_VALUE) {
-                        lastSoundedConferenceIds[sid] = lastId
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastSoundedConferenceIds[sid] = updatedId
                     }
                 }
             }
@@ -484,21 +509,33 @@ class ForegroundAlertRouter(
         entry: ChatEntry,
     ) {
         if (entry.isHistorical) return
+        val senderId = entry.fromId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
+        val isCompanionVipFriend: (UUID) -> Boolean = { companionFilterPolicy.isVipFriend(accountScope, it) }
         val classification = AlertEventClassifier.classifyChat(
             entry,
             keywordMatcher = keywordMatcherProvider(),
-            isVipFriend = isVipFriend,
-        )
+            isVipFriend = isCompanionVipFriend,
+        ) ?: return
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val targetId = entry.fromId ?: entry.sessionId
         val convoKey = if (targetId != null) {
             BackgroundNotificationManager.companionImKey(accountScope, targetId)
         } else {
             BackgroundNotificationManager.companionImNameKey(accountScope, entry.fromName)
         }
-        dispatch(classification, bubbleConversationKey = convoKey)
-        if (classification != null) {
-            onSpokenAlert(SpokenAlertEvent.Chat(entry = entry, classification = classification))
-        }
+        dispatch(
+            classification,
+            bubbleConversationKey = convoKey,
+            companionAccountScope = accountScope,
+        )
+        onSpokenAlert(
+            SpokenAlertEvent.Chat(
+                entry = entry,
+                classification = classification,
+                accountScope = accountScope,
+            ),
+        )
     }
 
     /** Routes a live inventory offer received on a headless companion alt session. */
@@ -507,9 +544,13 @@ class ForegroundAlertRouter(
         offer: PendingOffer.InventoryOffer,
     ) {
         val classification = AlertEventClassifier.classifyOffer(offer)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         dispatch(
             classification,
             bubbleConversationKey = BackgroundNotificationManager.companionInventoryOfferKey(accountScope),
+            companionAccountScope = accountScope,
         )
     }
 
@@ -519,9 +560,14 @@ class ForegroundAlertRouter(
         notice: PaymentNotice,
     ) {
         if (notice.status != PaymentStatus.RECEIVED && notice.status != PaymentStatus.CONFIRMED) return
+        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         dispatch(
-            AlertEventClassifier.classifyPaymentNotice(notice),
+            classification,
             bubbleConversationKey = BackgroundNotificationManager.companionPaymentKey(accountScope),
+            companionAccountScope = accountScope,
         )
     }
 
@@ -530,10 +576,15 @@ class ForegroundAlertRouter(
         accountScope: String,
         notice: GroupNotice,
     ) {
-        if (isGroupMuted(notice.groupId)) return
+        if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId)) return
+        val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         dispatch(
-            AlertEventClassifier.classifyGroupNotice(notice),
+            classification,
             bubbleConversationKey = BackgroundNotificationManager.companionGroupNoticeKey(accountScope, notice.groupId),
+            companionAccountScope = accountScope,
         )
     }
 

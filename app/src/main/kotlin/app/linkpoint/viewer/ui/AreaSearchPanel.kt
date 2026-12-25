@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -1686,7 +1686,7 @@ private fun AreaSearchClickActionSelector(
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = AREA_SEARCH_CLICK_ACTION_OPTIONS.firstOrNull { it.value == selectedClickAction }
         ?: AREA_SEARCH_CLICK_ACTION_OPTIONS.first()
-    ExposedDropdownMenuBox(
+    ThemedExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
         modifier = Modifier.fillMaxWidth(),
@@ -2783,6 +2783,21 @@ private fun AreaSearchInlineInspectContent(
             )
         }
 
+        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val inspectLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = inspectHit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val inspectLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
         ObjectDetailsSummary(
             hit = inspectHit,
             props = props,
@@ -2796,6 +2811,9 @@ private fun AreaSearchInlineInspectContent(
             primCount = primCount,
             scriptCount = scripts?.size,
             groupName = groupName,
+            linksetParts = inspectLinksetParts,
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onRequestLinksetPartProperties = inspectLinksetPropsLoader,
         )
     }
 

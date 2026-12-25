@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -231,179 +232,13 @@ internal fun PostDisconnectChatSheet(
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .fillMaxHeight(),
         ) {
-            if (copiedAnnouncement.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .size(1.dp)
-                        .linkpointPoliteStatus(copiedAnnouncement),
-                )
-            }
-
-            ThemedSurface(
-                shape = MaterialTheme.shapes.medium,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                contentColor = cs.error,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.40f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("post_disconnect_chat_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Warning,
-                        contentDescription = null,
-                        tint = cs.error,
-                        modifier = Modifier
-                            .padding(top = 1.dp)
-                            .size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.login_disconnect_chat_sheet_banner,
-                            notice.typedReason.formatLocalized(notice.regionName),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointAssertiveAlert(),
-                    )
-                }
-            }
-
-            ThemedSegmentedSubViewBar(
-                entries = POST_DISCONNECT_CHAT_TABS,
-                selectedId = when (activeTab) {
-                    PostDisconnectChatTab.LOCAL -> "local"
-                    PostDisconnectChatTab.IM -> "im"
-                    PostDisconnectChatTab.GROUPS -> "groups"
-                },
-                onSelect = { tabId ->
-                    activeTab = when (tabId) {
-                        "im" -> PostDisconnectChatTab.IM
-                        "groups" -> PostDisconnectChatTab.GROUPS
-                        else -> PostDisconnectChatTab.LOCAL
-                    }
-                },
-                compact = true,
-                testTagProvider = { entry ->
-                    when (entry.id) {
-                        "local" -> "post_disconnect_chat_tab_local"
-                        "im" -> "post_disconnect_chat_tab_im"
-                        "groups" -> "post_disconnect_chat_tab_groups"
-                        else -> "post_disconnect_chat_tab_${entry.id}"
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            when (activeTab) {
-                PostDisconnectChatTab.LOCAL -> Unit
-
-                PostDisconnectChatTab.IM -> if (imThreads.size > 1) {
-                    val activeImIndex = imThreads.indexOfFirst { it.key == selectedImThreadKey }.takeIf { it >= 0 }
-                    val partitionedIm = partitionImSwitcherIndices(
-                        totalCount = imThreads.size,
-                        activeIndex = activeImIndex,
-                    )
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .selectableGroup()
-                            .testTag("post_disconnect_chat_im_threads"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (threadIndex in partitionedIm.inline) {
-                            val thread = imThreads[threadIndex]
-                            ThemedHudChip(
-                                label = thread.title,
-                                icon = LinkpointIcons.Avatar.Profile,
-                                selected = thread.key == selectedImThreadKey,
-                                role = Role.Tab,
-                                onClick = { selectedImThreadKey = thread.key },
-                                modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                            )
-                        }
-                        if (partitionedIm.overflow.isNotEmpty()) {
-                            val overflowActions = partitionedIm.overflow.map { threadIndex ->
-                                val thread = imThreads[threadIndex]
-                                OverflowMenuAction(
-                                    label = thread.title,
-                                    icon = LinkpointIcons.Avatar.Profile,
-                                    testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
-                                    onClick = { selectedImThreadKey = thread.key },
-                                )
-                            }
-                            ThemedOverflowActionMenu(
-                                actions = overflowActions,
-                                contentDescription = stringResource(
-                                    R.string.login_disconnect_chat_im_threads_more_cd,
-                                    overflowActions.size,
-                                ),
-                                triggerTestTag = "post_disconnect_chat_im_threads_overflow_button",
-                                menuTestTag = "post_disconnect_chat_im_threads_overflow_menu",
-                            )
-                        }
-                    }
-                }
-
-                PostDisconnectChatTab.GROUPS -> if (groupThreads.size > 1) {
-                    val activeGroupIndex = groupThreads.indexOfFirst { it.key == selectedGroupThreadKey }.takeIf { it >= 0 }
-                    val partitionedGroups = partitionImSwitcherIndices(
-                        totalCount = groupThreads.size,
-                        activeIndex = activeGroupIndex,
-                    )
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .selectableGroup()
-                            .testTag("post_disconnect_chat_group_threads"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (threadIndex in partitionedGroups.inline) {
-                            val thread = groupThreads[threadIndex]
-                            ThemedHudChip(
-                                label = thread.title,
-                                icon = LinkpointIcons.Avatar.NearbyGroup,
-                                selected = thread.key == selectedGroupThreadKey,
-                                role = Role.Tab,
-                                onClick = { selectedGroupThreadKey = thread.key },
-                                modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                            )
-                        }
-                        if (partitionedGroups.overflow.isNotEmpty()) {
-                            val overflowActions = partitionedGroups.overflow.map { threadIndex ->
-                                val thread = groupThreads[threadIndex]
-                                OverflowMenuAction(
-                                    label = thread.title,
-                                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                                    testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
-                                    onClick = { selectedGroupThreadKey = thread.key },
-                                )
-                            }
-                            ThemedOverflowActionMenu(
-                                actions = overflowActions,
-                                contentDescription = stringResource(
-                                    R.string.login_disconnect_chat_group_threads_more_cd,
-                                    overflowActions.size,
-                                ),
-                                triggerTestTag = "post_disconnect_chat_group_threads_overflow_button",
-                                menuTestTag = "post_disconnect_chat_group_threads_overflow_menu",
-                            )
-                        }
-                    }
-                }
-            }
+            val useUnifiedCompactList = maxHeight < 360.dp
+            val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String
             val activeThreadTitle: String
@@ -466,21 +301,238 @@ internal fun PostDisconnectChatSheet(
                 }
             }
             val retainedDigestState = digestStates[activeThreadKey]
-            if (digestEnabled && !isThreadOptedOut && retainedDigestState != null) {
-                ChatCatchUpDigestCard(
-                    state = retainedDigestState,
-                    onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(activeThreadKey) },
-                    onDismiss = { host.chatIntelligenceController.dismissDigest(activeThreadKey) },
-                    onOpenSlurl = null,
-                    testTagPrefix = "post_disconnect_digest_card",
-                )
+
+            val headerChrome: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    if (copiedAnnouncement.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(1.dp)
+                                .linkpointPoliteStatus(copiedAnnouncement),
+                        )
+                    }
+
+                    ThemedSurface(
+                        shape = MaterialTheme.shapes.medium,
+                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        contentColor = cs.error,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("post_disconnect_chat_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.login_disconnect_chat_sheet_banner,
+                                    notice.typedReason.formatLocalized(notice.regionName),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .linkpointAssertiveAlert(),
+                            )
+                        }
+                    }
+
+                    ThemedSegmentedSubViewBar(
+                        entries = POST_DISCONNECT_CHAT_TABS,
+                        selectedId = when (activeTab) {
+                            PostDisconnectChatTab.LOCAL -> "local"
+                            PostDisconnectChatTab.IM -> "im"
+                            PostDisconnectChatTab.GROUPS -> "groups"
+                        },
+                        onSelect = { tabId ->
+                            activeTab = when (tabId) {
+                                "im" -> PostDisconnectChatTab.IM
+                                "groups" -> PostDisconnectChatTab.GROUPS
+                                else -> PostDisconnectChatTab.LOCAL
+                            }
+                        },
+                        compact = true,
+                        testTagProvider = { entry ->
+                            when (entry.id) {
+                                "local" -> "post_disconnect_chat_tab_local"
+                                "im" -> "post_disconnect_chat_tab_im"
+                                "groups" -> "post_disconnect_chat_tab_groups"
+                                else -> "post_disconnect_chat_tab_${entry.id}"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    when (activeTab) {
+                        PostDisconnectChatTab.LOCAL -> Unit
+
+                        PostDisconnectChatTab.IM -> if (imThreads.size > 1) {
+                            val activeImIndex = imThreads.indexOfFirst { it.key == selectedImThreadKey }.takeIf { it >= 0 }
+                            val partitionedIm = partitionImSwitcherIndices(
+                                totalCount = imThreads.size,
+                                activeIndex = activeImIndex,
+                            )
+                            ThemedFlowActionRow(
+                                modifier = Modifier
+                                    .selectableGroup()
+                                    .testTag("post_disconnect_chat_im_threads"),
+                                horizontalSpacing = 6.dp,
+                            ) {
+                                for (threadIndex in partitionedIm.inline) {
+                                    val thread = imThreads[threadIndex]
+                                    ThemedHudChip(
+                                        label = thread.title,
+                                        icon = LinkpointIcons.Avatar.Profile,
+                                        selected = thread.key == selectedImThreadKey,
+                                        role = Role.Tab,
+                                        onClick = { selectedImThreadKey = thread.key },
+                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
+                                    )
+                                }
+                                if (partitionedIm.overflow.isNotEmpty()) {
+                                    val overflowActions = partitionedIm.overflow.map { threadIndex ->
+                                        val thread = imThreads[threadIndex]
+                                        OverflowMenuAction(
+                                            label = thread.title,
+                                            icon = LinkpointIcons.Avatar.Profile,
+                                            testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
+                                            onClick = { selectedImThreadKey = thread.key },
+                                        )
+                                    }
+                                    ThemedOverflowActionMenu(
+                                        actions = overflowActions,
+                                        contentDescription = stringResource(
+                                            R.string.login_disconnect_chat_im_threads_more_cd,
+                                            overflowActions.size,
+                                        ),
+                                        triggerTestTag = "post_disconnect_chat_im_threads_overflow_button",
+                                        menuTestTag = "post_disconnect_chat_im_threads_overflow_menu",
+                                    )
+                                }
+                            }
+                        }
+
+                        PostDisconnectChatTab.GROUPS -> if (groupThreads.size > 1) {
+                            val activeGroupIndex = groupThreads.indexOfFirst { it.key == selectedGroupThreadKey }.takeIf { it >= 0 }
+                            val partitionedGroups = partitionImSwitcherIndices(
+                                totalCount = groupThreads.size,
+                                activeIndex = activeGroupIndex,
+                            )
+                            ThemedFlowActionRow(
+                                modifier = Modifier
+                                    .selectableGroup()
+                                    .testTag("post_disconnect_chat_group_threads"),
+                                horizontalSpacing = 6.dp,
+                            ) {
+                                for (threadIndex in partitionedGroups.inline) {
+                                    val thread = groupThreads[threadIndex]
+                                    ThemedHudChip(
+                                        label = thread.title,
+                                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                                        selected = thread.key == selectedGroupThreadKey,
+                                        role = Role.Tab,
+                                        onClick = { selectedGroupThreadKey = thread.key },
+                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
+                                    )
+                                }
+                                if (partitionedGroups.overflow.isNotEmpty()) {
+                                    val overflowActions = partitionedGroups.overflow.map { threadIndex ->
+                                        val thread = groupThreads[threadIndex]
+                                        OverflowMenuAction(
+                                            label = thread.title,
+                                            icon = LinkpointIcons.Avatar.NearbyGroup,
+                                            testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
+                                            onClick = { selectedGroupThreadKey = thread.key },
+                                        )
+                                    }
+                                    ThemedOverflowActionMenu(
+                                        actions = overflowActions,
+                                        contentDescription = stringResource(
+                                            R.string.login_disconnect_chat_group_threads_more_cd,
+                                            overflowActions.size,
+                                        ),
+                                        triggerTestTag = "post_disconnect_chat_group_threads_overflow_button",
+                                        menuTestTag = "post_disconnect_chat_group_threads_overflow_menu",
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (digestEnabled && !isThreadOptedOut && retainedDigestState != null) {
+                        ChatCatchUpDigestCard(
+                            state = retainedDigestState,
+                            onToggleExpanded = { host.chatIntelligenceController.toggleDigestExpanded(activeThreadKey) },
+                            onDismiss = { host.chatIntelligenceController.dismissDigest(activeThreadKey) },
+                            onOpenSlurl = null,
+                            testTagPrefix = "post_disconnect_digest_card",
+                        )
+                    }
+                }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
+            val footerChrome: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    if (displayedMessages.isNotEmpty()) {
+                        Text(
+                            text = if (copiedConfirmation) {
+                                copiedText
+                            } else {
+                                stringResource(R.string.login_disconnect_chat_copy_hint)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (copiedConfirmation) cs.primary else cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("post_disconnect_chat_copy_hint"),
+                        )
+                    }
+
+                    ThemedHorizontalDivider()
+
+                    ThemedButton(
+                        onClick = {
+                            onDismiss()
+                            onReconnect()
+                        },
+                        enabled = canReconnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("post_disconnect_chat_reconnect"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(reconnectLabel)
+                    }
+                }
+            }
+
+            if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -492,46 +544,47 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
+                    headerContent = {
+                        item(key = "post_disconnect_header") {
+                            headerChrome()
+                        }
+                    },
+                    footerContent = {
+                        item(key = "post_disconnect_footer") {
+                            footerChrome()
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    headerChrome()
 
-            if (displayedMessages.isNotEmpty()) {
-                Text(
-                    text = if (copiedConfirmation) {
-                        copiedText
-                    } else {
-                        stringResource(R.string.login_disconnect_chat_copy_hint)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (copiedConfirmation) cs.primary else cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("post_disconnect_chat_copy_hint"),
-                )
-            }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        TranscriptList(
+                            messages = displayedMessages,
+                            emptyMessage = emptyMessage,
+                            clipboardLabel = clipboardLabel,
+                            rowTestTagPrefix = rowPrefix,
+                            readOnly = true,
+                            onCopiedMessage = {
+                                copiedConfirmation = true
+                                copiedAnnouncement = copiedText
+                            },
+                            selfId = selfId,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
 
-            ThemedHorizontalDivider()
-
-            ThemedButton(
-                onClick = {
-                    onDismiss()
-                    onReconnect()
-                },
-                enabled = canReconnect,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("post_disconnect_chat_reconnect"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(reconnectLabel)
+                    footerChrome()
+                }
             }
         }
     }

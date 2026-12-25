@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -248,7 +250,9 @@ internal fun ChatDetailInspector(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding()),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -329,7 +333,28 @@ internal fun InventoryDetailInspector(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
+    val isOutfitMutationBusy = InventoryActionLogic.isOutfitMutationBusy(
+        isSessionOutfitMutationBusy = isSessionOutfitMutationBusy,
+        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+    )
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canRez()
+    }
+    val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+    }
+    val isSecondLifeGrid = gridCapabilityProfile.platform != GridPlatform.OPENSIM &&
+        gridCapabilityProfile.platform != GridPlatform.LOCAL
+    val itemActionController = rememberInventoryItemActionController(host)
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
@@ -347,12 +372,105 @@ internal fun InventoryDetailInspector(
     var renameDraft by remember(selectedId) { mutableStateOf("") }
     var isRenameBusy by remember(selectedId) { mutableStateOf(false) }
     var isTrashBusy by remember(selectedId) { mutableStateOf(false) }
+    var isUndoBusy by remember { mutableStateOf(false) }
+    val isActionBusy = isRenameBusy || isTrashBusy || isUndoBusy
+
+    LaunchedEffect(inventoryLocked) {
+        if (inventoryLocked) {
+            isRenaming = false
+            renameDraft = ""
+            actionCoordinator.dismissConfirmation()
+        }
+    }
+
+    fun dispatchUndo(
+        reselectItemId: UUID? = null,
+        restoredSuccessMessage: String? = null,
+    ) {
+        if (isActionBusy) return
+        isUndoBusy = true
+        actionCoordinator.scope.launch {
+            try {
+                when (val outcome = itemActionController.undoLastMutation()) {
+                    is InventoryUndoOutcome.Applied -> {
+                        val didRestoreItem = reselectItemId != null &&
+                            outcome.command is InventoryUndoCommand.Trash &&
+                            host.session.inventory.value.findItem(reselectItemId) != null
+                        if (didRestoreItem) {
+                            selectionState.selectInventoryItemId(reselectItemId)
+                        }
+                        val actionLabel = when (outcome.command) {
+                            is InventoryUndoCommand.Rename -> ctx.getString(R.string.inventory_undo_action_rename)
+                            is InventoryUndoCommand.Move -> ctx.getString(R.string.inventory_undo_action_move)
+                            is InventoryUndoCommand.Trash -> ctx.getString(R.string.inventory_undo_action_trash)
+                            is InventoryUndoCommand.Batch -> ctx.getString(R.string.inventory_undo_action_triage)
+                        }
+                        val message = if (
+                            restoredSuccessMessage != null &&
+                            outcome.failedCount == 0 &&
+                            outcome.skippedMissingCount == 0
+                        ) {
+                            restoredSuccessMessage
+                        } else {
+                            formatUndoAppliedMessage(ctx, outcome, actionLabel)
+                        }
+                        actionCoordinator.showStatus(
+                            message = message,
+                            tone = DetailInspectorStatusTone.SUCCESS,
+                            clearOnNullSelection = false,
+                            preserveAcrossNextSelectionChange = didRestoreItem,
+                        )
+                    }
+
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        actionCoordinator.showStatus(
+                            message = ctx.getString(R.string.inventory_undo_target_missing),
+                            tone = DetailInspectorStatusTone.INFO,
+                            clearOnNullSelection = false,
+                        )
+                    }
+
+                    is InventoryUndoOutcome.Failed -> {
+                        val feedback = resolveUndoFailureFeedback(ctx, outcome)
+                        actionCoordinator.showError(
+                            message = feedback.message,
+                            clearOnNullSelection = false,
+                        )
+                    }
+
+                    InventoryUndoOutcome.NothingToApply -> Unit
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                actionCoordinator.showError(
+                    e.toUserFacingError(
+                        ctx,
+                        fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, "undo"),
+                    ),
+                    clearOnNullSelection = false,
+                )
+            } finally {
+                isUndoBusy = false
+            }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .testTag("detail_inspector_inventory"),
     ) {
+        if (inventoryLocked) {
+            RlvaLockedScreenPlaceholder(
+                title = stringResource(R.string.more_inventory_label),
+                message = stringResource(R.string.world_rlva_inventory_locked_message),
+                onEmergencyClear = { host.session.clearRlvaRestrictions() },
+                onDisableRlva = { host.setRlvaEnabled(false) },
+                modifier = Modifier.testTag("detail_inventory_rlva_locked"),
+            )
+            return@Column
+        }
         if (selectionState.isDetailHydrating || (selectedId != null && selectedItem == null)) {
             DetailHydratingSkeleton()
             return@Column
@@ -374,6 +492,35 @@ internal fun InventoryDetailInspector(
         }
 
         val resolved = remember(inv, selectedItem) { inv.resolveItem(selectedItem) }
+        val eligibility = remember(
+            inv,
+            selectedItem,
+            wornWearables,
+            wornAttachmentIds,
+            isConnected,
+            isActionBusy,
+            isOutfitMutationBusy,
+            inventoryLocked,
+            rlvaAllowsRez,
+            rlvaAllowsShare,
+            isSecondLifeGrid,
+            host.session.allowNoCopyRezRestoreToWorld,
+        ) {
+            itemActionController.evaluate(
+                item = selectedItem,
+                isBusy = isActionBusy,
+                state = inv,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+                isConnected = isConnected,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                isInventoryLockedByRlva = inventoryLocked,
+                rlvaAllowsRez = rlvaAllowsRez,
+                rlvaAllowsShare = rlvaAllowsShare,
+                isSecondLifeGrid = isSecondLifeGrid,
+                allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
+            )
+        }
         val primaryTapDecision = remember(inv, selectedItem) {
             InventoryActionLogic.primaryTapDecision(inv, selectedItem)
         }
@@ -438,7 +585,7 @@ internal fun InventoryDetailInspector(
                 }
             }
 
-            if (isRenaming) {
+            if (isRenaming && eligibility.isRenameEligible) {
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -461,21 +608,39 @@ internal fun InventoryDetailInspector(
                             ThemedButton(
                                 onClick = {
                                     val trimmed = renameDraft.trim()
-                                    if (trimmed.isNotEmpty() && isConnected && !isRenameBusy && !isTrashBusy) {
+                                    if (trimmed.isNotEmpty() && eligibility.canRename) {
                                         isRenameBusy = true
-                                        val itemId = selectedItem.id
-                                        val originalName = selectedItem.name
+                                        val itemToRename = selectedItem
+                                        val originalName = itemToRename.name
                                         scope.launch {
                                             try {
-                                                host.session.renameInventoryItemAsync(itemId, trimmed)
-                                                isRenaming = false
-                                                actionCoordinator.showStatus(
-                                                    message = ctx.getString(
-                                                        R.string.split_detail_inventory_renamed_notice,
-                                                        LocaleFormatters.isolateBidi(trimmed),
-                                                    ),
-                                                    tone = DetailInspectorStatusTone.SUCCESS,
-                                                )
+                                                when (val renameResult = itemActionController.renameItem(itemToRename, trimmed)) {
+                                                    is InventoryItemRenameResult.Renamed -> {
+                                                        isRenaming = false
+                                                        val noticeMessage = ctx.getString(
+                                                            R.string.split_detail_inventory_renamed_notice,
+                                                            LocaleFormatters.isolateBidi(renameResult.newName),
+                                                        )
+                                                        if (renameResult.undoCommand != null) {
+                                                            actionCoordinator.showUndo(
+                                                                message = noticeMessage,
+                                                                undoLabel = ctx.getString(R.string.shell_undo_action),
+                                                                clearOnNullSelection = false,
+                                                            ) {
+                                                                dispatchUndo()
+                                                            }
+                                                        } else {
+                                                            actionCoordinator.showStatus(
+                                                                message = noticeMessage,
+                                                                tone = DetailInspectorStatusTone.SUCCESS,
+                                                            )
+                                                        }
+                                                    }
+
+                                                    is InventoryItemRenameResult.Blocked -> {
+                                                        actionCoordinator.showError(renameResult.reason)
+                                                    }
+                                                }
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
@@ -494,7 +659,7 @@ internal fun InventoryDetailInspector(
                                         }
                                     }
                                 },
-                                enabled = isConnected && renameDraft.isNotBlank() && !isRenameBusy && !isTrashBusy,
+                                enabled = eligibility.canRename && renameDraft.isNotBlank(),
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -523,11 +688,11 @@ internal fun InventoryDetailInspector(
                 if (primaryOpenActionLabelRes != null) {
                     ThemedButton(
                         onClick = {
-                            if (!isTrashBusy && !isRenameBusy) {
+                            if (!isActionBusy && eligibility.capabilities.canUseItemActions) {
                                 selectionState.requestOpenInventoryItem(selectedItem.id)
                             }
                         },
-                        enabled = !isTrashBusy && !isRenameBusy,
+                        enabled = !isActionBusy && eligibility.capabilities.canUseItemActions,
                         variant = ThemedButtonVariant.PRIMARY,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -538,9 +703,9 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected && !isTrashBusy && !isRenameBusy) {
-                            val itemName = LocaleFormatters.isolateBidi(resolved.name)
-                            val result = host.session.wearItemResult(resolved, replace = false)
+                        if (eligibility.canWear) {
+                            val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                            val result = itemActionController.wearItem(selectedItem, replace = false, isBusy = isActionBusy)
                             val outcome = InventoryActionLogic.formatOutfitActionOutcome(
                                 context = ctx,
                                 result = result,
@@ -558,12 +723,8 @@ internal fun InventoryDetailInspector(
                             )
                         }
                     },
-                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
-                    variant = if (primaryOpenActionLabelRes == null) {
-                        ThemedButtonVariant.PRIMARY
-                    } else {
-                        ThemedButtonVariant.OUTLINED
-                    },
+                    enabled = eligibility.canWear,
+                    variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_wear"),
@@ -572,9 +733,9 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected && !isTrashBusy && !isRenameBusy) {
-                            val itemName = LocaleFormatters.isolateBidi(resolved.name)
-                            val result = host.session.rezInventoryItemResult(resolved)
+                        if (eligibility.canRez) {
+                            val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                            val result = itemActionController.rezItem(selectedItem, isBusy = isActionBusy)
                             val outcome = InventoryActionLogic.formatOutfitActionOutcome(
                                 context = ctx,
                                 result = result,
@@ -592,7 +753,7 @@ internal fun InventoryDetailInspector(
                             )
                         }
                     },
-                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
+                    enabled = eligibility.canRez,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -602,10 +763,12 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        renameDraft = selectedItem.name
-                        isRenaming = true
+                        if (eligibility.canRename) {
+                            renameDraft = selectedItem.name
+                            isRenaming = true
+                        }
                     },
-                    enabled = isConnected && !selectedItem.isLink && !isRenameBusy && !isTrashBusy,
+                    enabled = eligibility.canRename,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -615,11 +778,10 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected && !isTrashBusy && !isRenameBusy) {
-                            val itemId = selectedItem.id
-                            val priorParentId = selectedItem.parentId
+                        if (eligibility.canTrash) {
+                            val itemToTrash = selectedItem
                             val itemName = LocaleFormatters.isolateBidi(
-                                resolved.name.ifBlank { selectedItem.name },
+                                resolved.name.ifBlank { itemToTrash.name },
                             )
                             actionCoordinator.requestConfirmation(
                                 DetailInspectorConfirmation(
@@ -634,42 +796,29 @@ internal fun InventoryDetailInspector(
                                         isTrashBusy = true
                                         actionCoordinator.scope.launch {
                                             try {
-                                                host.session.trashInventoryItemAsync(itemId)
-                                                selectionState.selectInventoryItemId(null)
-                                                actionCoordinator.showUndo(
-                                                    message = ctx.getString(
-                                                        R.string.split_detail_inventory_trashed_notice,
-                                                        itemName,
-                                                    ),
-                                                    undoLabel = ctx.getString(R.string.shell_undo_action),
-                                                    clearOnNullSelection = false,
-                                                ) {
-                                                    actionCoordinator.scope.launch {
-                                                        try {
-                                                            host.session.moveInventoryItemAsync(itemId, priorParentId)
-                                                            selectionState.selectInventoryItemId(itemId)
-                                                            actionCoordinator.showStatus(
-                                                                message = ctx.getString(
+                                                when (val trashResult = itemActionController.trashItem(itemToTrash)) {
+                                                    is InventoryItemTrashResult.Trashed -> {
+                                                        selectionState.selectInventoryItemId(null)
+                                                        actionCoordinator.showUndo(
+                                                            message = ctx.getString(
+                                                                R.string.split_detail_inventory_trashed_notice,
+                                                                itemName,
+                                                            ),
+                                                            undoLabel = ctx.getString(R.string.shell_undo_action),
+                                                            clearOnNullSelection = false,
+                                                        ) {
+                                                            dispatchUndo(
+                                                                reselectItemId = trashResult.itemId,
+                                                                restoredSuccessMessage = ctx.getString(
                                                                     R.string.split_detail_inventory_restored_notice,
                                                                     itemName,
                                                                 ),
-                                                                tone = DetailInspectorStatusTone.SUCCESS,
-                                                                preserveAcrossNextSelectionChange = true,
-                                                            )
-                                                        } catch (e: CancellationException) {
-                                                            throw e
-                                                        } catch (e: Exception) {
-                                                            actionCoordinator.showError(
-                                                                e.toUserFacingError(
-                                                                    ctx,
-                                                                    fallbackMessage = ctx.getString(
-                                                                        R.string.split_detail_inventory_restore_failed,
-                                                                        itemName,
-                                                                    ),
-                                                                ),
-                                                                clearOnNullSelection = false,
                                                             )
                                                         }
+                                                    }
+
+                                                    is InventoryItemTrashResult.Blocked -> {
+                                                        actionCoordinator.showError(trashResult.reason)
                                                     }
                                                 }
                                             } catch (e: CancellationException) {
@@ -693,7 +842,7 @@ internal fun InventoryDetailInspector(
                             )
                         }
                     },
-                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
+                    enabled = eligibility.canTrash,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

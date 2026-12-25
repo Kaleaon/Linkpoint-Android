@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -13,17 +16,24 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -98,6 +108,13 @@ data class ThemedControlStateTokens(
     val switchUncheckedTrackColor: Color,
     val radioUnselectedAccentBorderColor: Color,
     val sliderUnfilledSegmentBorderColor: Color,
+    val hoveredSurfaceOverlayColor: Color,
+    val pressedSurfaceOverlayColor: Color,
+    val draggedSurfaceOverlayColor: Color,
+    val hoveredBorderColor: Color,
+    val pressedBorderColor: Color,
+    val draggedBorderColor: Color,
+    val dragElevationDelta: Dp = DRAG_ELEVATION_DELTA,
     val disabledAlpha: Float = DISABLED_ALPHA,
 ) {
     companion object {
@@ -107,7 +124,18 @@ data class ThemedControlStateTokens(
          * while staying legible on dark, light, high-contrast, and translucent layout packs.
          */
         const val DISABLED_ALPHA: Float = 0.45f
+        const val HIGH_CONTRAST_DISABLED_ALPHA: Float = 0.65f
 
+        /** Shared state-layer overlay alphas for pointer hover, active press, and drag feedback. */
+        const val HOVER_OVERLAY_ALPHA: Float = 0.10f
+        const val PRESSED_OVERLAY_ALPHA: Float = 0.16f
+        const val DRAGGED_OVERLAY_ALPHA: Float = 0.20f
+
+        /** Subtle elevation lift applied to floating windows while moving or resizing. */
+        val DRAG_ELEVATION_DELTA: Dp = 6.dp
+
+        private const val HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
+        private const val HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
         private const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
         private const val DROPDOWN_SELECTED_MIN_CONTRAST: Double = 1.15
 
@@ -121,7 +149,13 @@ data class ThemedControlStateTokens(
             look: ResolvedLook,
             colorScheme: ColorScheme,
             trackFill: Color? = null,
+            highContrast: Boolean = false,
         ): ThemedControlStateTokens {
+            val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
+            val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+            val disabledBorderFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else DISABLED_BORDER_MIN_CONTRAST
+            val disabledContentFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+            val resolvedDisabledAlpha = if (highContrast) HIGH_CONTRAST_DISABLED_ALPHA else DISABLED_ALPHA
             val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
             val cardSurfaceOpaque = opaqueOverSurface(look.cardSurface, surfaceOpaque)
 
@@ -134,28 +168,28 @@ data class ThemedControlStateTokens(
             val errorBorderColor = ColorContrast.ensureMinContrast(
                 fg = colorScheme.error,
                 bg = errorContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val errorLabelColor = ColorContrast.ensureMinContrast(
                 fg = colorScheme.error,
                 bg = errorContainerColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val errorTextColor = ColorContrast.ensureMinContrast(
                 fg = look.inputTextColor,
                 bg = errorContainerColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val errorPlaceholderColor = ColorContrast.ensureMinContrast(
                 fg = look.inputPlaceholderColor,
                 bg = errorContainerColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val errorSupportingTextColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = colorScheme.error,
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
 
             // Text field disabled tokens: keep a non-transparent muted fill and legible content.
@@ -167,23 +201,23 @@ data class ThemedControlStateTokens(
             val disabledBorderColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.inputUnfocusedBorder, disabledContainerColor, 0.30f),
                 bg = disabledContainerColor,
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
             val disabledTextColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.inputTextColor, disabledContainerColor, 0.32f),
                 bg = disabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val disabledPlaceholderColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.inputPlaceholderColor, disabledContainerColor, 0.32f),
                 bg = disabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val disabledSupportingTextColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = ColorContrast.blend(colorScheme.onSurfaceVariant, surfaceOpaque, 0.30f),
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             // Dropdown item selection & disabled tokens over look.panelSurface.
@@ -197,7 +231,7 @@ data class ThemedControlStateTokens(
                 colorScheme.primaryContainer.copy(alpha = 1f),
                 0.65f,
             )
-            val dropdownSelectedContainerColor =
+            val rawDropdownSelectedContainerColor =
                 if (ColorContrast.contrastRatio(primaryContainerTint, dropdownBaseSurface) >= DROPDOWN_SELECTED_MIN_CONTRAST) {
                     primaryContainerTint
                 } else {
@@ -216,33 +250,55 @@ data class ThemedControlStateTokens(
                         )
                     }
                 }
+            val dropdownSelectedContainerColor = if (highContrast) {
+                val maxPossible = maxOf(
+                    ColorContrast.contrastRatio(ColorContrast.WHITE, rawDropdownSelectedContainerColor),
+                    ColorContrast.contrastRatio(ColorContrast.BLACK, rawDropdownSelectedContainerColor),
+                )
+                if (maxPossible >= textFloor) {
+                    rawDropdownSelectedContainerColor
+                } else {
+                    val contrastTarget = if (ColorContrast.relativeLuminance(dropdownBaseSurface) < 0.35) {
+                        ColorContrast.WHITE
+                    } else {
+                        ColorContrast.BLACK
+                    }
+                    ColorContrast.ensureMinContrast(
+                        fg = rawDropdownSelectedContainerColor,
+                        bg = contrastTarget,
+                        minRatio = textFloor,
+                    )
+                }
+            } else {
+                rawDropdownSelectedContainerColor
+            }
             val dropdownSelectedContentColor = ColorContrast.bestOnColor(
                 container = dropdownSelectedContainerColor,
                 preferred = colorScheme.onPrimaryContainer,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val dropdownSelectedIconColor = ColorContrast.bestOnColor(
                 container = dropdownSelectedContainerColor,
                 preferred = colorScheme.primary,
                 alternate = dropdownSelectedContentColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val dropdownUnselectedContentColor = ColorContrast.bestOnColor(
                 container = dropdownBaseSurface,
                 preferred = colorScheme.onSurface,
                 alternate = null,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             val dropdownDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(dropdownUnselectedContentColor, dropdownBaseSurface, 0.35f),
                 bg = dropdownBaseSurface,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val dropdownSelectedDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(dropdownSelectedContentColor, dropdownSelectedContainerColor, 0.35f),
                 bg = dropdownSelectedContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             // Button disabled tokens across PRIMARY, TONAL, OUTLINED, and TEXT variants.
@@ -254,12 +310,12 @@ data class ThemedControlStateTokens(
             val buttonPrimaryDisabledContainerColor = ColorContrast.blend(
                 cardSurfaceOpaque,
                 primaryBaseContainer,
-                DISABLED_ALPHA,
+                resolvedDisabledAlpha,
             )
             val buttonPrimaryDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.primaryButtonContent, buttonPrimaryDisabledContainerColor, 0.32f),
                 bg = buttonPrimaryDisabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             val tonalBaseContainer = if (look.tonalButtonContainer.alpha < 1f) {
@@ -270,12 +326,12 @@ data class ThemedControlStateTokens(
             val buttonTonalDisabledContainerColor = ColorContrast.blend(
                 cardSurfaceOpaque,
                 tonalBaseContainer,
-                DISABLED_ALPHA,
+                resolvedDisabledAlpha,
             )
             val buttonTonalDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.tonalButtonContent, buttonTonalDisabledContainerColor, 0.32f),
                 bg = buttonTonalDisabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             val buttonOutlinedDisabledContainerColor = Color.Transparent
@@ -283,13 +339,13 @@ data class ThemedControlStateTokens(
                 fg = ColorContrast.blend(look.outlinedButtonContent, surfaceOpaque, 0.32f),
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val buttonOutlinedDisabledBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = ColorContrast.blend(look.outlinedButtonBorder, surfaceOpaque, 0.35f),
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
 
             val buttonTextDisabledContainerColor = Color.Transparent
@@ -297,7 +353,7 @@ data class ThemedControlStateTokens(
                 fg = ColorContrast.blend(look.textButtonContent, surfaceOpaque, 0.32f),
                 bg1 = cardSurfaceOpaque,
                 bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             // Icon button disabled tokens for standard and filled tonal icon buttons.
@@ -312,7 +368,7 @@ data class ThemedControlStateTokens(
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
                 ),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val filledTonalIconButtonBaseContainer = opaqueOverSurface(
                 colorScheme.secondaryContainer,
@@ -321,7 +377,7 @@ data class ThemedControlStateTokens(
             val filledTonalIconButtonDisabledContainerColor = ColorContrast.blend(
                 cardSurfaceOpaque,
                 filledTonalIconButtonBaseContainer,
-                DISABLED_ALPHA,
+                resolvedDisabledAlpha,
             )
             val filledTonalIconButtonDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(
@@ -330,7 +386,7 @@ data class ThemedControlStateTokens(
                     0.32f,
                 ),
                 bg = filledTonalIconButtonDisabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             // Chip disabled tokens for inactive and selected states.
@@ -342,17 +398,17 @@ data class ThemedControlStateTokens(
             val chipDisabledContainerColor = ColorContrast.blend(
                 cardSurfaceOpaque,
                 chipInactiveBaseContainer,
-                DISABLED_ALPHA,
+                resolvedDisabledAlpha,
             )
             val chipDisabledContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.chipInactiveContent, chipDisabledContainerColor, 0.32f),
                 bg = chipDisabledContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val chipDisabledBorderColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.chipBorderColor, chipDisabledContainerColor, 0.35f),
                 bg = chipDisabledContainerColor,
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
 
             val chipActiveBaseContainer = if (look.chipActiveContainer.alpha < 1f) {
@@ -363,17 +419,17 @@ data class ThemedControlStateTokens(
             val chipDisabledSelectedContainerColor = ColorContrast.blend(
                 cardSurfaceOpaque,
                 chipActiveBaseContainer,
-                DISABLED_ALPHA,
+                resolvedDisabledAlpha,
             )
             val chipDisabledSelectedContentColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(look.chipActiveContent, chipDisabledSelectedContainerColor, 0.32f),
                 bg = chipDisabledSelectedContainerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val chipDisabledSelectedBorderColor = ColorContrast.ensureMinContrast(
                 fg = ColorContrast.blend(chipActiveBaseContainer, chipDisabledSelectedContainerColor, 0.35f),
                 bg = chipDisabledSelectedContainerColor,
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
 
             // Live 3D HUD disabled tokens: keep container opacity >= look.hudOverlaySurfaceAlpha
@@ -399,24 +455,24 @@ data class ThemedControlStateTokens(
             val hudDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurface, hudDisabledBase, 0.32f),
                 backgrounds = hudDisabledCompositedBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val hudDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.outlineVariant, hudDisabledBase, 0.35f),
                 backgrounds = hudDisabledCompositedBackgrounds,
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
 
             // Destructive disabled tokens for outlined/text buttons and menu items.
             val destructiveDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.35f),
                 backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque, dropdownBaseSurface),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val destructiveDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.40f),
                 backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque),
-                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+                minRatio = disabledBorderFloor,
             )
 
             // List row disabled titles and icons across panel, card, and container surfaces.
@@ -430,16 +486,16 @@ data class ThemedControlStateTokens(
             val listRowDisabledTitleColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
                 backgrounds = listRowDisabledBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
             val listRowDisabledIconColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurfaceVariant, surfaceOpaque, 0.32f),
                 backgrounds = listRowDisabledBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = disabledContentFloor,
             )
 
             // Active-inactive control boundary tokens: opaque, muted toward surface, and clamped
-            // to WCAG 2.1 SC 1.4.11 (>= 3.0:1) against all adjacent control backgrounds.
+            // to WCAG 2.1 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high contrast) against all adjacent control backgrounds.
             val activeInactiveControlBackgrounds = listOfNotNull(
                 surfaceOpaque,
                 opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
@@ -451,33 +507,55 @@ data class ThemedControlStateTokens(
             val switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
+
+            // Interactive pointer hover, pressed, and dragged state tokens: base tints and border
+            // accents are contrast-verified (>= 3.0:1 WCAG AA chrome, or >= 4.5:1 in high contrast)
+            // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
+            val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA)
+            val pressedSurfaceOverlayColor = pressedBorderColor.copy(alpha = PRESSED_OVERLAY_ALPHA)
+            val draggedSurfaceOverlayColor = draggedBorderColor.copy(alpha = DRAGGED_OVERLAY_ALPHA)
 
             return ThemedControlStateTokens(
                 errorContainerColor = errorContainerColor,
@@ -535,7 +613,14 @@ data class ThemedControlStateTokens(
                 switchUncheckedTrackColor = switchUncheckedTrackColor,
                 radioUnselectedAccentBorderColor = radioUnselectedAccentBorderColor,
                 sliderUnfilledSegmentBorderColor = sliderUnfilledSegmentBorderColor,
-                disabledAlpha = DISABLED_ALPHA,
+                hoveredSurfaceOverlayColor = hoveredSurfaceOverlayColor,
+                pressedSurfaceOverlayColor = pressedSurfaceOverlayColor,
+                draggedSurfaceOverlayColor = draggedSurfaceOverlayColor,
+                hoveredBorderColor = hoveredBorderColor,
+                pressedBorderColor = pressedBorderColor,
+                draggedBorderColor = draggedBorderColor,
+                dragElevationDelta = DRAG_ELEVATION_DELTA,
+                disabledAlpha = resolvedDisabledAlpha,
             )
         }
     }
@@ -543,18 +628,20 @@ data class ThemedControlStateTokens(
 
 /**
  * Remembers [ThemedControlStateTokens] derived from the active [LocalLinkpointLook],
- * [MaterialTheme.colorScheme], and [LocalLinkpoint] track fill.
+ * [MaterialTheme.colorScheme], [LocalLinkpoint] track fill, and [LocalHighContrastEnabled].
  */
 @Composable
 fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
     val look = LocalLinkpointLook.current
     val colorScheme = MaterialTheme.colorScheme
     val trackFill = LocalLinkpoint.current.trackFill
-    return remember(look, colorScheme, trackFill) {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(look, colorScheme, trackFill, highContrast) {
         ThemedControlStateTokens.resolve(
             look = look,
             colorScheme = colorScheme,
             trackFill = trackFill,
+            highContrast = highContrast,
         )
     }
 }
@@ -567,6 +654,157 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+/**
+ * Pure-Kotlin resolved visual state for pointer hover, press, and drag interactions.
+ */
+@Immutable
+data class InteractiveStateVisuals(
+    val overlayColor: Color,
+    val borderColor: Color?,
+    val isInteractiveActive: Boolean,
+)
+
+/**
+ * Resolves the active interactive overlay and border accent from [tokens] with deterministic
+ * precedence (`dragged > pressed > hovered > idle`). Disabled controls always resolve to an
+ * inert state so pointer hover never highlights disabled targets.
+ */
+fun resolveInteractiveStateVisuals(
+    tokens: ThemedControlStateTokens,
+    enabled: Boolean,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+): InteractiveStateVisuals {
+    if (!enabled) {
+        return InteractiveStateVisuals(
+            overlayColor = Color.Transparent,
+            borderColor = null,
+            isInteractiveActive = false,
+        )
+    }
+    return when {
+        dragged -> InteractiveStateVisuals(
+            overlayColor = tokens.draggedSurfaceOverlayColor,
+            borderColor = tokens.draggedBorderColor,
+            isInteractiveActive = true,
+        )
+
+        pressed -> InteractiveStateVisuals(
+            overlayColor = tokens.pressedSurfaceOverlayColor,
+            borderColor = tokens.pressedBorderColor,
+            isInteractiveActive = true,
+        )
+
+        hovered -> InteractiveStateVisuals(
+            overlayColor = tokens.hoveredSurfaceOverlayColor,
+            borderColor = tokens.hoveredBorderColor,
+            isInteractiveActive = true,
+        )
+
+        else -> InteractiveStateVisuals(
+            overlayColor = Color.Transparent,
+            borderColor = null,
+            isInteractiveActive = false,
+        )
+    }
+}
+
+/**
+ * Draws a contrast-verified state-layer overlay and optional border accent over a control when
+ * [enabled] and any of [hovered], [pressed], or [dragged] is active. Returns `this` unchanged at
+ * rest or when disabled so resting snapshots, semantics, and layout bounds remain untouched.
+ */
+fun Modifier.themedInteractiveStateOverlay(
+    tokens: ThemedControlStateTokens,
+    shape: Shape = RectangleShape,
+    enabled: Boolean = true,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+    borderWidth: Dp = 1.dp,
+    drawBorder: Boolean = true,
+): Modifier {
+    val visuals = resolveInteractiveStateVisuals(
+        tokens = tokens,
+        enabled = enabled,
+        hovered = hovered,
+        pressed = pressed,
+        dragged = dragged,
+    )
+    if (!visuals.isInteractiveActive) return this
+    return this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        if (visuals.overlayColor.alpha > 0f) {
+            drawOutline(outline = outline, color = visuals.overlayColor)
+        }
+        val borderColor = visuals.borderColor
+        if (drawBorder && borderColor != null && borderWidth > 0.dp) {
+            drawOutline(
+                outline = outline,
+                color = borderColor,
+                style = Stroke(width = borderWidth.toPx()),
+            )
+        }
+    }
+}
+
+/**
+ * Attaches a pointer hover cursor ([PointerIcon.Hand] by default, or [PointerIcon.Text] for text
+ * inputs) when [enabled] is true, leaving disabled controls visually inert on pointer hover.
+ */
+fun Modifier.themedPointerHoverIcon(
+    enabled: Boolean = true,
+    icon: PointerIcon = PointerIcon.Hand,
+): Modifier = if (enabled) this.pointerHoverIcon(icon) else this
+
+/**
+ * Shared Compose modifier that observes hover, press, and drag interactions on an existing
+ * [interactionSource], applies Linkpoint's contrast-verified state overlay and border accent,
+ * and attaches a pointer hover icon when [enabled] is true.
+ */
+@Composable
+fun Modifier.themedInteractiveState(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = true,
+    enableHover: Boolean = true,
+): Modifier {
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    return this
+        .then(
+            if (enabled && enableHover) {
+                Modifier.hoverable(interactionSource = interactionSource, enabled = true)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (enabled && pointerIcon != null) {
+                Modifier.themedPointerHoverIcon(enabled = true, icon = pointerIcon)
+            } else {
+                Modifier
+            },
+        )
+        .themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = shape,
+            enabled = enabled,
+            hovered = isHovered,
+            pressed = isPressed,
+            dragged = isDragged,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+        )
+}
 
 /**
  * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
@@ -634,9 +872,18 @@ internal data class ThemedTabRowStyle(
     val dividerThickness: Dp,
     val indicatorShape: Shape,
     val showDivider: Boolean = true,
+    val showIndicator: Boolean = true,
 )
 
-internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+internal fun resolveThemedTabRowStyle(
+    look: ResolvedLook,
+    inFrostedHost: Boolean = false,
+    glassEnabled: Boolean = true,
+    colorScheme: ColorScheme? = null,
+): ThemedTabRowStyle {
+    val showIndicator = !look.usesRetroBevelChrome() &&
+        look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
+        look.surfaceTreatment != SurfaceTreatment.GLOSS
     if (look.look.seg == SegStyle.PIVOT) {
         return ThemedTabRowStyle(
             containerColor = Color.Transparent,
@@ -646,6 +893,19 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerThickness = 0.dp,
             indicatorShape = RectangleShape,
             showDivider = false,
+            showIndicator = showIndicator,
+        )
+    }
+    if (look.look.seg == SegStyle.TEXT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = look.headerDividerColor.copy(alpha = look.segmentedDividerAlpha),
+            dividerThickness = look.controlBorderWidth,
+            indicatorShape = RectangleShape,
+            showDivider = true,
+            showIndicator = showIndicator,
         )
     }
     val containerColor = look.sectionSurface
@@ -655,15 +915,60 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         surfaceColor = containerColor,
     )
     if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+        val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+        val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+        if (inFrostedHost && glassEnabled) {
+            val insetContainerColor = colorScheme?.let {
+                resolveFrostedInsetContainerColor(colorScheme = it, isLight = look.isLight)
+            } ?: containerColor.copy(alpha = if (look.isLight) 0.20f else 0.18f)
+            val hostBaseSurface = colorScheme?.surfaceContainerHigh ?: containerColor
+            val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = hostBaseSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = look.specularHighlight,
+                isLight = look.isLight,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                overlayColor = overlayColor,
+                overlayOpacity = overlayOpacity,
+                overlayBlendMode = overlayBlendMode,
+            )
+            val insetEnvelope = hostEnvelope.map { ColorContrast.compositeOver(insetContainerColor, it) }
+            val nestedEnvelope = hostEnvelope + insetEnvelope
+            val contentColor = ColorContrast.ensureMinContrastAgainstAll(
+                look.textButtonContent,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                look.segInactiveContent,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
+                dividerStyle.color,
+                nestedEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            return ThemedTabRowStyle(
+                containerColor = insetContainerColor,
+                contentColor = contentColor,
+                unselectedContentColor = unselectedContentColor,
+                dividerColor = dividerColor,
+                dividerThickness = dividerStyle.thickness,
+                indicatorShape = look.navIndicatorShape,
+                showIndicator = showIndicator,
+            )
+        }
         val envelope = ColorContrast.frostedControlCompositeEnvelope(
             baseSurface = containerColor,
             alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
             highlight = look.specularHighlight,
             isLight = look.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
-            overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
-            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
-            overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
         )
         val contentColor = ColorContrast.ensureMinContrastAgainstAll(
             look.textButtonContent,
@@ -687,6 +992,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerColor = dividerColor,
             dividerThickness = dividerStyle.thickness,
             indicatorShape = look.navIndicatorShape,
+            showIndicator = showIndicator,
         )
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -722,6 +1028,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerColor = dividerColor,
             dividerThickness = dividerStyle.thickness,
             indicatorShape = look.navIndicatorShape,
+            showIndicator = showIndicator,
         )
     }
     val contentColor = ColorContrast.ensureMinContrast(
@@ -741,6 +1048,7 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
         dividerColor = dividerStyle.color,
         dividerThickness = dividerStyle.thickness,
         indicatorShape = look.navIndicatorShape,
+        showIndicator = showIndicator,
     )
 }
 
@@ -907,7 +1215,11 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         nestedInFrostedHost && isNeutralSurfaceContainer ->
             resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
-        (surfaceTreatment == SurfaceTreatment.FROSTED || surfaceTreatment == SurfaceTreatment.GLOSS) &&
+        (
+            surfaceTreatment == SurfaceTreatment.FROSTED ||
+                surfaceTreatment == SurfaceTreatment.GLOSS ||
+                surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+            ) &&
             !glassEnabled &&
             eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
@@ -954,7 +1266,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> BorderStroke(1.dp, defaultFrostedRimBorderColor.copy(alpha = 0.42f))
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
         useShaderBackdrop -> callerBorder
         else -> resolvedBorder
@@ -1068,7 +1380,7 @@ internal fun shouldSuppressSurfaceRoleBorder(
         ThemedSurfaceRole.TILE ->
             shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
-        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> false
     }
 }
 
@@ -1090,6 +1402,36 @@ internal fun resolveThemedCardAccentBarColor(
         if (routedColor != null) return routedColor
     }
     return look.cardAccentBarColor
+}
+
+private fun resolveContainerAwareCallerBorder(
+    look: ResolvedLook,
+    border: BorderStroke?,
+    borderColor: Color?,
+    resolvedContainerColor: Color,
+    hasExplicitContainerColor: Boolean,
+): BorderStroke? = when {
+    border != null -> {
+        val solidColor = (border.brush as? SolidColor)?.value
+        if (hasExplicitContainerColor && solidColor != null) {
+            val clampedColor = look.resolveInteractiveBorderColor(
+                color = solidColor,
+                containerColor = resolvedContainerColor,
+                clampOpaque = true,
+            )
+            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+        } else {
+            border
+        }
+    }
+
+    borderColor != null -> look.borderStroke(
+        color = borderColor,
+        containerColor = resolvedContainerColor,
+        clampOpaque = hasExplicitContainerColor,
+    )
+
+    else -> null
 }
 
 internal fun resolveThemedCardSurfacePolicy(
@@ -1127,7 +1469,13 @@ internal fun resolveThemedCardSurfacePolicy(
     val callerBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     return resolveThemedSurfaceBackdropPolicy(
         surfaceTreatment = look.surfaceTreatment,
@@ -1177,6 +1525,7 @@ internal fun resolveThemedSurfacePolicy(
         ThemedSurfaceRole.TILE -> look.tileSurface
         ThemedSurfaceRole.BADGE -> look.sectionSurface
         ThemedSurfaceRole.PANEL -> look.panelSurface
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
     }
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
         look = look,
@@ -1190,7 +1539,13 @@ internal fun resolveThemedSurfacePolicy(
     val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     val style = resolveThemedSurfaceStyle(
         look = look,
@@ -1208,6 +1563,7 @@ internal fun resolveThemedSurfacePolicy(
     )
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(
@@ -1245,7 +1601,11 @@ internal fun resolveThemedButtonColors(
     variant: ThemedButtonVariant,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): ButtonColors {
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = if (isGloss) {
@@ -1569,7 +1929,11 @@ internal fun calibrateThemedIconButtonColors(
 internal fun resolveThemedIconButtonColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): IconButtonColors = IconButtonDefaults.iconButtonColors(
     disabledContainerColor = stateTokens.iconButtonDisabledContainerColor,
     disabledContentColor = stateTokens.iconButtonDisabledContentColor,
@@ -1605,8 +1969,12 @@ internal fun resolveThemedDropdownMenuItemColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     selected: Boolean?,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): MenuItemColors {
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
     val isSelected = selected == true
     val textColor = if (isSelected) {
         stateTokens.dropdownSelectedContentColor

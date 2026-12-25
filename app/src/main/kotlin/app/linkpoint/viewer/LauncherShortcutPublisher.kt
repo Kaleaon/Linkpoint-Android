@@ -208,6 +208,9 @@ object LauncherShortcutPlanner {
         friendName: String? = null,
         routineId: String? = null,
         routineName: String? = null,
+        landmarkFallback: String = "Favorite Landmark",
+        outfitFallback: String = "Outfit",
+        residentFallback: String = "Resident",
     ): LauncherShortcutAction? = when (action) {
         LauncherShortcutActions.ACTION_TELEPORT_HOME -> LauncherShortcutAction.TeleportHome
 
@@ -233,7 +236,7 @@ object LauncherShortcutPlanner {
             if (parsedUuid != null) {
                 LauncherShortcutAction.TeleportLandmark(
                     assetId = parsedUuid,
-                    landmarkName = landmarkName?.trim().orEmpty().ifBlank { "Favorite Landmark" },
+                    landmarkName = landmarkName?.trim().orEmpty().ifBlank { landmarkFallback },
                 )
             } else {
                 val cleanRegion = landmarkRegionName?.trim().orEmpty()
@@ -258,7 +261,7 @@ object LauncherShortcutPlanner {
             if (parsedFolderId != null) {
                 LauncherShortcutAction.EquipOutfit(
                     folderId = parsedFolderId,
-                    outfitName = outfitName?.trim().orEmpty().ifBlank { "Outfit" },
+                    outfitName = outfitName?.trim().orEmpty().ifBlank { outfitFallback },
                 )
             } else {
                 null
@@ -272,7 +275,7 @@ object LauncherShortcutPlanner {
             if (parsedAgentId != null) {
                 LauncherShortcutAction.OpenFriendIm(
                     agentId = parsedAgentId,
-                    friendName = friendName?.trim().orEmpty().ifBlank { "Resident" },
+                    friendName = friendName?.trim().orEmpty().ifBlank { residentFallback },
                 )
             } else {
                 null
@@ -286,7 +289,7 @@ object LauncherShortcutPlanner {
             if (parsedAgentId != null) {
                 LauncherShortcutAction.OpenFriendProfile(
                     agentId = parsedAgentId,
-                    friendName = friendName?.trim().orEmpty().ifBlank { "Resident" },
+                    friendName = friendName?.trim().orEmpty().ifBlank { residentFallback },
                 )
             } else {
                 null
@@ -308,7 +311,7 @@ object LauncherShortcutPlanner {
         else -> null
     }
 
-    fun parseFromIntent(intent: Intent?): LauncherShortcutAction? {
+    fun parseFromIntent(intent: Intent?, context: Context? = null): LauncherShortcutAction? {
         if (intent == null) return null
         val hasX = intent.hasExtra(LauncherShortcutActions.EXTRA_LANDMARK_X)
         val hasY = intent.hasExtra(LauncherShortcutActions.EXTRA_LANDMARK_Y)
@@ -329,6 +332,9 @@ object LauncherShortcutPlanner {
             friendName = intent.getStringExtra(LauncherShortcutActions.EXTRA_FRIEND_NAME),
             routineId = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_ID),
             routineName = intent.getStringExtra(LauncherShortcutActions.EXTRA_ROUTINE_NAME),
+            landmarkFallback = context?.getString(R.string.shortcut_fallback_favorite_landmark) ?: "Favorite Landmark",
+            outfitFallback = context?.getString(R.string.offline_hub_inventory_type_outfit) ?: "Outfit",
+            residentFallback = context?.getString(R.string.notif_fallback_resident) ?: "Resident",
         )
     }
 

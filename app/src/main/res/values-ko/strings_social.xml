@@ -4,6 +4,8 @@
     <string name="alt_monitor_close_cd">부계정 모니터 닫기</string>
     <string name="alt_monitor_decline">거절</string>
     <string name="alt_monitor_disconnect">연결 해제</string>
+    <string name="alt_monitor_disconnect_confirm_body">%1$s을(를) 백그라운드 모니터링에서 로그아웃할까요? 부계정 관리에서 언제든지 다시 연결할 수 있습니다.</string>
+    <string name="alt_monitor_disconnect_confirm_title">보조 부계정 연결을 끊을까요?</string>
     <string name="alt_monitor_empty_alts">연결된 부계정이 없습니다. 부계정 관리를 눌러 백그라운드에서 최대 2개를 모니터링하세요.</string>
     <string name="alt_monitor_empty_inbox">%1$s의 최근 IM, 결제, 그룹 공지 또는 인벤토리 제안이 아직 없습니다.</string>
     <string name="alt_monitor_group_notice">그룹 공지</string>
@@ -11,12 +13,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s님이 ‘%2$s’을(를) 제안했습니다</string>
     <string name="alt_monitor_just_now">방금 전</string>
     <string name="alt_monitor_manage_alts">부계정 관리</string>
+    <string name="alt_monitor_offer_accept_failed">인벤토리 제안을 수락할 수 없습니다. 이 부계정이 연결되어 있는지 확인하고 다시 시도하세요.</string>
+    <string name="alt_monitor_offer_decline_failed">인벤토리 제안을 거절할 수 없습니다. 이 부계정이 연결되어 있는지 확인하고 다시 시도하세요.</string>
     <string name="alt_monitor_payment_received">결제 수신</string>
     <string name="alt_monitor_payment_sent">결제 전송</string>
     <string name="alt_monitor_promote_to_3d">3D로 전환</string>
+    <string name="alt_monitor_reconnect_failed">지금은 이 부계정에 다시 연결할 수 없습니다. 부계정 관리를 열어 상태를 확인하세요.</string>
+    <string name="alt_monitor_reconnect_matches_primary">이 부계정은 이미 기본 3D 계정으로 로그인되어 있습니다.</string>
+    <string name="alt_monitor_reconnect_missing_password">저장된 비밀번호가 삭제되었습니다. 부계정 관리를 열어 자격 증명을 저장하고 다시 연결하세요.</string>
+    <string name="alt_monitor_reply_failed">메시지를 보낼 수 없습니다. 이 부계정이 연결되어 있는지 확인하고 다시 시도하세요.</string>
     <string name="alt_monitor_reply_no_thread">IM을 눌러 %1$s(으)로 답장</string>
     <string name="alt_monitor_reply_placeholder">%1$s(으)로 답장…</string>
     <string name="alt_monitor_reply_to_hint">%1$s님에게 답장 중</string>
+    <string name="alt_monitor_retry_connect">연결 다시 시도</string>
     <string name="alt_monitor_send_cd">메시지 전송</string>
     <string name="alt_monitor_status_connecting">연결 중…</string>
     <string name="alt_monitor_status_offline">오프라인</string>
@@ -26,7 +35,6 @@
     <string name="alt_monitor_title">부계정 모니터</string>
     <string name="alt_monitor_topbar_badge">부계정 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">부계정 모니터 열기</string>
-    <string name="alt_monitor_topbar_badge_unread">부계정 · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="other">읽지 않음 %1$d개</item>
     </plurals>
@@ -151,11 +159,32 @@
     <string name="chat_group_session_starting">그룹 세션 시작…</string>
     <string name="chat_group_tap_to_join_preview">그룹 채팅에 참여하기</string>
     <string name="chat_im_close_thread_cd">%1$s님과의 대화 닫기</string>
+    <string name="chat_im_compose_action_add">추가</string>
+    <string name="chat_im_compose_action_add_cd">%1$s님에게 친구 요청 보내기</string>
+    <string name="chat_im_compose_action_friend">친구</string>
+    <string name="chat_im_compose_action_im_cd">%1$s님과 IM 시작</string>
+    <string name="chat_im_compose_action_offered">요청됨</string>
+    <string name="chat_im_compose_action_pending">…</string>
+    <string name="chat_im_compose_action_pending_cd">%1$s님에게 친구 요청 전송 중</string>
     <string name="chat_im_compose_clear_search_cd">주민 검색 지우기</string>
-    <string name="chat_im_compose_empty">일치하는 주민을 찾을 수 없습니다. 다른 이름을 입력하거나 주민 UUID를 붙여넣으세요.</string>
-    <string name="chat_im_compose_empty_initial">아직 친구나 주변 주민이 없습니다. 이름을 입력해 디렉터리를 검색하거나 주민 UUID를 붙여넣으세요.</string>
-    <string name="chat_im_compose_search_placeholder">친구, 주변, 디렉터리 또는 UUID 검색</string>
+    <string name="chat_im_compose_disconnected_add_friend">친구 요청을 보내려면 그리드에 연결하세요.</string>
+    <string name="chat_im_compose_empty_friends">아직 친구가 없습니다. 검색 또는 주변 탭으로 전환해 주민에게 메시지를 보내세요.</string>
+    <string name="chat_im_compose_empty_friends_filtered">일치하는 친구를 찾을 수 없습니다.</string>
+    <string name="chat_im_compose_empty_nearby">지금 주변에 아무도 없습니다.</string>
+    <string name="chat_im_compose_empty_nearby_filtered">일치하는 주변 주민을 찾을 수 없습니다.</string>
+    <string name="chat_im_compose_empty_search_no_results">그리드 디렉터리에서 일치하는 주민을 찾을 수 없습니다.</string>
+    <string name="chat_im_compose_empty_search_prompt">그리드 디렉터리를 검색하려면 2자 이상 입력하거나 주민 UUID를 붙여넣으세요.</string>
+    <string name="chat_im_compose_filter_placeholder">이름으로 필터링</string>
+    <string name="chat_im_compose_meta_friend_nearby">친구 · 주변</string>
+    <string name="chat_im_compose_meta_friend_offline">친구 · 오프라인</string>
+    <string name="chat_im_compose_meta_friend_online">친구 · 온라인</string>
+    <string name="chat_im_compose_meta_nearby_resident">주변 주민</string>
+    <string name="chat_im_compose_search_people_placeholder">주민 이름 (최소 2자)</string>
+    <string name="chat_im_compose_searching">그리드 디렉터리 검색 중…</string>
     <string name="chat_im_compose_subtitle">친구, 주변 주민을 선택하거나 그리드 디렉터리에서 검색하세요</string>
+    <string name="chat_im_compose_tab_friends">친구</string>
+    <string name="chat_im_compose_tab_nearby">주변</string>
+    <string name="chat_im_compose_tab_search">검색</string>
     <string name="chat_im_compose_title">새 메시지</string>
     <string name="chat_im_compose_uuid_source">직접 UUID</string>
     <string name="chat_im_empty_message">아직 메시지가 없습니다. 친구, 주변 주민 또는 디렉터리 주민과 새 대화를 시작하세요.</string>
@@ -258,9 +287,24 @@
     <string name="group_notice_hide">숨기기</string>
     <string name="group_notice_loading">공지 불러오는 중…</string>
     <string name="group_notice_no_subject">(제목 없음)</string>
+    <string name="group_notices_digest_banner_action">공지 열기</string>
+    <string name="group_notices_digest_banner_empty">가입한 모든 그룹의 보관된 공지와 그룹 선물을 둘러보세요.</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">공지 %1$d개 · 읽지 않음 %2$d개 · 첨부파일 %3$d개</item>
+    </plurals>
+    <string name="group_notices_digest_banner_title">그룹 공지 요약</string>
+    <string name="group_notices_digest_cached_status">캐시된 공지 표시 중</string>
+    <string name="group_notices_digest_empty">아직 그룹 공지가 없습니다. 새로고침을 눌러 그룹의 최근 공지를 불러오세요.</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">%2$d개 그룹 중 %1$d개 새로고침 중…</item>
+    </plurals>
+    <string name="group_notices_digest_title">모든 그룹 공지 (%1$d)</string>
+    <string name="group_notices_digest_unread_badge">읽지 않음</string>
+    <string name="group_notices_digest_updated_at">업데이트됨 %1$s</string>
     <string name="group_notices_empty_filter">현재 필터와 일치하는 공지가 없습니다.</string>
     <string name="group_notices_filter_attachments">첨부 파일</string>
     <string name="group_notices_filter_reset">필터 지우기</string>
+    <string name="group_notices_filter_unread">읽지 않음</string>
     <string name="group_notices_refresh_cd">그룹 공지 새로고침</string>
     <string name="group_notices_search_clear_cd">공지 검색 지우기</string>
     <string name="group_notices_search_placeholder">공지 검색…</string>
@@ -277,8 +321,14 @@
     <string name="inventory_create_menu_title">%1$s에 만들기</string>
     <string name="inventory_create_new_body_parts">새 신체 부위</string>
     <string name="inventory_create_new_clothes">새 의상</string>
+    <string name="inventory_create_new_day_cycle">새 일주기</string>
+    <string name="inventory_create_new_gesture">새 제스처</string>
     <string name="inventory_create_new_notecard">새 노트카드</string>
     <string name="inventory_create_new_script">새 스크립트</string>
+    <string name="inventory_create_new_settings">새 설정</string>
+    <string name="inventory_create_new_sky">새 하늘</string>
+    <string name="inventory_create_new_water">새 물</string>
+    <string name="inventory_create_settings_notice">\"%1$s\"을(를) 생성했습니다.</string>
     <string name="inventory_create_upload_local_asset">로컬 에셋 업로드</string>
     <string name="inventory_create_wearable_notice">\"%1$s\"을(를) 만들었습니다.</string>
     <string name="inventory_demo_filter_chip">데모</string>
@@ -561,7 +611,9 @@
     <string name="social_accounts_grid_active">%1$s · 활성</string>
     <string name="social_accounts_remove_resident_cd">%1$s 제거</string>
     <string name="social_accounts_saved_password_cd">저장된 비밀번호</string>
-    <string name="social_alt_monitor_limit_reached">부계정은 동시에 최대 2개까지 모니터링할 수 있습니다.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="other">부계정은 동시에 최대 %1$d개까지 모니터링할 수 있습니다.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">백그라운드에서 모니터링하려면 이 계정의 비밀번호를 저장하세요.</string>
     <string name="social_alt_monitor_tos_required">모니터링하기 전에 이 그리드의 서비스 약관에 동의하세요.</string>
     <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
@@ -686,6 +738,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <string name="social_chat_lure_offline_hint">이 텔레포트 제안에 응답하려면 연결하세요</string>
+    <string name="social_chat_lure_status_accepted">수락됨</string>
+    <string name="social_chat_lure_status_declined">거절됨</string>
     <plurals name="social_chat_many_typing">
         <item quantity="other">%1$s 외 %2$d명이 입력 중…</item>
     </plurals>
@@ -918,7 +973,6 @@
     <string name="social_info_new_name">새로운 이름</string>
     <string name="social_info_new_notecard_here">새로운 Notecard 여기에</string>
     <string name="social_info_no_archived_notices_returned_by">시뮬레이터에 의해 반환 된 아카이브 통지 없음.</string>
-    <string name="social_info_no_group_notices_received_during">이 세션 중에는 그룹 공지가 없습니다.</string>
     <string name="social_info_no_matching_destination_folders">일치 대상 폴더 없음.</string>
     <string name="social_info_notice_added_item">%1$s 항목을 추가했습니다.</string>
     <string name="social_info_notice_added_to_point">%1$s 항목을 %2$s에 추가했습니다.</string>
@@ -1019,11 +1073,17 @@
     <string name="social_logs_clear_cd">채팅 로그 지우기</string>
     <string name="social_logs_clear_search_cd">로그 검색 지우기</string>
     <string name="social_logs_export_open_failed">대상 파일을 열 수 없습니다.</string>
+    <string name="social_logs_ic_only_summary">(( )) 또는 [[ ]]로 감싼 OOC 줄을 미리보기 및 내보내기에서 숨김</string>
+    <string name="social_logs_ic_only_title">인캐릭터(IC)만 표시</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">이전 항목 불러오기 (%1$d개 더)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">현재 필터와 일치하는 로그 항목이 없습니다.</string>
     <string name="social_logs_no_saved_transcripts">이 계정에 저장된 채팅 기록이 아직 없습니다.</string>
+    <string name="social_logs_range_1h">최근 1시간</string>
+    <string name="social_logs_range_24h">최근 24시간</string>
+    <string name="social_logs_range_3h">최근 3시간</string>
+    <string name="social_logs_range_all">전체</string>
     <string name="social_logs_record_summary">주민 계정별로 이 기기에 비공개로 저장됩니다</string>
     <string name="social_logs_record_title">로컬 채팅, IM 및 그룹 채팅 기록</string>
     <string name="social_logs_save_text_cd">로그를 텍스트 파일로 저장</string>
@@ -1558,10 +1618,8 @@
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
-    <string name="social_voice_captions_cycle_position_cd">실시간 자막 위치 전환</string>
     <string name="social_voice_captions_display_bilingual">이중 언어</string>
     <string name="social_voice_captions_display_translated_only">번역만 표시</string>
-    <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
     <string name="social_voice_captions_error_language_unavailable">기기 내 음성 언어 팩을 사용할 수 없습니다.</string>
     <string name="social_voice_captions_error_recognizer_busy">기기 내 음성 인식기가 사용 중입니다.</string>

@@ -41,8 +41,8 @@ class SharedParticleStepCoordinator(
     private val emitterFactory: (ParticleParams) -> ParticleEmitter = { ParticleEmitter(it) },
 ) {
     private class CachedEmitter(
-        val paramsHash: Int,
-        val params: ParticleParams,
+        var paramsHash: Int,
+        var params: ParticleParams,
         val emitter: ParticleEmitter,
     )
 
@@ -215,9 +215,13 @@ class SharedParticleStepCoordinator(
                 seen += o.localId
                 val key = p.hashCode()
                 var cached = emitters[o.localId]
-                if (cached == null || cached.paramsHash != key || cached.params != p) {
+                if (cached == null) {
                     cached = CachedEmitter(key, p, emitterFactory(p))
                     emitters[o.localId] = cached
+                } else if (cached.paramsHash != key || cached.params != p) {
+                    cached.emitter.updateParams(p)
+                    cached.paramsHash = key
+                    cached.params = p
                 }
 
                 if (divisor <= 1 || d2 <= FAR_STEP_DIVISOR_DIST_SQ || (particleStepCounter + o.localId) % divisor == 0L) {

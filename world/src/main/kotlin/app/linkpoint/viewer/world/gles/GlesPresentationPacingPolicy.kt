@@ -182,6 +182,7 @@ internal fun reportGlesFramePacingAndAdpf(
         gpuExecutionNanos = measuredGpuExecutionNanos,
         swapWaitNanos = swapWaitNanos,
         isSoftwareGlRenderer = isSoftwareGlRenderer,
+        gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.ACTIVE_GPU_EXECUTION,
     )
     frameTelemetry.recordRenderLoopFrame(
         frameDurationNanos = frameResult.effectiveFrameDurationNanos,
