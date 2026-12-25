@@ -501,8 +501,8 @@ private fun TargetPickerRow(
                         .fillMaxWidth()
                         .testTag("world_target_picker_title_${entry.localId}"),
                 )
-            },
-            trailing = {
+                // Metadata can be wider than the safe pane; keep it below the title
+                // instead of competing with the weighted title for horizontal space.
                 Text(
                     text = metadata,
                     style = MaterialTheme.typography.bodySmall,

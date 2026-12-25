@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -285,4 +288,35 @@ class WorldTargetPickerSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, areaSearchClicks)
     }
+    @Test
+    fun longMetadataDoesNotCrushTargetTitleInNarrowPane() {
+        val entry = TargetPickerEntry(
+            localId = 1042L,
+            fullId = UUID.randomUUID(),
+            displayName = "Nearby scripted object",
+            isAvatar = false,
+            distanceMeters = 42f,
+            worldPos = Vec3(42f, 0f, 0f),
+            primCount = 1042,
+            isScripted = true,
+            clickAction = ClickAction.OPEN_MEDIA,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldTargetPickerSheetContent(
+                    entries = listOf(entry),
+                    selectedFilter = TargetPickerFilter.ALL,
+                    onSelectFilter = {},
+                    onSelectEntry = {},
+                    onOpenAreaSearch = {},
+                    modifier = Modifier.width(280.dp),
+                    embeddedInSheet = true,
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("world_target_picker_title_1042", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+    }
+
 }
