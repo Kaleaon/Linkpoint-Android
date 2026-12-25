@@ -71,13 +71,8 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
-import app.linkpoint.core.scene.LiveSplitWipeAvailability
-import app.linkpoint.core.scene.PhotoLookFilter
-import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
-import app.linkpoint.core.scene.StudioLightState
-import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -94,7 +89,9 @@ import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -117,9 +114,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.world.AntiAliasingMode
-import app.linkpoint.viewer.world.CameraPassthroughLens
-import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -128,7 +122,6 @@ import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
-import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
@@ -304,8 +297,12 @@ fun PhototoolsDrawer(
     onRecenterCameraPassthrough: () -> Unit = {},
     onToggleLiveLightMatch: () -> Unit = {},
     onResetArCoreAnchor: () -> Unit = {},
+    onOpenPoser: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
+    val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -435,11 +432,130 @@ fun PhototoolsDrawer(
             )
         },
         scrollableBody = false,
+        compactHeightScrollAdaptive = true,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 64.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        footer = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("phototools_pinned_capture_bar"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                if (captureMode != PhototoolsCaptureMode.VIDEO) {
+                    PhototoolsFreezeFrameAndHideHudRow(
+                        freezeFrameEnabled = freezeFrameEnabled,
+                        videoRecordingState = videoRecordingState,
+                        videoRecordingStateFlow = videoRecordingStateFlow,
+                        onToggleFreezeFrame = onToggleFreezeFrame,
+                        onHideHud = onHideHud,
+                    )
+                }
+                ThemedHudChip(
+                    label =
+                    if (stagedAvatarCount > 0) {
+                        stringResource(
+                            R.string.phototools_action_stage_avatars_count,
+                            stagedAvatarCount,
+                        )
+                    } else {
+                        stringResource(R.string.phototools_action_stage_avatars)
+                    },
+                    icon = LinkpointIcons.Avatar.NearbyGroup,
+                    checked = stagedAvatarCount > 0,
+                    accent = cs.secondary,
+                    onClick = onOpenPoser,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_stage_avatars"),
+                )
+                when (captureMode) {
+                    PhototoolsCaptureMode.PHOTO -> {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
+                        ) {
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                                ),
+                                icon = Icons.Filled.CameraAlt,
+                                active = true,
+                                onClick = { if (!capturing) onCapture2d() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_capture_2d"),
+                            )
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) {
+                                        R.string.phototools_action_stitching
+                                    } else {
+                                        R.string.phototools_action_360_pano
+                                    },
+                                ),
+                                icon = Icons.Filled.PanoramaPhotosphere,
+                                active = true,
+                                accent = cs.tertiary,
+                                onClick = { if (!capturing) onCapture360() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_capture_360"),
+                            )
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) {
+                                        R.string.snapshot_preview_capturing
+                                    } else {
+                                        R.string.phototools_action_upload_sl
+                                    },
+                                ),
+                                icon = Icons.Filled.CloudUpload,
+                                onClick = { if (!capturing) onUploadSnapshotToSl() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_upload_sl"),
+                            )
+                        }
+                    }
+
+                    PhototoolsCaptureMode.LENS -> {
+                        ThemedHudChip(
+                            label = stringResource(R.string.phototools_lens_capture),
+                            icon = Icons.Filled.DocumentScanner,
+                            active = true,
+                            accent = cs.primary,
+                            enabled = !capturing,
+                            onClick = { if (!capturing) onOpenVisualLens() },
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_lens_capture"),
+                        )
+                    }
+
+                    PhototoolsCaptureMode.VIDEO -> {
+                        PhototoolsVideoCaptureBarRow(
+                            videoRecordingSupported = videoRecordingSupported,
+                            videoRecordingState = videoRecordingState,
+                            videoRecordingStateFlow = videoRecordingStateFlow,
+                            onStartVideoRecording = onStartVideoRecording,
+                            onStopVideoRecording = onStopVideoRecording,
+                            onArmReplayBuffer = onArmReplayBuffer,
+                            onDisarmReplayBuffer = onDisarmReplayBuffer,
+                            onSaveReplayClip = onSaveReplayClip,
+                            onHideHud = onHideHud,
+                        )
+                    }
+                }
+            }
+        },
         modifier = modifier.testTag("phototools_drawer"),
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val tabEntries = availableTabs.mapIndexed { idx, tab ->
             val tabLabel = when (tab) {
                 PhototoolsTab.CAPTURE -> stringResource(R.string.world_phototools_tab_capture)
@@ -467,8 +583,15 @@ fun PhototoolsDrawer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(tabScrollState)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(tabScrollState)
+                    },
+                )
                 .testTag("phototools_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -570,103 +693,6 @@ fun PhototoolsDrawer(
                 }
             }
             Spacer(Modifier.height(4.dp))
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("phototools_pinned_capture_bar"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHorizontalDivider()
-            if (captureMode != PhototoolsCaptureMode.VIDEO) {
-                PhototoolsFreezeFrameAndHideHudRow(
-                    freezeFrameEnabled = freezeFrameEnabled,
-                    videoRecordingState = videoRecordingState,
-                    videoRecordingStateFlow = videoRecordingStateFlow,
-                    onToggleFreezeFrame = onToggleFreezeFrame,
-                    onHideHud = onHideHud,
-                )
-            }
-            when (captureMode) {
-                PhototoolsCaptureMode.PHOTO -> {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                            ),
-                            icon = Icons.Filled.CameraAlt,
-                            active = true,
-                            onClick = { if (!capturing) onCapture2d() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_2d"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.phototools_action_stitching
-                                } else {
-                                    R.string.phototools_action_360_pano
-                                },
-                            ),
-                            icon = Icons.Filled.PanoramaPhotosphere,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { if (!capturing) onCapture360() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_360"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.snapshot_preview_capturing
-                                } else {
-                                    R.string.phototools_action_upload_sl
-                                },
-                            ),
-                            icon = Icons.Filled.CloudUpload,
-                            onClick = { if (!capturing) onUploadSnapshotToSl() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_upload_sl"),
-                        )
-                    }
-                }
-
-                PhototoolsCaptureMode.LENS -> {
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_lens_capture),
-                        icon = Icons.Filled.DocumentScanner,
-                        active = true,
-                        accent = cs.primary,
-                        enabled = !capturing,
-                        onClick = { if (!capturing) onOpenVisualLens() },
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_lens_capture"),
-                    )
-                }
-
-                PhototoolsCaptureMode.VIDEO -> {
-                    PhototoolsVideoCaptureBarRow(
-                        videoRecordingSupported = videoRecordingSupported,
-                        videoRecordingState = videoRecordingState,
-                        videoRecordingStateFlow = videoRecordingStateFlow,
-                        onStartVideoRecording = onStartVideoRecording,
-                        onStopVideoRecording = onStopVideoRecording,
-                        onArmReplayBuffer = onArmReplayBuffer,
-                        onDisarmReplayBuffer = onDisarmReplayBuffer,
-                        onSaveReplayClip = onSaveReplayClip,
-                        onHideHud = onHideHud,
-                    )
-                }
-            }
         }
     }
 }
@@ -966,7 +992,7 @@ private fun PhototoolsVideoSettingsSection(
         val blockReason = activeVideoState.lastBlockReason
         if (blockReason != null) {
             Text(
-                text = blockReason.statusMessage,
+                text = stringResource(blockReason.labelRes()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
                 modifier = Modifier

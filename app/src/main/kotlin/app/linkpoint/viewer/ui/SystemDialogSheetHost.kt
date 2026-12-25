@@ -262,7 +262,7 @@ fun AutoPilotFloatingChip(
         shape = LocalLinkpointLook.current.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -1712,6 +1712,8 @@ private fun ScriptDialogSheetContent(
                 sent
             },
         )
+        val objectFallback = stringResource(R.string.system_dialog_object_fallback)
+        val residentFallback = stringResource(R.string.notif_fallback_resident)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -1723,7 +1725,7 @@ private fun ScriptDialogSheetContent(
                         if (objectMuted) {
                             session.unmuteEntity(dialog.objectId, dialog.objectName)
                         } else {
-                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
+                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { objectFallback }, isObject = true)
                         }
                     }
                 },
@@ -1750,7 +1752,7 @@ private fun ScriptDialogSheetContent(
                             if (ownerMuted) {
                                 session.unmuteEntity(ownerId, dialog.ownerName)
                             } else {
-                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
+                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { residentFallback }, isObject = false)
                             }
                         }
                     },

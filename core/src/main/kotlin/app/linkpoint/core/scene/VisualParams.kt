@@ -41,8 +41,33 @@ data class ClassicVertexMorphWeights(
             abs(jowls) <= EPSILON &&
             abs(upperChinCleft) <= EPSILON
 
+    /** Write all seven morph weights into [out] in canonical Filament `MorphTargetBuffer` target order. */
+    fun writeToFloatArray(out: FloatArray) {
+        require(out.size >= TARGET_COUNT) {
+            "Morph weight output array too small: ${out.size} < $TARGET_COUNT"
+        }
+        out[TARGET_EYELASH_LENGTH] = eyelashLength
+        out[TARGET_EYE_POP] = eyePop
+        out[TARGET_EAR_ANGLE] = earAngle
+        out[TARGET_ATTACHED_EARLOBES] = attachedEarlobes
+        out[TARGET_CHIN_CLEFT] = chinCleft
+        out[TARGET_JOWLS] = jowls
+        out[TARGET_UPPER_CHIN_CLEFT] = upperChinCleft
+    }
+
+    /** Return a new 7-element [FloatArray] containing all morph weights in canonical target order. */
+    fun toFloatArray(): FloatArray = FloatArray(TARGET_COUNT).also(::writeToFloatArray)
+
     companion object {
         const val EPSILON = 1e-6f
+        const val TARGET_COUNT = 7
+        const val TARGET_EYELASH_LENGTH = 0
+        const val TARGET_EYE_POP = 1
+        const val TARGET_EAR_ANGLE = 2
+        const val TARGET_ATTACHED_EARLOBES = 3
+        const val TARGET_CHIN_CLEFT = 4
+        const val TARGET_JOWLS = 5
+        const val TARGET_UPPER_CHIN_CLEFT = 6
         val NEUTRAL = ClassicVertexMorphWeights()
     }
 }
@@ -69,6 +94,8 @@ data class AvatarShapeMorph(
     val shapeHoverZ: Float = 0f,
     /** Decoded classic system-avatar vertex morph weights for facial sliders without skeletal/volume deltas. */
     val vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    /** Decoded 6-channel spring-mass avatar body physics profile (`WearableType.PHYSICS`, ids 10000..10032). */
+    val physicsProfile: AvatarPhysicsProfile = AvatarPhysicsProfile.INACTIVE,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -480,15 +507,58 @@ object VisualParams {
             nonShapeSlider(921, "Tint Red", "Skirt Tint", 1.00f, WearableType.SKIRT),
             nonShapeSlider(922, "Tint Green", "Skirt Tint", 1.00f, WearableType.SKIRT),
             nonShapeSlider(923, "Tint Blue", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            // Physics
-            nonShapeSlider(10000, "Breast Mass", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10001, "Breast Gravity", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10002, "Breast Drag", "Physics", 0.10f, WearableType.PHYSICS),
-            nonShapeSlider(10003, "Breast Bounce", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10018, "Butt Mass", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10021, "Butt Bounce", "Physics", 0.00f, WearableType.PHYSICS),
+            // Physics — all 33 WearableType.PHYSICS parameters (ids 10000..10032, wire indices 214..246)
+            // Group 1: Breast Bounce (7 sliders, female-only)
+            nonShapeSlider(10000, "Breast Mass", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10001, "Breast Gravity", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10002, "Breast Drag", PHYSICS_CAT_BREAST_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10003, "Breast Bounce", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10004, "Breast Spring", PHYSICS_CAT_BREAST_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10005, "Breast Gain", PHYSICS_CAT_BREAST_BOUNCE, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10006, "Breast Damping", PHYSICS_CAT_BREAST_BOUNCE, 0.20f, WearableType.PHYSICS),
+            // Group 2: Breast Cleavage & Sway (8 sliders, female-only)
+            nonShapeSlider(10007, "Breast Cleavage", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10008, "Breast Cleavage Spring", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10009, "Breast Cleavage Gain", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10010, "Breast Cleavage Damping", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.20f, WearableType.PHYSICS),
+            nonShapeSlider(10029, "Breast Sway", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10030, "Breast Sway Spring", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10031, "Breast Sway Gain", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10032, "Breast Sway Damping", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.20f, WearableType.PHYSICS),
+            // Group 3: Belly Bounce (7 sliders, unisex)
+            nonShapeSlider(10011, "Belly Mass", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10012, "Belly Gravity", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10013, "Belly Drag", PHYSICS_CAT_BELLY_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10014, "Belly Bounce", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10015, "Belly Spring", PHYSICS_CAT_BELLY_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10016, "Belly Gain", PHYSICS_CAT_BELLY_BOUNCE, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10017, "Belly Damping", PHYSICS_CAT_BELLY_BOUNCE, 0.20f, WearableType.PHYSICS),
+            // Group 4: Butt Bounce & Sway (11 sliders, unisex)
+            nonShapeSlider(10018, "Butt Mass", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10019, "Butt Gravity", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10020, "Butt Drag", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10021, "Butt Bounce", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10022, "Butt Bounce Spring", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10023, "Butt Bounce Gain", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10024, "Butt Bounce Damping", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.20f, WearableType.PHYSICS),
+            nonShapeSlider(10025, "Butt Sway", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10026, "Butt Sway Spring", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10027, "Butt Sway Gain", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10028, "Butt Sway Damping", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.20f, WearableType.PHYSICS),
         )
     }
+
+    const val PHYSICS_CAT_BREAST_BOUNCE = "Breast Bounce"
+    const val PHYSICS_CAT_BREAST_CLEAVAGE_SWAY = "Breast Cleavage & Sway"
+    const val PHYSICS_CAT_BELLY_BOUNCE = "Belly Bounce"
+    const val PHYSICS_CAT_BUTT_BOUNCE_SWAY = "Butt Bounce & Sway"
+
+    val PHYSICS_CATEGORIES: List<String> = listOf(
+        PHYSICS_CAT_BREAST_BOUNCE,
+        PHYSICS_CAT_BREAST_CLEAVAGE_SWAY,
+        PHYSICS_CAT_BELLY_BOUNCE,
+        PHYSICS_CAT_BUTT_BOUNCE_SWAY,
+    )
 
     /** Combined catalog of all curated sliders across every supported wearable type. */
     val ALL_SLIDERS: List<ShapeSliderSpec> by lazy {
@@ -849,6 +919,7 @@ object VisualParams {
         }
 
         val vertexMorphs = decodeClassicVertexMorphs(visualParams, tbl)
+        val physicsProfile = decodePhysicsProfile(visualParams, isMale, tbl)
 
         return AvatarShapeMorph(
             jointScales = scales,
@@ -857,7 +928,107 @@ object VisualParams {
             hasVisualParams = true,
             shapeHoverZ = hoverHeightZ(visualParams),
             vertexMorphs = vertexMorphs,
+            physicsProfile = physicsProfile,
         )
+    }
+
+    /**
+     * Decode all 33 `WearableType.PHYSICS` visual parameters (`10000`–`10032`, wire indices
+     * `214`–`246`) into a 6-channel [AvatarPhysicsProfile]. Male avatars ignore female-only
+     * breast channels while preserving wire bytes untouched.
+     */
+    fun decodePhysicsProfile(visualParams: ByteArray): AvatarPhysicsProfile {
+        if (visualParams.isEmpty()) return AvatarPhysicsProfile.INACTIVE
+        val tbl = table
+        return decodePhysicsProfile(visualParams, isMaleAvatar(visualParams), tbl)
+    }
+
+    private fun decodePhysicsProfile(
+        visualParams: ByteArray,
+        isMale: Boolean,
+        tbl: CompiledShapeTable,
+    ): AvatarPhysicsProfile {
+        fun param(id: Int, fallback: Float): Float {
+            val wp = tbl.wireParamById[id] ?: return fallback
+            if (!matchesSex(wp.sex, isMale)) return wp.default
+            if (wp.wireIndex !in visualParams.indices) return wp.default
+            return wireWeight(visualParams, wp)
+        }
+
+        val breastMass = param(10000, 0.1f)
+        val breastGravity = param(10001, 0.0f)
+        val breastDrag = param(10002, 1.0f)
+
+        val breastBounce = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10003, 0.0f),
+            spring = param(10004, 10.0f),
+            gain = param(10005, 10.0f),
+            damping = param(10006, 0.2f),
+        )
+        val breastCleavage = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10007, 0.0f),
+            spring = param(10008, 10.0f),
+            gain = param(10009, 10.0f),
+            damping = param(10010, 0.2f),
+        )
+        val breastSway = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10029, 0.0f),
+            spring = param(10030, 10.0f),
+            gain = param(10031, 10.0f),
+            damping = param(10032, 0.2f),
+        )
+
+        val bellyBounce = AvatarPhysicsChannelParams(
+            mass = param(10011, 0.1f),
+            gravity = param(10012, 0.0f),
+            drag = param(10013, 1.0f),
+            maxEffect = param(10014, 0.0f),
+            spring = param(10015, 10.0f),
+            gain = param(10016, 10.0f),
+            damping = param(10017, 0.2f),
+        )
+
+        val buttMass = param(10018, 0.1f)
+        val buttGravity = param(10019, 0.0f)
+        val buttDrag = param(10020, 1.0f)
+
+        val buttBounce = AvatarPhysicsChannelParams(
+            mass = buttMass,
+            gravity = buttGravity,
+            drag = buttDrag,
+            maxEffect = param(10021, 0.0f),
+            spring = param(10022, 10.0f),
+            gain = param(10023, 10.0f),
+            damping = param(10024, 0.2f),
+        )
+        val buttSway = AvatarPhysicsChannelParams(
+            mass = buttMass,
+            gravity = buttGravity,
+            drag = buttDrag,
+            maxEffect = param(10025, 0.0f),
+            spring = param(10026, 10.0f),
+            gain = param(10027, 10.0f),
+            damping = param(10028, 0.2f),
+        )
+
+        val profile = AvatarPhysicsProfile(
+            breastBounce = breastBounce,
+            breastCleavage = breastCleavage,
+            breastSway = breastSway,
+            bellyBounce = bellyBounce,
+            buttBounce = buttBounce,
+            buttSway = buttSway,
+        )
+        return if (profile.isActive) profile else AvatarPhysicsProfile.INACTIVE
     }
 
     private fun decodeClassicVertexMorphs(

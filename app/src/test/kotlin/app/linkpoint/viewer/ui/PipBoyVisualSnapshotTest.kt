@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -105,6 +106,8 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyWorldMapScreen",
         "compactPhone360dpPipBoyWorldMapScreenManualLight",
         "compactPhone360dpPipBoyWorldPerformanceMonitorOverlay",
+        "compactPhone360dpPipBoyWorldRadialPieMenu",
+        "compactPhone360dpPipBoyWorldRadialPieMenuManualLight",
         "compactPhone360dpPipBoyWorldStatsAndPerformanceOverlay",
         "compactPhone360dpPipBoyWorldTouchCockpit",
         "tablet1024dpPipBoyInventoryTerminalSplitPane",
@@ -927,6 +930,66 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(frameCount = 6)
     }
 
+    private fun captureRadialPieMenuSnapshot(
+        palette: PaletteDef = pipBoyGreenPalette,
+        crtEffectsEnabled: Boolean = true,
+    ) {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                PipBoyDeterministicFixture(
+                    palette = palette,
+                    crtEffectsEnabled = crtEffectsEnabled,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Vault Terminal",
+                            anchorXPx = null,
+                            anchorYPx = null,
+                            slices = slices,
+                            onSelectAction = {},
+                            onMoreActions = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldRadialPieMenu() {
+        captureRadialPieMenuSnapshot(
+            palette = pipBoyGreenPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldRadialPieMenuManualLight() {
+        captureRadialPieMenuSnapshot(
+            palette = pipBoyManualPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpPipBoyWorldHud() {
@@ -1099,6 +1162,7 @@ class PipBoyVisualSnapshotTest {
                         onDisableOverlay = {},
                         initialExpanded = true,
                         nowMsOverride = FIXED_TIMESTAMP_MS,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                     )
                 }
             }
@@ -1128,6 +1192,7 @@ class PipBoyVisualSnapshotTest {
                         vramBudgetMb = 512,
                         developerMode = false,
                         onDisablePerfMonitor = {},
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                     )
                 }
             }

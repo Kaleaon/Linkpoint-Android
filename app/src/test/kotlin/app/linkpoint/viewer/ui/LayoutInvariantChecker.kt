@@ -92,12 +92,14 @@ object LayoutInvariantChecker {
         "minimap",
         "dpad",
         "joystick",
+        "world_radial_cancel_hub",
         "map_tile_",
         "pip_",
         "tooltip",
         "snackbar",
         "scrim",
         "backdrop",
+        "map_inspector_handle",
         "adaptive_rail_overflow",
     )
 
@@ -455,6 +457,123 @@ object LayoutInvariantChecker {
         return violations
     }
 
+    /**
+     * Collects layout invariant violations for a standalone surface or modal bottom sheet identified
+     * by [rootTag] (or the active semantics root when [rootTag] is null).
+     */
+    fun collectViolationsForStandaloneRoot(
+        composeRule: ComposeContentTestRule,
+        screenId: String,
+        screenDisplayName: String,
+        config: FormFactorMatrixConfig,
+        rootTag: String? = null,
+        primaryControlTags: List<String> = emptyList(),
+    ): List<LayoutInvariantViolation> {
+        val violations = mutableListOf<LayoutInvariantViolation>()
+        val cellLabel = "[screen=$screenId ($screenDisplayName), config=${config.name}, " +
+            "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
+            "posture=${config.postureKind}, fontScale=${config.fontScale}x]"
+
+        val entry = CatalogScreenEntry(
+            id = screenId,
+            displayName = screenDisplayName,
+            tier = "modal",
+            composableName = screenDisplayName,
+            primaryRootTag = rootTag ?: screenId,
+            primaryControlTags = primaryControlTags,
+            content = {},
+        )
+
+        val (rootNode, rootBounds) = if (rootTag != null) {
+            val taggedNodes = composeRule.onAllNodesWithTag(rootTag, useUnmergedTree = true).fetchSemanticsNodes()
+            if (taggedNodes.isEmpty()) {
+                violations += LayoutInvariantViolation(
+                    screenId = screenId,
+                    screenDisplayName = screenDisplayName,
+                    configName = config.name,
+                    rule = LayoutInvariantRule.STRUCTURAL,
+                    nodeDescriptor = "tag='$rootTag'",
+                    detail = "missing standalone root node '$rootTag'",
+                    cellLabel = cellLabel,
+                )
+                return violations
+            }
+            taggedNodes.first() to composeRule
+                .onAllNodesWithTag(rootTag, useUnmergedTree = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+        } else {
+            val dialogNodes = composeRule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
+            if (dialogNodes.isNotEmpty()) {
+                dialogNodes.first() to composeRule
+                    .onAllNodes(isDialog(), useUnmergedTree = true)
+                    .onFirst()
+                    .getUnclippedBoundsInRoot()
+            } else {
+                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode() to
+                    composeRule.onRoot(useUnmergedTree = true).getUnclippedBoundsInRoot()
+            }
+        }
+        val pxPerDp = if (rootBounds.width.value > 0f && rootNode.size.width > 0) {
+            rootNode.size.width / rootBounds.width.value
+        } else {
+            1f
+        }
+        if (rootBounds.width.value <= 0f || rootBounds.height.value <= 0f) {
+            violations += LayoutInvariantViolation(
+                screenId = screenId,
+                screenDisplayName = screenDisplayName,
+                configName = config.name,
+                rule = LayoutInvariantRule.COLLAPSED_NODE,
+                nodeDescriptor = "tag='${rootTag ?: screenId}'",
+                detail = "standalone root has zero bounds ($rootBounds)",
+                cellLabel = cellLabel,
+            )
+        }
+        if (rootBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            rootBounds.right.value > config.viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            violations += LayoutInvariantViolation(
+                screenId = screenId,
+                screenDisplayName = screenDisplayName,
+                configName = config.name,
+                rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                nodeDescriptor = "tag='${rootTag ?: screenId}'",
+                detail = "standalone root horizontally overflows viewport " +
+                    "(bounds=$rootBounds, viewportWidthDp=${config.viewportWidthDp})",
+                cellLabel = cellLabel,
+            )
+        }
+
+        val rootScope = TraversalScope(
+            cellLabel = cellLabel,
+            screenId = screenId,
+            screenDisplayName = screenDisplayName,
+            configName = config.name,
+            viewportWidthDp = config.viewportWidthDp,
+            viewportHeightDp = config.viewportHeightDp,
+            pxPerDp = pxPerDp,
+            primaryControlTags = primaryControlTags.toSet(),
+            activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
+            horizontalScrollViewportDp = null,
+            verticalScrollViewportDp = null,
+            inHorizontalScroll = false,
+            inVerticalScroll = false,
+            inPannableViewport = false,
+            inOverlayOptOut = false,
+            hasSatisfiedClickableAncestor = false,
+        )
+
+        walkSemanticsTree(
+            node = rootNode,
+            siblingIndex = 0,
+            scope = rootScope,
+            violations = violations,
+        )
+
+        return violations
+    }
+
     private fun walkSemanticsTree(
         node: SemanticsNode,
         siblingIndex: Int,
@@ -654,7 +773,8 @@ object LayoutInvariantChecker {
 
     /**
      * Rule: Scoped horizontal overflow and horizontal clipping against active container bounds
-     * (viewport width or enclosing split pane width).
+     * (viewport width or enclosing split pane width), plus inner horizontal clipping inside
+     * horizontal scroll containers.
      */
     private fun checkHorizontalBoundsRule(
         metrics: NodeMetrics,
@@ -811,24 +931,25 @@ object LayoutInvariantChecker {
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
-        val candidateGroups = children.mapIndexedNotNull { index, child ->
-            val group = collectSubtreeOverlapCandidates(
+        val branchCandidates = children.mapIndexedNotNull { index, child ->
+            val collected = mutableListOf<NodeMetrics>()
+            collectBranchOverlapCandidates(
                 node = child,
                 siblingIndex = index,
                 scope = scope,
-                maxDepth = 2,
+                out = collected,
             )
-            group.takeIf { it.isNotEmpty() }
+            collected.takeIf { it.isNotEmpty() }
         }
-        if (candidateGroups.size < 2) return
+        if (branchCandidates.size < 2) return
 
-        val reportedPairs = mutableSetOf<String>()
-        for (i in 0 until candidateGroups.size) {
-            val groupA = candidateGroups[i]
-            for (j in i + 1 until candidateGroups.size) {
-                val groupB = candidateGroups[j]
-                for (a in groupA) {
-                    for (b in groupB) {
+        val reportedPairs = hashSetOf<String>()
+        for (i in 0 until branchCandidates.size) {
+            val branchA = branchCandidates[i]
+            for (j in i + 1 until branchCandidates.size) {
+                val branchB = branchCandidates[j]
+                for (a in branchA) {
+                    for (b in branchB) {
                         val overlapWidthDp = minOf(a.visibleRightDp, b.visibleRightDp) -
                             maxOf(a.visibleLeftDp, b.visibleLeftDp)
                         val overlapHeightDp = minOf(a.visibleBottomDp, b.visibleBottomDp) -
@@ -854,38 +975,44 @@ object LayoutInvariantChecker {
         }
     }
 
-    private fun collectSubtreeOverlapCandidates(
+    private fun collectBranchOverlapCandidates(
         node: SemanticsNode,
         siblingIndex: Int,
         scope: TraversalScope,
-        maxDepth: Int,
-    ): List<NodeMetrics> {
+        out: MutableList<NodeMetrics>,
+    ) {
         val m = computeNodeMetrics(
             node = node,
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
         )
-        if (!m.isVisible || m.isOverlayOptOutNode) return emptyList()
-        if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
-            return listOf(m)
+        if (!m.isVisible || m.isOverlayOptOutNode) return
+        val cfg = node.config
+        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
+        ) {
+            return
         }
-        if (maxDepth <= 0 || node.children.isEmpty()) return emptyList()
-        val results = mutableListOf<NodeMetrics>()
-        node.children.forEachIndexed { childIndex, child ->
-            results += collectSubtreeOverlapCandidates(
+        if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
+            out += m
+            return
+        }
+        node.children.forEachIndexed { idx, child ->
+            collectBranchOverlapCandidates(
                 node = child,
-                siblingIndex = childIndex,
+                siblingIndex = idx,
                 scope = scope,
-                maxDepth = maxDepth - 1,
+                out = out,
             )
         }
-        return results
     }
 
     /**
      * Rule: Text visual overflow via [SemanticsActions.GetTextLayoutResult]. Distinguishes
-     * unexpected clipping from explicitly opt-in [TextOverflow.Ellipsis] labels.
+     * unexpected clipping from explicitly opt-in [TextOverflow.Ellipsis] labels, while still
+     * flagging ellipsized text on critical controls (primary controls and button/tab labels).
      */
     private fun checkTextVisualOverflowRule(
         metrics: NodeMetrics,
@@ -896,6 +1023,12 @@ object LayoutInvariantChecker {
         if (tagLower != null && TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) }) {
             return
         }
+        val parentTagLower = metrics.node.parent?.config
+            ?.getOrNull(SemanticsProperties.TestTag)
+            ?.lowercase(Locale.US)
+        if (parentTagLower != null && TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS.any { parentTagLower.contains(it) }) {
+            return
+        }
         val getTextLayoutAction = metrics.node.config
             .getOrNull(SemanticsActions.GetTextLayoutResult)
             ?.action ?: return
@@ -903,9 +1036,23 @@ object LayoutInvariantChecker {
         val populated = getTextLayoutAction.invoke(results)
         if (!populated || results.isEmpty()) return
 
+        val isCriticalControl = isCriticalControlTextNode(metrics, scope)
         for (result in results) {
-            if (!result.hasVisualOverflow) continue
             val isEllipsis = result.layoutInput.overflow == TextOverflow.Ellipsis
+            if (isEllipsis && isCriticalControl) {
+                val ellipsized = (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
+                if (ellipsized) {
+                    violations += makeViolation(
+                        scope = scope,
+                        rule = LayoutInvariantRule.TEXT_VISUAL_OVERFLOW,
+                        nodeDescriptor = metrics.descriptor,
+                        detail = "critical control text ellipsized on ${metrics.descriptor} " +
+                            "(overflow=${result.layoutInput.overflow}, lineCount=${result.lineCount})",
+                    )
+                    return
+                }
+            }
+            if (!result.hasVisualOverflow) continue
 
             val maxLineRightPx = (0 until result.lineCount)
                 .maxOfOrNull { line -> result.getLineRight(line) } ?: 0f
@@ -952,6 +1099,53 @@ object LayoutInvariantChecker {
             )
             return
         }
+    }
+
+    private fun isCriticalControlTextNode(
+        metrics: NodeMetrics,
+        scope: TraversalScope,
+    ): Boolean {
+        val node = metrics.node
+        if (metrics.hasEditableText || node.parent?.config?.contains(SemanticsProperties.EditableText) == true) {
+            return false
+        }
+        val rawText = node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString(" ") { it.text }
+            ?.trim()
+            .orEmpty()
+        if (rawText.isEmpty() ||
+            UUID_TOKEN_REGEX.matches(rawText) ||
+            rawText.startsWith("http://") ||
+            rawText.startsWith("https://") ||
+            rawText.contains(" · ") ||
+            rawText.contains(" (")
+        ) {
+            return false
+        }
+        if (metrics.isPrimaryControl) return true
+        val ancestors = generateSequence(node.parent) { it.parent }.take(3).toList()
+        if (ancestors.any { it.config.contains(SemanticsProperties.EditableText) }) return false
+        for (ancestor in ancestors) {
+            val ancestorTag = ancestor.config.getOrNull(SemanticsProperties.TestTag)
+            if (ancestorTag != null && ancestorTag in scope.primaryControlTags) {
+                return true
+            }
+        }
+        val ownRole = node.config.getOrNull(SemanticsProperties.Role)
+        if (ownRole == Role.Tab || ownRole == Role.Button) return true
+        for (ancestor in ancestors) {
+            val ancestorRole = ancestor.config.getOrNull(SemanticsProperties.Role)
+            if (ancestorRole == Role.Tab) return true
+            if (ancestorRole == Role.Button) {
+                // Flag single-label buttons, but allow multi-text clickable cards/list rows
+                // (e.g., title + secondary description subtitle) to ellipsize descriptions.
+                val textChildCount = ancestor.children.count { child ->
+                    !child.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()
+                }
+                return textChildCount <= 1
+            }
+        }
+        return false
     }
 
     /**
@@ -1085,8 +1279,10 @@ object LayoutInvariantChecker {
             visibleBounds.width > 0f && visibleBounds.height > 0f
 
         val tagLower = nodeTag?.lowercase(Locale.US)
-        val isOverlayOptOutNode = tagLower != null &&
-            OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) }
+        val contentDescs = nodeConfig.getOrNull(SemanticsProperties.ContentDescription)
+        val isModalScrim = contentDescs?.any { it.equals("Close sheet", ignoreCase = true) } == true
+        val isOverlayOptOutNode = isModalScrim ||
+            (tagLower != null && OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) })
 
         return NodeMetrics(
             node = node,

@@ -1,0 +1,908 @@
+package app.linkpoint.viewer.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.StarterAvatarCategory
+import app.linkpoint.core.model.StarterOutfitEntry
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.UUID
+import androidx.compose.foundation.lazy.grid.items as gridItems
+
+internal const val STARTER_PREFETCH_BATCH_SIZE = 12
+private const val STARTER_GRID_ITEM_KEY_PREFIX = "starter_"
+
+/**
+ * Selects the next batch of unloaded starter avatar folders to prefetch, prioritizing
+ * [starterOutfitsRootId], then currently visible starter folder IDs, then remaining
+ * filtered starter folder IDs up to [batchSize], while deduplicating and skipping
+ * already-loaded or previously failed folders.
+ */
+internal fun selectStarterFoldersToPrefetch(
+    starterOutfitsRootId: UUID?,
+    visibleStarterFolderIds: Collection<UUID>,
+    filteredStarterFolderIds: Collection<UUID>,
+    loadedFolderIds: Set<UUID>,
+    failedFolderIds: Set<UUID> = emptySet(),
+    batchSize: Int = STARTER_PREFETCH_BATCH_SIZE,
+): List<UUID> {
+    if (batchSize <= 0) return emptyList()
+    val result = ArrayList<UUID>(batchSize)
+    val seen = HashSet<UUID>(batchSize)
+    fun tryAdd(folderId: UUID?): Boolean {
+        if (folderId == null) return false
+        if (folderId in loadedFolderIds || folderId in failedFolderIds) return false
+        if (!seen.add(folderId)) return false
+        val _ = result.add(folderId)
+        return result.size >= batchSize
+    }
+    if (tryAdd(starterOutfitsRootId)) return result
+    for (folderId in visibleStarterFolderIds) {
+        if (tryAdd(folderId)) return result
+    }
+    for (folderId in filteredStarterFolderIds) {
+        if (tryAdd(folderId)) return result
+    }
+    return result
+}
+
+private fun parseStarterGridItemKey(key: Any): UUID? {
+    val raw = key as? String ?: return null
+    if (!raw.startsWith(STARTER_GRID_ITEM_KEY_PREFIX)) return null
+    return runCatching {
+        UUID.fromString(raw.removePrefix(STARTER_GRID_ITEM_KEY_PREFIX))
+    }.getOrNull()
+}
+
+/**
+ * Pure filter helper for starter avatar entries projected from `Library/Clothing/Initial Outfits`.
+ */
+internal fun filterStarterOutfits(
+    entries: List<StarterOutfitEntry>,
+    query: String,
+    selectedCategory: StarterAvatarCategory?,
+): List<StarterOutfitEntry> {
+    val trimmed = query.trim().lowercase(Locale.US)
+    return entries.filter { entry ->
+        val matchesCategory = selectedCategory == null || entry.category == selectedCategory
+        val matchesQuery =
+            trimmed.isEmpty() ||
+                entry.folder.name.lowercase(Locale.US).contains(trimmed) ||
+                entry.categoryLabel.lowercase(Locale.US).contains(trimmed)
+        matchesCategory && matchesQuery
+    }
+}
+
+/**
+ * Dismissible first-session onboarding banner displayed at the top of Outfits when the resident
+ * has no saved outfits yet, offering a direct path into the `Starters` sub-view.
+ */
+@Composable
+internal fun OutfitsStarterOnboardingBanner(
+    onChooseStarterAvatar: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("outfits_starter_onboarding_banner"),
+        accentBarColor = cs.primary,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Avatar.Outfit,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.outfits_starter_banner_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.outfits_starter_banner_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("outfits_starter_banner_dismiss"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.outfits_starter_banner_dismiss_cd),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            ThemedButton(
+                onClick = onChooseStarterAvatar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_starter_banner_cta"),
+            ) {
+                Text(stringResource(R.string.outfits_choose_starter_avatar))
+            }
+        }
+    }
+}
+
+/**
+ * Native Starter Avatars picker backed by read-only `Library/Clothing/Initial Outfits` folders.
+ * Fetches Library folder contents on demand with bounded concurrency and equips via
+ * `ViewerSessionOutfitAppearanceHandler.wearOutfitFolderResult`.
+ */
+@Composable
+internal fun OutfitsStartersSubView(
+    host: ViewerHost,
+    outfitsSnapshot: OutfitsInventorySnapshot,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    busyOutfitId: UUID?,
+    status: OutfitStatusMessage?,
+    onStatus: (OutfitStatusMessage) -> Unit,
+    onWearStarter: (InventoryFolder) -> Unit,
+    fetchInventoryFolders: suspend (List<UUID>) -> Unit = host.session::fetchInventoryFolders,
+) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
+
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    var loadingLibrary by remember { mutableStateOf(false) }
+    var failedStarterFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    val gridState = rememberLazyGridState()
+    val visibleStarterFolderIds by remember(gridState) {
+        derivedStateOf {
+            gridState.layoutInfo.visibleItemsInfo.mapNotNull { itemInfo ->
+                parseStarterGridItemKey(itemInfo.key)
+            }
+        }
+    }
+
+    val selectedCategory = remember(selectedCategoryName) {
+        selectedCategoryName?.let { name ->
+            StarterAvatarCategory.entries.firstOrNull { it.name == name }
+        }
+    }
+    val starterEntries = outfitsSnapshot.starterOutfitFolders
+    val hasOtherCategory = remember(starterEntries) {
+        starterEntries.any { it.category == StarterAvatarCategory.OTHER }
+    }
+    val effectiveCategory = if (selectedCategory == StarterAvatarCategory.OTHER && !hasOtherCategory) {
+        null
+    } else {
+        selectedCategory
+    }
+    val filteredEntries = remember(starterEntries, searchQuery, effectiveCategory) {
+        filterStarterOutfits(
+            entries = starterEntries,
+            query = searchQuery,
+            selectedCategory = effectiveCategory,
+        )
+    }
+    val filteredEntryIds = remember(filteredEntries) {
+        filteredEntries.map { it.folder.id }
+    }
+    val isFilterActive = searchQuery.isNotBlank() || effectiveCategory != null
+    val loadFailedMsg = stringResource(R.string.outfits_starters_load_failed)
+
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            failedStarterFolderIds = emptySet()
+        }
+    }
+
+    // On-demand Library fetch when the user enters, scrolls, or filters the Starters sub-view
+    // (never at login). Uses ViewerSession.fetchInventoryFolders which enforces bounded concurrency.
+    LaunchedEffect(
+        isConnected,
+        outfitsSnapshot.starterOutfitsRootId,
+        outfitsSnapshot.loadedStarterFolderIds,
+        filteredEntryIds,
+        visibleStarterFolderIds,
+    ) {
+        val invNow = host.session.inventory.value
+        val loadedNow = outfitsSnapshot.loadedStarterFolderIds + invNow.loaded
+        val clearedFailed = failedStarterFolderIds.filter { it in loadedNow }
+        if (clearedFailed.isNotEmpty()) {
+            failedStarterFolderIds = failedStarterFolderIds - clearedFailed.toSet()
+        }
+        if (!isConnected) return@LaunchedEffect
+        val toFetch = selectStarterFoldersToPrefetch(
+            starterOutfitsRootId = outfitsSnapshot.starterOutfitsRootId,
+            visibleStarterFolderIds = visibleStarterFolderIds,
+            filteredStarterFolderIds = filteredEntryIds,
+            loadedFolderIds = loadedNow,
+            failedFolderIds = failedStarterFolderIds,
+        )
+        if (toFetch.isEmpty()) return@LaunchedEffect
+        loadingLibrary = true
+        try {
+            val err = executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
+                fetchInventoryFolders(toFetch)
+            }
+            if (err != null) {
+                failedStarterFolderIds = failedStarterFolderIds + toFetch
+                onStatus(OutfitStatusMessage(err, isError = true))
+            } else {
+                val loadedAfter = host.session.inventory.value.loaded
+                val missingAfterFetch = toFetch.filterNot {
+                    it in loadedAfter || it in outfitsSnapshot.loadedStarterFolderIds
+                }
+                if (missingAfterFetch.isNotEmpty()) {
+                    failedStarterFolderIds = failedStarterFolderIds + missingAfterFetch
+                }
+            }
+        } finally {
+            loadingLibrary = false
+        }
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = 156.dp),
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .testTag("starters_content_grid"),
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            outfitsReconnectingBannerItem(isConnected)
+
+            if (status != null) {
+                item(key = "starters_status_banner_item", span = { GridItemSpan(maxLineSpan) }) {
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("starters_status_banner"),
+                        accentBarColor = if (status.isError) cs.error else cs.primary,
+                    ) {
+                        Text(
+                            text = status.text,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (status.isError) cs.error else cs.primary,
+                            modifier = Modifier.then(
+                                if (status.isError) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+
+            item(key = "starters_search_bar", span = { GridItemSpan(maxLineSpan) }) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.outfits_starters_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("starters_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.outfits_starters_search_clear_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("starters_search_field"),
+                )
+            }
+
+            item(key = "starters_category_chips", span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("starters_category_chips_row"),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val categories: List<Pair<StarterAvatarCategory?, Int>> = buildList {
+                        val _ = add(null to R.string.outfits_starters_category_all)
+                        val _ = add(StarterAvatarCategory.MESH to R.string.outfits_starters_category_mesh)
+                        val _ = add(StarterAvatarCategory.CLASSIC to R.string.outfits_starters_category_classic)
+                        val _ = add(StarterAvatarCategory.FANTASY to R.string.outfits_starters_category_fantasy)
+                        if (hasOtherCategory) {
+                            val _ = add(StarterAvatarCategory.OTHER to R.string.outfits_starters_category_other)
+                        }
+                    }
+                    for ((cat, labelRes) in categories) {
+                        val chipKey = cat?.name?.lowercase(Locale.US) ?: "all"
+                        val isSelected = effectiveCategory == cat
+                        ThemedHudChip(
+                            label = stringResource(labelRes),
+                            active = isSelected,
+                            onClick = { selectedCategoryName = cat?.name },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("starters_category_chip_$chipKey"),
+                        )
+                    }
+                }
+            }
+
+            item(key = "starters_section_header", span = { GridItemSpan(maxLineSpan) }) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val title = if (isFilterActive) {
+                            stringResource(
+                                R.string.outfits_starters_section_title_filtered,
+                                filteredEntries.size,
+                                starterEntries.size,
+                            )
+                        } else {
+                            stringResource(R.string.outfits_starters_section_title, starterEntries.size)
+                        }
+                        ThemedSectionTitle(
+                            title = title,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("starters_section_title"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(
+                                if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
+                            ),
+                            icon = if (gridViewMode) LinkpointIcons.Layout.ListRows else LinkpointIcons.Nav.TilesGrid,
+                            accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
+                            onClick = { gridViewMode = !gridViewMode },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("starters_view_mode_toggle"),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.outfits_starters_helper_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    if (loadingLibrary) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                            modifier = Modifier.linkpointPoliteStatus(
+                                stringResource(R.string.outfits_starters_loading),
+                                mergeDescendants = true,
+                            ),
+                        ) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Text(
+                                text = stringResource(R.string.outfits_starters_loading),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (filteredEntries.isEmpty() && !loadingLibrary) {
+                item(key = "starters_empty_state", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = densityTokens.sectionSpacing)
+                            .testTag("starters_empty_state"),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when {
+                                    isFilterActive && starterEntries.isNotEmpty() -> R.string.outfits_starters_empty_filtered
+                                    !isConnected && starterEntries.isEmpty() -> R.string.outfits_starters_empty_disconnected
+                                    else -> R.string.outfits_starters_empty_library
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        if (isFilterActive && starterEntries.isNotEmpty()) {
+                            ThemedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    selectedCategoryName = null
+                                },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("starters_clear_filters_button"),
+                            ) {
+                                Text(stringResource(R.string.outfits_starters_clear_filters))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (gridViewMode) {
+                gridItems(filteredEntries, key = { "$STARTER_GRID_ITEM_KEY_PREFIX${it.folder.id}" }) { entry ->
+                    val folderId = entry.folder.id
+                    val folderItems = outfitsSnapshot.starterOutfitFolderItems[folderId]
+                    val itemCount = if (folderId in outfitsSnapshot.loadedStarterFolderIds) {
+                        folderItems.orEmpty().count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                    } else {
+                        null
+                    }
+                    StarterAvatarCard(
+                        host = host,
+                        entry = entry,
+                        folderItems = folderItems.orEmpty(),
+                        itemCount = itemCount,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = busyOutfitId == folderId,
+                        gridMode = true,
+                        onWear = { onWearStarter(entry.folder) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                gridItems(
+                    filteredEntries,
+                    key = { "$STARTER_GRID_ITEM_KEY_PREFIX${it.folder.id}" },
+                    span = { GridItemSpan(maxLineSpan) },
+                ) { entry ->
+                    val folderId = entry.folder.id
+                    val folderItems = outfitsSnapshot.starterOutfitFolderItems[folderId]
+                    val itemCount = if (folderId in outfitsSnapshot.loadedStarterFolderIds) {
+                        folderItems.orEmpty().count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                    } else {
+                        null
+                    }
+                    StarterAvatarCard(
+                        host = host,
+                        entry = entry,
+                        folderItems = folderItems.orEmpty(),
+                        itemCount = itemCount,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = busyOutfitId == folderId,
+                        gridMode = false,
+                        onWear = { onWearStarter(entry.folder) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterAvatarCard(
+    host: ViewerHost,
+    entry: StarterOutfitEntry,
+    folderItems: List<InventoryItem>,
+    itemCount: Int?,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    isThisStarterBusy: Boolean,
+    gridMode: Boolean,
+    onWear: () -> Unit,
+    modifier: Modifier = Modifier,
+    fetchRemoteTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val folder = entry.folder
+    val categoryDisplay = starterCategoryDisplayLabel(entry)
+    val metadataText = if (itemCount != null) {
+        val itemsLabel = pluralStringResource(
+            R.plurals.world_outfit_lookbook_item_count,
+            itemCount,
+            itemCount,
+        )
+        stringResource(R.string.outfits_starters_meta_category_items, categoryDisplay, itemsLabel)
+    } else {
+        categoryDisplay
+    }
+    val remoteTextureId = remember(folder.id, folder.thumbnailId, folderItems) {
+        resolveStarterRemoteTextureId(folder, folderItems)
+    }
+    val thumbnailBitmap by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = folder.id,
+        key2 = remoteTextureId,
+    ) {
+        if (remoteTextureId == null) {
+            value = null
+            return@produceState
+        }
+        value = try {
+            val tex = fetchRemoteTexture(remoteTextureId) ?: return@produceState
+            withContext(Dispatchers.Default) {
+                textureDataToThumbnailBitmap(tex)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    DisposableEffect(thumbnailBitmap) {
+        val current = thumbnailBitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
+    }
+    val imageBitmap = remember(thumbnailBitmap) {
+        thumbnailBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+    }
+
+    ThemedCard(
+        modifier = modifier.testTag("starter_card_${folder.id}"),
+        border = if (isThisStarterBusy) {
+            look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth())
+        } else {
+            null
+        },
+        accentBarColor = if (isThisStarterBusy) cs.primary else null,
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
+    ) {
+        if (gridMode) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                StarterAvatarThumbnailBox(
+                    folder = folder,
+                    categoryDisplay = categoryDisplay,
+                    imageBitmap = imageBitmap,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
+                        Text(
+                            text = folder.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_name_${folder.id}"),
+                        )
+                        Text(
+                            text = metadataText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                        )
+                    }
+                    StarterAvatarWearButton(
+                        folderId = folder.id,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isThisStarterBusy = isThisStarterBusy,
+                        onWear = onWear,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(densityTokens.cardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                StarterAvatarThumbnailBox(
+                    folder = folder,
+                    categoryDisplay = categoryDisplay,
+                    imageBitmap = imageBitmap,
+                    modifier = Modifier.size(64.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("starter_name_${folder.id}"),
+                    )
+                    Text(
+                        text = metadataText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("starter_meta_${folder.id}"),
+                    )
+                }
+                StarterAvatarWearButton(
+                    folderId = folder.id,
+                    isConnected = isConnected,
+                    isOutfitMutationBusy = isOutfitMutationBusy,
+                    isThisStarterBusy = isThisStarterBusy,
+                    onWear = onWear,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterAvatarThumbnailBox(
+    folder: InventoryFolder,
+    categoryDisplay: String,
+    imageBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(cs.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = folder.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("starter_thumb_image_${folder.id}"),
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                modifier = Modifier
+                    .padding(look.densityTokens.compactSpacing)
+                    .testTag("starter_thumb_fallback_${folder.id}"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Avatar.Outfit,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp),
+                )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = categoryDisplay,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarterAvatarWearButton(
+    folderId: UUID,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    isThisStarterBusy: Boolean,
+    onWear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedButton(
+        onClick = onWear,
+        enabled = isConnected && !isOutfitMutationBusy && !isThisStarterBusy,
+        variant = if (isThisStarterBusy) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("starter_wear_$folderId"),
+    ) {
+        if (isThisStarterBusy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                modifier = Modifier.testTag("starter_equipping_$folderId"),
+            ) {
+                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                Text(stringResource(R.string.outfits_starters_equipping))
+            }
+        } else {
+            Text(stringResource(R.string.outfits_starters_wear))
+        }
+    }
+}
+
+@Composable
+private fun starterCategoryDisplayLabel(entry: StarterOutfitEntry): String = when (entry.category) {
+    StarterAvatarCategory.MESH -> stringResource(R.string.outfits_starters_category_mesh)
+
+    StarterAvatarCategory.CLASSIC -> stringResource(R.string.outfits_starters_category_classic)
+
+    StarterAvatarCategory.FANTASY -> stringResource(R.string.outfits_starters_category_fantasy)
+
+    StarterAvatarCategory.OTHER -> entry.categoryLabel.takeIf { it.isNotBlank() && it != "Other" }
+        ?: stringResource(R.string.outfits_starters_category_other)
+}
+
+private fun resolveStarterRemoteTextureId(
+    folder: InventoryFolder,
+    folderItems: List<InventoryItem>,
+): UUID? {
+    val nullUuid = UUID(0L, 0L)
+    folder.thumbnailId?.takeUnless { it == nullUuid }?.let { return it }
+    for (item in folderItems) {
+        if (item.assetType == 0) {
+            val assetId = item.assetId?.takeUnless { it == nullUuid }
+            if (assetId != null) return assetId
+        }
+    }
+    return null
+}
+
+private fun textureDataToThumbnailBitmap(tex: TextureData): Bitmap? {
+    if (tex.width <= 0 || tex.height <= 0) return null
+    val pixelCount = tex.width * tex.height
+    val rgba = tex.levels.firstOrNull() ?: return null
+    if (rgba.size < pixelCount * 4) return null
+    val argb = IntArray(pixelCount)
+    var src = 0
+    for (i in 0 until pixelCount) {
+        val r = rgba[src++].toInt() and 0xFF
+        val g = rgba[src++].toInt() and 0xFF
+        val b = rgba[src++].toInt() and 0xFF
+        val a = rgba[src++].toInt() and 0xFF
+        argb[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+    return Bitmap.createBitmap(argb, tex.width, tex.height, Bitmap.Config.ARGB_8888)
+}

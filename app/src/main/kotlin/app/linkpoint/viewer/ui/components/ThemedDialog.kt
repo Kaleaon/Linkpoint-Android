@@ -64,7 +64,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -332,7 +331,7 @@ internal fun modalChromeTokens(
     val border: BorderStroke? = when {
         isFrostedGlass ||
             pack.look.card == CardStyle.GLOSS ||
-            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+            resolved.toolPanelChrome.frameOwnsOuterBorder -> null
 
         pack.look.card == CardStyle.BEVEL -> resolved.panelBorder
 
@@ -994,7 +993,7 @@ internal fun ThemedDialog(
                             }
                         }
 
-                    val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
+                    val decoratedModifier = baseModifier.rememberThemedChromeSurfaceDecoration(
                         pack = pack,
                         accentColor = accentColor,
                         colorScheme = cs,
@@ -1022,11 +1021,10 @@ internal fun ThemedDialog(
                                         .fillMaxWidth()
                                         .weight(1f, fill = fillMaxHeight)
                                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                                         .padding(
                                             horizontal = resolvedBodyHorizontalPad,
                                             vertical = if (pack.look.head == HeadStyle.SWEEP) {
-                                                (dialogPad + 2.dp).coerceAtMost(18.dp)
+                                                resolvedLook.lcars.dialogSweepBodyVerticalPadding
                                             } else {
                                                 dialogPad
                                             },
@@ -1100,11 +1098,22 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            content = dialogColumn,
-                        )
+                        FrostedBackdropScope(
+                            active = resolveChromeSurfaceDecorationKind(
+                                pack = pack,
+                                glassEnabled = glassEnabled,
+                            ) == ChromeSurfaceDecorationKind.FROSTED,
+                            containerTint = cs.surfaceContainerHigh,
+                            rawContentColor = resolvedContentColor,
+                            glassAlpha = 0.88f,
+                            refractionStrength = 0.95f,
+                        ) {
+                            PanelSpineContainer(
+                                spine = style.spine,
+                                accentColor = accentColor,
+                                content = dialogColumn,
+                            )
+                        }
                     }
                 }
             }

@@ -52,6 +52,41 @@ class TryOnAndOutfitStateHardeningTest {
         }
     }
 
+    private data class DecodedMultiAttachPacket(
+        val compoundMsgId: UUID,
+        val totalObjects: Int,
+        val firstDetachAll: Boolean,
+        val items: List<Pair<UUID, Int>>,
+    )
+
+    private fun decodeRezMultipleAttachmentsFromInv(body: ByteArray): DecodedMultiAttachPacket {
+        val r = WireReader(body)
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        val compoundMsgId = r.uuid()
+        val totalObjects = r.u8()
+        val firstDetachAll = r.bool()
+        val count = r.u8()
+        val items = List(count) {
+            val itemId = r.uuid()
+            val _ = r.uuid() // OwnerID
+            val attachmentPt = r.u8()
+            val _ = r.u32() // ItemFlags
+            val _ = r.u32() // GroupMask
+            val _ = r.u32() // EveryoneMask
+            val _ = r.u32() // NextOwnerMask
+            val _ = r.str1() // Name
+            val _ = r.str1() // Description
+            itemId to attachmentPt
+        }
+        return DecodedMultiAttachPacket(
+            compoundMsgId = compoundMsgId,
+            totalObjects = totalObjects,
+            firstDetachAll = firstDetachAll,
+            items = items,
+        )
+    }
+
     private fun decodeAgentSetAppearanceSerial(body: ByteArray): Long {
         val r = WireReader(body)
         val _ = r.uuid() // AgentID
@@ -1604,12 +1639,24 @@ class TryOnAndOutfitStateHardeningTest {
                         listOf(baseShirtId),
                         session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
                     )
-                    // Displaced baseline attachment was re-attached over UDP.
+                    // Displaced baseline attachment was re-attached over UDP with its saved Skull point (2) and additive flag.
+                    val multiRezPackets = sim.packets
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .map { decodeRezMultipleAttachmentsFromInv(it.second) }
                     assertTrue(
-                        "Expected attachment rez packet for restored baseline hair",
-                        sim.packets.any {
-                            it.first == Msg.RezSingleAttachmentFromInv || it.first == Msg.RezMultipleAttachmentsFromInv
-                        },
+                        "Expected RezMultipleAttachmentsFromInv packet for restored baseline hair",
+                        multiRezPackets.isNotEmpty(),
+                    )
+                    val rezzedByItemId = multiRezPackets.flatMap { it.items }.toMap()
+                    assertEquals(
+                        "Restored Skull attachment must encode point 2 with ATTACHMENT_ADD_FLAG",
+                        2 or Messages.ATTACHMENT_ADD_FLAG,
+                        rezzedByItemId[baseHairId],
+                    )
+                    assertEquals(
+                        "Fallback tracker must record Skull point 2 for restored hair",
+                        2,
+                        session.wornAttachmentTracker.fallbackPointId(baseHairId),
                     )
                     // COF links contain both restored baseline shirt and restored baseline hair, without demo shirt.
                     val cofTargetIds = session.inventory.value.items[cofId]
@@ -1917,6 +1964,318 @@ class TryOnAndOutfitStateHardeningTest {
                         listOf(unloadedShirtId),
                         session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
                     )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotPreservesHudAndMixedAttachmentPointsInSingleCompoundBatch() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val skullItemId = UUID.randomUUID()
+        val defaultItemId = UUID.randomUUID()
+        val negativePtItemId = UUID.randomUUID()
+        val highBitPtItemId = UUID.randomUUID()
+
+        fun makeAttachment(id: UUID, name: String) = InventoryItem(
+            id = id,
+            parentId = attachmentsFolderId,
+            name = name,
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val hudItem = makeAttachment(hudItemId, "HUD Center 2 Controller")
+        val skullItem = makeAttachment(skullItemId, "Baseline Hair")
+        val defaultItem = makeAttachment(defaultItemId, "Default Point Charm")
+        val negativePtItem = makeAttachment(negativePtItemId, "Negative Point Item")
+        val highBitPtItem = makeAttachment(highBitPtItemId, "High Bit Right Hand Item")
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to emptyList(),
+                                attachmentsFolderId to listOf(
+                                    hudItem,
+                                    skullItem,
+                                    defaultItem,
+                                    negativePtItem,
+                                    highBitPtItem,
+                                ),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(hudItemId, skullItemId, defaultItemId, negativePtItemId, highBitPtItemId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = linkedMapOf(
+                            hudItemId to TryOnAttachmentRecord(
+                                itemId = hudItemId,
+                                name = hudItem.name,
+                                pointId = 31,
+                                pointLabel = "HUD Center 2",
+                            ),
+                            skullItemId to TryOnAttachmentRecord(
+                                itemId = skullItemId,
+                                name = skullItem.name,
+                                pointId = 2,
+                                pointLabel = "Skull",
+                            ),
+                            defaultItemId to TryOnAttachmentRecord(
+                                itemId = defaultItemId,
+                                name = defaultItem.name,
+                                pointId = 0,
+                                pointLabel = "Default",
+                            ),
+                            negativePtItemId to TryOnAttachmentRecord(
+                                itemId = negativePtItemId,
+                                name = negativePtItem.name,
+                                pointId = -5,
+                                pointLabel = "Invalid Negative",
+                            ),
+                            highBitPtItemId to TryOnAttachmentRecord(
+                                itemId = highBitPtItemId,
+                                name = highBitPtItem.name,
+                                pointId = 17 or Messages.ATTACHMENT_ADD_FLAG,
+                                pointLabel = "Right Hand",
+                            ),
+                        ),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+                    assertTrue("Expected full revert for mixed attachments, got $result", result.isFullRevert)
+                    assertEquals(5, result.restoredAttachmentCount)
+
+                    val multiRezPackets = sim.packets
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .map { decodeRezMultipleAttachmentsFromInv(it.second) }
+                    assertTrue("Expected at least one RezMultipleAttachmentsFromInv packet", multiRezPackets.isNotEmpty())
+                    assertEquals(
+                        "All chunks must belong to a single compound batch",
+                        1,
+                        multiRezPackets.map { it.compoundMsgId }.toSet().size,
+                    )
+                    assertTrue(
+                        "Compound batch must report TotalObjects == 5",
+                        multiRezPackets.all { it.totalObjects == 5 && !it.firstDetachAll },
+                    )
+                    val rezzedByItemId = multiRezPackets.flatMap { it.items }.toMap()
+                    assertEquals(5, rezzedByItemId.size)
+                    assertEquals(31 or Messages.ATTACHMENT_ADD_FLAG, rezzedByItemId[hudItemId])
+                    assertEquals(2 or Messages.ATTACHMENT_ADD_FLAG, rezzedByItemId[skullItemId])
+                    assertEquals(0 or Messages.ATTACHMENT_ADD_FLAG, rezzedByItemId[defaultItemId])
+                    assertEquals(0 or Messages.ATTACHMENT_ADD_FLAG, rezzedByItemId[negativePtItemId])
+                    assertEquals(17 or Messages.ATTACHMENT_ADD_FLAG, rezzedByItemId[highBitPtItemId])
+
+                    assertEquals(31, session.wornAttachmentTracker.fallbackPointId(hudItemId))
+                    assertEquals(2, session.wornAttachmentTracker.fallbackPointId(skullItemId))
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(defaultItemId))
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(negativePtItemId))
+                    assertEquals(17, session.wornAttachmentTracker.fallbackPointId(highBitPtItemId))
+
+                    val cofTargetIds = session.inventory.value.items[cofId]
+                        .orEmpty()
+                        .mapNotNull { it.assetId }
+                        .toSet()
+                    assertEquals(
+                        setOf(hudItemId, skullItemId, defaultItemId, negativePtItemId, highBitPtItemId),
+                        cofTargetIds,
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotMatchesRlvaPointLockWithWireAttachmentPoint() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val skullItemId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+
+        val skullItem = InventoryItem(
+            id = skullItemId,
+            parentId = attachmentsFolderId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val hudItem = InventoryItem(
+            id = hudItemId,
+            parentId = attachmentsFolderId,
+            name = "Baseline HUD",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to emptyList(),
+                                attachmentsFolderId to listOf(skullItem, hudItem),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(skullItemId, hudItemId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = linkedMapOf(
+                            skullItemId to TryOnAttachmentRecord(
+                                itemId = skullItemId,
+                                name = skullItem.name,
+                                pointId = 2 or Messages.ATTACHMENT_ADD_FLAG,
+                                pointLabel = "Skull",
+                            ),
+                            hudItemId to TryOnAttachmentRecord(
+                                itemId = hudItemId,
+                                name = hudItem.name,
+                                pointId = 31,
+                                pointLabel = "HUD Center 2",
+                            ),
+                        ),
+                    )
+
+                    // Lock Skull attach -> Skull must be blocked with sanitized pointId=2 while HUD Center 2 restores on slot 31.
+                    val lockObjectId = UUID.randomUUID()
+                    session.rlva.enabled = true
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@addattach:skull=n")
+
+                    val firstResult = session.revertToTryOnSnapshotResult(baseline)
+                    assertEquals(1, firstResult.restoredAttachmentCount)
+                    assertEquals(1, firstResult.blockedSlots.size)
+                    assertEquals("Skull", firstResult.blockedSlots.single().slotLabel)
+                    assertEquals(2, firstResult.blockedSlots.single().pointId)
+
+                    val firstRezzed = sim.packets
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .flatMap { decodeRezMultipleAttachmentsFromInv(it.second).items }
+                        .toMap()
+                    assertEquals(mapOf(hudItemId to (31 or Messages.ATTACHMENT_ADD_FLAG)), firstRezzed)
+                    assertEquals(31, session.wornAttachmentTracker.fallbackPointId(hudItemId))
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(skullItemId))
+
+                    // Now swap lock to HUD Center 2 and clear worn state -> HUD is blocked while Skull restores on slot 2.
+                    val packetsBeforeSecond = sim.packets.size
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@clear")
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@addattach:hud center 2=n")
+                    session.attachmentStateReconciler.recordDetach(
+                        idsToClear = setOf(hudItemId),
+                        recordOptimisticCofRemoval = false,
+                    )
+                    session.wornAttachmentTracker.removeFallback(hudItemId)
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (cofId to emptyList()),
+                        ),
+                    )
+
+                    val secondResult = session.revertToTryOnSnapshotResult(baseline)
+                    assertEquals(1, secondResult.restoredAttachmentCount)
+                    assertEquals(1, secondResult.blockedSlots.size)
+                    assertEquals("HUD Center 2", secondResult.blockedSlots.single().slotLabel)
+                    assertEquals(31, secondResult.blockedSlots.single().pointId)
+
+                    val secondRezzed = sim.packets
+                        .drop(packetsBeforeSecond)
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                        .flatMap { decodeRezMultipleAttachmentsFromInv(it.second).items }
+                        .toMap()
+                    assertEquals(mapOf(skullItemId to (2 or Messages.ATTACHMENT_ADD_FLAG)), secondRezzed)
+                    assertEquals(2, session.wornAttachmentTracker.fallbackPointId(skullItemId))
                 } finally {
                     session.logout()
                 }

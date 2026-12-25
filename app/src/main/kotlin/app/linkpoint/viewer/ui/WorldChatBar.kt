@@ -4,12 +4,11 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -65,6 +65,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -86,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
@@ -109,6 +112,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -129,11 +134,11 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -597,6 +602,11 @@ fun parseViewerSlashCommand(
             if (argText.isEmpty()) return null
             return parseTeleportCommandArg(argText)
         }
+
+        "roll" -> {
+            if (argText.isEmpty()) return null
+            return parseRollCommandArg(argText)
+        }
     }
 
     val fallback = parseLocalChatCommand(trimmed, range) ?: return null
@@ -772,12 +782,26 @@ internal fun validateSlashCommandError(
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
             context?.getString(R.string.world_chat_error_usage_message_command, cmdToken) ?: "Usage: /$cmdToken <message>"
 
+        cmdToken == "roll" ->
+            context?.getString(R.string.world_chat_error_usage_roll) ?: "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+
         cmdToken.toIntOrNull() != null ->
             context?.getString(R.string.world_chat_error_usage_message_after_channel, cmdToken) ?: "Enter a message after /$cmdToken"
 
         else ->
             context?.getString(R.string.world_chat_error_invalid_slash_command, trimmed) ?: "Invalid slash command: $trimmed"
     }
+}
+
+private fun parseRollCommandArg(argText: String): SlashCommandAction.RollDice? {
+    val trimmed = argText.trim()
+    if (trimmed.isEmpty()) return null
+    val tokens = trimmed.split(Regex("\\s+"), limit = 2)
+    val firstLower = tokens[0].lowercase(Locale.ROOT)
+    val isPrivate = tokens.size == 2 && (firstLower == "private" || firstLower == "whisper" || firstLower == "secret" || firstLower == "-p")
+    val expr = if (isPrivate) tokens[1] else trimmed
+    val spec = DiceRoller.parse(expr) ?: return null
+    return SlashCommandAction.RollDice(spec = spec, isPrivate = isPrivate)
 }
 
 private fun parseMapToCommandArg(argText: String): SlashCommandAction.TeleportDestination? {
@@ -1200,11 +1224,20 @@ internal fun dispatchChatOrSlashCommandResult(
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
                 if (match != null) {
-                    session.startFollowAvatar(match.id, match.name)
-                    SlashCommandDispatchResult.Status(
-                        context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
-                            ?: "Following ${match.name ?: action.query}",
-                    )
+                    val ok = session.startFollowAvatar(match.id, match.name)
+                    if (ok) {
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
+                                ?: "Following ${match.name ?: action.query}",
+                        )
+                    } else {
+                        val msg = if (session.isSeated.value) {
+                            context?.getString(R.string.core_notice_stand_up_before_moving) ?: "Stand up before moving"
+                        } else {
+                            context?.getString(R.string.core_notice_resident_not_nearby) ?: "Resident is not nearby to follow"
+                        }
+                        SlashCommandDispatchResult.Error(msg, clearInput = false)
+                    }
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -1266,6 +1299,19 @@ internal fun dispatchChatOrSlashCommandResult(
                 val msg = "${action.expression} = ${action.formattedResult}"
                 session.appendSystemMessage(msg)
                 SlashCommandDispatchResult.Status(msg)
+            }
+
+            is SlashCommandAction.RollDice -> {
+                val rolled = DiceRoller.roll(action.spec)
+                val formatted = rolled.formatForChat()
+                if (action.isPrivate) {
+                    val privateMsg = context?.getString(R.string.roleplay_dice_private_result, formatted) ?: "(Private) $formatted"
+                    session.appendSystemMessage(privateMsg)
+                    SlashCommandDispatchResult.Status(privateMsg)
+                } else {
+                    onSendChat(formatted, range.chatType, 0)
+                    SlashCommandDispatchResult.Status(formatted)
+                }
             }
         }
     }.getOrElse { err ->
@@ -1485,6 +1531,7 @@ fun WorldChatBar(
     onFeedExpandedChange: ((Boolean) -> Unit)? = null,
     onInputBarHeightChanged: ((Int) -> Unit)? = null,
     onOpenCommandPaletteVoice: (() -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1538,7 +1585,12 @@ fun WorldChatBar(
     }
 
     var text by rememberSaveable { mutableStateOf("") }
-    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    val range by host.localChatRange.collectAsStateWithLifecycle()
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
+    var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPersonaStudio by remember { mutableStateOf(false) }
+    var showIcLogExport by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var selectedReplyLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var showReplyLanguagePicker by remember { mutableStateOf(false) }
@@ -1682,10 +1734,10 @@ fun WorldChatBar(
 
     val isTopPivot = worldChatBarUsesTopPivotChrome(pack.navChrome)
     val feedShape: Shape = if (isTopPivot) RectangleShape else look.feedShape
-    val containerColor = if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
-        look.panelSurface.copy(alpha = 1f)
-    } else {
-        look.panelSurface
+    val containerColor = when {
+        recessed -> cs.hudRecessedOverlaySurface(look)
+        pack.navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+        else -> look.panelSurface
     }
     val border: BorderStroke? = resolveWorldChatBarBorder(
         pack = pack,
@@ -1697,12 +1749,15 @@ fun WorldChatBar(
         look = look,
         inputFocused = inputFocused,
         glassEnabled = glassEnabled,
+        colorScheme = cs,
+        recessed = recessed,
     )
     val chatBarContentColors = resolveWorldChatBarContentColors(
         colorScheme = cs,
         look = look,
         extra = lp,
         glassEnabled = glassEnabled,
+        recessed = recessed,
     )
 
     val scope = rememberCoroutineScope()
@@ -1850,6 +1905,26 @@ fun WorldChatBar(
         )
     }
 
+    if (showPersonaStudio) {
+        PersonaStudioSheet(
+            host = host,
+            onDismiss = { showPersonaStudio = false },
+            onOpenIcLogExport = {
+                showPersonaStudio = false
+                showIcLogExport = true
+            },
+        )
+    }
+
+    if (showIcLogExport) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showIcLogExport = false },
+            initialChannelKey = app.linkpoint.viewer.data.ChatLogStore.CHANNEL_LOCAL,
+            initialIcOnly = true,
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1992,6 +2067,20 @@ fun WorldChatBar(
             )
         }
 
+        AnimatedVisibility(visible = roleplayStripExpanded) {
+            RoleplayChatStrip(
+                host = host,
+                onOpenPersonaStudio = {
+                    focusManager.clearFocus()
+                    showPersonaStudio = true
+                },
+                onRollDice = { spec, isPrivate ->
+                    val prefix = if (isPrivate) "/roll private " else "/roll "
+                    sendCurrentMessage(overrideText = "$prefix${spec.toNotation()}")
+                },
+            )
+        }
+
         val topPivotAccentBarHeight = worldChatBarTopPivotAccentHeight(pack.navChrome)
         val topPivotAccentColor = if (inputFocused) cs.primary else look.inputFocusedBorder.copy(alpha = 0.72f)
 
@@ -2007,105 +2096,104 @@ fun WorldChatBar(
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
-        val chatBarModifier = when (look.worldChatChrome.barChromeStyle) {
-            WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(
-                    cornerRadius = 999.dp,
-                    alpha = 0.80f,
-                    refractionStrength = 0.9f,
-                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
-                )
-            } else {
-                Modifier.fillMaxWidth()
+        val chatBarModifier = if (recessed || worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
+            Modifier.fillMaxWidth()
+        } else {
+            when (look.worldChatChrome.barChromeStyle) {
+                WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
+                    Modifier.fillMaxWidth().themedLiquidGlass(
+                        cornerRadius = 999.dp,
+                        alpha = 0.80f,
+                        refractionStrength = 0.9f,
+                        borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                    )
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
+                // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
+                WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier.fillMaxWidth()
+
+                WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    Modifier.fillMaxWidth().themedLiquidGlass(
+                        cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
+                        alpha = 0.72f,
+                        refractionStrength = 0.85f,
+                        borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                    )
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
+                WorldChatBarChromeStyle.TOP_PIVOT_ACCENT ->
+                    Modifier
+                        .fillMaxWidth()
+                        .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
+
+                // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+                WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
+
+                WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
+                    Modifier
+                        .fillMaxWidth()
+                        .roundedTactileBevel(
+                            cornerRadius = pack.cornerSmall,
+                            raised = true,
+                            drawRim = false,
+                        )
+
+                WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
+                    Modifier
+                        .fillMaxWidth()
+                        .pipBoyCornerBrackets(
+                            color = resolvePipBoyTacticalAccentColor(
+                                accentColor = cs.primary,
+                                surfaceBackground = chatBarSurfaceConfig.containerColor,
+                            ),
+                        )
+
+                WorldChatBarChromeStyle.STARGATE_FRAME -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = if (inputFocused) cs.primary else cs.secondary,
+                        surfaceBackground = chatBarSurfaceConfig.containerColor,
+                    )
+                    Modifier
+                        .fillMaxWidth()
+                        .stargateTacticalFrame(
+                            borderColor = tactical.border,
+                            chevronColor = tactical.chevronActive,
+                            chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+                        )
+                }
+
+                WorldChatBarChromeStyle.CYBERPUNK_TICKS ->
+                    Modifier
+                        .fillMaxWidth()
+                        .cyberpunkCornerTicks(
+                            color = resolveWorldChatBarCyberpunkTickColor(
+                                colorScheme = cs,
+                                surfaceBackground = chatBarSurfaceConfig.containerColor,
+                                inputFocused = inputFocused,
+                            ),
+                            cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
+                        )
+
+                WorldChatBarChromeStyle.ART_DECO_STEPPED ->
+                    Modifier
+                        .fillMaxWidth()
+                        .artDecoSteppedFrame(
+                            fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                            isFocused = inputFocused,
+                        )
+
+                WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
             }
-
-            WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
-                Modifier.fillMaxWidth().frutigerAeroGloss(
-                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
-                    tint = cs.surfaceContainerHigh,
-                    drawRim = !inputFocused,
-                )
-            } else {
-                Modifier.fillMaxWidth()
-            }
-
-            WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(
-                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
-                    alpha = 0.72f,
-                    refractionStrength = 0.85f,
-                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
-                )
-            } else {
-                Modifier.fillMaxWidth()
-            }
-
-            WorldChatBarChromeStyle.TOP_PIVOT_ACCENT ->
-                Modifier
-                    .fillMaxWidth()
-                    .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
-
-            // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
-            WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
-
-            WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
-                Modifier
-                    .fillMaxWidth()
-                    .roundedTactileBevel(
-                        cornerRadius = pack.cornerSmall,
-                        raised = true,
-                        drawRim = false,
-                    )
-
-            WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
-                Modifier
-                    .fillMaxWidth()
-                    .pipBoyCornerBrackets(
-                        color = resolvePipBoyTacticalAccentColor(
-                            accentColor = cs.primary,
-                            surfaceBackground = chatBarSurfaceConfig.containerColor,
-                        ),
-                    )
-
-            WorldChatBarChromeStyle.STARGATE_FRAME -> {
-                val tactical = stargateTacticalColors(
-                    colorScheme = cs,
-                    accentColor = if (inputFocused) cs.primary else cs.secondary,
-                    surfaceBackground = chatBarSurfaceConfig.containerColor,
-                )
-                Modifier
-                    .fillMaxWidth()
-                    .stargateTacticalFrame(
-                        borderColor = tactical.border,
-                        chevronColor = tactical.chevronActive,
-                        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
-                    )
-            }
-
-            WorldChatBarChromeStyle.CYBERPUNK_TICKS ->
-                Modifier
-                    .fillMaxWidth()
-                    .cyberpunkCornerTicks(
-                        color = resolveWorldChatBarCyberpunkTickColor(
-                            colorScheme = cs,
-                            surfaceBackground = chatBarSurfaceConfig.containerColor,
-                            inputFocused = inputFocused,
-                        ),
-                    )
-
-            WorldChatBarChromeStyle.ART_DECO_STEPPED ->
-                Modifier
-                    .fillMaxWidth()
-                    .artDecoSteppedFrame(
-                        fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-                        isFocused = inputFocused,
-                    )
-
-            WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
         }
 
+        val resolvedTargetSize = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
         val surfaceModifier = chatBarModifier
-            .defaultMinSize(minHeight = barMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+            .defaultMinSize(minHeight = resolvedTargetSize)
             .then(if (onInputBarHeightChanged != null) Modifier.onSizeChanged { onInputBarHeightChanged(it.height) } else Modifier)
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -2122,31 +2210,76 @@ fun WorldChatBar(
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
             modifier = surfaceModifier,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (compactLayout) look.densityTokens.microSpacing.coerceAtMost(2.dp) else look.densityTokens.microSpacing,
-                ),
-            ) {
-                // Toggle recent local chat mini-feed overlay with unread local badge
-                val unreadBadgeLabel = worldChatUnreadBadgeLabel(
-                    localUnreadCount = unreadLocalCount,
-                    showFeed = showFeed,
+            val unreadBadgeLabel = worldChatUnreadBadgeLabel(
+                localUnreadCount = unreadLocalCount,
+                showFeed = showFeed,
+            )
+            val historyToggleDescription = when {
+                showFeed -> stringResource(R.string.world_chat_history_hide_cd)
+
+                unreadLocalCount > 0 -> pluralStringResource(
+                    R.plurals.world_chat_history_show_unread_cd,
+                    unreadLocalCount,
+                    unreadLocalCount,
                 )
-                val historyToggleDescription = when {
-                    showFeed -> stringResource(R.string.world_chat_history_hide_cd)
 
-                    unreadLocalCount > 0 -> pluralStringResource(
-                        R.plurals.world_chat_history_show_unread_cd,
-                        unreadLocalCount,
-                        unreadLocalCount,
+                else -> stringResource(R.string.world_chat_history_show_cd)
+            }
+            val activeChannelLabel = resolveWorldChatChannelLabel(text, range, context)
+            val activeInputDescription = resolveWorldChatInputDescription(text, range, context)
+
+            // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
+            val rangeAccent = when (range) {
+                LocalChatRange.SAY -> cs.primaryContainer
+                LocalChatRange.SHOUT -> cs.tertiaryContainer
+                LocalChatRange.WHISPER -> cs.secondaryContainer
+            }
+            val rangeOnAccent = when (range) {
+                LocalChatRange.SAY -> cs.onPrimaryContainer
+                LocalChatRange.SHOUT -> cs.onTertiaryContainer
+                LocalChatRange.WHISPER -> cs.onSecondaryContainer
+            }
+            val rangeShortLabel = stringResource(range.shortLabelRes)
+            val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
+
+            val isListening = dictationState is DictationState.Listening
+            val dictateStateLabel = if (isListening) {
+                stringResource(R.string.world_world_chat_bar_dictate_state_listening)
+            } else {
+                stringResource(R.string.world_world_chat_bar_dictate_state_idle)
+            }
+            val dictateActionLabel = if (isListening) {
+                stringResource(R.string.world_world_chat_bar_dictate_stop)
+            } else {
+                stringResource(R.string.world_world_chat_bar_dictate_start)
+            }
+            val translateActionLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+            val onDictateClick: () -> Unit = {
+                if (isListening) {
+                    performHaptic(HapticEffect.TOGGLE_OFF)
+                    dictationController.stopListening()
+                } else {
+                    dictateMicRequester.request(
+                        onGranted = { startDictation() },
+                        onDenied = {
+                            performHaptic(HapticEffect.REJECT)
+                            commandError = micPermissionDeniedMsg
+                            slashErrorAnnouncement = micPermissionDeniedMsg
+                        },
                     )
-
-                    else -> stringResource(R.string.world_chat_history_show_cd)
                 }
+            }
+            val onTranslateToggleClick: () -> Unit = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                replyTranslateEnabled = !replyTranslateEnabled
+            }
+            val onRoleplayToggleClick: () -> Unit = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                roleplayStripExpanded = !roleplayStripExpanded
+            }
+            val showHistoryRecallTrigger = composerAssist.hasHistory && !composerAssist.isRecalling
+
+            val historyToggleButton: @Composable () -> Unit = {
                 ThemedIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -2156,8 +2289,9 @@ fun WorldChatBar(
                             openMiniFeed()
                         }
                     },
+                    minSize = resolvedTargetSize,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                         .testTag("world_chat_history_toggle"),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -2197,112 +2331,12 @@ fun WorldChatBar(
                         }
                     }
                 }
+            }
 
-                val activeChannelLabel = resolveWorldChatChannelLabel(text, range, context)
-                val activeInputDescription = resolveWorldChatInputDescription(text, range, context)
-
-                // Cycle Say / Shout / Whisper local range (stacked with active channel on narrow phones < 420dp)
-                val rangeAccent = when (range) {
-                    LocalChatRange.SAY -> cs.primaryContainer
-                    LocalChatRange.SHOUT -> cs.tertiaryContainer
-                    LocalChatRange.WHISPER -> cs.secondaryContainer
-                }
-                val rangeOnAccent = when (range) {
-                    LocalChatRange.SAY -> cs.onPrimaryContainer
-                    LocalChatRange.SHOUT -> cs.onTertiaryContainer
-                    LocalChatRange.WHISPER -> cs.onSecondaryContainer
-                }
-                val rangeShortLabel = stringResource(range.shortLabelRes)
-                val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
-                if (compactLayout) {
-                    val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 48.dp, max = 52.dp)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .audioClickable(role = Role.Button) {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                range = range.next()
-                            }
-                            .semantics { contentDescription = rangeChannelCd }
-                            .padding(vertical = 4.dp)
-                            .testTag("world_chat_range_toggle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.small,
-                            containerColor = rangeAccent,
-                            contentColor = rangeOnAccent,
-                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    text = rangeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = activeChannelLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = rangeOnAccent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("world_chat_channel_label"),
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    val rangeOnlyCd = stringResource(R.string.social_world_chat_range_cd, rangeShortLabel)
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .audioClickable(role = Role.Button) {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                range = range.next()
-                            }
-                            .semantics {
-                                contentDescription = rangeOnlyCd
-                            }
-                            .padding(horizontal = 2.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                            .testTag("world_chat_range_toggle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            containerColor = rangeAccent,
-                            contentColor = rangeOnAccent,
-                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
-                        ) {
-                            Text(
-                                text = rangeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
-                            )
-                        }
-                    }
-                }
-
-                // Local chat text field with persistent compact channel label
+            val chatInputRow: @Composable (Modifier) -> Unit = { rowModifier ->
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                    modifier = rowModifier
+                        .defaultMinSize(minHeight = resolvedTargetSize)
                         .padding(horizontal = if (compactLayout) 0.dp else 4.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -2363,12 +2397,17 @@ fun WorldChatBar(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp),
+                                        .defaultMinSize(minHeight = resolvedTargetSize),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     if (text.isEmpty()) {
+                                        val placeholderText = if (oocMode) {
+                                            "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+                                        } else {
+                                            stringResource(range.placeholderRes)
+                                        }
                                         Text(
-                                            text = stringResource(range.placeholderRes),
+                                            text = placeholderText,
                                             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = inputFontFamily),
                                             color = chatBarContentColors.placeholder,
                                             maxLines = 1,
@@ -2380,7 +2419,7 @@ fun WorldChatBar(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
+                                .defaultMinSize(minHeight = resolvedTargetSize)
                                 .focusRequester(focusRequester)
                                 .worldTextInputFocus(host.worldInput)
                                 .onPreviewKeyEvent { keyEvent ->
@@ -2407,59 +2446,527 @@ fun WorldChatBar(
                         )
                     }
                 }
+            }
 
-                val isListening = dictationState is DictationState.Listening
-                val dictateStateLabel = if (isListening) {
-                    stringResource(R.string.world_world_chat_bar_dictate_state_listening)
-                } else {
-                    stringResource(R.string.world_world_chat_bar_dictate_state_idle)
-                }
-                val dictateActionLabel = if (isListening) {
-                    stringResource(R.string.world_world_chat_bar_dictate_stop)
-                } else {
-                    stringResource(R.string.world_world_chat_bar_dictate_start)
-                }
-                val translateActionLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
-                val onDictateClick: () -> Unit = {
-                    if (isListening) {
-                        performHaptic(HapticEffect.TOGGLE_OFF)
-                        dictationController.stopListening()
-                    } else {
-                        dictateMicRequester.request(
-                            onGranted = { startDictation() },
-                            onDenied = {
-                                performHaptic(HapticEffect.REJECT)
-                                commandError = micPermissionDeniedMsg
-                                slashErrorAnnouncement = micPermissionDeniedMsg
-                            },
-                        )
+            if (compactLayout) {
+                val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
+                val density = LocalDensity.current
+                val textMeasurer = rememberTextMeasurer()
+                val baseTextStyle = LocalTextStyle.current
+                val rangeTextStyle = baseTextStyle.merge(
+                    MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                )
+                val channelTextStyle = baseTextStyle.merge(
+                    MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                )
+                val rangeTextWidthDp = remember(rangeLabel, rangeTextStyle, density) {
+                    with(density) {
+                        textMeasurer.measure(
+                            text = rangeLabel,
+                            style = rangeTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
                     }
                 }
-                val onTranslateToggleClick: () -> Unit = {
-                    performHaptic(HapticEffect.CHIP_TAP)
-                    replyTranslateEnabled = !replyTranslateEnabled
+                val channelTextWidthDp = remember(activeChannelLabel, channelTextStyle, density) {
+                    with(density) {
+                        textMeasurer.measure(
+                            text = activeChannelLabel,
+                            style = channelTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
                 }
+                val compactChipHorizontalPadding = 4.dp
+                val stackedChipWidth = maxOf(
+                    resolvedTargetSize,
+                    maxOf(rangeTextWidthDp, channelTextWidthDp) + (compactChipHorizontalPadding * 2) + 4.dp,
+                )
+                val compactItemSpacing = look.densityTokens.microSpacing.coerceAtMost(2.dp)
+                val compactHorizontalPadding = 2.dp
 
-                WorldChatTrailingActions(
-                    compactLayout = compactLayout,
-                    text = text,
-                    canSend = canSend,
-                    isListening = isListening,
-                    speechRecognitionAvailable = speechRecognitionAvailable,
-                    replyTranslateEnabled = replyTranslateEnabled,
-                    dictateStateLabel = dictateStateLabel,
-                    dictateActionLabel = dictateActionLabel,
-                    translateActionLabel = translateActionLabel,
-                    showHistoryRecallTrigger = composerAssist.hasHistory && !composerAssist.isRecalling,
-                    contentColors = chatBarContentColors,
-                    onRecallPrevious = composerAssist.onRecallPrevious,
-                    onDictateClick = onDictateClick,
-                    onDictateLongClick = onOpenCommandPaletteVoice,
-                    onTranslateToggleClick = onTranslateToggleClick,
-                    onSendClick = { sendCurrentMessage() },
-                    onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useTwoRowCompact = shouldUseTwoRowCompactChatBarLayout(
+                        availableWidth = maxWidth,
+                        targetSize = resolvedTargetSize,
+                        stackedChipWidth = stackedChipWidth,
+                        horizontalPadding = compactHorizontalPadding,
+                        itemSpacing = compactItemSpacing,
+                    )
+                    if (useTwoRowCompact) {
+                        val rowSpacing = look.densityTokens.compactSpacing
+                        val rowHorizontalPadding = 4.dp
+                        val pillHorizontalPadding = 10.dp
+                        val pillInnerGap = 8.dp
+                        val pillDividerWidth = 1.dp
+                        val horizontalPillWidth = rangeTextWidthDp +
+                            channelTextWidthDp +
+                            (pillHorizontalPadding * 2) +
+                            (pillInnerGap * 2) +
+                            pillDividerWidth +
+                            12.dp
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = rowHorizontalPadding, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                            ) {
+                                historyToggleButton()
+                                BoxWithConstraints(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val useHorizontalPillInTopRow = horizontalPillWidth <= maxWidth
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                                            .clip(MaterialTheme.shapes.small)
+                                            .audioClickable(role = Role.Button) {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setLocalChatRange(range.next())
+                                            }
+                                            .semantics { contentDescription = rangeChannelCd }
+                                            .testTag("world_chat_range_toggle"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.BADGE,
+                                            shape = look.badgeShape,
+                                            containerColor = rangeAccent,
+                                            contentColor = rangeOnAccent,
+                                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                                            modifier = Modifier.defaultMinSize(minWidth = resolvedTargetSize),
+                                        ) {
+                                            if (useHorizontalPillInTopRow) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = pillHorizontalPadding, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(pillInnerGap),
+                                                ) {
+                                                    Text(
+                                                        text = rangeLabel,
+                                                        style = rangeTextStyle,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(pillDividerWidth)
+                                                            .height(14.dp)
+                                                            .background(rangeOnAccent.copy(alpha = 0.35f)),
+                                                    )
+                                                    Text(
+                                                        text = activeChannelLabel,
+                                                        style = channelTextStyle,
+                                                        color = rangeOnAccent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.testTag("world_chat_channel_label"),
+                                                    )
+                                                }
+                                            } else {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center,
+                                                ) {
+                                                    Text(
+                                                        text = rangeLabel,
+                                                        style = rangeTextStyle,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = activeChannelLabel,
+                                                        style = channelTextStyle,
+                                                        color = rangeOnAccent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.testTag("world_chat_channel_label"),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                WorldChatCompactOverflowAction(
+                                    targetSize = resolvedTargetSize,
+                                    isListening = isListening,
+                                    speechRecognitionAvailable = speechRecognitionAvailable,
+                                    replyTranslateEnabled = replyTranslateEnabled,
+                                    roleplayStripExpanded = roleplayStripExpanded,
+                                    roleplayOocActive = oocMode,
+                                    dictateStateLabel = dictateStateLabel,
+                                    dictateActionLabel = dictateActionLabel,
+                                    translateActionLabel = translateActionLabel,
+                                    showHistoryRecallTrigger = showHistoryRecallTrigger,
+                                    contentColors = chatBarContentColors,
+                                    onRecallPrevious = composerAssist.onRecallPrevious,
+                                    onDictateClick = onDictateClick,
+                                    onTranslateToggleClick = onTranslateToggleClick,
+                                    onRoleplayToggleClick = onRoleplayToggleClick,
+                                    onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                            ) {
+                                chatInputRow(Modifier.weight(1f))
+                                WorldChatSendButton(
+                                    targetSize = resolvedTargetSize,
+                                    canSend = canSend,
+                                    contentColors = chatBarContentColors,
+                                    onSendClick = { sendCurrentMessage() },
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = compactHorizontalPadding, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(compactItemSpacing),
+                        ) {
+                            historyToggleButton()
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .audioClickable(role = Role.Button) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setLocalChatRange(range.next())
+                                    }
+                                    .semantics { contentDescription = rangeChannelCd }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("world_chat_range_toggle"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.BADGE,
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = rangeAccent,
+                                    contentColor = rangeOnAccent,
+                                    applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                                    modifier = Modifier.defaultMinSize(minWidth = resolvedTargetSize),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = compactChipHorizontalPadding, vertical = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            text = rangeLabel,
+                                            style = rangeTextStyle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = activeChannelLabel,
+                                            style = channelTextStyle,
+                                            color = rangeOnAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("world_chat_channel_label"),
+                                        )
+                                    }
+                                }
+                            }
+                            chatInputRow(Modifier.weight(1f))
+                            WorldChatTrailingActions(
+                                compactLayout = true,
+                                targetSize = resolvedTargetSize,
+                                text = text,
+                                canSend = canSend,
+                                isListening = isListening,
+                                speechRecognitionAvailable = speechRecognitionAvailable,
+                                replyTranslateEnabled = replyTranslateEnabled,
+                                roleplayStripExpanded = roleplayStripExpanded,
+                                roleplayOocActive = oocMode,
+                                dictateStateLabel = dictateStateLabel,
+                                dictateActionLabel = dictateActionLabel,
+                                translateActionLabel = translateActionLabel,
+                                showHistoryRecallTrigger = showHistoryRecallTrigger,
+                                contentColors = chatBarContentColors,
+                                onRecallPrevious = composerAssist.onRecallPrevious,
+                                onDictateClick = onDictateClick,
+                                onDictateLongClick = onOpenCommandPaletteVoice,
+                                onTranslateToggleClick = onTranslateToggleClick,
+                                onRoleplayToggleClick = onRoleplayToggleClick,
+                                onSendClick = { sendCurrentMessage() },
+                                onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                ) {
+                    historyToggleButton()
+
+                    val rangeOnlyCd = stringResource(R.string.social_world_chat_range_cd, rangeShortLabel)
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                            .clip(MaterialTheme.shapes.small)
+                            .audioClickable(role = Role.Button) {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                host.setLocalChatRange(range.next())
+                            }
+                            .semantics {
+                                contentDescription = rangeOnlyCd
+                            }
+                            .padding(horizontal = 2.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .testTag("world_chat_range_toggle"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            containerColor = rangeAccent,
+                            contentColor = rangeOnAccent,
+                            applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                        ) {
+                            Text(
+                                text = rangeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
+                            )
+                        }
+                    }
+
+                    chatInputRow(Modifier.weight(1f))
+
+                    WorldChatTrailingActions(
+                        compactLayout = false,
+                        targetSize = resolvedTargetSize,
+                        text = text,
+                        canSend = canSend,
+                        isListening = isListening,
+                        speechRecognitionAvailable = speechRecognitionAvailable,
+                        replyTranslateEnabled = replyTranslateEnabled,
+                        roleplayStripExpanded = roleplayStripExpanded,
+                        roleplayOocActive = oocMode,
+                        dictateStateLabel = dictateStateLabel,
+                        dictateActionLabel = dictateActionLabel,
+                        translateActionLabel = translateActionLabel,
+                        showHistoryRecallTrigger = showHistoryRecallTrigger,
+                        contentColors = chatBarContentColors,
+                        onRecallPrevious = composerAssist.onRecallPrevious,
+                        onDictateClick = onDictateClick,
+                        onDictateLongClick = onOpenCommandPaletteVoice,
+                        onTranslateToggleClick = onTranslateToggleClick,
+                        onRoleplayToggleClick = onRoleplayToggleClick,
+                        onSendClick = { sendCurrentMessage() },
+                        onOverflowOpenHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal val COMPACT_CHAT_BAR_MIN_INPUT_WIDTH: Dp = 160.dp
+
+/**
+ * Returns `true` when compact [WorldChatBar] controls would squeeze the text input below
+ * [minInputWidth] in a single horizontal row and must reflow into the two-row compact layout.
+ */
+internal fun shouldUseTwoRowCompactChatBarLayout(
+    availableWidth: Dp,
+    targetSize: Dp,
+    stackedChipWidth: Dp,
+    horizontalPadding: Dp = 2.dp,
+    itemSpacing: Dp = 2.dp,
+    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+): Boolean {
+    if (availableWidth <= 0.dp) return false
+    val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val resolvedChipWidth = stackedChipWidth.coerceAtLeast(resolvedTarget)
+    val remainingInputWidth = availableWidth -
+        (horizontalPadding * 2) -
+        (itemSpacing * 3) -
+        resolvedTarget -
+        resolvedChipWidth -
+        resolvedTarget
+    return remainingInputWidth < minInputWidth
+}
+
+@Composable
+private fun WorldChatSendButton(
+    targetSize: Dp,
+    canSend: Boolean,
+    contentColors: WorldChatBarContentColors,
+    onSendClick: () -> Unit,
+) {
+    val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    ThemedIconButton(
+        onClick = onSendClick,
+        enabled = canSend,
+        minSize = resolvedTargetSize,
+        modifier = Modifier
+            .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+            .testTag("world_chat_send"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Comms.Send,
+            contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
+            tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun WorldChatCompactOverflowAction(
+    targetSize: Dp,
+    isListening: Boolean,
+    speechRecognitionAvailable: Boolean,
+    replyTranslateEnabled: Boolean,
+    roleplayStripExpanded: Boolean,
+    roleplayOocActive: Boolean,
+    dictateStateLabel: String,
+    dictateActionLabel: String,
+    translateActionLabel: String,
+    showHistoryRecallTrigger: Boolean,
+    contentColors: WorldChatBarContentColors,
+    onRecallPrevious: () -> Unit,
+    onDictateClick: () -> Unit,
+    onTranslateToggleClick: () -> Unit,
+    onRoleplayToggleClick: () -> Unit,
+    onOverflowOpenHaptic: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
+    val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
+    var compactOverflowExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        ThemedIconButton(
+            onClick = {
+                onOverflowOpenHaptic()
+                compactOverflowExpanded = true
+            },
+            minSize = resolvedTargetSize,
+            modifier = Modifier
+                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                .testTag("world_chat_overflow_toggle"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.MoreVertical,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                tint = when {
+                    isListening -> contentColors.listeningIcon
+                    replyTranslateEnabled -> contentColors.activeIcon
+                    else -> contentColors.inactiveIcon
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        ThemedDropdownMenu(
+            expanded = compactOverflowExpanded,
+            onDismissRequest = { compactOverflowExpanded = false },
+            modifier = Modifier.testTag("world_chat_overflow_menu"),
+        ) {
+            if (showHistoryRecallTrigger) {
+                ThemedDropdownMenuItem(
+                    text = { Text(historyPrevLabel) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ChevronUp,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        compactOverflowExpanded = false
+                        onRecallPrevious()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = resolvedTargetSize)
+                        .testTag("world_chat_history_recall"),
                 )
             }
+            if (speechRecognitionAvailable) {
+                ThemedDropdownMenuItem(
+                    text = { Text(dictateActionLabel) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
+                            contentDescription = null,
+                            tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        compactOverflowExpanded = false
+                        onDictateClick()
+                    },
+                    playInteractionSound = false,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = resolvedTargetSize)
+                        .semantics { stateDescription = dictateStateLabel }
+                        .testTag("world_chat_dictate"),
+                )
+            }
+            ThemedDropdownMenuItem(
+                text = { Text(translateActionLabel) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locale,
+                        contentDescription = null,
+                        tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                selected = replyTranslateEnabled,
+                onClick = {
+                    compactOverflowExpanded = false
+                    onTranslateToggleClick()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = resolvedTargetSize)
+                    .testTag("world_chat_translate_toggle"),
+            )
+            ThemedDropdownMenuItem(
+                text = { Text(roleplayToggleLabel) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.System.EffectsSparkle,
+                        contentDescription = null,
+                        tint = if (roleplayStripExpanded || roleplayOocActive) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                selected = roleplayStripExpanded,
+                onClick = {
+                    compactOverflowExpanded = false
+                    onRoleplayToggleClick()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = resolvedTargetSize)
+                    .testTag("world_chat_roleplay_toggle"),
+            )
         }
     }
 }
@@ -2467,11 +2974,14 @@ fun WorldChatBar(
 @Composable
 private fun WorldChatTrailingActions(
     compactLayout: Boolean,
+    targetSize: Dp = HUD_MIN_TOUCH_TARGET,
     text: String,
     canSend: Boolean,
     isListening: Boolean,
     speechRecognitionAvailable: Boolean,
     replyTranslateEnabled: Boolean,
+    roleplayStripExpanded: Boolean,
+    roleplayOocActive: Boolean,
     dictateStateLabel: String,
     dictateActionLabel: String,
     translateActionLabel: String,
@@ -2481,130 +2991,53 @@ private fun WorldChatTrailingActions(
     onDictateClick: () -> Unit,
     onDictateLongClick: (() -> Unit)? = null,
     onTranslateToggleClick: () -> Unit,
+    onRoleplayToggleClick: () -> Unit,
     onSendClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
+    val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
 
     if (compactLayout) {
-        // Compact phones (< 420dp): keep primary row at 3 x 48dp buttons (history,
-        // stacked range+channel, and a single trailing send/overflow slot) so the text
-        // field retains >= 180dp on 360dp phones.
-        var compactOverflowExpanded by remember { mutableStateOf(false) }
+        // Single-row compact phones (< 420dp): keep primary row at 3 scaled buttons (history,
+        // content-sized stacked range+channel, and a single trailing send/overflow slot) so the
+        // text field retains >= 160dp (and >= 180dp at default 1.0x scale on 360dp phones).
         if (text.isNotBlank() && !isListening) {
-            ThemedIconButton(
-                onClick = onSendClick,
-                enabled = canSend,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_chat_send"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Comms.Send,
-                    contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                    tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            WorldChatSendButton(
+                targetSize = resolvedTargetSize,
+                canSend = canSend,
+                contentColors = contentColors,
+                onSendClick = onSendClick,
+            )
         } else {
-            Box {
-                ThemedIconButton(
-                    onClick = {
-                        onOverflowOpenHaptic()
-                        compactOverflowExpanded = true
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_chat_overflow_toggle"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.MoreVertical,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        tint = when {
-                            isListening -> contentColors.listeningIcon
-                            replyTranslateEnabled -> contentColors.activeIcon
-                            else -> contentColors.inactiveIcon
-                        },
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                ThemedDropdownMenu(
-                    expanded = compactOverflowExpanded,
-                    onDismissRequest = { compactOverflowExpanded = false },
-                    modifier = Modifier.testTag("world_chat_overflow_menu"),
-                ) {
-                    if (showHistoryRecallTrigger) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(historyPrevLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                                    contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                            onClick = {
-                                compactOverflowExpanded = false
-                                onRecallPrevious()
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_chat_history_recall"),
-                        )
-                    }
-                    if (speechRecognitionAvailable) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(dictateActionLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isListening) Icons.Filled.Stop else LinkpointIcons.Media.VoiceMic,
-                                    contentDescription = null,
-                                    tint = if (isListening) cs.error else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                            onClick = {
-                                compactOverflowExpanded = false
-                                onDictateClick()
-                            },
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .semantics { stateDescription = dictateStateLabel }
-                                .testTag("world_chat_dictate"),
-                        )
-                    }
-                    ThemedDropdownMenuItem(
-                        text = { Text(translateActionLabel) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LinkpointIcons.System.Locale,
-                                contentDescription = null,
-                                tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        selected = replyTranslateEnabled,
-                        onClick = {
-                            compactOverflowExpanded = false
-                            onTranslateToggleClick()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_chat_translate_toggle"),
-                    )
-                }
-            }
+            WorldChatCompactOverflowAction(
+                targetSize = resolvedTargetSize,
+                isListening = isListening,
+                speechRecognitionAvailable = speechRecognitionAvailable,
+                replyTranslateEnabled = replyTranslateEnabled,
+                roleplayStripExpanded = roleplayStripExpanded,
+                roleplayOocActive = roleplayOocActive,
+                dictateStateLabel = dictateStateLabel,
+                dictateActionLabel = dictateActionLabel,
+                translateActionLabel = translateActionLabel,
+                showHistoryRecallTrigger = showHistoryRecallTrigger,
+                contentColors = contentColors,
+                onRecallPrevious = onRecallPrevious,
+                onDictateClick = onDictateClick,
+                onTranslateToggleClick = onTranslateToggleClick,
+                onRoleplayToggleClick = onRoleplayToggleClick,
+                onOverflowOpenHaptic = onOverflowOpenHaptic,
+            )
         }
     } else {
         if (showHistoryRecallTrigger) {
             ThemedIconButton(
                 onClick = onRecallPrevious,
+                minSize = resolvedTargetSize,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                     .testTag("world_chat_history_recall"),
             ) {
                 Icon(
@@ -2627,15 +3060,18 @@ private fun WorldChatTrailingActions(
                 )
             }
             if (onDictateLongClick != null) {
-                @OptIn(ExperimentalFoundationApi::class)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                         .minimumInteractiveComponentSize()
                         .clip(look.buttonShape)
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = dictateActionLabel,
+                            onLongClickLabel = stringResource(R.string.world_command_palette_voice_cd),
+                            sound = null,
+                            longClickSound = null,
                             onClick = onDictateClick,
                             onLongClick = onDictateLongClick,
                         )
@@ -2648,8 +3084,9 @@ private fun WorldChatTrailingActions(
                 ThemedIconButton(
                     onClick = onDictateClick,
                     playInteractionSound = false,
+                    minSize = resolvedTargetSize,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                         .semantics { stateDescription = dictateStateLabel }
                         .testTag("world_chat_dictate"),
                 ) {
@@ -2662,8 +3099,9 @@ private fun WorldChatTrailingActions(
         ThemedIconButton(
             onClick = onTranslateToggleClick,
             checked = replyTranslateEnabled,
+            minSize = resolvedTargetSize,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                 .testTag("world_chat_translate_toggle"),
         ) {
             Icon(
@@ -2674,21 +3112,30 @@ private fun WorldChatTrailingActions(
             )
         }
 
-        // Send button
+        // Roleplay strip toggle (collapsed by default)
         ThemedIconButton(
-            onClick = onSendClick,
-            enabled = canSend,
+            onClick = onRoleplayToggleClick,
+            checked = roleplayStripExpanded,
+            minSize = resolvedTargetSize,
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("world_chat_send"),
+                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                .testTag("world_chat_roleplay_toggle"),
         ) {
             Icon(
-                imageVector = LinkpointIcons.Comms.Send,
-                contentDescription = stringResource(R.string.social_world_chat_send_local_cd),
-                tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
+                imageVector = LinkpointIcons.System.EffectsSparkle,
+                contentDescription = roleplayToggleLabel,
+                tint = if (roleplayStripExpanded || roleplayOocActive) contentColors.activeIcon else contentColors.inactiveIcon,
                 modifier = Modifier.size(20.dp),
             )
         }
+
+        // Send button
+        WorldChatSendButton(
+            targetSize = resolvedTargetSize,
+            canSend = canSend,
+            contentColors = contentColors,
+            onSendClick = onSendClick,
+        )
     }
 }
 
@@ -2776,112 +3223,128 @@ private fun NearbyChatOverlayStrip(
                 borderAlpha = borderAlpha,
                 surfaceBackground = pillContainerColor,
             )
+            val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
-            val pillChromeModifier = when (look.worldChatChrome.toastChromeStyle) {
-                NearbyChatToastChromeStyle.BEVEL_3D ->
-                    Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+            val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
+                Modifier
+            } else {
+                when (look.worldChatChrome.toastChromeStyle) {
+                    NearbyChatToastChromeStyle.BEVEL_3D ->
+                        Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
-                NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
-                    Modifier.roundedTactileBevel(
-                        cornerRadius = pack.cornerMedium,
-                        raised = true,
-                        drawRim = false,
-                    )
+                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
+                        Modifier.roundedTactileBevel(
+                            cornerRadius = pack.cornerMedium,
+                            raised = true,
+                            drawRim = false,
+                        )
 
-                NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
-                    Modifier.frutigerAeroGloss(
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                        tint = pillContainerColor,
-                        drawRim = false,
-                    )
-                } else {
-                    Modifier
-                }
+                    // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
+                    NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier
 
-                NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
-                    Modifier.themedLiquidGlass(
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                        alpha = pillContainerAlpha,
-                        refractionStrength = 0.85f,
-                        drawRim = false,
-                    )
-                } else {
-                    Modifier
-                }
+                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                        Modifier.themedLiquidGlass(
+                            cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                            alpha = pillContainerAlpha,
+                            refractionStrength = 0.85f,
+                            drawRim = false,
+                        )
+                    } else {
+                        Modifier
+                    }
 
-                NearbyChatToastChromeStyle.MAC_AQUA_GEL ->
-                    Modifier.macAquaGel(
-                        tint = pillContainerColor,
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                    )
+                    NearbyChatToastChromeStyle.MAC_AQUA_GEL -> {
+                        val aquaGel = resolveNearbyChatToastAquaGelStyle(
+                            containerColor = pillContainerColor,
+                            colorScheme = cs,
+                            extra = lp,
+                            cornerRadius = pack.cornerMedium,
+                        )
+                        Modifier.macAquaGel(
+                            base = aquaGel.base,
+                            highlight = aquaGel.highlight,
+                            cornerRadius = aquaGel.cornerRadius,
+                        )
+                    }
 
-                NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
-                    Modifier.pipBoyCornerBrackets(
-                        color = resolvePipBoyTacticalAccentColor(
+                    NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
+                        Modifier.pipBoyCornerBrackets(
+                            color = resolvePipBoyTacticalAccentColor(
+                                accentColor = cs.primary,
+                                surfaceBackground = pillContainerColor,
+                            ),
+                            armLength = 6.dp,
+                            strokeWidth = 1.5.dp,
+                        )
+
+                    NearbyChatToastChromeStyle.STARGATE_FRAME -> {
+                        val tactical = stargateTacticalColors(
+                            colorScheme = cs,
                             accentColor = cs.primary,
                             surfaceBackground = pillContainerColor,
-                        ),
-                        armLength = 6.dp,
-                        strokeWidth = 1.5.dp,
-                    )
+                        )
+                        Modifier.stargateTacticalFrame(
+                            borderColor = tactical.border,
+                            chevronColor = tactical.chevronActive,
+                            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                            strokeWidth = 1.25.dp,
+                            showChevronNotches = false,
+                        )
+                    }
 
-                NearbyChatToastChromeStyle.STARGATE_FRAME -> {
-                    val tactical = stargateTacticalColors(
-                        colorScheme = cs,
-                        accentColor = cs.primary,
-                        surfaceBackground = pillContainerColor,
-                    )
-                    Modifier.stargateTacticalFrame(
-                        borderColor = tactical.border,
-                        chevronColor = tactical.chevronActive,
-                        chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
-                        strokeWidth = 1.25.dp,
-                        showChevronNotches = false,
-                    )
+                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
+                        Modifier.cyberpunkCornerTicks(
+                            color = resolveWorldChatBarCyberpunkTickColor(
+                                colorScheme = cs,
+                                surfaceBackground = look.panelSurface,
+                                inputFocused = false,
+                            ),
+                            cutSize = 5.dp,
+                            armLength = 6.dp,
+                            strokeWidth = 1.5.dp,
+                        )
+
+                    NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
+                        Modifier.artDecoSteppedFrame(
+                            fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                            outerStrokeWidth = 1.dp,
+                            bracketStrokeWidth = 1.25.dp,
+                            stepOuterLength = 7.dp,
+                            stepInnerLength = 3.5.dp,
+                            stepInset = 2.dp,
+                            isFocused = false,
+                        )
+
+                    NearbyChatToastChromeStyle.STANDARD -> Modifier
                 }
-
-                NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
-                    Modifier.cyberpunkCornerTicks(
-                        color = resolveWorldChatBarCyberpunkTickColor(
-                            colorScheme = cs,
-                            surfaceBackground = look.panelSurface,
-                            inputFocused = false,
-                        ),
-                        cutSize = 5.dp,
-                        armLength = 6.dp,
-                        strokeWidth = 1.5.dp,
-                    )
-
-                NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
-                    Modifier.artDecoSteppedFrame(
-                        fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                        outerStrokeWidth = 1.dp,
-                        bracketStrokeWidth = 1.25.dp,
-                        stepOuterLength = 7.dp,
-                        stepInnerLength = 3.5.dp,
-                        stepInset = 2.dp,
-                        isFocused = false,
-                    )
-
-                NearbyChatToastChromeStyle.STANDARD -> Modifier
             }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = pillContainerColor,
+                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
-                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+                applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
+                    navChrome = pack.navChrome,
+                    toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
-                    .then(pillChromeModifier)
-                    .clip(shape)
+                    .then(
+                        if (isMacAquaGel) {
+                            Modifier
+                                .clip(shape)
+                                .then(pillChromeModifier)
+                        } else {
+                            pillChromeModifier.clip(shape)
+                        },
+                    )
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,
@@ -2929,6 +3392,7 @@ private fun WorldChatMiniFeed(
     onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val chatAnnounceLabels = chatAnnouncementLabels()
     val listState = rememberLazyListState()
@@ -2965,11 +3429,17 @@ private fun WorldChatMiniFeed(
             )
         }
 
+        NavChrome.LEFT_RAIL -> {
+            Modifier.artDecoSteppedFrame(
+                fallbackAccent = look.inputUnfocusedBorder,
+                isFocused = false,
+            )
+        }
+
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
         NavChrome.TOP_PIVOT,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
@@ -3002,7 +3472,7 @@ private fun WorldChatMiniFeed(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerHighest.copy(alpha = 0.35f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -554,7 +556,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = accentColor,
                     colorScheme = cs,
@@ -630,6 +632,8 @@ fun ThemedBottomSheet(
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -656,6 +660,8 @@ fun ThemedBottomSheet(
         closeContentDescription = closeContentDescription,
         headerActions = headerActions,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        compactMinBodyHeight = compactMinBodyHeight,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -714,6 +720,8 @@ fun ThemedBottomSheet(
         closeContentDescription = null,
         headerActions = null,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = scrollableBody,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -745,6 +753,8 @@ private fun ThemedBottomSheetImpl(
     closeContentDescription: String?,
     headerActions: (@Composable () -> Unit)?,
     scrollableBody: Boolean,
+    compactHeightScrollAdaptive: Boolean,
+    compactMinBodyHeight: Dp,
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
@@ -892,6 +902,8 @@ private fun ThemedBottomSheetImpl(
                                 headerActions = headerActions,
                                 headerFocusRequester = headerFocusRequester,
                                 scrollableBody = scrollableBody,
+                                compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+                                compactMinBodyHeight = compactMinBodyHeight,
                                 embeddedInSheet = true,
                                 applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier
@@ -1013,23 +1025,31 @@ private fun ThemedBottomSheetImpl(
                     containerColor = Color.Transparent,
                     contentColor = tokens.contentColor,
                     dragHandle = null,
+                    contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
                     properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
                     modifier = modifier,
                 ) {
                     SyncDialogWindowSystemBars()
+                    val topSafeInsetDp = with(density) { safeAreaChromeInsets().getTop(density).toDp() }
                     val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
-                        Modifier.heightIn(max = windowHeightDp)
+                        Modifier.heightIn(max = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp))
                     } else {
                         Modifier
                     }
                     CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
-                        sheetSurfaceContent(
-                            bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
-                            showDragHandle,
-                            null,
-                            true,
-                            true,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .safeAreaChromePadding(WindowInsetsSides.Top),
+                        ) {
+                            sheetSurfaceContent(
+                                bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                                showDragHandle,
+                                null,
+                                true,
+                                true,
+                            )
+                        }
                     }
                 }
             } else {
@@ -1061,11 +1081,16 @@ private fun ThemedBottomSheetImpl(
                         },
                         paneTestTag = "hinge_safe_bottom_sheet_pane",
                     ) { activePane ->
+                        val topSafeInsetPx = safeAreaChromeInsets().getTop(density)
+                        val remainingTopClearanceDp = with(density) {
+                            (topSafeInsetPx - activePane.safePanePx.topPx).coerceAtLeast(0f).toDp()
+                        }
+                        val foldableMaxHeightDp = (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
                         Box(
                             modifier = modifier
                                 .widthIn(max = activePane.paneWidthDp)
                                 .fillMaxWidth()
-                                .heightIn(max = activePane.paneHeightDp)
+                                .heightIn(max = foldableMaxHeightDp)
                                 .pointerInput(Unit) {
                                     detectTapGestures {}
                                 },

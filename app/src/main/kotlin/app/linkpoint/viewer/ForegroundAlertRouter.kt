@@ -130,18 +130,14 @@ class ForegroundAlertRouter(
             chat.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
-                    lastSoundedChatId =
-                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+                    lastSoundedChatId = entries.latestLiveChatId() ?: Long.MIN_VALUE
                     return@collect
                 }
                 if (entries.isEmpty()) {
                     lastSoundedChatId = Long.MIN_VALUE
                     return@collect
                 }
-                for (entry in entries) {
-                    if (entry.isHistorical) continue
-                    if (entry.id <= lastSoundedChatId) continue
-                    lastSoundedChatId = entry.id
+                lastSoundedChatId = entries.forEachNewLiveChatEntry(lastSoundedChatId) { entry ->
                     val classification = AlertEventClassifier.classifyChat(
                         entry,
                         keywordMatcher = keywordMatcherProvider(),
@@ -169,7 +165,7 @@ class ForegroundAlertRouter(
                 if (firstEmission) {
                     firstEmission = false
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestLiveGroupChatId()?.let { maxId ->
                             lastSoundedGroupIds[gid] = maxId
                         }
                     }
@@ -181,23 +177,21 @@ class ForegroundAlertRouter(
                 }
                 val _ = lastSoundedGroupIds.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
-                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.isHistorical) continue
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
-                        if (isGroupMuted(gid)) continue
-                        val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
-                        dispatch(
-                            classification,
-                            bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
-                        )
-                        if (classification != null) {
-                            onSpokenAlert(SpokenAlertEvent.GroupChat(entry = entry, classification = classification))
+                    val lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
+                    val updatedId = list.forEachNewLiveGroupChatEntry(lastId) { entry ->
+                        if (!isGroupMuted(gid)) {
+                            val classification = AlertEventClassifier.classifyGroupChat(entry, keywordMatcher = keywordMatcherProvider())
+                            dispatch(
+                                classification,
+                                bubbleConversationKey = BackgroundNotificationManager.groupChatKey(gid),
+                            )
+                            if (classification != null) {
+                                onSpokenAlert(SpokenAlertEvent.GroupChat(entry = entry, classification = classification))
+                            }
                         }
                     }
-                    if (lastId != Long.MIN_VALUE) {
-                        lastSoundedGroupIds[gid] = lastId
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastSoundedGroupIds[gid] = updatedId
                     }
                 }
             }
@@ -212,7 +206,7 @@ class ForegroundAlertRouter(
                 if (firstEmission) {
                     firstEmission = false
                     for ((sid, list) in byConference) {
-                        list.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestConferenceChatId()?.let { maxId ->
                             lastSoundedConferenceIds[sid] = maxId
                         }
                     }
@@ -228,10 +222,8 @@ class ForegroundAlertRouter(
                         val _ = lastSoundedConferenceIds.remove(sid)
                         continue
                     }
-                    var lastId = lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE
-                    for (entry in list) {
-                        if (entry.id <= lastId) continue
-                        lastId = entry.id
+                    val lastId = lastSoundedConferenceIds[sid] ?: Long.MIN_VALUE
+                    val updatedId = list.forEachNewConferenceChatEntry(lastId) { entry ->
                         val classification = AlertEventClassifier.classifyConferenceChat(entry, keywordMatcher = keywordMatcherProvider())
                         dispatch(
                             classification,
@@ -241,8 +233,8 @@ class ForegroundAlertRouter(
                             onSpokenAlert(SpokenAlertEvent.ConferenceChat(entry = entry, classification = classification))
                         }
                     }
-                    if (lastId != Long.MIN_VALUE) {
-                        lastSoundedConferenceIds[sid] = lastId
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastSoundedConferenceIds[sid] = updatedId
                     }
                 }
             }
@@ -473,6 +465,68 @@ class ForegroundAlertRouter(
                 dispatch(AlertEventClassifier.classifyScriptTeleportRequest(request))
             }
         }
+    }
+
+    /**
+     * Routes a live IM received on a headless companion alt session through [AlertEventClassifier]
+     * using an account-scoped conversation key so companion alerts never collide with the primary session.
+     */
+    fun onCompanionIncomingIm(
+        accountScope: String,
+        entry: ChatEntry,
+    ) {
+        if (entry.isHistorical) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        )
+        val targetId = entry.fromId ?: entry.sessionId
+        val convoKey = if (targetId != null) {
+            BackgroundNotificationManager.companionImKey(accountScope, targetId)
+        } else {
+            BackgroundNotificationManager.companionImNameKey(accountScope, entry.fromName)
+        }
+        dispatch(classification, bubbleConversationKey = convoKey)
+        if (classification != null) {
+            onSpokenAlert(SpokenAlertEvent.Chat(entry = entry, classification = classification))
+        }
+    }
+
+    /** Routes a live inventory offer received on a headless companion alt session. */
+    fun onCompanionInventoryOffer(
+        accountScope: String,
+        offer: PendingOffer.InventoryOffer,
+    ) {
+        val classification = AlertEventClassifier.classifyOffer(offer)
+        dispatch(
+            classification,
+            bubbleConversationKey = BackgroundNotificationManager.companionInventoryOfferKey(accountScope),
+        )
+    }
+
+    /** Routes a live payment notice received on a headless companion alt session. */
+    fun onCompanionPaymentNotice(
+        accountScope: String,
+        notice: PaymentNotice,
+    ) {
+        if (notice.status != PaymentStatus.RECEIVED && notice.status != PaymentStatus.CONFIRMED) return
+        dispatch(
+            AlertEventClassifier.classifyPaymentNotice(notice),
+            bubbleConversationKey = BackgroundNotificationManager.companionPaymentKey(accountScope),
+        )
+    }
+
+    /** Routes a live group notice received on a headless companion alt session. */
+    fun onCompanionGroupNotice(
+        accountScope: String,
+        notice: GroupNotice,
+    ) {
+        if (isGroupMuted(notice.groupId)) return
+        dispatch(
+            AlertEventClassifier.classifyGroupNotice(notice),
+            bubbleConversationKey = BackgroundNotificationManager.companionGroupNoticeKey(accountScope, notice.groupId),
+        )
     }
 
     companion object {

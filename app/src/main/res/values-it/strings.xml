@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
     <string name="action_cancel">Annulla</string>
+    <string name="action_close">Chiudi</string>
     <string name="action_retry">Riprova</string>
+    <string name="action_undo">Annulla</string>
     <string name="appearance_grid_hover_max">+2,00 m</string>
     <string name="appearance_grid_hover_min">-2,00 m</string>
     <string name="appearance_grid_hover_step_minus">-0,01 m</string>
@@ -359,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossibile copiare %1$s perché non è copiabile.</string>
     <string name="core_notice_no_modify_object">Non hai i permessi per modificare questo oggetto.</string>
     <string name="core_notice_no_modify_script">Non hai i permessi per modificare questo script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossibile aggiungere %1$s a un oggetto che non possiedi perché non è trasferibile.</string>
     <string name="core_notice_not_connected">Non connesso a un simulatore.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossibile caricare la cartella dell\'outfit.</string>
     <string name="core_notice_outfit_op_in_progress">Un altro cambio di outfit è già in corso.</string>
@@ -436,6 +439,7 @@
     <string name="core_notice_save_shape_failed">Impossibile salvare la forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Alcuni vecchi collegamenti dell\'outfit non sono stati rimossi.</string>
     <string name="core_notice_stand_up_before_flying">Alzati prima di volare</string>
+    <string name="core_notice_stand_up_before_moving">Alzati prima di muoverti</string>
     <string name="core_notice_system_folder_cannot_empty">Impossibile svuotare la cartella di sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">La cartella di sistema %1$s non può essere modificata.</string>
     <string name="core_notice_teleport_failed">Teletrasporto non riuscito</string>
@@ -485,6 +489,7 @@
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
     <string name="diagnostics_copy_telemetry">Copia istantanea telemetria</string>
     <string name="diagnostics_frame_time_label">Tempo fotogramma</string>
+    <string name="diagnostics_http_asset_inbound_label">Risorse HTTP in arrivo</string>
     <string name="diagnostics_live_telemetry_title">Telemetria live del simulatore</string>
     <string name="diagnostics_network_panel_subtitle">Traffico UDP e host simulatore</string>
     <string name="diagnostics_network_panel_title">Rete e stack protocolli</string>
@@ -581,6 +586,28 @@
     <string name="enum_attachment_point_tail_base">Base della coda</string>
     <string name="enum_attachment_point_tail_tip">Punta della coda</string>
     <string name="enum_attachment_point_tongue">Lingua</string>
+    <string name="enum_bom_channel_aux1">Ausiliario 1</string>
+    <string name="enum_bom_channel_aux2">Ausiliario 2</string>
+    <string name="enum_bom_channel_aux3">Ausiliario 3</string>
+    <string name="enum_bom_channel_eyes">Occhi</string>
+    <string name="enum_bom_channel_hair">Capelli</string>
+    <string name="enum_bom_channel_head">Testa</string>
+    <string name="enum_bom_channel_left_arm">Braccio sinistro</string>
+    <string name="enum_bom_channel_left_leg">Gamba sinistra</string>
+    <string name="enum_bom_channel_lower_body">Parte inferiore</string>
+    <string name="enum_bom_channel_short_aux1">Aus. 1</string>
+    <string name="enum_bom_channel_short_aux2">Aus. 2</string>
+    <string name="enum_bom_channel_short_aux3">Aus. 3</string>
+    <string name="enum_bom_channel_short_eyes">Occhi</string>
+    <string name="enum_bom_channel_short_hair">Capelli</string>
+    <string name="enum_bom_channel_short_head">Testa</string>
+    <string name="enum_bom_channel_short_left_arm">Br. sin.</string>
+    <string name="enum_bom_channel_short_left_leg">G. sin.</string>
+    <string name="enum_bom_channel_short_lower_body">Inferiore</string>
+    <string name="enum_bom_channel_short_skirt">Gonna</string>
+    <string name="enum_bom_channel_short_upper_body">Superiore</string>
+    <string name="enum_bom_channel_skirt">Gonna</string>
+    <string name="enum_bom_channel_upper_body">Parte superiore</string>
     <string name="error_recovery_reconnecting">Rete disconnessa. Riconnessione automatica…</string>
     <string name="error_recovery_reconnecting_attempt">Riconnessione (tentativo %1$d di %2$d)…</string>
     <string name="error_recovery_retrying">Nuovo tentativo delle richieste non riuscite…</string>
@@ -870,13 +897,25 @@
     <string name="group_preferences_subtitle">Controlla notifiche e visibilità nel profilo per questo gruppo</string>
     <string name="group_preferences_title">Preferenze</string>
     <string name="group_role_abilities_clear">Cancella</string>
-    <string name="group_role_abilities_count">%1$d di %2$d attive</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d di %2$d attiva</item>
+        <item quantity="many">%1$d di %2$d attive</item>
+        <item quantity="other">%1$d di %2$d attive</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Solo attive</string>
     <string name="group_role_abilities_heading">Abilità</string>
     <string name="group_role_abilities_no_matches">Nessuna abilità corrisponde al filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d altre</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d altra</item>
+        <item quantity="many">+%1$d altre</item>
+        <item quantity="other">+%1$d altre</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Cancella ricerca abilità</string>
-    <string name="group_role_abilities_search_placeholder">Cerca tra %1$d abilità…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Cerca tra %1$d abilità…</item>
+        <item quantity="many">Cerca tra %1$d abilità…</item>
+        <item quantity="other">Cerca tra %1$d abilità…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Seleziona tutto</string>
     <string name="group_role_action_delete">Elimina</string>
     <string name="group_role_action_edit">Modifica</string>
@@ -1095,8 +1134,10 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
+    <string name="inventory_bulk_past_linked">Collegati</string>
     <string name="inventory_bulk_past_moved">Spostati</string>
     <string name="inventory_bulk_past_permissions">Aggiornati</string>
     <string name="inventory_bulk_past_restored">Ripristinati</string>
@@ -1180,8 +1221,10 @@
         <item quantity="many">Condividi %1$d elementi</item>
         <item quantity="other">Condividi %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copia</string>
     <string name="inventory_bulk_verb_deleting">Spostamento nel Cestino</string>
     <string name="inventory_bulk_verb_detaching">Distacco</string>
+    <string name="inventory_bulk_verb_linking">Collegamento</string>
     <string name="inventory_bulk_verb_moving">Spostamento</string>
     <string name="inventory_bulk_verb_permissions">Aggiornamento permessi</string>
     <string name="inventory_bulk_verb_purging">Eliminazione definitiva</string>
@@ -1337,7 +1380,6 @@
     <string name="inventory_nav_back_cd">Indietro</string>
     <string name="inventory_nav_forward_cd">Avanti</string>
     <string name="inventory_nav_target_missing">La cartella precedente non è più disponibile.</string>
-    <string name="inventory_new_window_short">Nuova finestra</string>
     <string name="inventory_open_folder_action">Apri cartella</string>
     <string name="inventory_open_item_action">Apri elemento</string>
     <string name="inventory_picker_root_my_inventory">Il mio inventario</string>
@@ -1494,6 +1536,7 @@
     <string name="inventory_undo_action_move">spostamento</string>
     <string name="inventory_undo_action_rename">rinomina</string>
     <string name="inventory_undo_action_trash">spostamento nel Cestino</string>
+    <string name="inventory_undo_action_triage">riordino</string>
     <string name="inventory_undo_applied">Annullato: %1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Annullato %1$s per %2$d elemento (%3$d non riusciti).</item>
@@ -1784,7 +1827,7 @@
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
     <string name="offline_grid_active_resident_label">Residente attivo: %1$s</string>
     <string name="offline_grid_asset_add_btn">AGGIUNGI</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite il servizio di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Caricare %1$s (%2$s) su Second Life è gratuito su questa grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Conferma caricamento su Second Life</string>
     <string name="offline_grid_asset_quoting">Richiesta preventivo tariffa Second Life…</string>
@@ -1799,7 +1842,7 @@
     <string name="offline_grid_asset_type_sound">Suono</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">CARICA SU SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara risorse locali e caricale in una sessione attiva di Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro risorse locali e caricamento SL</string>
     <string name="offline_grid_asset_upload_failed">Caricamento risorsa non riuscito: %1$s</string>
@@ -1933,6 +1976,22 @@
     <string name="outfits_arc_unlimited">Illimitato</string>
     <string name="outfits_arc_within_limit">Entro il limite di %1$s</string>
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
+    <string name="outfits_color_dominant_dots_cd">Colori dominanti della tenuta</string>
+    <string name="outfits_color_filter_empty">Nessuna tenuta salvata corrisponde a questo campione di colore.</string>
+    <string name="outfits_color_manual_picker_subtitle">Scegli un campione per filtrare le tenute in base alla somiglianza percettiva dei colori.</string>
+    <string name="outfits_color_manual_picker_title">Scegli un campione di colore</string>
+    <string name="outfits_color_manual_swatch_fallback">Scegli campione manualmente</string>
+    <string name="outfits_color_match_button">Abbina colore</string>
+    <string name="outfits_color_match_button_cd">Campiona un colore reale con la fotocamera per trovare tenute abbinate</string>
+    <string name="outfits_color_match_percent">Corrispondenza %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">Antracite</string>
+    <string name="outfits_color_swatch_clear_cd">Cancella filtro colore</string>
+    <string name="outfits_color_swatch_cobalt">Blu cobalto</string>
+    <string name="outfits_color_swatch_crimson">Cremisi</string>
+    <string name="outfits_color_swatch_emerald">Verde smeraldo intenso</string>
+    <string name="outfits_color_swatch_gold">Oro</string>
+    <string name="outfits_color_swatch_ivory">Avorio</string>
+    <string name="outfits_color_swatch_sampled">Campionato: %1$s</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Stacca tutti gli accessori indossati sul corpo e gli HUD in un solo passaggio. Gli accessori bloccati da RLVa restano indossati.</string>
@@ -1945,6 +2004,80 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_hygiene_broken_links_row">Collegamenti interrotti (%1$d)</string>
+    <string name="outfits_hygiene_button">Manutenzione</string>
+    <string name="outfits_hygiene_button_cd">Apri il controllo del guardaroba</string>
+    <string name="outfits_hygiene_cancel">Annulla</string>
+    <string name="outfits_hygiene_clean_badge">Tutto in ordine</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Rimosso %1$d link interrotto.</item>
+        <item quantity="many">Rimossi %1$d link interrotti.</item>
+        <item quantity="other">Rimossi %1$d link interrotti.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Rimosso %1$d link interrotto</item>
+        <item quantity="many">Rimossi %1$d link interrotti</item>
+        <item quantity="other">Rimossi %1$d link interrotti</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Eliminata %1$d cartella outfit vuota.</item>
+        <item quantity="many">Eliminate %1$d cartelle outfit vuote.</item>
+        <item quantity="other">Eliminate %1$d cartelle outfit vuote.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">eliminata %1$d cartella outfit vuota</item>
+        <item quantity="many">eliminate %1$d cartelle outfit vuote</item>
+        <item quantity="other">eliminate %1$d cartelle outfit vuote</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Pulizia del guardaroba…</string>
+    <string name="outfits_hygiene_cleanup_failed">Non è stato possibile completare alcune operazioni di pulizia del guardaroba.</string>
+    <string name="outfits_hygiene_close_cd">Chiudi il controllo del guardaroba</string>
+    <string name="outfits_hygiene_confirm_action">Pulisci ora</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Rimuovere %1$d link interrotto da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+        <item quantity="many">Rimuovere %1$d link interrotti da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+        <item quantity="other">Rimuovere %1$d link interrotti da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Rimuovere %1$d link interrotto</item>
+        <item quantity="many">Rimuovere %1$d link interrotti</item>
+        <item quantity="other">Rimuovere %1$d link interrotti</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Spostare %1$d cartella outfit vuota nel cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle outfit vuote nel cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle outfit vuote nel cestino?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">spostare %1$d cartella outfit vuota nel cestino</item>
+        <item quantity="many">spostare %1$d cartelle outfit vuote nel cestino</item>
+        <item quantity="other">spostare %1$d cartelle outfit vuote nel cestino</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Conferma pulizia del guardaroba</string>
+    <string name="outfits_hygiene_crawl_incomplete">La sincronizzazione dell’inventario è in corso. Il controllo dei collegamenti interrotti attende il caricamento di tutte le cartelle per evitare falsi positivi.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Elimina cartelle vuote</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d elemento corrispondente</item>
+        <item quantity="many">%1$d elementi corrispondenti</item>
+        <item quantity="other">%1$d elementi corrispondenti</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicati (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Nessun problema rilevato in questa categoria.</string>
+    <string name="outfits_hygiene_empty_folders_row">Cartelle vuote (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemi</item>
+        <item quantity="other">%1$d problemi</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Connettiti alla griglia per pulire collegamenti interrotti o cartelle vuote.</string>
+    <string name="outfits_hygiene_remove_broken_links">Rimuovi collegamenti interrotti</string>
+    <string name="outfits_hygiene_review_clean">Controlla e pulisci</string>
+    <string name="outfits_hygiene_title">Manutenzione del guardaroba</string>
+    <string name="outfits_hygiene_unworn_days">Ultimo utilizzo: %1$d gg fa</string>
+    <string name="outfits_hygiene_unworn_never">Mai indossato</string>
+    <string name="outfits_hygiene_unworn_row">Non indossato da almeno 90 giorni (%1$d)</string>
     <string name="outfits_item_added">Aggiunto %1$s</string>
     <string name="outfits_item_badge_in_trash">Nel cestino</string>
     <string name="outfits_item_detached">Scollegato %1$s</string>
@@ -2108,6 +2241,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Metti in pausa audio della parcella</string>
     <string name="pocket_mode_parcel_audio_play_cd">Riproduci audio della parcella</string>
     <string name="pocket_mode_parcel_audio_playing">Stream attivo</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Audio disattivato</string>
+    <string name="pocket_mode_parcel_audio_state_paused">In pausa</string>
+    <string name="pocket_mode_parcel_audio_state_playing">In riproduzione</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Audio attivo</string>
     <string name="pocket_mode_parcel_audio_title">Audio della parcella</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Riattiva audio della parcella</string>
     <string name="pocket_mode_ptt_transmitting">Trasmissione…</string>
@@ -2121,6 +2258,8 @@
     <string name="pocket_mode_topbar_pill_label">Senza 3D</string>
     <string name="pocket_mode_topbar_state_active">Rendering 3D in pausa</string>
     <string name="pocket_mode_view_radar">Apri radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microfono disattivato</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microfono attivo</string>
     <string name="pocket_mode_voice_ready">Voce pronta</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Capsula auricolare</string>
@@ -2289,6 +2428,7 @@
     <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo, flag dei TdS e controlli di sicurezza (biometria, limiti di spesa, attendibilità RLVa e Lovense, MCP ed endpoint di invio bug) restano locali sul dispositivo e non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Riepilogo avvisi di gruppo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="settings_graphics_max_texture_res_title">Risoluzione massima delle texture</string>
@@ -2298,6 +2438,7 @@
     <string name="settings_local_region_entity_invite_code">Codice di invito</string>
     <string name="settings_local_region_entity_login_url">URL di accesso</string>
     <string name="shell_more_back_cd">Indietro</string>
+    <string name="shortcut_fallback_favorite_landmark">Segnaposto preferito</string>
     <string name="shortcut_run_routine_long">Esegui routine: %1$s</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>
@@ -2530,10 +2671,12 @@
     <string name="transactions_session_outflow">Uscite sessione</string>
     <string name="try_on_action_copy_and_try_on">Copia e prova</string>
     <string name="try_on_action_keep">Mantieni</string>
+    <string name="try_on_action_keep_and_file">Mantieni e archivia</string>
     <string name="try_on_action_remove_item_cd">Rimuovi %1$s</string>
     <string name="try_on_action_restore_item_cd">Ripristina %1$s</string>
     <string name="try_on_action_revert">Ripristina</string>
     <string name="try_on_action_reverting">Ripristino…</string>
+    <string name="try_on_action_trash_demo_folders">Sposta demo nel Cestino</string>
     <string name="try_on_action_try_on_folder">Prova (reversibile)</string>
     <string name="try_on_action_try_on_folder_desc">Indossa in sandbox con diff live e ripristino con un tocco</string>
     <string name="try_on_action_unpack_and_try_on">Estrai e prova</string>
@@ -2560,17 +2703,79 @@
     <string name="try_on_diff_wearable_reordered">%1$s spostato dal livello %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s ha sostituito %2$s</string>
     <string name="try_on_diff_wearables_section_title">Indumenti e livelli alpha</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d cartella archiviata in %2$s.</item>
+        <item quantity="many">%1$d cartelle archiviate in %2$s.</item>
+        <item quantity="other">%1$d cartelle archiviate in %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d cartella demo spostata nel Cestino.</item>
+        <item quantity="many">%1$d cartelle demo spostate nel Cestino.</item>
+        <item quantity="other">%1$d cartelle demo spostate nel Cestino.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Archivia cartelle prova</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Impossibile aggiornare la cartella Outfit attuale durante il ripristino della prova.</string>
     <string name="try_on_notice_revert_not_connected">Non connesso a Second Life. Connettiti prima per ripristinare le modifiche della prova.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa ha bloccato il ripristino per: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Impossibile ripristinare gli elementi di base mancanti: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Spostare %1$d cartella demo scartata nel Cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle demo scartate nel Cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle demo scartate nel Cestino?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">Ripristinato %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot modificato</item>
         <item quantity="many">%1$d slot modificati</item>
         <item quantity="other">%1$d slot modificati</item>
     </plurals>
+    <string name="unpack_triage_action_button">Riordina e archivia</string>
+    <string name="unpack_triage_category_attachments">Allegati</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo e taglie alternative</string>
+    <string name="unpack_triage_category_huds">Pannelli HUD</string>
+    <string name="unpack_triage_category_landmarks">Segnaposti</string>
+    <string name="unpack_triage_category_notecards">Biglietti</string>
+    <string name="unpack_triage_category_other">Altri elementi</string>
+    <string name="unpack_triage_category_scripts">Script LSL</string>
+    <string name="unpack_triage_category_wearables">Indumenti</string>
+    <string name="unpack_triage_choose_folder">Scegli cartella…</string>
+    <string name="unpack_triage_confirm_default">Applica</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Archivia e cestina %1$d</item>
+        <item quantity="many">Archivia e cestina %1$d</item>
+        <item quantity="other">Archivia e cestina %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Archivia cartella</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Cestina %1$d elemento</item>
+        <item quantity="many">Cestina %1$d elementi</item>
+        <item quantity="other">Cestina %1$d elementi</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Destinazione guardaroba</string>
+    <string name="unpack_triage_done_filed">Cartella archiviata nel guardaroba.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Cartella archiviata e %1$d elemento spostato nel Cestino.</item>
+        <item quantity="many">Cartella archiviata e %1$d elementi spostati nel Cestino.</item>
+        <item quantity="other">Cartella archiviata e %1$d elementi spostati nel Cestino.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d elemento spostato nel Cestino.</item>
+        <item quantity="many">%1$d elementi spostati nel Cestino.</item>
+        <item quantity="other">%1$d elementi spostati nel Cestino.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Seleziona gli elementi da spostare nel Cestino</string>
+    <string name="unpack_triage_keep_current_folder">Mantieni nella cartella attuale</string>
+    <string name="unpack_triage_no_copy_badge">Non copiabile</string>
+    <string name="unpack_triage_no_items">Nessun elemento trovato in questa cartella.</string>
+    <string name="unpack_triage_picker_title">Scegli cartella guardaroba</string>
+    <string name="unpack_triage_selected_destination">Sposta cartella in %1$s</string>
+    <string name="unpack_triage_sheet_title">Riordina e archivia</string>
+    <string name="unpack_triage_spent_box_section">Scatola aperta</string>
+    <string name="unpack_triage_trash_spent_box_hint">Sposta la scatola aperta nel Cestino</string>
+    <string name="unpack_triage_undone">Modifiche di riordino annullate.</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>
