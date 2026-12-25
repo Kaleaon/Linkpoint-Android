@@ -91,6 +91,57 @@ class ChatAndPeopleHubTest {
     }
 
     @Test
+    fun matchTranscriptLuresForPeerMergesResolvedAndPendingWithoutDuplicates() {
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val acceptedLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Come check out the new gallery build!",
+            fromAgentId = peerA,
+        )
+        val declinedLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "alice resident",
+            text = "Earlier invite",
+            fromAgentId = Messages.NULL_UUID,
+        )
+        val otherPeerResolved = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Bob Resident",
+            text = "Bob's lure",
+            fromAgentId = peerB,
+        )
+        val pendingLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Meet us over at the plaza too",
+            fromAgentId = peerA,
+        )
+
+        val merged = matchTranscriptLuresForPeer(
+            offers = listOf(pendingLure),
+            resolvedLures = listOf(
+                app.linkpoint.core.model.ResolvedLure(acceptedLure, app.linkpoint.core.model.LureResponseStatus.ACCEPTED, 1_000L),
+                app.linkpoint.core.model.ResolvedLure(declinedLure, app.linkpoint.core.model.LureResponseStatus.DECLINED, 2_000L),
+                app.linkpoint.core.model.ResolvedLure(otherPeerResolved, app.linkpoint.core.model.LureResponseStatus.ACCEPTED, 3_000L),
+                app.linkpoint.core.model.ResolvedLure(pendingLure, app.linkpoint.core.model.LureResponseStatus.DECLINED, 4_000L),
+            ),
+            peerId = peerA,
+            peerName = "Alice Resident",
+        )
+
+        assertEquals(
+            listOf(
+                TranscriptLureItem(acceptedLure, app.linkpoint.core.model.LureResponseStatus.ACCEPTED),
+                TranscriptLureItem(declinedLure, app.linkpoint.core.model.LureResponseStatus.DECLINED),
+                TranscriptLureItem(pendingLure, app.linkpoint.core.model.LureResponseStatus.PENDING),
+            ),
+            merged,
+        )
+    }
+
+    @Test
     fun buildImThreadSummariesMergesMessagesLuresAndOpenPeer() {
         val selfId = UUID.randomUUID()
         val peerA = UUID.randomUUID()
