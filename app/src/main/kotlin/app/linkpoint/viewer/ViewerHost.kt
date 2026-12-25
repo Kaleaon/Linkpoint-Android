@@ -3068,7 +3068,7 @@ class ViewerHost(
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
     )
-    private val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
+    internal val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
         prefs.shareLanguageWithObjects,
     )
     val shareLanguageWithObjects: StateFlow<Boolean> = _shareLanguageWithObjects.asStateFlow()
