@@ -185,16 +185,14 @@ internal fun SpatialPinDetailSheet(
                 modifier = Modifier.testTag("spatial_pin_detail_note"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.textButtonHorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = { onSetWaypoint(pin) },
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_set_waypoint_button"),
                 ) {
@@ -204,13 +202,12 @@ internal fun SpatialPinDetailSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(look.densityTokens.compactSpacing))
-                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1)
+                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
                     onClick = { onSharePin(pin) },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_share_button"),
                 ) {
@@ -220,7 +217,7 @@ internal fun SpatialPinDetailSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(look.densityTokens.compactSpacing))
-                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedIconButton(
                     onClick = { onEdit(pin) },

@@ -438,6 +438,7 @@ internal fun GroupRosterStateCollector(
     groupMembersFlow: StateFlow<Map<UUID, GroupMembersState>>? = null,
     voiceParticipantsFlow: StateFlow<Map<UUID, VoiceParticipant>>? = null,
     isSpatialVoiceFlow: StateFlow<Boolean>? = null,
+    residentFallbackLabel: String? = null,
     content: @Composable (List<GroupRosterParticipant>) -> Unit,
 ) {
     onComposed?.invoke()
@@ -455,7 +456,8 @@ internal fun GroupRosterStateCollector(
         if (isSpatialVoice) emptyMap() else rawVoiceParticipants
     }
     val defaultLocale = Locale.getDefault()
-    val residentFallback = stringResource(R.string.social_people_resident_fallback)
+    val residentFallback = residentFallbackLabel
+        ?: stringResource(R.string.social_people_resident_fallback)
     val rosterParticipants = remember(
         lines,
         friends,

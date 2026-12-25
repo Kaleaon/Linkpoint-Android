@@ -2070,6 +2070,7 @@ private fun ImComposeResidentCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(
@@ -2147,6 +2148,7 @@ private fun ImComposeResidentCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2175,6 +2177,7 @@ private fun ImComposeResidentCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2202,6 +2205,7 @@ private fun ImComposeResidentCard(
                                 text = addActionLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2226,6 +2230,7 @@ private fun ImComposeResidentCard(
                         text = imActionLabel,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

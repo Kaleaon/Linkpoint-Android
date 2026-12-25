@@ -674,7 +674,7 @@ private fun OfflineSpatialPinCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
-                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

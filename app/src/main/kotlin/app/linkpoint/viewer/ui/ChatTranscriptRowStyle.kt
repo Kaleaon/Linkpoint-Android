@@ -219,7 +219,7 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         border = look.borderStroke(
             color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
             width = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
-                look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(2.dp))
+                look.controlBorderWidth.coerceAtLeast(2.dp)
             } else {
                 look.controlBorderWidth.coerceAtLeast(1.dp)
             },
