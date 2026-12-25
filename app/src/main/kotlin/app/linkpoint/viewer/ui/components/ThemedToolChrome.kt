@@ -3414,7 +3414,7 @@ internal fun PanelChromeHeader(
     }
 }
 
-internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 380.dp
+internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 340.dp
 
 internal val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
 
