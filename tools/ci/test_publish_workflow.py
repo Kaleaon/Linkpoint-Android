@@ -1095,6 +1095,40 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn(head_sha, summary)
         self.assertIn("1001", summary)
 
+    def test_check_changes_rejects_stale_green_run_after_newer_failure(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out, summary = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {"id": 1002, "head_sha": head_sha, "head_branch": "main", "event": "push",
+                     "status": "completed", "conclusion": "failure", "created_at": "2026-12-23T02:00:00Z"},
+                    {"id": 1001, "head_sha": head_sha, "head_branch": "main", "event": "push",
+                     "status": "completed", "conclusion": "success", "created_at": "2026-12-23T01:00:00Z"},
+                ],
+            },
+        )
+        self.assertNotEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out, {})
+        self.assertIn("Blocked (failed)", summary)
+        self.assertIn("1002", summary)
+
+    def test_check_changes_active_run_after_green_requires_fresh_verification(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        proc, out, summary = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {"id": 1002, "head_sha": head_sha, "head_branch": "main", "event": "push",
+                     "status": "in_progress", "conclusion": None, "created_at": "2026-12-23T02:00:00Z"},
+                    {"id": 1001, "head_sha": head_sha, "head_branch": "main", "event": "push",
+                     "status": "completed", "conclusion": "success", "created_at": "2026-12-23T01:00:00Z"},
+                ],
+            },
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(out["verification_mode"], "reusable-verify")
+        self.assertEqual(out["ci_run_id"], "")
+        self.assertIn("Proceeding (scheduled verify fallback)", summary)
+
     def test_check_changes_falls_back_to_reusable_verify_when_ci_is_active_cancelled_or_missing(self) -> None:
         head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         cases = (
