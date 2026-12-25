@@ -156,7 +156,9 @@ data class LovenseStatusSnapshot(
     val activeSessions: List<LovenseActiveSession> = emptyList(),
     val pendingPrompts: List<LovenseConsentPrompt> = emptyList(),
     val panicStopped: Boolean = false,
+    /** Non-UI diagnostic error text; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: LovenseError? = null,
     val lastCheckedAtMs: Long? = null,
     val intensityCap: Int = LovenseConfig.DEFAULT_INTENSITY_CAP,
     val trustedOwners: Set<UUID> = emptySet(),
@@ -443,6 +445,7 @@ class LovenseEngine(
     private var panicStopped: Boolean = false
     private var discoveredToys: List<LovenseToy> = emptyList()
     private var lastError: String? = null
+    private var lastErrorReason: LovenseError? = null
     private var lastCheckedAtMs: Long? = null
 
     private val sessionApprovedObjects = LinkedHashSet<UUID>()
@@ -479,6 +482,7 @@ class LovenseEngine(
                 pendingPrompts.clear()
                 panicStopped = false
                 lastError = null
+                lastErrorReason = null
             }
         }
         publishStatus()
@@ -659,7 +663,12 @@ class LovenseEngine(
     suspend fun discoverToys(): LovenseApiResult {
         val cfg = _config
         if (!cfg.enabled) {
-            return LovenseApiResult(ok = false, statusCode = 0, message = "Lovense integration is disabled")
+            return LovenseApiResult(
+                ok = false,
+                statusCode = 0,
+                message = "Lovense integration is disabled",
+                error = LovenseError.Disabled,
+            )
         }
         val res = client.sendCommand(cfg, LovenseCommand.GetToys())
         synchronized(stateLock) {
@@ -667,8 +676,12 @@ class LovenseEngine(
             if (res.ok) {
                 discoveredToys = res.toys
                 lastError = null
+                lastErrorReason = null
             } else {
                 lastError = res.message.ifBlank { "Unable to reach Lovense companion" }
+                lastErrorReason = res.error ?: LovenseError.CompanionUnreachable(
+                    detail = res.message.trim().takeIf { it.isNotEmpty() },
+                )
             }
         }
         publishStatus()
@@ -679,7 +692,12 @@ class LovenseEngine(
     suspend fun sendTestPulse(durationSec: Double = 1.5, level: Int = 5): LovenseApiResult {
         val cfg = _config
         if (!cfg.enabled) {
-            return LovenseApiResult(ok = false, statusCode = 0, message = "Lovense integration is disabled")
+            return LovenseApiResult(
+                ok = false,
+                statusCode = 0,
+                message = "Lovense integration is disabled",
+                error = LovenseError.Disabled,
+            )
         }
         val cmd = LovenseCommandParser.clampIntensity(
             LovenseCommand.Function(
@@ -691,7 +709,15 @@ class LovenseEngine(
         val res = client.sendCommand(cfg, cmd)
         synchronized(stateLock) {
             lastCheckedAtMs = clock()
-            lastError = if (res.ok) null else res.message.ifBlank { "Test pulse failed" }
+            if (res.ok) {
+                lastError = null
+                lastErrorReason = null
+            } else {
+                lastError = res.message.ifBlank { "Test pulse failed" }
+                lastErrorReason = res.error ?: LovenseError.TestPulseFailed(
+                    detail = res.message.trim().takeIf { it.isNotEmpty() },
+                )
+            }
         }
         publishStatus()
         return res
@@ -878,15 +904,25 @@ class LovenseEngine(
             val res = client.sendCommand(cfg, command)
             synchronized(stateLock) {
                 lastCheckedAtMs = clock()
-                lastError = if (res.ok) null else res.message.ifBlank { "Lovense command failed" }
+                if (res.ok) {
+                    lastError = null
+                    lastErrorReason = null
+                } else {
+                    lastError = res.message.ifBlank { "Lovense command failed" }
+                    lastErrorReason = res.error ?: LovenseError.CommandFailed(
+                        detail = res.message.trim().takeIf { it.isNotEmpty() },
+                    )
+                }
             }
             publishStatus()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
             synchronized(stateLock) {
                 lastCheckedAtMs = clock()
-                lastError = e.message ?: "Lovense command failed"
+                lastError = detail ?: "Lovense command failed"
+                lastErrorReason = LovenseError.CommandFailed(detail = detail)
             }
             publishStatus()
         }
@@ -936,7 +972,7 @@ class LovenseEngine(
             val state = when {
                 !_config.enabled -> LovenseBridgeState.DISABLED
                 panicStopped -> LovenseBridgeState.PAUSED_PANIC
-                lastError != null -> LovenseBridgeState.ERROR
+                lastError != null || lastErrorReason != null -> LovenseBridgeState.ERROR
                 discoveredToys.isNotEmpty() || activeSessions.isNotEmpty() -> LovenseBridgeState.CONNECTED
                 else -> LovenseBridgeState.IDLE
             }
@@ -948,6 +984,7 @@ class LovenseEngine(
                 pendingPrompts = pendingPrompts.values.toList(),
                 panicStopped = panicStopped,
                 lastError = lastError,
+                lastErrorReason = lastErrorReason,
                 lastCheckedAtMs = lastCheckedAtMs,
                 intensityCap = _config.intensityCap,
                 trustedOwners = _config.trustedOwners,

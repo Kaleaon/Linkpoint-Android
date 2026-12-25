@@ -3363,4 +3363,103 @@ class OfflineBuildStudioRendererTest {
         assertEquals(defaultRig.fillLight.position, sanitizedRig.fillLight.position)
         assertEquals(defaultRig.rimLight.position, sanitizedRig.rimLight.position)
     }
+
+    @Test
+    fun buildStudioTrimCoordinatorExecuteGpuCacheFlushDrainsSignalEvictsTexturesAndClearsResolverAndSession() {
+        val signal = PendingGpuCacheFlushSignal()
+        signal.request(flushTextures = true, flushGeometry = false)
+        signal.request(flushTextures = false, flushGeometry = true)
+        val request = signal.consume()
+        assertNotNull(request)
+        assertTrue(request!!.flushTextures)
+        assertTrue(request.flushGeometry)
+        assertFalse(signal.isPending)
+
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+        val texId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 8,
+            height = 8,
+            hasAlpha = false,
+            levels = listOf(ByteArray(8 * 8 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.STANDARD,
+            ) { _, _ -> "studio-$texId" },
+        )
+        assertEquals(1, controller.residentCount)
+
+        var clearSessionCalls = 0
+        var clearResolverCalls = 0
+        var dirtyCalls = 0
+        var frameRequestCalls = 0
+        val events = ArrayList<String>()
+
+        // Timeout preserves GPU textures while clearing CPU session/resolver caches and returning completed = false.
+        val timedOut = coordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {},
+            clearPrimScene = { val _ = events.add("clearScene") },
+            flushAndWait = { false },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
+            clearStagingPool = {},
+            clearSessionCaches = {
+                clearSessionCalls++
+                clearResolverCalls++
+            },
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = { dirtyCalls++ },
+            requestActiveFrameIfVisible = { frameRequestCalls++ },
+        )
+        assertFalse(timedOut.completed)
+        assertEquals(0, timedOut.evictedTextures)
+        assertEquals(1, controller.residentCount)
+        assertEquals(1, clearSessionCalls)
+        assertEquals(1, clearResolverCalls)
+        assertTrue(events.isEmpty())
+
+        // Retry with successful flushAndWait destroys GPU textures in unbind-before-destroy order and flags reload.
+        val completed = coordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelTextureLoad = {},
+            clearPrimScene = { val _ = events.add("clearScene") },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaim") },
+            clearStagingPool = {},
+            clearSessionCaches = {
+                clearSessionCalls++
+                clearResolverCalls++
+            },
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = { dirtyCalls++ },
+            requestActiveFrameIfVisible = { frameRequestCalls++ },
+        )
+        assertTrue(completed.completed)
+        assertEquals(1, completed.evictedTextures)
+        assertEquals(0, controller.residentCount)
+        assertEquals(
+            listOf("clearScene", "unbind:studio-$texId", "destroy:studio-$texId", "trimMaterials", "reclaim"),
+            events,
+        )
+        assertEquals(2, clearSessionCalls)
+        assertEquals(2, clearResolverCalls)
+        assertEquals(1, dirtyCalls)
+        assertEquals(1, frameRequestCalls)
+        assertTrue(coordinator.texturesEvictedByTrim)
+    }
 }

@@ -4,10 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -18,7 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -37,15 +44,22 @@ import app.linkpoint.viewer.theme.resolveFrostedAccentInk
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -710,6 +724,601 @@ class FrostedHostScopeAndInkContrastTest {
         assertEquals(6, nonFrostedHosts.size)
         for ((name, value) in nonFrostedHosts) {
             assertFalse("$name must keep LocalFrostedBackdropHost=false on non-frosted Gloss pack", value)
+        }
+    }
+
+    @Test
+    fun all64PalettesAcrossAllFourFrostedPacksPassWcagAaForAllSixFrostedChromeHosts() {
+        assertEquals(64, Palettes.ALL.size)
+        for (pack in frostedPacks) {
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(pack))
+        }
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = look.paletteOverlayBlendMode
+
+                val desktopMenuColors = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = scheme.surfaceContainerHigh,
+                    colorScheme = scheme,
+                    specularHighlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    glassEnabled = true,
+                    frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                    frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                    paletteOverlayColor = overlayColor,
+                    paletteOverlayOpacity = overlayOpacity,
+                    paletteOverlayBlendMode = if (look.paletteOverlayEnabled) overlayBlendMode else null,
+                )
+                val desktopTaskbarColors = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = scheme.surfaceContainerHigh,
+                    colorScheme = scheme,
+                    specularHighlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    glassEnabled = true,
+                    frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                    frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                    paletteOverlayColor = overlayColor,
+                    paletteOverlayOpacity = overlayOpacity,
+                    paletteOverlayBlendMode = if (look.paletteOverlayEnabled) overlayBlendMode else null,
+                )
+                val parcelHighlight = if (extra.isLight) scheme.surfaceContainerLowest else extra.specularHighlight
+                val parcelAudioSpec = resolveParcelAudioBarFrostedSurface(
+                    colorScheme = scheme,
+                    look = look,
+                    highlight = parcelHighlight,
+                    isLight = extra.isLight,
+                )
+                val toastColors = resolveNearbyChatToastColors(
+                    colorScheme = scheme,
+                    look = look,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+
+                data class HostGlassParams(
+                    val label: String,
+                    val containerTint: Color,
+                    val rawContentColor: Color,
+                    val alpha: Float,
+                    val refraction: Float,
+                )
+
+                val hostParams = buildList {
+                    add(HostGlassParams("liquid_glass_rail", scheme.surfaceContainerHigh, look.liquidGlassForeground, 0.78f, 1.0f))
+                    add(HostGlassParams("liquid_glass_topbar", scheme.surfaceContainerHigh, look.liquidGlassForeground, 0.80f, 1.0f))
+                    add(HostGlassParams("liquid_glass_dock", scheme.surfaceContainerHigh, look.liquidGlassForeground, 0.82f, 1.1f))
+                    add(HostGlassParams("themed_bottom_sheet", scheme.surfaceContainerHigh, look.liquidGlassForeground, 0.88f, 0.95f))
+                    add(
+                        HostGlassParams(
+                            "desktop_menu_bar",
+                            scheme.surfaceContainerHigh,
+                            desktopMenuColors.primaryText,
+                            ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                            ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                        ),
+                    )
+                    add(
+                        HostGlassParams(
+                            "desktop_taskbar",
+                            scheme.surfaceContainerHigh,
+                            desktopTaskbarColors.primaryText,
+                            ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                            ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                        ),
+                    )
+                    add(HostGlassParams("parcel_audio_bar", scheme.surfaceContainerLow, parcelAudioSpec.titleColor, 0.86f, 0.65f))
+                    add(HostGlassParams("world_chat_bar_frosted", scheme.surfaceContainerHigh, look.liquidGlassForeground, 0.80f, 0.90f))
+                    add(HostGlassParams("world_chat_bar_psp_xmb", scheme.surfaceContainerHigh, scheme.onSurface, 0.72f, 0.85f))
+                    for (age in 0..2) {
+                        val toastAlpha = resolveNearbyChatToastSurfaceAlpha(pack = pack, look = look, ageFromNewest = age)
+                        add(HostGlassParams("nearby_chat_toast_age$age", scheme.surfaceContainerHigh, toastColors.body, toastAlpha, 0.85f))
+                    }
+                }
+
+                for (params in hostParams) {
+                    val spec = resolveFrostedSurfaceTreatment(
+                        resolvedContainer = params.containerTint,
+                        isLight = extra.isLight,
+                        colorScheme = scheme,
+                        rawContentColor = params.rawContentColor,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        alpha = params.alpha,
+                        refractionStrength = params.refraction,
+                    )
+                    val tag = "${palette.key}/${pack.key}/${params.label}"
+                    assertEnvelopeContrast("$tag contentColor", spec.contentColor, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag onSurface", spec.onSurface, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag onSurfaceVariant", spec.onSurfaceVariant, spec.compositeEnvelope)
+                    assertEnvelopeContrast("$tag primary", spec.primary, spec.compositeEnvelope)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun newlyWiredFrostedChromeHostsProvideFrostedBackdropScopeAndCalibratedTokens() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("noir")
+        val observedHosts = mutableMapOf<String, Boolean>()
+        val observedNestedShader = mutableMapOf<String, Boolean>()
+        val observedCalibratedMatch = mutableMapOf<String, Boolean>()
+        val observedLocalSchemeMatch = mutableMapOf<String, Boolean>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                val rawCs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val layout = LocalLinkpointLayout.current
+                val shellState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Ahern (128, 128, 24)",
+                    balance = "L$ 1,000",
+                    isWide = true,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = layout,
+                    look = look,
+                )
+
+                fun verifyAndRecord(
+                    name: String,
+                    inHost: Boolean,
+                    actualContentColor: Color,
+                    actualMaterialOnSurface: Color,
+                    actualMaterialOnSurfaceVariant: Color,
+                    actualMaterialPrimary: Color,
+                    actualLinkpointOnSurface: Color,
+                    actualLinkpointOnSurfaceVariant: Color,
+                    actualLinkpointPrimary: Color,
+                    containerTint: Color,
+                    rawContentColor: Color,
+                    alpha: Float,
+                    refraction: Float,
+                ) {
+                    observedHosts[name] = inHost
+                    val (_, nestedPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = rawCs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        inFrostedHost = inHost,
+                    )
+                    observedNestedShader[name] = nestedPolicy.useShaderBackdrop
+                    val expected = resolveFrostedSurfaceTreatment(
+                        resolvedContainer = containerTint,
+                        isLight = lp.isLight,
+                        colorScheme = rawCs,
+                        rawContentColor = rawContentColor,
+                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                        alpha = alpha,
+                        refractionStrength = refraction,
+                    )
+                    observedCalibratedMatch[name] =
+                        actualContentColor == expected.contentColor &&
+                        actualMaterialOnSurface == expected.onSurface &&
+                        actualMaterialOnSurfaceVariant == expected.onSurfaceVariant &&
+                        actualMaterialPrimary == expected.primary
+                    observedLocalSchemeMatch[name] =
+                        actualLinkpointOnSurface == expected.onSurface &&
+                        actualLinkpointOnSurfaceVariant == expected.onSurfaceVariant &&
+                        actualLinkpointPrimary == expected.primary
+                }
+
+                val taskbarBarColors = resolveDesktopBarForegroundColors(
+                    surfaceTreatment = look.surfaceTreatment,
+                    barContainerColor = rawCs.surfaceContainerHigh,
+                    colorScheme = rawCs,
+                    specularHighlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                    glassEnabled = true,
+                    frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                    frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                    paletteOverlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    paletteOverlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    paletteOverlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
+                )
+
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        ThemedDockedSheetSurface(paneTitleText = "Frosted Sheet") {
+                            verifyAndRecord(
+                                name = "ThemedDockedSheetSurface",
+                                inHost = LocalFrostedBackdropHost.current,
+                                actualContentColor = LocalContentColor.current,
+                                actualMaterialOnSurface = MaterialTheme.colorScheme.onSurface,
+                                actualMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant,
+                                actualMaterialPrimary = MaterialTheme.colorScheme.primary,
+                                actualLinkpointOnSurface = LocalLinkpointColorScheme.current.onSurface,
+                                actualLinkpointOnSurfaceVariant = LocalLinkpointColorScheme.current.onSurfaceVariant,
+                                actualLinkpointPrimary = LocalLinkpointColorScheme.current.primary,
+                                containerTint = rawCs.surfaceContainerHigh,
+                                rawContentColor = look.liquidGlassForeground,
+                                alpha = 0.88f,
+                                refraction = 0.95f,
+                            )
+                            ThemedCard { Text("Sheet nested card") }
+                        }
+
+                        DesktopMenuBar(state = shellState)
+
+                        DesktopTaskbar(
+                            state = shellState,
+                            leadingContent = {
+                                verifyAndRecord(
+                                    name = "DesktopTaskbar",
+                                    inHost = LocalFrostedBackdropHost.current,
+                                    actualContentColor = LocalContentColor.current,
+                                    actualMaterialOnSurface = MaterialTheme.colorScheme.onSurface,
+                                    actualMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    actualMaterialPrimary = MaterialTheme.colorScheme.primary,
+                                    actualLinkpointOnSurface = LocalLinkpointColorScheme.current.onSurface,
+                                    actualLinkpointOnSurfaceVariant = LocalLinkpointColorScheme.current.onSurfaceVariant,
+                                    actualLinkpointPrimary = LocalLinkpointColorScheme.current.primary,
+                                    containerTint = rawCs.surfaceContainerHigh,
+                                    rawContentColor = taskbarBarColors.primaryText,
+                                    alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                                    refraction = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                                )
+                                ThemedCard { Text("Taskbar nested card") }
+                            },
+                        )
+
+                        ParcelAudioBarContent(
+                            audioState = ParcelAudioState(musicUrl = "https://stream.example/live"),
+                            audioSettings = AudioSettings(),
+                            compact = false,
+                            onPrimaryAction = {},
+                            onToggleMusicMute = {},
+                            onVolumeChange = {},
+                        )
+
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (hostName in listOf("ThemedDockedSheetSurface", "DesktopTaskbar")) {
+            assertTrue("$hostName must set LocalFrostedBackdropHost=true", observedHosts[hostName] == true)
+            assertFalse(
+                "$hostName nested ThemedCard must render inset container without stacking frosted glass",
+                observedNestedShader[hostName] == true,
+            )
+            assertTrue(
+                "$hostName must calibrate LocalContentColor and MaterialTheme.colorScheme",
+                observedCalibratedMatch[hostName] == true,
+            )
+            assertTrue(
+                "$hostName must calibrate LocalLinkpointColorScheme",
+                observedLocalSchemeMatch[hostName] == true,
+            )
+        }
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_bar").assertIsDisplayed()
+    }
+
+    @Test
+    fun newlyWiredFrostedChromeHostsPassThroughWhenGlassDisabledOrNonFrostedPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("noir")
+        val disabledHosts = mutableMapOf<String, Boolean>()
+        val disabledSchemeUnchanged = mutableMapOf<String, Boolean>()
+        val nonFrostedHosts = mutableMapOf<String, Boolean>()
+        val nonFrostedSchemeUnchanged = mutableMapOf<String, Boolean>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                val rawCs = MaterialTheme.colorScheme
+                val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val shellState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Ahern (128, 128, 24)",
+                    balance = "L$ 1,000",
+                    isWide = true,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = layout,
+                    look = look,
+                )
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.fillMaxSize()) {
+                        ThemedDockedSheetSurface(paneTitleText = "Disabled Sheet") {
+                            disabledHosts["ThemedDockedSheetSurface"] = LocalFrostedBackdropHost.current
+                            disabledSchemeUnchanged["ThemedDockedSheetSurface"] = MaterialTheme.colorScheme == rawCs
+                        }
+                        DesktopTaskbar(
+                            state = shellState,
+                            leadingContent = {
+                                disabledHosts["DesktopTaskbar"] = LocalFrostedBackdropHost.current
+                                disabledSchemeUnchanged["DesktopTaskbar"] = MaterialTheme.colorScheme == rawCs
+                            },
+                        )
+                        DesktopMenuBar(state = shellState)
+                        ParcelAudioBarContent(
+                            audioState = ParcelAudioState(musicUrl = "https://stream.example/live"),
+                            audioSettings = AudioSettings(),
+                            compact = false,
+                            onPrimaryAction = {},
+                            onToggleMusicMute = {},
+                            onVolumeChange = {},
+                        )
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                        )
+                    }
+                }
+            }
+
+            for (nonFrostedPack in listOf(LayoutPacks.MAC_AQUA, LayoutPacks.FRUTIGER_AERO, LayoutPacks.WIN95)) {
+                LinkpointTheme(palette = palette, layout = nonFrostedPack) {
+                    val rawCs = MaterialTheme.colorScheme
+                    val layout = LocalLinkpointLayout.current
+                    val look = LocalLinkpointLook.current
+                    val shellState = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 1,000",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = layout,
+                        look = look,
+                    )
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        Box(Modifier.fillMaxSize()) {
+                            ThemedDockedSheetSurface(paneTitleText = "Non-frosted ${nonFrostedPack.key}") {
+                                nonFrostedHosts["ThemedDockedSheetSurface/${nonFrostedPack.key}"] = LocalFrostedBackdropHost.current
+                                nonFrostedSchemeUnchanged["ThemedDockedSheetSurface/${nonFrostedPack.key}"] =
+                                    MaterialTheme.colorScheme == rawCs
+                            }
+                            DesktopTaskbar(
+                                state = shellState,
+                                leadingContent = {
+                                    nonFrostedHosts["DesktopTaskbar/${nonFrostedPack.key}"] = LocalFrostedBackdropHost.current
+                                    nonFrostedSchemeUnchanged["DesktopTaskbar/${nonFrostedPack.key}"] =
+                                        MaterialTheme.colorScheme == rawCs
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        assertEquals(2, disabledHosts.size)
+        for ((name, value) in disabledHosts) {
+            assertFalse("$name must keep LocalFrostedBackdropHost=false when glass is disabled", value)
+            assertTrue("$name must pass through MaterialTheme.colorScheme when glass is disabled", disabledSchemeUnchanged[name] == true)
+        }
+        assertEquals(6, nonFrostedHosts.size)
+        for ((name, value) in nonFrostedHosts) {
+            assertFalse("$name must keep LocalFrostedBackdropHost=false on non-frosted pack", value)
+            assertTrue("$name must pass through MaterialTheme.colorScheme on non-frosted pack", nonFrostedSchemeUnchanged[name] == true)
+        }
+    }
+
+    @Test
+    fun liquidGlassShellTopbarAppliesClipAfterThemedLiquidGlass() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            look = LocalLinkpointLook.current,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("liquid_glass_body_probe"))
+                    }
+                }
+            }
+        }
+
+        val topbarNode = composeRule.onNodeWithTag("shell_liquid_glass_topbar").assertIsDisplayed().fetchSemanticsNode()
+        val modifiers = topbarNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val glassIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ThemedLiquidGlassElement" }
+        assertTrue("shell_liquid_glass_topbar must attach ThemedLiquidGlassElement", glassIndex >= 0)
+        val clipIndex = modifiers.withIndex().indexOfFirst { (idx, mod) ->
+            idx > glassIndex && mod.toString().contains("clip=true")
+        }
+        assertTrue(
+            "shell_liquid_glass_topbar must apply .clip(glassContainerShape) after .themedLiquidGlass(...), modifiers=$modifiers",
+            clipIndex > glassIndex,
+        )
+        val _ = composeRule.onNodeWithTag("shell_liquid_glass_dock").assertIsDisplayed()
+    }
+
+    @Test
+    fun standaloneInteractiveFrostedControlsPropagateFrostedHostAndBypassWhenDisabledOrNonFrosted() {
+        val palette = Palettes.byKey("noir")
+        val entries = listOf(
+            SubViewEntry(id = "one", label = "One"),
+            SubViewEntry(id = "two", label = "Two"),
+        )
+        val frostedObserved = mutableMapOf<String, Boolean>()
+        val disabledObserved = mutableMapOf<String, Boolean>()
+        val nonFrostedObserved = mutableMapOf<String, Boolean>()
+
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                            ) {
+                                frostedObserved["${pack.key}/ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                                Text("Clickable")
+                            }
+                            ThemedSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                            ) {
+                                frostedObserved["${pack.key}/ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                                Text("Clickable Surface")
+                            }
+                            ThemedTabRow(selectedTabIndex = 0) {
+                                frostedObserved["${pack.key}/ThemedTabRow"] = LocalFrostedBackdropHost.current
+                                ThemedTab(selected = true, onClick = {}, label = "First")
+                                ThemedTab(selected = false, onClick = {}, label = "Second")
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "one",
+                                onSelect = {},
+                                labelProvider = { entry ->
+                                    if (entry.id == "one") {
+                                        frostedObserved["${pack.key}/ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                    }
+                                    entry.label
+                                },
+                            )
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                        ThemedClickableSurface(onClick = {}, playInteractionSound = false) {
+                            disabledObserved["ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                            Text("Disabled Glass Clickable")
+                        }
+                        ThemedSurface(onClick = {}, playInteractionSound = false) {
+                            disabledObserved["ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                            Text("Disabled Glass Clickable Surface")
+                        }
+                        ThemedTabRow(selectedTabIndex = 0) {
+                            disabledObserved["ThemedTabRow"] = LocalFrostedBackdropHost.current
+                            ThemedTab(selected = true, onClick = {}, label = "First")
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            labelProvider = { entry ->
+                                if (entry.id == "one") {
+                                    disabledObserved["ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                }
+                                entry.label
+                            },
+                        )
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.FRUTIGER_AERO) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        ThemedClickableSurface(onClick = {}, playInteractionSound = false) {
+                            nonFrostedObserved["ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                            Text("Non-frosted Clickable")
+                        }
+                        ThemedSurface(onClick = {}, playInteractionSound = false) {
+                            nonFrostedObserved["ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                            Text("Non-frosted Clickable Surface")
+                        }
+                        ThemedTabRow(selectedTabIndex = 0) {
+                            nonFrostedObserved["ThemedTabRow"] = LocalFrostedBackdropHost.current
+                            ThemedTab(selected = true, onClick = {}, label = "First")
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            labelProvider = { entry ->
+                                if (entry.id == "one") {
+                                    nonFrostedObserved["ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                }
+                                entry.label
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(frostedPacks.size * 4, frostedObserved.size)
+        for (pack in frostedPacks) {
+            assertTrue(
+                "${pack.key}/ThemedClickableSurface must propagate LocalFrostedBackdropHost=true when glass is enabled",
+                frostedObserved["${pack.key}/ThemedClickableSurface"] == true,
+            )
+            assertTrue(
+                "${pack.key}/ClickableThemedSurface must propagate LocalFrostedBackdropHost=true when glass is enabled",
+                frostedObserved["${pack.key}/ClickableThemedSurface"] == true,
+            )
+            val expectFilledFrostedBar = pack != LayoutPacks.PSP_XMB
+            assertEquals(
+                "${pack.key}/ThemedTabRow frosted host propagation mismatch",
+                expectFilledFrostedBar,
+                frostedObserved["${pack.key}/ThemedTabRow"],
+            )
+            assertEquals(
+                "${pack.key}/ThemedSegmentedSubViewBar frosted host propagation mismatch",
+                expectFilledFrostedBar,
+                frostedObserved["${pack.key}/ThemedSegmentedSubViewBar"],
+            )
+        }
+        assertEquals(4, disabledObserved.size)
+        for ((key, value) in disabledObserved) {
+            assertFalse("$key must keep LocalFrostedBackdropHost=false when glass is disabled", value)
+        }
+        assertEquals(4, nonFrostedObserved.size)
+        for ((key, value) in nonFrostedObserved) {
+            assertFalse("$key must keep LocalFrostedBackdropHost=false on non-frosted pack", value)
         }
     }
 

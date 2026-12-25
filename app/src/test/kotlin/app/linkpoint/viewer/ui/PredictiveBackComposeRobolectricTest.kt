@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.KeyEvent
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -194,5 +196,106 @@ class PredictiveBackComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertFalse("Committed back must close sub-screen", detailOpen)
+    }
+
+    @Test
+    fun contentHostRegistersSoftKeysWhenEnabledAndRestoresParentWhenDisabled() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var threadOpen by mutableStateOf(true)
+        var parentOptionsInvoked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { parentOptionsInvoked++ },
+                    center = SoftKeyAction("Select", legendOnly = true),
+                    right = null,
+                )
+                PredictiveBackContentHost(
+                    enabled = threadOpen,
+                    onBack = { threadOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(Modifier.testTag("test_thread_subscreen")) {
+                        Text(if (threadOpen) "Thread" else "Chat List")
+                    }
+                }
+            }
+        }
+
+        val activeWhileOpen = softKeyHost.activeEntry.value
+        assertNull(activeWhileOpen?.left)
+        assertEquals("Select", activeWhileOpen?.center?.label)
+        assertTrue(activeWhileOpen?.center?.legendOnly == true)
+        assertEquals("Back", activeWhileOpen?.right?.label)
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Right soft key must invoke PredictiveBackContentHost onBack", threadOpen)
+        val restoredParent = softKeyHost.activeEntry.value
+        assertEquals("Options", restoredParent?.left?.label)
+        assertNull(restoredParent?.right)
+        assertEquals(0, parentOptionsInvoked)
+    }
+
+    @Test
+    fun contentHostRespectsSoftKeyOptOutAndCustomOverrides() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var registerSoftKeys by mutableStateOf(false)
+        var customLeftInvoked = 0
+        var backInvoked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("ParentLeft") {},
+                    right = SoftKeyAction("ParentRight") {},
+                )
+                PredictiveBackContentHost(
+                    enabled = true,
+                    onBack = { backInvoked++ },
+                    registerSoftKeys = registerSoftKeys,
+                    softKeyLeft = SoftKeyAction("Menu") { customLeftInvoked++ },
+                    softKeyCenter = SoftKeyAction("Inspect", legendOnly = true),
+                    softKeyRightLabel = "Close",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text("Custom Host")
+                }
+            }
+        }
+
+        assertEquals("ParentLeft", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("ParentRight", softKeyHost.activeEntry.value?.right?.label)
+
+        composeRule.runOnUiThread {
+            registerSoftKeys = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Menu", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("Inspect", softKeyHost.activeEntry.value?.center?.label)
+        assertTrue(softKeyHost.activeEntry.value?.center?.legendOnly == true)
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, customLeftInvoked)
+        assertEquals(1, backInvoked)
     }
 }

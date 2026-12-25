@@ -1663,6 +1663,16 @@
     <string name="settings_graphics_status_preset">ملف جاهز: %1$s</string>
     <string name="settings_graphics_subtitle_custom">مخصص (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS اقتصادي</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">عدادات خام مثل مسافة الرسم والكائنات وذاكرة VRAM وزمن الاستجابة بالملي ثانية.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">متقدم (تقني)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">مدى %1$d م · 1,420 كائن · 412 م.ب VRAM · 48 م.ث</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">معاينة قراءة العالم</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">هليوتروب (المركز)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">مسافة الرؤية %1$d م · سلس (34 إطار/ث)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">تسميات واضحة مثل مسافة الرؤية ومعدل الإطارات وسلس.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">بسيط (ودود)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">اختر تسميات بلغة بسيطة أو قياسات بروتوكول خام لتراكبات العالم.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">تفصيل بيانات القياس عن بُعد</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>
     <string name="settings_graphics_tier_high_end">عالٍ</string>
     <string name="settings_graphics_tier_low_ram">ذاكرة محدودة</string>
@@ -1795,6 +1805,17 @@
     <string name="settings_lovense_enable_title">تفعيل Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">يجب أن يكون المضيف 127.0.0.1 أو localhost أو IP شبكة محلية خاصة / مضيف .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">تم حفظ نقطة النهاية: %1$s</string>
+    <string name="settings_lovense_error_api_code">خطأ في واجهة Lovense ‏(%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">خطأ في واجهة Lovense ‏(%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">فشل أمر Lovense.</string>
+    <string name="settings_lovense_error_command_failed_detail">فشل أمر Lovense: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">تعذّر الوصول إلى تطبيق Lovense المرافق.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">تعذّر الوصول إلى تطبيق Lovense المرافق: %1$s</string>
+    <string name="settings_lovense_error_disabled">تكامل Lovense معطّل.</string>
+    <string name="settings_lovense_error_http_status">أرجع تطبيق Lovense المرافق رمز HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">خطأ: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">فشلت نبضة الاختبار.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">فشلت نبضة الاختبار: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="zero">تم العثور على %1$d لعبة: %2$s</item>
         <item quantity="one">تم العثور على %1$d لعبة: %2$s</item>
@@ -1884,6 +1905,13 @@
     <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
     <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
     <string name="settings_maturity_desc_moderate">المناطق والفعاليات ونتائج البحث المصنفة عام ومتوسط.</string>
+    <string name="settings_maturity_error_disconnected">اتصل بشبكة قبل تغيير تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">التصنيف المطلوب (%1$s) يتجاوز أهلية الحساب (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">تم رفض تحديث التصنيف (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">لا تبلّغ هذه الشبكة عن حدّ تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">لا تعلن هذه الشبكة عن تحديثات تفضيل تصنيف النضج.</string>
+    <string name="settings_maturity_error_update_failed">فشل تحديث تصنيف نضج الحساب.</string>
+    <string name="settings_maturity_error_update_failed_detail">فشل تحديث تصنيف نضج الحساب: %1$s</string>
     <string name="settings_maturity_ineligible">غير متاح لهذا الحساب (مؤهل حتى %1$s).</string>
     <string name="settings_maturity_notice_disconnected">اتصل بشبكة لعرض تصنيف نضج حسابك المتزامن مع الخادم أو تحديثه.</string>
     <string name="settings_maturity_notice_unsupported">لم تعلن هذه الشبكة عن عناصر تحكم لتفضيلات النضج. تغيير التصنيف غير متاح هنا.</string>
@@ -3052,4 +3080,8 @@
     <string name="theme_studio_unsaved_message">احفظ تغييرات السمة المخصصة قبل الإغلاق، أو تجاهلها لاستعادة آخر سمة محفوظة.</string>
     <string name="theme_studio_unsaved_save">حفظ</string>
     <string name="theme_studio_unsaved_title">تغييرات غير محفوظة في السمة</string>
+    <string name="theme_studio_void_override_badge">تجاوز الفراغ: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">يطبق %1$s أسطح OLED Void. تبقى ألوان الأسطح المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_banner_light">يطبق %1$s أسطح OLED Void وتجاوزات نص اللوحة الفاتحة. تبقى ألوانك المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_layout_fallback">هذا التخطيط</string>
 </resources>

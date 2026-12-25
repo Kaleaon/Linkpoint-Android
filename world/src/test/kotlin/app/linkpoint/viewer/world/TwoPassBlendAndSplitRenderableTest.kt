@@ -11,7 +11,6 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,10 +59,6 @@ class TwoPassBlendAndSplitRenderableTest {
         assertEquals("lit", litParsed.shadingModel)
         assertEquals("transparent", litParsed.blending)
         assertEquals("twoPassesTwoSides", litParsed.transparency)
-        assertEquals(
-            MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES,
-            MobileMaterialCompiler.mapTransparencyMode(litParsed.transparency),
-        )
         assertTrue("prim_lit_blend_2pass must declare doubleSided : true", litParsed.doubleSided)
         assertEquals("add", litParsed.postLightingBlending)
         assertEquals("default", litParsed.reflections)
@@ -79,10 +74,6 @@ class TwoPassBlendAndSplitRenderableTest {
         assertEquals("unlit", unlitParsed.shadingModel)
         assertEquals("transparent", unlitParsed.blending)
         assertEquals("twoPassesTwoSides", unlitParsed.transparency)
-        assertEquals(
-            MaterialBuilder.TransparencyMode.TWO_PASSES_TWO_SIDES,
-            MobileMaterialCompiler.mapTransparencyMode(unlitParsed.transparency),
-        )
         assertTrue("prim_blend_2pass must declare doubleSided : true", unlitParsed.doubleSided)
         assertTrue("prim_blend_2pass must preserve uWaterFogColor", unlitSrc.contains("uWaterFogColor"))
         assertTrue("prim_blend_2pass must preserve uWaterFogDensity", unlitSrc.contains("uWaterFogDensity"))

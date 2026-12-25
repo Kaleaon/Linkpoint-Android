@@ -420,7 +420,13 @@
     <string name="hud_layout_cluster_action_cluster_label">Группа действий</string>
     <string name="hud_layout_cluster_chat_bar">Панель чата</string>
     <string name="hud_layout_cluster_chat_bar_label">Панель чата</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">HUD камеры рабочего стола</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">HUD камеры рабочего стола</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (скрыто)</string>
+    <string name="hud_layout_cluster_hop_itinerary">Маршрут переходов</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">Маршрут переходов</string>
+    <string name="hud_layout_cluster_macro_strip">Панель макросов</string>
+    <string name="hud_layout_cluster_macro_strip_label">Панель макросов</string>
     <string name="hud_layout_cluster_minimap">Мини-карта</string>
     <string name="hud_layout_cluster_minimap_label">Мини-карта</string>
     <string name="hud_layout_cluster_movement_pad">Панель движения</string>
@@ -428,8 +434,11 @@
     <string name="hud_layout_cluster_perf_lag">Производительность и задержки</string>
     <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
     <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_sound_radar_label">Звуковой радар</string>
     <string name="hud_layout_cluster_top_essentials">Верхняя панель</string>
     <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>
+    <string name="hud_layout_cluster_voice_captions">Голосовые субтитры</string>
+    <string name="hud_layout_cluster_voice_captions_label">Голосовые субтитры</string>
     <string name="hud_layout_edit_2d_banner_announce">Редактирование макета 2D HUD. Перетащите маркер любой группы для привязки к сетке безопасной области или используйте действия специальных возможностей для сдвига.</string>
     <string name="hud_layout_edit_2d_banner_hint">Перетащите маркер для привязки к сетке</string>
     <string name="hud_layout_edit_2d_banner_title">Редактирование макета 2D HUD</string>
@@ -470,8 +479,14 @@
     <string name="hud_visibility_action_cluster_title">Блок действий</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Поле локального чата и быстрая история</string>
     <string name="hud_visibility_bottom_chat_bar_title">Нижняя панель чата</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">Плавающая панель настольной камеры для облёта и обзора</string>
+    <string name="hud_visibility_desktop_camera_hud_title">HUD камеры рабочего стола</string>
+    <string name="hud_visibility_hop_itinerary_summary">Активный индикатор прогресса тура по нескольким регионам</string>
+    <string name="hud_visibility_hop_itinerary_title">Индикатор маршрута переходов</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Быстрая панель пресетов камеры и параметров графики</string>
     <string name="hud_visibility_inline_cam_gfx_title">Встроенная панель камеры и графики</string>
+    <string name="hud_visibility_macro_strip_summary">Закреплённые кнопки быстрого запуска макросов надетых HUD</string>
+    <string name="hud_visibility_macro_strip_title">Панель макросов HUD</string>
     <string name="hud_visibility_minimap_summary">Плавающий 3D-оверлей мини-карты региона</string>
     <string name="hud_visibility_minimap_title">Мини-карта</string>
     <string name="hud_visibility_movement_pad_summary">Экранный джойстик или кнопки направления</string>
@@ -480,8 +495,12 @@
     <string name="hud_visibility_performance_title">Оверлеи производительности</string>
     <string name="hud_visibility_section_title">Видимость 2D HUD</string>
     <string name="hud_visibility_show_all_button">Показать основной HUD</string>
+    <string name="hud_visibility_sound_radar_summary">Полноэкранное кольцо направленного звукового радара и подписи по краям</string>
+    <string name="hud_visibility_sound_radar_title">Оверлей звукового радара</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
+    <string name="hud_visibility_voice_captions_summary">Живые субтитры речи на экране во время голосовых сеансов</string>
+    <string name="hud_visibility_voice_captions_title">Живые голосовые субтитры</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
     <string name="land_watchdog_action_delete">Удалить</string>
     <string name="land_watchdog_action_edit">Изменить</string>
@@ -573,7 +592,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Поток применён к участку: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Поблагодарили %1$s</string>
     <string name="performance_deck_feedback_track_announced">Трек объявлен в чате.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Сумма: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Локация скрыта</string>
     <string name="performance_deck_no_station">Нет активной станции</string>
     <string name="performance_deck_notif_summary_desc">Показывать статус живого сета в уведомлении</string>
@@ -589,7 +608,7 @@
     <string name="performance_deck_status_idle">Ожидание</string>
     <string name="performance_deck_status_live">В эфире</string>
     <string name="performance_deck_stream_switcher_title">Переключатель потока площадки</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Сумма: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Поблагодарить</string>
     <string name="performance_deck_thank_template_label">Шаблон благодарности ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Поблагодарили</string>
@@ -725,7 +744,7 @@
     <string name="roleplay_dice_roll_action">Бросить</string>
     <string name="roleplay_dice_tray_toggle_cd">Показать или скрыть панель броска костей</string>
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
-    <string name="roleplay_ooc_placeholder">OOC-сообщение...</string>
+    <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
@@ -902,6 +921,9 @@
     <string name="unpack_banner_working_label">Распаковка коробки…</string>
     <string name="unpack_banner_working_title">Распаковка %1$s</string>
     <string name="unpack_box_did_not_rez">Коробка не появилась здесь. Убедитесь, что участок разрешает строительство/размещение, или перейдите в песочницу.</string>
+    <string name="unpack_copied_and_moved_into_folder">Скопировано %1$s и перемещено %2$s в «%3$s».</string>
+    <string name="unpack_copied_and_moved_returned">Скопировано %1$s и перемещено %2$s в «%3$s», коробка возвращена в инвентарь.</string>
+    <string name="unpack_copied_and_moved_wearing">Скопировано %1$s и перемещено %2$s в «%3$s», надето %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Скопирован %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
         <item quantity="few">Скопированы %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
@@ -946,6 +968,19 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Перемещён %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Перемещено %1$s в «%2$s», надето %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Перемещён %1$d объект в «%2$s».</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s».</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s».</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s».</item>
+    </plurals>
     <string name="unpack_no_copyable">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте коснуться в мире).</string>
     <string name="unpack_no_copyable_returned">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте надеть или коснуться в мире). Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_no_items_arrived">
@@ -966,6 +1001,13 @@
     <string name="unpack_reading_named_box_contents">Чтение содержимого «%1$s»…</string>
     <string name="unpack_returning_box">Возврат коробки в инвентарь…</string>
     <string name="unpack_rezzing_box">Размещение коробки перед аватаром…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">пропущен %1$d объект</item>
+        <item quantity="few">пропущено %1$d объекта</item>
+        <item quantity="many">пропущено %1$d объектов</item>
+        <item quantity="other">пропущено %1$d объекта</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Тайм-аут чтения содержимого «%1$s».</string>
     <string name="unpack_timeout_reading_returned">Тайм-аут чтения содержимого «%1$s». Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1079,12 +1121,14 @@
     <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_inspect_attachments">Осмотреть вложения</string>
+    <string name="world_action_inspect_picked_attachment">Осмотреть вложение</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
     <string name="world_action_render_override_always_render">Всегда рендерить</string>
     <string name="world_action_render_override_auto">Авто</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Действия с жителем</string>
     <string name="world_action_resident_blocked">Житель заблокирован</string>
     <string name="world_action_resident_unblocked">Житель разблокирован</string>
     <string name="world_action_scan_sign">Сканировать вывеску</string>
@@ -1831,8 +1875,10 @@
     <string name="world_build_section_target_face">Целевая грань</string>
     <string name="world_build_studio_add_item">Добавить предмет</string>
     <string name="world_build_studio_add_item_empty">Нет подходящих загруженных предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Нет подходящих загруженных передаваемых предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
     <string name="world_build_studio_add_item_title">Добавить предмет из инвентаря в объект</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">В чужие объекты можно добавлять только передаваемые предметы.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Плоские грани выровнены для %1$d объекта</item>
         <item quantity="few">Плоские грани выровнены для %1$d объектов</item>
@@ -1917,12 +1963,14 @@
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
+    <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
         <item quantity="few">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="many">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="other">Копирование %1$d объекта в инвентарь…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Копирование %1$s, перемещение %2$s и надевание…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Копирование и надевание %1$d объекта…</item>
         <item quantity="few">Копирование и надевание %1$d объектов…</item>
@@ -1976,6 +2024,16 @@
     <string name="world_build_studio_features_physics_density">Плотность (кг/м³)</string>
     <string name="world_build_studio_features_physics_friction">Трение</string>
     <string name="world_build_studio_features_physics_gravity">Множитель гравитации</string>
+    <string name="world_build_studio_features_physics_material">Физический материал</string>
+    <string name="world_build_studio_features_physics_material_current">Текущий материал: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Плоть</string>
+    <string name="world_build_studio_features_physics_material_glass">Стекло</string>
+    <string name="world_build_studio_features_physics_material_metal">Металл</string>
+    <string name="world_build_studio_features_physics_material_plastic">Пластик</string>
+    <string name="world_build_studio_features_physics_material_rubber">Резина</string>
+    <string name="world_build_studio_features_physics_material_stone">Камень</string>
+    <string name="world_build_studio_features_physics_material_updated">Физический материал обновлён</string>
+    <string name="world_build_studio_features_physics_material_wood">Дерево</string>
     <string name="world_build_studio_features_physics_restitution">Упругость</string>
     <string name="world_build_studio_features_physics_shape">Тип физической формы</string>
     <string name="world_build_studio_features_physics_shape_convex">Выпуклая оболочка</string>
@@ -2165,6 +2223,18 @@
     <string name="world_build_studio_move_no_copy_body">«%1$s» нельзя копировать. Перемещение в этот объект удалит его из вашего Инвентаря.</string>
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Перемещение и надевание %1$d объекта…</item>
+        <item quantity="few">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="many">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="other">Перемещение и надевание %1$d объектов…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_name">Имя</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
@@ -3041,19 +3111,29 @@
     <string name="world_inline_cam_orbit_cd">Переключить камеру в орбитальный режим</string>
     <string name="world_inline_gfx_battery_cd">Режим батареи: %1$s. Нажмите для переключения.</string>
     <string name="world_inline_gfx_battery_full">ПОЛН.</string>
+    <string name="world_inline_gfx_battery_full_simple">Полная мощность</string>
     <string name="world_inline_gfx_battery_label">БАТАРЕЯ</string>
     <string name="world_inline_gfx_battery_saver">ЭКОНОМ</string>
+    <string name="world_inline_gfx_battery_saver_simple">Экономный режим</string>
     <string name="world_inline_gfx_draw_cd">Дальность прорисовки: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Дальность обзора: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_label">ДАЛЬНОСТЬ</string>
+    <string name="world_inline_gfx_draw_label_simple">ДАЛЬНОСТЬ ОБЗОРА</string>
     <string name="world_inline_gfx_fps_cd">Ограничение FPS: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Частота кадров: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">ЧАСТОТА КАДРОВ</string>
     <string name="world_inline_gfx_quality_cd">Качество графики: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_quality_label">КАЧЕСТВО</string>
+    <string name="world_inline_gfx_quality_label_simple">ГРАФИКА</string>
     <string name="world_inline_gfx_shadows_all">ВСЕ</string>
+    <string name="world_inline_gfx_shadows_all_simple">Все</string>
     <string name="world_inline_gfx_shadows_cd">Тени: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_shadows_label">ТЕНИ</string>
     <string name="world_inline_gfx_shadows_off">ВЫКЛ</string>
+    <string name="world_inline_gfx_shadows_off_simple">Отключены</string>
     <string name="world_inline_gfx_shadows_sun">СОЛНЦЕ</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Солнце</string>
     <string name="world_inline_subview_cam_cd">Пресеты камеры</string>
     <string name="world_inline_subview_gfx_cd">Быстрые настройки графики</string>
     <string name="world_inspect_attachments_blacklist">Чёрный список</string>
@@ -3084,9 +3164,24 @@
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
     <string name="world_inspector_card_geometry">Трансформация и геометрия</string>
+    <string name="world_inspector_card_linkset_parts">Части связки (%1$d)</string>
     <string name="world_inspector_card_ownership">Владение и создание</string>
     <string name="world_inspector_card_permissions">Матрица прав</string>
     <string name="world_inspector_card_scripts">Скрипты и выполнение</string>
+    <string name="world_inspector_linkset_created_value">Создано: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">Создатель: %1$s</string>
+    <string name="world_inspector_linkset_empty">В связке нет дочерних примов</string>
+    <string name="world_inspector_linkset_owner_value">Владелец: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">Корень</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Показать ещё (осталось %1$d)</item>
+        <item quantity="few">Показать ещё (осталось %1$d)</item>
+        <item quantity="many">Показать ещё (осталось %1$d)</item>
+        <item quantity="other">Показать ещё (осталось %1$d)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">Свернуть части связки</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">Развернуть части связки</string>
     <string name="world_inspector_perm_copy_short">КОП</string>
     <string name="world_inspector_perm_mod_short">ИЗМ</string>
     <string name="world_inspector_perm_trans_short">ПЕР</string>
@@ -3154,6 +3249,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">Ожидание телеметрии симулятора.</string>
     <string name="world_lag_meter_cause_telemetry_stale">Телеметрия устарела (%1$s); обновления симулятора могут задерживаться.</string>
     <string name="world_lag_meter_client_chip">Клиент %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Частота кадров %1$s</string>
     <string name="world_lag_meter_client_details">Вызовы %1$s · %2$s kTris · Отрисовано %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Кадры p50 %1$s · p95 %2$s · Аватары %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3169,6 +3265,7 @@
     <string name="world_lag_meter_fps_value">%1$s к/с</string>
     <string name="world_lag_meter_hidden_state">Индикатор лага скрыт</string>
     <string name="world_lag_meter_network_chip">Сеть %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Соединение %1$s</string>
     <string name="world_lag_meter_network_summary">Пинг %1$s · Потери %2$s</string>
     <string name="world_lag_meter_region_fallback">этом регионе</string>
     <string name="world_lag_meter_section_causes">Причина лага</string>
@@ -3176,6 +3273,7 @@
     <string name="world_lag_meter_section_network">Сеть</string>
     <string name="world_lag_meter_section_simulator">Симулятор</string>
     <string name="world_lag_meter_server_chip">Сервер %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Регион %1$s</string>
     <string name="world_lag_meter_severity_critical">Критично</string>
     <string name="world_lag_meter_severity_normal">Норма</string>
     <string name="world_lag_meter_severity_unknown">Неизвестно</string>
@@ -3483,7 +3581,6 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
     <string name="world_map_mini_recenter">По центру</string>
@@ -3493,6 +3590,7 @@
         <item quantity="many">Мини-карта · Север вверху · %1$d жителей рядом</item>
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Мини-карта · север вверху</string>
     <string name="world_map_mini_title">Мини-карта · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
@@ -3586,6 +3684,8 @@
     <string name="world_map_tile_current_region">%1$s, текущий регион</string>
     <string name="world_map_tile_named">%1$s, сетка %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Автономная водная плитка на %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">CDN тайлов недоступен · резервная сетка</string>
+    <string name="world_map_tile_status_live">Живой тайл карты SL · z%1$d</string>
     <string name="world_map_tile_unnamed">Регион на сетке %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_media_filter_action_add">Добавить</string>
@@ -4441,8 +4541,10 @@
     <string name="world_radial_pie_cancel">ОТМЕНА</string>
     <string name="world_radial_pie_cancel_cd">Отменить действия для %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Закрыть радиальное меню</string>
+    <string name="world_radial_pie_inspect_attachment">Осмотреть вложение</string>
     <string name="world_radial_pie_menu_cd">Действия с объектом %1$s</string>
     <string name="world_radial_pie_more_actions">Другие действия</string>
+    <string name="world_radial_pie_resident">Житель</string>
     <string name="world_radial_pie_slice_inspect">ОСМОТР</string>
     <string name="world_radial_pie_slice_mute">БЛОК</string>
     <string name="world_radial_pie_slice_pay">ОПЛАТА</string>
@@ -4725,6 +4827,17 @@
     <string name="world_sound_world_master_note">Отключает 3D-звук, музыку и медиа участка. Сигналы интерфейса остаются независимыми.</string>
     <string name="world_sound_world_master_percent">Общий звук %1$d%%</string>
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d человек рядом%2$s</item>
+        <item quantity="few">%1$d человека рядом%2$s</item>
+        <item quantity="many">%1$d человек рядом%2$s</item>
+        <item quantity="other">%1$d человека рядом%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Экономный режим"</string>
+    <string name="world_stats_simple_fps_measuring">Измерение частоты кадров…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d кадр/с)%3$s</string>
+    <string name="world_stats_simple_loading">Загрузка деталей сцены…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Тени вкл."</string>
     <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
     <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
     <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>
@@ -4736,6 +4849,9 @@
     <string name="world_target_picker_title">Выбрать цель</string>
     <string name="world_target_picker_type_avatar">Аватар</string>
     <string name="world_target_picker_type_object">Объект</string>
+    <string name="world_telemetry_health_heavy">Высокая нагрузка</string>
+    <string name="world_telemetry_health_moderate">Умеренно</string>
+    <string name="world_telemetry_health_smooth">Плавно</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>

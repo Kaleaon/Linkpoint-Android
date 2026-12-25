@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Não é possível copiar %1$s porque não permite cópia.</string>
     <string name="core_notice_no_modify_object">Você não tem permissão para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">Você não tem permissão para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">Não é possível adicionar %1$s a um objeto que não é seu porque não é transferível.</string>
     <string name="core_notice_not_connected">Não conectado a um simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">Não foi possível carregar a pasta do traje.</string>
     <string name="core_notice_outfit_op_in_progress">Outra troca de traje já está em andamento.</string>
@@ -484,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CÂMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flutuante de controles da câmera</string>
     <string name="diagnostics_active_agents_label">Agentes ativos</string>
+    <string name="diagnostics_active_objects_label">Objetos ativos / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts ativos</string>
     <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantâneo de telemetria</string>
@@ -509,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS do sim: %1$s de %2$s</string>
     <string name="diagnostics_sim_fps_target">Meta: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host do simulador</string>
+    <string name="diagnostics_sim_pps_label">PPS do simulador</string>
+    <string name="diagnostics_spare_time_label">Tempo livre / espera</string>
     <string name="diagnostics_system_info_copied">Informações do sistema copiadas para a área de transferência.</string>
     <string name="diagnostics_telemetry_age_days">há %1$d d</string>
     <string name="diagnostics_telemetry_age_hours">há %1$d h</string>
@@ -1133,8 +1137,10 @@
         <item quantity="many">Mover itens %1$d</item>
         <item quantity="other">Mover itens %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Excluídos permanentemente</string>
     <string name="inventory_bulk_past_detached">Desanexado.</string>
+    <string name="inventory_bulk_past_linked">Vinculado</string>
     <string name="inventory_bulk_past_moved">Movido.</string>
     <string name="inventory_bulk_past_permissions">Atualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
@@ -1218,8 +1224,10 @@
         <item quantity="many">Compartilhar itens %1$d</item>
         <item quantity="other">Compartilhar itens %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudando para o Lixo</string>
     <string name="inventory_bulk_verb_detaching">Desanexando.</string>
+    <string name="inventory_bulk_verb_linking">Vinculando</string>
     <string name="inventory_bulk_verb_moving">Movendo.</string>
     <string name="inventory_bulk_verb_permissions">Atualizando permissões</string>
     <string name="inventory_bulk_verb_purging">Excluindo permanentemente</string>
@@ -2423,6 +2431,7 @@
     <string name="settings_backup_security_note">Senhas salvas, hashes de dispositivos MFA, tokens MCP, IDs de dispositivo, sinalizadores de TdS e controles de segurança (biometria, limites de gastos, confiança do RLVa e Lovense, MCP e endpoints de envio de erros) permanecem locais no dispositivo e nunca são exportados, sobrescritos ou redefinidos.</string>
     <string name="settings_backup_select_all">Selecionar tudo</string>
     <string name="settings_backup_select_none">Desmarcar tudo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumo de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantâneos do inventário offline</string>
     <string name="settings_graphics_max_texture_res_summary">Limita o tamanho decodificado de texturas do mundo e avatares (ajustado aos limites da GPU) para equilibrar nitidez e memória</string>
     <string name="settings_graphics_max_texture_res_title">Resolução máxima de texturas</string>

@@ -417,7 +417,13 @@
     <string name="hud_layout_cluster_action_cluster_label">Action Cluster</string>
     <string name="hud_layout_cluster_chat_bar">Chat Bar</string>
     <string name="hud_layout_cluster_chat_bar_label">Chat Bar</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">Desktop Camera HUD</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">Desktop Camera HUD</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (hidden)</string>
+    <string name="hud_layout_cluster_hop_itinerary">Hop Itinerary</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">Hop Itinerary</string>
+    <string name="hud_layout_cluster_macro_strip">Macro Strip</string>
+    <string name="hud_layout_cluster_macro_strip_label">Macro Strip</string>
     <string name="hud_layout_cluster_minimap">Minimap</string>
     <string name="hud_layout_cluster_minimap_label">Minimap</string>
     <string name="hud_layout_cluster_movement_pad">Movement Pad</string>
@@ -425,8 +431,11 @@
     <string name="hud_layout_cluster_perf_lag">Performance &amp; Lag</string>
     <string name="hud_layout_cluster_perf_overlay_label">Perf Overlay</string>
     <string name="hud_layout_cluster_scales_label">2D HUD Cluster Scales</string>
+    <string name="hud_layout_cluster_sound_radar_label">Sound Radar</string>
     <string name="hud_layout_cluster_top_essentials">Top Essentials</string>
     <string name="hud_layout_cluster_top_essentials_label">Top Essentials</string>
+    <string name="hud_layout_cluster_voice_captions">Voice Captions</string>
+    <string name="hud_layout_cluster_voice_captions_label">Voice Captions</string>
     <string name="hud_layout_edit_2d_banner_announce">Editing 2D HUD layout. Drag any cluster handle to snap onto the safe-area grid, or use accessibility actions to nudge.</string>
     <string name="hud_layout_edit_2d_banner_hint">Drag any handle to snap onto the grid</string>
     <string name="hud_layout_edit_2d_banner_title">Editing 2D HUD Layout</string>
@@ -467,8 +476,14 @@
     <string name="hud_visibility_action_cluster_title">Action Cluster</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Local chat composer and quick history</string>
     <string name="hud_visibility_bottom_chat_bar_title">Bottom Chat Bar</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">Floating desktop orbit and look camera pad</string>
+    <string name="hud_visibility_desktop_camera_hud_title">Desktop Camera HUD</string>
+    <string name="hud_visibility_hop_itinerary_summary">Active multi-stop region tour progress pill</string>
+    <string name="hud_visibility_hop_itinerary_title">Hop Itinerary Pill</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Quick camera preset and graphics readout strip</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline CAM / GFX Strip</string>
+    <string name="hud_visibility_macro_strip_summary">Pinned one-tap worn HUD macro shortcut chips</string>
+    <string name="hud_visibility_macro_strip_title">HUD Macro Strip</string>
     <string name="hud_visibility_minimap_summary">Floating 3D region mini-map overlay</string>
     <string name="hud_visibility_minimap_title">Mini-Map</string>
     <string name="hud_visibility_movement_pad_summary">On-screen joystick or directional buttons</string>
@@ -477,8 +492,12 @@
     <string name="hud_visibility_performance_title">Performance Overlays</string>
     <string name="hud_visibility_section_title">2D HUD Visibility</string>
     <string name="hud_visibility_show_all_button">Show Primary HUD</string>
+    <string name="hud_visibility_sound_radar_summary">Full-viewport directional sound radar ring and edge captions</string>
+    <string name="hud_visibility_sound_radar_title">Sound Radar Overlay</string>
     <string name="hud_visibility_top_bar_summary">Audio, Voice, Quick Prefs, and Tools pills</string>
     <string name="hud_visibility_top_bar_title">Top Essentials Bar</string>
+    <string name="hud_visibility_voice_captions_summary">Live on-screen speech captions during voice sessions</string>
+    <string name="hud_visibility_voice_captions_title">Voice Live Captions</string>
     <string name="land_watchdog_action_calendar">Calendar</string>
     <string name="land_watchdog_action_delete">Delete</string>
     <string name="land_watchdog_action_edit">Edit</string>
@@ -717,7 +736,7 @@
     <string name="roleplay_export_ic_log_cd">Export IC chat log</string>
     <string name="roleplay_mode_ic" translatable="false">IC</string>
     <string name="roleplay_mode_ooc" translatable="false">OOC</string>
-    <string name="roleplay_ooc_placeholder">OOC message...</string>
+    <string name="roleplay_ooc_placeholder">OOC message…</string>
     <string name="roleplay_persona_active_badge">Active</string>
     <string name="roleplay_persona_ao_section">AO set</string>
     <string name="roleplay_persona_cancel_action">Cancel</string>
@@ -893,6 +912,9 @@
     <string name="unpack_banner_working_label">Unpacking box…</string>
     <string name="unpack_banner_working_title">Unpacking %1$s</string>
     <string name="unpack_box_did_not_rez">Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">Copied %1$s and moved %2$s into \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">Copied %1$s and moved %2$s into \"%3$s\", and returned the box to Inventory.</string>
+    <string name="unpack_copied_and_moved_wearing">Copied %1$s and moved %2$s to \"%3$s\" and wearing %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Copied %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Copied %1$d items into \"%2$s\" and returned the box to Inventory.</item>
@@ -925,6 +947,15 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Moved %1$s to \"%2$s\" and wearing %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Moved %1$d item into \"%2$s\".</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try touching it in-world).</string>
     <string name="unpack_no_copyable_returned">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.</string>
     <plurals name="unpack_no_items_arrived">
@@ -941,6 +972,11 @@
     <string name="unpack_reading_named_box_contents">Reading contents inside \"%1$s\"…</string>
     <string name="unpack_returning_box">Returning box to Inventory…</string>
     <string name="unpack_rezzing_box">Rezzing box in front of avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d item skipped</item>
+        <item quantity="other">%1$d items skipped</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Timed out reading contents of \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Timed out reading contents of \"%1$s\". Box returned to Inventory.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1505,6 +1541,24 @@
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
     <string name="world_build_copy_to_inventory_cd">Copy item to inventory</string>
+    <string name="world_build_default_perms_category_gestures">Gestures</string>
+    <string name="world_build_default_perms_category_notecards">Notecards</string>
+    <string name="world_build_default_perms_category_objects">Objects</string>
+    <string name="world_build_default_perms_category_scripts">Scripts</string>
+    <string name="world_build_default_perms_category_uploads">Uploads</string>
+    <string name="world_build_default_perms_category_wearables">Wearables</string>
+    <string name="world_build_default_perms_chip">Default Permissions</string>
+    <string name="world_build_default_perms_copy">Copy</string>
+    <string name="world_build_default_perms_everyone_copy">Allow everyone to copy</string>
+    <string name="world_build_default_perms_modify">Modify</string>
+    <string name="world_build_default_perms_next_owner_rule">Next owner must keep at least Copy or Transfer.</string>
+    <string name="world_build_default_perms_reset">Reset</string>
+    <string name="world_build_default_perms_saved_status">Saved default creation permissions</string>
+    <string name="world_build_default_perms_section_next_owner">Next Owner</string>
+    <string name="world_build_default_perms_section_sharing">Sharing</string>
+    <string name="world_build_default_perms_share_group">Share with group</string>
+    <string name="world_build_default_perms_title">Default Creation Permissions</string>
+    <string name="world_build_default_perms_transfer">Transfer</string>
     <string name="world_build_edit_kind_features">Features</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Object flags</string>
@@ -1685,8 +1739,10 @@
     <string name="world_build_section_target_face">Target Face</string>
     <string name="world_build_studio_add_item">Add Item</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_add_item_empty_transferable">No loaded transferable inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Only transferable items can be added to objects you do not own.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Aligned planar faces on %1$d object</item>
         <item quantity="other">Aligned planar faces on %1$d objects</item>
@@ -1767,10 +1823,12 @@
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copying %1$s and moving %2$s to Inventory…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copying %1$d item to Inventory…</item>
         <item quantity="other">Copying %1$d items to Inventory…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copying %1$s, moving %2$s &amp; wearing…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copying &amp; wearing %1$d item…</item>
         <item quantity="other">Copying &amp; wearing %1$d items…</item>
@@ -1822,6 +1880,16 @@
     <string name="world_build_studio_features_physics_density">Density (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Friction</string>
     <string name="world_build_studio_features_physics_gravity">Gravity Multiplier</string>
+    <string name="world_build_studio_features_physics_material">Physical Material</string>
+    <string name="world_build_studio_features_physics_material_current">Current material: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Flesh</string>
+    <string name="world_build_studio_features_physics_material_glass">Glass</string>
+    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastic</string>
+    <string name="world_build_studio_features_physics_material_rubber">Rubber</string>
+    <string name="world_build_studio_features_physics_material_stone">Stone</string>
+    <string name="world_build_studio_features_physics_material_updated">Physical material updated</string>
+    <string name="world_build_studio_features_physics_material_wood">Wood</string>
     <string name="world_build_studio_features_physics_restitution">Restitution</string>
     <string name="world_build_studio_features_physics_shape">Physics Shape Type</string>
     <string name="world_build_studio_features_physics_shape_convex">Convex Hull</string>
@@ -2009,6 +2077,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
     <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Moving %1$d item to Inventory…</item>
+        <item quantity="other">Moving %1$d items to Inventory…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Moving &amp; wearing %1$d item…</item>
+        <item quantity="other">Moving &amp; wearing %1$d items…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">New Script</string>
@@ -2889,9 +2965,22 @@
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
+    <string name="world_inspector_card_linkset_parts">Linkset Parts (%1$d)</string>
     <string name="world_inspector_card_ownership">Ownership &amp; Creation</string>
     <string name="world_inspector_card_permissions">Permissions Matrix</string>
     <string name="world_inspector_card_scripts">Script Engine &amp; Runtime</string>
+    <string name="world_inspector_linkset_created_value">Created: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">Creator: %1$s</string>
+    <string name="world_inspector_linkset_empty">No child prims in linkset</string>
+    <string name="world_inspector_linkset_owner_value">Owner: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">Root</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Show more (%1$d remaining)</item>
+        <item quantity="other">Show more (%1$d remaining)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">Collapse linkset parts</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">Expand linkset parts</string>
     <string name="world_inspector_perm_copy_short">COPY</string>
     <string name="world_inspector_perm_mod_short">MOD</string>
     <string name="world_inspector_perm_trans_short">TRANS</string>
@@ -3269,7 +3358,6 @@
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Recenter</string>
@@ -3700,6 +3788,8 @@
     <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>
     <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_objects" translatable="false">Objects: %1$s (%2$s act) · Spare %3$s · Sleep %4$s</string>
+    <string name="world_perf_overlay_network_sim_rates" translatable="false">Scripts: %1$s IPS · Sim PPS: ↓%2$s ↑%3$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
@@ -4721,7 +4811,7 @@
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
-    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
+    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">Sim: %1$s (TD %2$s) · Net: %3$s / %4$s · EQ: %5$s · J2K: %6$s (%7$s)</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>

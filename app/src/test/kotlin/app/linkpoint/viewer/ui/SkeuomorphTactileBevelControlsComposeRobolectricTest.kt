@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsNode
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -56,6 +58,7 @@ import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.skeuomorphRecessedWellBrush
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -146,6 +149,42 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
+        val barNode = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val firstSegmentNode = composeRule.onNodeWithTag("seg_all", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val containerRoundedBevels = mutableListOf<RoundedTactileBevelElement>()
+        val containerSharpBevels = mutableListOf<Bevel3DFrameElement>()
+        var currentLayout: LayoutInfo? = firstSegmentNode.layoutInfo.parentInfo
+        while (currentLayout != null) {
+            currentLayout.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    when (element) {
+                        is RoundedTactileBevelElement -> containerRoundedBevels += element
+                        is Bevel3DFrameElement -> containerSharpBevels += element
+                    }
+                }
+            }
+            if (currentLayout == barNode.layoutInfo) break
+            currentLayout = currentLayout.parentInfo
+        }
+        assertEquals(
+            "Segmented bar container subtree must install exactly one RoundedTactileBevelElement",
+            1,
+            containerRoundedBevels.size,
+        )
+        assertTrue(
+            "Segmented bar container bevel must be sunken (raised = false)",
+            !containerRoundedBevels.single().raised,
+        )
+        assertTrue(
+            "Segmented bar container subtree must install zero raised RoundedTactileBevelElements",
+            containerRoundedBevels.none { it.raised },
+        )
+        assertTrue(
+            "Skeuomorph segmented bar container subtree must install zero Bevel3DFrameElements",
+            containerSharpBevels.isEmpty(),
+        )
         val barBevels = collectRoundedBevels(composeRule.onNodeWithTag("themed_segmented_subview_bar").fetchSemanticsNode())
         assertTrue("Segmented bar track must apply recessed RoundedTactileBevelElement", barBevels.any { !it.raised })
 
@@ -441,5 +480,61 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             "Non-Skeuomorph ThemedStackedTrack must not install RoundedTactileBevelElement",
             collectRoundedBevels(composeRule.onNodeWithTag("skeuo_stacked_track").fetchSemanticsNode()).isEmpty(),
         )
+    }
+
+    @Test
+    fun filledTonalIconButtonForwardsActiveDrawBevelRimAndEnabledUnderSkeuomorph() {
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedFilledTonalIconButton(
+                        onClick = { active = !active },
+                        active = active,
+                        modifier = Modifier.testTag("skeuo_tonal_default_rim"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Default rim")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        drawBevelRim = false,
+                        modifier = Modifier.testTag("skeuo_tonal_no_rim"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "No rim")
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        enabled = false,
+                        drawBevelRim = false,
+                        modifier = Modifier.testTag("skeuo_tonal_disabled"),
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Disabled")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val defaultNode = composeRule.onNodeWithTag("skeuo_tonal_default_rim")
+        val defaultBevel = collectRoundedBevels(defaultNode.fetchSemanticsNode()).single()
+        assertTrue("Default ThemedFilledTonalIconButton must keep drawRim = true", defaultBevel.drawRim)
+        assertTrue("Inactive ThemedFilledTonalIconButton must be raised", defaultBevel.raised)
+        assertTrue("Enabled ThemedFilledTonalIconButton must propagate enabled = true", defaultBevel.enabled)
+
+        val _ = defaultNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking toggles active state", active)
+        val activeBevel = collectRoundedBevels(defaultNode.fetchSemanticsNode()).single()
+        assertTrue("Default active ThemedFilledTonalIconButton must keep drawRim = true", activeBevel.drawRim)
+        assertFalse("Active ThemedFilledTonalIconButton must depress (raised = false)", activeBevel.raised)
+
+        val noRimBevel = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tonal_no_rim").fetchSemanticsNode()).single()
+        assertFalse("drawBevelRim = false must suppress RoundedTactileBevelElement.drawRim", noRimBevel.drawRim)
+        assertTrue("Inactive drawBevelRim = false button must remain raised", noRimBevel.raised)
+
+        val disabledBevel = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tonal_disabled").fetchSemanticsNode()).single()
+        assertFalse("Disabled drawBevelRim = false button must suppress drawRim", disabledBevel.drawRim)
+        assertFalse("Disabled ThemedFilledTonalIconButton must propagate enabled = false", disabledBevel.enabled)
     }
 }
