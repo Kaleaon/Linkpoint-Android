@@ -1579,4 +1579,305 @@ class ViewportTouchControllerTest {
         controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 2) 300f to 200f else null }
         assertTrue("Dragging after non-grabbable hold must still orbit camera", rig.yaw != 0.5f)
     }
+
+    @Test
+    fun mousePointerUpBeforeAndAfterConcurrentTouchPointerCompletesCleanlyWithoutSpuriousTap() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val secondaryClicks = mutableListOf<Pair<Float, Float>>()
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onSecondaryClick = { _, x, y -> secondaryClicks += x to y },
+        )
+
+        // Case 1: Mouse pointer (0) lifts via ACTION_POINTER_UP while unowned touch pointer (1) stays down.
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 320f,
+            y = 240f,
+            eventTimeMs = 1_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+
+        // Mouse pointer lifts first via ACTION_POINTER_UP -> completes secondary click immediately.
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 0, x = 322f, y = 241f))
+        assertEquals(listOf(322f to 241f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+
+        // Unowned touch pointer (1) later lifts via ACTION_UP -> must not fire a spurious tap.
+        controller.dispatchUp(view, pointerId = 1, x = 600f, y = 400f, eventTimeMs = 1_050L)
+        assertEquals("Unowned touch lift after mouse pointer-up must not invoke performClick()", 0, view.performClickCount)
+        assertEquals("Unowned touch lift after mouse pointer-up must not invoke fallback tap", 0, fallbackTapCount)
+
+        // Case 2: Concurrent touch pointer (1) lifts via ACTION_POINTER_UP before mouse pointer (0) lifts via ACTION_UP.
+        secondaryClicks.clear()
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 400f,
+            y = 300f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+
+        // Non-mouse pointer lift is consumed without cancelling or completing the active mouse gesture.
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 1, x = 600f, y = 400f))
+        assertTrue("Active mouse gesture must remain active after unrelated pointer lifts", controller.isPointerGestureActive)
+        assertTrue(secondaryClicks.isEmpty())
+
+        // Mouse pointer lifts via ACTION_UP -> completes secondary click cleanly.
+        controller.dispatchMouseUp(view, pointerId = 0, x = 402f, y = 301f)
+        assertEquals(listOf(402f to 301f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+    }
+
+    @Test
+    fun activeViewportModesBlockMouseGesturesWhilePreservingPlainPrimaryClicks() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.25f
+            pitch = 0.15f
+            distance = 6.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var hudEdit = false
+        var passthrough = false
+        var hudLoupe = false
+        var secondaryClicks = 0
+        var altFocusCalls = 0
+        var recaptureCalls = 0
+        var hudPanCalls = 0
+        var passthroughDragCalls = 0
+        var hudLoupeStartCalls = 0
+        var hudLoupeCommitCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEdit },
+            onHudPan = { _, _, _ -> hudPanCalls++ },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            onAltPrimaryFocusDown = { _, _, _ ->
+                altFocusCalls++
+                true
+            },
+            isCameraPassthroughActive = { passthrough },
+            onPassthroughDrag = { _, _, _ -> passthroughDragCalls++ },
+            shouldConsumePrimaryMouseClickForRecapture = { true },
+            onPrimaryMouseRecapture = { recaptureCalls++ },
+            isHudLoupeModeEnabled = { hudLoupe },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, _, _ ->
+                hudLoupeStartCalls++
+                true
+            },
+            onHudLoupeCommit = { _, _, _ -> hudLoupeCommitCalls++ },
+        )
+
+        val blockedCombos = listOf(
+            MotionEvent.BUTTON_SECONDARY to 0,
+            MotionEvent.BUTTON_TERTIARY to 0,
+            MotionEvent.BUTTON_PRIMARY to KeyEvent.META_ALT_ON,
+            MotionEvent.BUTTON_PRIMARY to (KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON),
+            MotionEvent.BUTTON_PRIMARY to (KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
+        )
+
+        // 1. HUD edit mode blocks non-primary mouse gestures without falling through to HUD pan,
+        //    while plain primary mouse drag still pans HUD.
+        hudEdit = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 0,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 1_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 280f to 240f else null }
+            controller.dispatchUp(view, pointerId = 0, x = 280f, y = 240f, eventTimeMs = 1_050L)
+        }
+        assertEquals(0, secondaryClicks)
+        assertEquals(0, altFocusCalls)
+        assertEquals(0, recaptureCalls)
+        assertEquals(0, hudPanCalls)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.25f, rig.yaw, 1e-5f)
+
+        // Plain primary mouse drag still drives HUD edit pan.
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 1,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 230f to 200f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 280f to 220f else null }
+        controller.dispatchUp(view, pointerId = 1, x = 280f, y = 220f, eventTimeMs = 2_060L)
+        assertTrue("Plain primary drag must still pan HUD in HUD edit mode", hudPanCalls > 0)
+        assertEquals(0, recaptureCalls)
+        hudEdit = false
+
+        // 2. Camera passthrough mode blocks non-primary mouse gestures, while plain primary drag still drives passthrough.
+        passthrough = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 2,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 3_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 280f to 240f else null }
+            controller.dispatchUp(view, pointerId = 2, x = 280f, y = 240f, eventTimeMs = 3_050L)
+        }
+        assertEquals(0, passthroughDragCalls)
+
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 3,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 4_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 3) 230f to 200f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 3) 280f to 220f else null }
+        controller.dispatchUp(view, pointerId = 3, x = 280f, y = 220f, eventTimeMs = 4_060L)
+        assertTrue("Plain primary drag must still drive passthrough framing", passthroughDragCalls > 0)
+        passthrough = false
+
+        // 3. HUD loupe mode blocks non-primary mouse gestures, while plain primary press still starts/commits loupe.
+        hudLoupe = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 4,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 5_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchUp(view, pointerId = 4, x = 200f, y = 200f, eventTimeMs = 5_050L)
+        }
+        assertEquals(0, hudLoupeStartCalls)
+
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 5,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 6_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchUp(view, pointerId = 5, x = 205f, y = 205f, eventTimeMs = 6_050L)
+        assertEquals(1, hudLoupeStartCalls)
+        assertEquals(1, hudLoupeCommitCalls)
+        assertEquals(0, secondaryClicks)
+        assertEquals(0, altFocusCalls)
+        assertEquals(0, recaptureCalls)
+    }
+
+    @Test
+    fun midGestureModeActivationResetsActiveMouseDragAndSuppressesSecondaryClick() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.3f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var hudEdit = false
+        var passthrough = false
+        var hudLoupe = false
+        var secondaryClicks = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEdit },
+            isCameraPassthroughActive = { passthrough },
+            isHudLoupeModeEnabled = { hudLoupe },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+        )
+
+        // 1. Mid-drag HUD edit activation resets tertiary pan without mutating camera freeOffset.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_TERTIARY,
+                metaState = 0,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        hudEdit = true
+        controller.dispatchMouseMove(380f, 360f)
+        assertFalse("Mid-drag HUD edit activation must reset mouse gesture state", controller.isPointerGestureActive)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        hudEdit = false
+
+        // 2. Mid-click passthrough activation suppresses secondary click on release.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 1,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        passthrough = true
+        controller.dispatchMouseUp(view, pointerId = 1, x = 302f, y = 301f)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, secondaryClicks)
+        passthrough = false
+
+        // 3. Mid-click HUD loupe activation suppresses secondary click on ACTION_POINTER_UP.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 2,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        hudLoupe = true
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 2, x = 301f, y = 301f))
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, secondaryClicks)
+    }
 }

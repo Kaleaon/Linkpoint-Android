@@ -18,6 +18,7 @@ import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundScene
+import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.ConnectionState
@@ -118,6 +119,11 @@ class SoundController(
 
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
+
+    private val _sourceOverrides = MutableStateFlow(SoundSourceOverrides())
+
+    /** Session-scoped per-source 3D gain multipliers and local session mute overrides. */
+    val sourceOverrides: StateFlow<SoundSourceOverrides> = _sourceOverrides.asStateFlow()
 
     private val _radarBlips = MutableStateFlow<List<SoundRadarBlip>>(emptyList())
 
@@ -320,6 +326,7 @@ class SoundController(
                 cachedEnclosure = EnclosureEstimate.OPEN_AIR
                 scene.stopAll()
                 _activeSources.value = emptyList()
+                _sourceOverrides.value = scene.sourceOverrides
                 radarTracker.clear()
                 _radarBlips.value = emptyList()
                 _soundHistory.value = emptyList()
@@ -353,6 +360,7 @@ class SoundController(
                             if (
                                 _playing.value != 0 ||
                                 _activeSources.value.isNotEmpty() ||
+                                _sourceOverrides.value.hasOverrides ||
                                 _radarBlips.value.isNotEmpty() ||
                                 _soundHistory.value.isNotEmpty() ||
                                 scene.soundHistory.isNotEmpty()
@@ -360,6 +368,7 @@ class SoundController(
                                 scene.stopAll()
                                 _playing.value = 0
                                 _activeSources.value = emptyList()
+                                _sourceOverrides.value = scene.sourceOverrides
                                 radarTracker.clear()
                                 _radarBlips.value = emptyList()
                                 _soundHistory.value = emptyList()
@@ -576,6 +585,25 @@ class SoundController(
         }
     }
 
+    /** Sets a session-scoped per-source 3D gain multiplier in `0f..1f` for [sourceKey]. */
+    fun setSourceGain(sourceKey: UUID, gain: Float) {
+        scene.setSourceGain(sourceKey, gain)
+        _sourceOverrides.value = scene.sourceOverrides
+    }
+
+    /** Toggles local session mute for [sourceKey] without modifying simulator mute lists. */
+    fun toggleSessionMute(sourceKey: UUID): Boolean {
+        val muted = scene.toggleSessionMute(sourceKey)
+        _sourceOverrides.value = scene.sourceOverrides
+        return muted
+    }
+
+    /** Clears all session-scoped per-source 3D gain multipliers and session mutes. */
+    fun resetSourceOverrides() {
+        scene.resetSourceOverrides()
+        _sourceOverrides.value = scene.sourceOverrides
+    }
+
     /** Stops active playback matching [soundId] without clearing the recorded sound history log. */
     fun stopSound(soundId: UUID) {
         scene.stopSound(soundId)
@@ -634,6 +662,7 @@ class SoundController(
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        _sourceOverrides.value = scene.sourceOverrides
         radarTracker.clear()
         _radarBlips.value = emptyList()
         _soundHistory.value = emptyList()
@@ -645,6 +674,7 @@ class SoundController(
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        _sourceOverrides.value = scene.sourceOverrides
         radarTracker.clear()
         _radarBlips.value = emptyList()
         _soundHistory.value = emptyList()
@@ -670,6 +700,7 @@ class SoundController(
         headTrackingHub?.setConsumerActive(HeadTrackingHub.CONSUMER_SPATIAL_VOICE, false)
         headTrackingHub?.removeListener(headTrackingListener)
         scene.stopAll()
+        _sourceOverrides.value = scene.sourceOverrides
         backend.release()
     }
 

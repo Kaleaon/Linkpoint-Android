@@ -5572,6 +5572,137 @@ jobs:
             ])
         self.assertEqual(rc, 0)
 
+    def test_unbaselined_renderer_trace_metrics_emit_step_summary_warning_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            report_dir = os.path.join(tmp, "reports")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            baseline_doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 30.0,
+                    "hardThresholdPct": 75.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 120.0,
+                    "minDeltaAbs": 10.0,
+                    "minDeltaRelCap": 0.15,
+                    "minSamples": 5,
+                },
+                "benchmarks": {
+                    "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 20.0,
+                        "p95": 24.0,
+                        "tier": "pr",
+                    },
+                },
+            }
+            _write_json(baseline_path, baseline_doc)
+
+            cases = [
+                {
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.5,
+                    "p95": 24.5,
+                },
+            ]
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    cases.append({
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                    })
+            _write_json(
+                os.path.join(report_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope("FrameTimingBenchmark", cases),
+            )
+
+            # Without --fail-on-new: exits 0 and emits explicit warning banner in step summary.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc = report_benchmarks.main([
+                    "--title", "Macrobenchmark Comparison",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("> [!WARNING]", summary)
+            self.assertIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary)
+            self.assertIn("9 viewport renderer trace entry/entries", summary)
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                self.assertIn(f"`{trace_metric}`", summary)
+            self.assertIn("emulator-macrobenchmark", summary)
+
+            # With --fail-on-new: unbaselined entries become STATUS_FAIL, not STATUS_NEW banner.
+            summary_fail_path = os.path.join(tmp, "summary_fail.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_fail = report_benchmarks.main([
+                    "--title", "Macrobenchmark Comparison",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--summary-file", summary_fail_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            with open(summary_fail_path, encoding="utf-8") as fh:
+                summary_fail = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_fail)
+
+            # Without a committed baseline: no unbaselined-against-baseline warning banner.
+            summary_no_base_path = os.path.join(tmp, "summary_no_base.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_no_base = report_benchmarks.main([
+                    "--title", "Macrobenchmark No Baseline",
+                    "--results-dir", report_dir,
+                    "--summary-file", summary_no_base_path,
+                ])
+            self.assertEqual(rc_no_base, 0)
+            with open(summary_no_base_path, encoding="utf-8") as fh:
+                summary_no_base = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_no_base)
+
+            # When all renderer trace metrics are baselined: no warning banner is emitted.
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    metric_name = f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}"
+                    baseline_doc["benchmarks"][f"FrameTimingBenchmark::{metric_name}"] = {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": metric_name,
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                        "tier": "pr",
+                    }
+            _write_json(baseline_path, baseline_doc)
+            summary_baselined_path = os.path.join(tmp, "summary_baselined.md")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_baselined = report_benchmarks.main([
+                    "--title", "Macrobenchmark Baselined",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", summary_baselined_path,
+                ])
+            self.assertEqual(rc_baselined, 0)
+            with open(summary_baselined_path, encoding="utf-8") as fh:
+                summary_baselined = fh.read()
+            self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_baselined)
+
 
 if __name__ == "__main__":
     unittest.main()
