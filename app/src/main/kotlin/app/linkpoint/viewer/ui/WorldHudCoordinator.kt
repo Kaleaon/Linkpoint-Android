@@ -3380,10 +3380,18 @@ object WorldHudSlotLayout {
             }
 
             placedRects.add(rect)
+            val resolvedSnappedPosition = normalizedPositionFromOffset(
+                topLeftXDp = rect.left,
+                topLeftYDp = rect.top,
+                clusterWidthDp = effectiveW,
+                clusterHeightDp = effectiveH,
+                safeArea = safeArea,
+                snapToGrid = true,
+            )
             resolved[spec.clusterId] = Hud2dResolvedClusterPlacement(
                 clusterId = spec.clusterId,
                 bounds = rect,
-                snappedPosition = pos.snapped(),
+                snappedPosition = resolvedSnappedPosition,
                 isCustom = isCustom,
             )
         }

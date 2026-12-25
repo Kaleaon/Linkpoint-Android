@@ -1403,6 +1403,137 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solve2dClusterLayoutDerivesSnappedPositionFromCollisionShiftedBoundsWithoutMutatingSettings() {
+        val viewportW = 390f
+        val viewportH = 844f
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(1f, 0f), // cell (6,0)
+        )
+        val topEndBounds = HudRect(
+            left = viewportW - 8f - 56f,
+            top = 8f,
+            right = viewportW - 8f,
+            bottom = 8f + 48f,
+        )
+
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 168f,
+                    heightDp = 120f,
+                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                ),
+            ),
+            layoutSettings = layoutSettings,
+            protectedTopEndBounds = topEndBounds,
+        )
+
+        val placement = resolved.getValue(Hud2dClusterId.MINIMAP)
+        assertFalse("Shifted MINIMAP must clear protected Top-End bounds", placement.bounds.overlaps(topEndBounds))
+        assertEquals("MINIMAP shifted left from protectedTopEndBounds should snap to cell (4,0)", 4 to 0, placement.snappedPosition.cellIndices())
+        // Persisted preference remains unchanged at (6,0).
+        assertEquals(6 to 0, layoutSettings.clusterPositions.getValue(Hud2dClusterId.MINIMAP).cellIndices())
+
+        // Nudging Left once from resolved snappedPosition commits (3,0) and visibly moves MINIMAP further left.
+        val nudgedPos = placement.snappedPosition.nudged(dxCells = -1, dyCells = 0)
+        assertEquals(3 to 0, nudgedPos.cellIndices())
+        val afterNudge = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 168f,
+                    heightDp = 120f,
+                    customPosition = nudgedPos,
+                ),
+            ),
+            layoutSettings = layoutSettings.withClusterPosition(Hud2dClusterId.MINIMAP, nudgedPos),
+            protectedTopEndBounds = topEndBounds,
+        ).getValue(Hud2dClusterId.MINIMAP)
+
+        assertTrue(
+            "First Left nudge from shifted MINIMAP must visibly move left (before=${placement.bounds.left}, after=${afterNudge.bounds.left})",
+            afterNudge.bounds.left < placement.bounds.left - 1f,
+        )
+        assertEquals(3 to 0, afterNudge.snappedPosition.cellIndices())
+    }
+
+    @Test
+    fun resolveHud2dSnapGuideGeometryAlignsCrosshairAndHighlightToResolvedBoundsAcrossAllClustersAndViewports() {
+        val viewports = listOf(
+            390f to 844f, // Portrait phone
+            844f to 390f, // Landscape phone
+        )
+        val clusterSizes = listOf(
+            Hud2dClusterId.TOP_ESSENTIALS to (210f to 48f),
+            Hud2dClusterId.MINIMAP to (168f to 120f),
+            Hud2dClusterId.PERF_LAG to (160f to 72f),
+            Hud2dClusterId.MOVEMENT_PAD to (128f to 144f),
+            Hud2dClusterId.ACTION_CLUSTER to (148f to 110f),
+            Hud2dClusterId.CHAT_BAR to (320f to 52f),
+        )
+        val testPositions = listOf(
+            Hud2dClusterPosition(0f, 0f),
+            Hud2dClusterPosition(0.5f, 0.5f),
+            Hud2dClusterPosition(1f, 0f),
+            Hud2dClusterPosition(0.5f, 1f),
+            Hud2dClusterPosition(1f, 1f),
+        )
+
+        for ((w, h) in viewports) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(w, h)
+            val topEndBounds = HudRect(
+                left = w - 8f - 56f,
+                top = 8f,
+                right = w - 8f,
+                bottom = 8f + 48f,
+            )
+            for ((clusterId, size) in clusterSizes) {
+                val (clusterW, clusterH) = size
+                for (pos in testPositions) {
+                    val snapped = pos.snapped()
+                    val expectedBounds = WorldHudSlotLayout.resolveClusterBounds(
+                        position = snapped,
+                        clusterWidthDp = clusterW,
+                        clusterHeightDp = clusterH,
+                        safeArea = safeArea,
+                        protectedTopEndBounds = topEndBounds,
+                    )
+                    val guide = Hud2dActiveDragGuide(
+                        clusterId = clusterId,
+                        snappedPosition = snapped,
+                        clusterWidthDp = clusterW,
+                        clusterHeightDp = clusterH,
+                        previewBounds = expectedBounds,
+                    )
+                    val geometry = resolveHud2dSnapGuideGeometry(guide, safeArea)
+                    assertEquals(
+                        "Crosshair X must match resolved bounds left within 1dp for $clusterId on ${w}x$h at $snapped",
+                        expectedBounds.left,
+                        geometry.crosshairXDp,
+                        1f,
+                    )
+                    assertEquals(
+                        "Crosshair Y must match resolved bounds top within 1dp for $clusterId on ${w}x$h at $snapped",
+                        expectedBounds.top,
+                        geometry.crosshairYDp,
+                        1f,
+                    )
+                    assertEquals(expectedBounds.left, geometry.highlightBoundsDp.left, 1f)
+                    assertEquals(expectedBounds.top, geometry.highlightBoundsDp.top, 1f)
+                    assertEquals(expectedBounds.right, geometry.highlightBoundsDp.right, 1f)
+                    assertEquals(expectedBounds.bottom, geometry.highlightBoundsDp.bottom, 1f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun solve2dClusterLayoutPreventsOverlapAfterPortraitToLandscapeRotationWithPartialCustomization() {
         val viewports = listOf(
             390f to 844f, // Portrait phone
