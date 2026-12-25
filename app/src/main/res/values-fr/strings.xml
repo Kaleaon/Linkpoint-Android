@@ -1352,7 +1352,6 @@
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
-    <string name="inventory_new_window_short">Nouvelle fenêtre</string>
     <string name="inventory_open_folder_action">Ouvrir le dossier</string>
     <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
