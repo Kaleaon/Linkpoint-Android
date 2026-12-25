@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">il y a %1$d min</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d pourboire</item>
+        <item quantity="many">%1$d pourboires</item>
         <item quantity="other">%1$d pourboires</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Démarrez un set pour suivre les pourboires reçus ici.</string>

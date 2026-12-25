@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">há %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d gorjeta</item>
+        <item quantity="many">%1$d gorjetas</item>
         <item quantity="other">%1$d gorjetas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicie um set para acompanhar aqui as gorjetas recebidas.</string>
