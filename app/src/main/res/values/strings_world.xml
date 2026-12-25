@@ -928,6 +928,10 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">No-copy items: %1$d. They will be removed from the object and moved to your Inventory.</string>
+    <string name="unpack_move_confirm_cancelled">Unpack stopped before any items were transferred.</string>
+    <string name="unpack_move_confirm_cta">Move items</string>
+    <string name="unpack_move_confirm_title">Move no-copy items?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>

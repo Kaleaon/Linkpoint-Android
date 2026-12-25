@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -24,13 +25,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Progress state for the Inventory boxed-object and in-world Quick Unpacker flows. */
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
-    data class Working(val itemName: String, val stepLabel: UiText) : UnpackProgressState()
+    data class Working(
+        val itemName: String,
+        val stepLabel: UiText,
+        val moveConfirmation: BulkUnpackMoveConfirmation? = null,
+    ) : UnpackProgressState()
     data class Done(
         val itemName: String,
         val summary: UiText,
@@ -47,6 +53,21 @@ sealed class UnpackProgressState {
         val hasNoCopyContents: Boolean = false,
     ) : UnpackProgressState()
     data class Error(val itemName: String, val reason: UiText) : UnpackProgressState()
+}
+
+/** One-shot decision for one loaded batch; never persisted or reused by a later unpack. */
+class BulkUnpackMoveConfirmation internal constructor(val itemCount: Int) {
+    private val decision = CompletableDeferred<Boolean>()
+
+    fun respond(approved: Boolean) {
+        val _ = decision.complete(approved)
+    }
+
+    internal suspend fun awaitApproval(): Boolean = try {
+        withTimeoutOrNull(60_000L) { decision.await() } == true
+    } finally {
+        decision.cancel()
+    }
 }
 
 /** Typed outcome for copying or moving a single item from an in-world object's task inventory into Inventory. */
@@ -470,6 +491,16 @@ internal class BoxUnpackCoordinator(
             val expectedCount = eligibleContents.size
             val movedItemCount = eligibility.movableCount
             val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
+            if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId)) {
+                if (gateway.isConnected() && isCurrentUnpackTarget(targetObj.localId, resolvedFullId)) {
+                    returnBoxToInventory(targetObj.localId)
+                }
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(R.string.unpack_move_confirm_cancelled),
+                )
+                return
+            }
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
                 UiText.PluralResource(R.plurals.unpack_creating_folder_and_copying, expectedCount, expectedCount),
@@ -693,6 +724,13 @@ internal class BoxUnpackCoordinator(
         val expectedCount = eligibleContents.size
         val movedItemCount = eligibility.movableCount
         val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
+        if (!approveBulkMove(boxName, movedItemCount, obj.localId, resolvedObj.fullId)) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(R.string.unpack_move_confirm_cancelled),
+            )
+            return
+        }
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
             UiText.PluralResource(R.plurals.unpack_copying_to_inventory, expectedCount, expectedCount),
@@ -968,6 +1006,28 @@ internal class BoxUnpackCoordinator(
         } finally {
             deliveryWatcher.cancel()
         }
+    }
+
+    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean =
+        fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
+
+    private suspend fun approveBulkMove(
+        boxName: String,
+        movedCount: Int,
+        localId: Long,
+        fullId: UUID?,
+    ): Boolean {
+        if (movedCount == 0) return true
+        val account = gateway.selfId() ?: return false
+        if (!isCurrentUnpackTarget(localId, fullId)) return false
+        val confirmation = BulkUnpackMoveConfirmation(movedCount)
+        _unpackProgress.value = UnpackProgressState.Working(
+            boxName,
+            UiText.StringResource(R.string.unpack_move_confirm_title),
+            moveConfirmation = confirmation,
+        )
+        return confirmation.awaitApproval() && gateway.isConnected() && gateway.selfId() == account &&
+            isCurrentUnpackTarget(localId, fullId)
     }
 
     private fun formatUnpackDoneSummary(

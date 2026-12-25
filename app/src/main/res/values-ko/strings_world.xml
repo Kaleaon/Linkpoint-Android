@@ -907,6 +907,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">복사 불가 항목: %1$d. 객체에서 제거되어 인벤토리로 이동됩니다.</string>
+    <string name="unpack_move_confirm_cancelled">항목이 전송되기 전에 개봉이 중단되었습니다.</string>
+    <string name="unpack_move_confirm_cta">항목 이동</string>
+    <string name="unpack_move_confirm_title">복사 불가 항목을 이동할까요?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동하고 상자를 인벤토리로 반환했습니다.</item>
     </plurals>

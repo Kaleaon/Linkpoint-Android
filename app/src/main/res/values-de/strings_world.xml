@@ -921,6 +921,10 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">Nicht kopierbare Elemente: %1$d. Sie werden aus dem Objekt entfernt und in dein Inventar verschoben.</string>
+    <string name="unpack_move_confirm_cancelled">Das Auspacken wurde vor der Übertragung von Elementen gestoppt.</string>
+    <string name="unpack_move_confirm_cta">Elemente verschieben</string>
+    <string name="unpack_move_confirm_title">Nicht kopierbare Objekte verschieben?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="one">%1$d Objekt in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>

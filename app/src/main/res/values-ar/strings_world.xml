@@ -977,6 +977,10 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">عناصر غير قابلة للنسخ: %1$d. ستتم إزالتها من الكائن ونقلها إلى مخزونك.</string>
+    <string name="unpack_move_confirm_cancelled">توقفت عملية التفريغ قبل نقل أي عناصر.</string>
+    <string name="unpack_move_confirm_cta">نقل العناصر</string>
+    <string name="unpack_move_confirm_title">هل تريد نقل العناصر غير القابلة للنسخ؟</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
         <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
