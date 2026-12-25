@@ -1096,6 +1096,9 @@ internal fun Main(
             )
             if (nextFloaterId != null) {
                 host.focusLayoutPanel(nextFloaterId)
+                if (LpLayoutModel.isInventoryPanelId(nextFloaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(nextFloaterId)
+                }
             }
         } else if (isPersistentRadarMapPaneVisible(destination, currentPostRailSplit)) {
             cyclePersistentSidePane(destination, reverse)
