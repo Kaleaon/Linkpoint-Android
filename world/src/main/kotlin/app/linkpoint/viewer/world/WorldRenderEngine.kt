@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -130,6 +131,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+    var avatarPhysicsDetail: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -148,6 +152,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = CinematicLookComparisonState.DEFAULT
         set(_) {}
     var avatarPoseState: AvatarPoseState
+
+    /** Local-only multi-avatar bone pose and spatial alignment overrides keyed by avatar UUID. */
+    var multiAvatarPoseState: MultiAvatarPoseState
+        get() = MultiAvatarPoseState.EMPTY
+        set(_) {}
 
     /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
     var selfLiveFaceOverrides: LiveFacialOverride
@@ -178,6 +187,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
     var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var buildModeSelectionActive: Boolean
+        get() = false
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}

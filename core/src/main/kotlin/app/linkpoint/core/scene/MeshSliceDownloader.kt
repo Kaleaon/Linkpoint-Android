@@ -281,6 +281,9 @@ internal class MeshSliceDownloader(
         val ids = LinkedHashSet<UUID>(ramHeaders.size + ramOpaque.size)
         ids.addAll(ramHeaders.keys)
         ids.addAll(ramOpaque.keys)
+        // The null UUID names no mesh; never surface a poisoned RAM
+        // entry for it to snapshot consumers.
+        ids.removeIf { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
         return ids
     }
 

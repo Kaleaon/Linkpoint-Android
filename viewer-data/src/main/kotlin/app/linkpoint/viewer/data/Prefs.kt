@@ -38,6 +38,24 @@ import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Controls whether World 3D HUD overlays display plain-language labels ([SIMPLE]) or raw
+ * technical telemetry counters and abbreviations ([ADVANCED]).
+ */
+enum class TelemetryVerbosity(val storageKey: String) {
+    SIMPLE("simple"),
+    ADVANCED("advanced"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): TelemetryVerbosity = when (raw?.trim()?.lowercase()) {
+            ADVANCED.storageKey -> ADVANCED
+            SIMPLE.storageKey -> SIMPLE
+            else -> SIMPLE
+        }
+    }
+}
+
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
     val sp: SharedPreferences,
@@ -173,6 +191,14 @@ class Prefs(
             }
         }
 
+    /**
+     * Whether in-world scripted objects (via `llGetAgentLanguage()`) may read the viewer's active
+     * language. Matches Second Life's `LanguageIsPublic` setting (default `true`).
+     */
+    var shareLanguageWithObjects: Boolean
+        get() = sp.getBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, true)
+        set(v) = sp.edit { putBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, v) }
+
     /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
     val appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
@@ -199,6 +225,11 @@ class Prefs(
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = editSentinelKey { putBoolean("large_type_enabled", v) }
+
+    /** Compact Density Mode override applying tighter margins and list spacing across all layout packs while keeping 48dp touch targets. */
+    var compactDensityEnabled: Boolean
+        get() = sp.getBoolean(KEY_COMPACT_DENSITY_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_COMPACT_DENSITY_ENABLED, v) }
 
     /**
      * Multi-window Desktop Floaters workspace on flat `>= 1440dp` displays. Defaults to enabled on
@@ -867,12 +898,14 @@ class Prefs(
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_HUD_TAP_MACROS_PREFIX = "hud_tap_macros_"
+        const val KEY_ROLEPLAY_PERSONAS_PREFIX = "roleplay_personas_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
         const val DEFAULT_PALETTE_KEY = LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_SHARE_LANGUAGE_WITH_OBJECTS = "share_language_with_objects"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
         const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
@@ -897,6 +930,8 @@ class Prefs(
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
         const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
+        const val KEY_COMPACT_DENSITY_ENABLED = "compact_density_enabled"
+        const val KEY_MAX_BANDWIDTH_KBPS = "max_bandwidth_kbps"
         const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
@@ -950,6 +985,7 @@ class Prefs(
         internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
         internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
         internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"
+        internal const val KEY_TELEMETRY_VERBOSITY = "telemetry_verbosity"
         const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
         const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
         const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
@@ -1241,6 +1277,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
@@ -1544,6 +1581,18 @@ class Prefs(
             )
         }
 
+    /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
+    var avatarPhysicsDetail: Float
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
+            sp.getFloat("avatar_physics_detail", deviceTierDefaults.avatarPhysicsDetail),
+        )
+        set(v) = sp.edit {
+            putFloat(
+                "avatar_physics_detail",
+                app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(v),
+            )
+        }
+
     /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
     var dynamicResolutionEnabled: Boolean
         get() = sp.getBoolean("dynamic_resolution_enabled", true)
@@ -1602,6 +1651,7 @@ class Prefs(
             putBoolean("aurora_god_rays_enabled", s.auroraGodRaysEnabled)
             putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
             putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
+            putFloat("avatar_physics_detail", s.avatarPhysicsDetail)
         }
     }
 
@@ -1833,6 +1883,11 @@ class Prefs(
     var showLagMeter: Boolean
         get() = sp.getBoolean("show_lag_meter", false)
         set(v) = sp.edit { putBoolean("show_lag_meter", v) }
+
+    /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
+    var telemetryVerbosity: TelemetryVerbosity
+        get() = TelemetryVerbosity.fromKey(sp.getString(KEY_TELEMETRY_VERBOSITY, TelemetryVerbosity.SIMPLE.storageKey))
+        set(v) = sp.edit { putString(KEY_TELEMETRY_VERBOSITY, v.storageKey) }
 
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility
@@ -2101,6 +2156,23 @@ class Prefs(
     var autoReconnect: Boolean
         get() = sp.getBoolean("auto_reconnect", true)
         set(v) = sp.edit { putBoolean("auto_reconnect", v) }
+
+    /** Foreground simulator UDP bandwidth cap in kbps (`500..10000`, default `1500`). */
+    var maxBandwidthKbps: Int
+        get() = sp.getInt(KEY_MAX_BANDWIDTH_KBPS, app.linkpoint.core.net.Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+            .coerceIn(
+                app.linkpoint.core.net.Messages.MIN_MAX_BANDWIDTH_KBPS,
+                app.linkpoint.core.net.Messages.MAX_MAX_BANDWIDTH_KBPS,
+            )
+        set(v) = sp.edit {
+            putInt(
+                KEY_MAX_BANDWIDTH_KBPS,
+                v.coerceIn(
+                    app.linkpoint.core.net.Messages.MIN_MAX_BANDWIDTH_KBPS,
+                    app.linkpoint.core.net.Messages.MAX_MAX_BANDWIDTH_KBPS,
+                ),
+            )
+        }
 
     /** Adaptive cellular data saver mode key (`off`, `auto_on_metered`, `always_on`). */
     var cellularDataSaverModeKey: String
@@ -3018,6 +3090,44 @@ class Prefs(
             remove(key)
         }
     }
+
+    /**
+     * Saved roleplay character personas per avatar UUID, scoped per grid.
+     * Encoded as a versioned bounded JSON payload via [RoleplayPersonaCodec].
+     */
+    fun loadRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): RoleplayPersonaStoreState {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        return RoleplayPersonaCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveRoleplayPersonas(
+        avatarId: UUID,
+        state: RoleplayPersonaStoreState,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            putString(key, RoleplayPersonaCodec.encode(state))
+        }
+    }
+
+    fun clearRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun roleplayPersonasKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_ROLEPLAY_PERSONAS_PREFIX}${resolvedGridScope}_$avatarId"
 
     private fun hudTapMacrosKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_HUD_TAP_MACROS_PREFIX}${resolvedGridScope}_$avatarId"
 
@@ -4228,6 +4338,10 @@ class Prefs(
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+
+    var savedGroupPosePresetsJson: String
+        get() = sp.getString("avatar_group_pose_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("avatar_group_pose_presets_json", v) }
 
     var poseStandAutoStand: Boolean
         get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)

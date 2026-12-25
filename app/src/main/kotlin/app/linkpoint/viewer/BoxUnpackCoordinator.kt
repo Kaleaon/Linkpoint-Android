@@ -31,7 +31,13 @@ import java.util.concurrent.ConcurrentHashMap
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: UiText) : UnpackProgressState()
-    data class Done(val itemName: String, val summary: UiText) : UnpackProgressState()
+    data class Done(
+        val itemName: String,
+        val summary: UiText,
+        val destFolderId: UUID? = null,
+        val unpackedItemCount: Int = 0,
+        val sourceBoxItemId: UUID? = null,
+    ) : UnpackProgressState()
     data class Unconfirmed(
         val itemName: String,
         val reason: UiText,
@@ -104,6 +110,9 @@ internal data class BoxUnpackMessages(
     val wearFailed: (boxName: String) -> UiText = { boxName ->
         UiText.StringResource(R.string.world_build_studio_copy_wear_failed, boxName)
     },
+    val unpackedItemFallback: () -> String = { "Unpacked Item" },
+    val unpackedObjectFallback: () -> String = { "Unpacked Object" },
+    val itemFallback: () -> String = { "Item" },
 )
 
 /**
@@ -163,7 +172,7 @@ internal class BoxUnpackCoordinator(
         item: InventoryItem,
         alsoTryOn: Boolean = false,
     ) {
-        val boxName = item.name.ifBlank { "Unpacked Item" }
+        val boxName = item.name.ifBlank { messages.unpackedItemFallback() }
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_rezzing_box),
@@ -187,7 +196,7 @@ internal class BoxUnpackCoordinator(
         val objId = obj.fullId
         val boxName = displayName?.takeIf { it.isNotBlank() }
             ?: objId?.let { gateway.objectProperties()[it]?.name }?.takeIf { it.isNotBlank() }
-            ?: "Unpacked Object"
+            ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_reading_named_box_contents, boxName),
@@ -207,7 +216,7 @@ internal class BoxUnpackCoordinator(
         destFolderId: UUID,
     ): TaskItemCopyResult {
         check(gateway.isConnected()) { "Not connected to simulator" }
-        val itemName = item.name.ifBlank { "Item" }
+        val itemName = item.name.ifBlank { messages.itemFallback() }
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
@@ -517,8 +526,8 @@ internal class BoxUnpackCoordinator(
                         is OutfitActionResult.Success -> {
                             val worn = tryOnResult.itemCount
                             _unpackProgress.value = UnpackProgressState.Done(
-                                boxName,
-                                if (worn > 0) {
+                                itemName = boxName,
+                                summary = if (worn > 0) {
                                     UiText.StringResource(
                                         R.string.unpack_copied_and_wearing,
                                         UiText.PluralResource(
@@ -537,6 +546,9 @@ internal class BoxUnpackCoordinator(
                                         boxName,
                                     )
                                 },
+                                destFolderId = destFolderId,
+                                unpackedItemCount = verification.verifiedCount,
+                                sourceBoxItemId = item.id,
                             )
                         }
 
@@ -556,13 +568,16 @@ internal class BoxUnpackCoordinator(
                     }
                 } else {
                     _unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        UiText.PluralResource(
+                        itemName = boxName,
+                        summary = UiText.PluralResource(
                             R.plurals.unpack_copied_and_returned,
                             verification.verifiedCount,
                             verification.verifiedCount,
                             boxName,
                         ),
+                        destFolderId = destFolderId,
+                        unpackedItemCount = verification.verifiedCount,
+                        sourceBoxItemId = item.id,
                     )
                 }
                 onUnpackSucceeded()
@@ -763,8 +778,8 @@ internal class BoxUnpackCoordinator(
                 is OutfitActionResult.Success -> {
                     val worn = wearResult.itemCount
                     _unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        if (worn > 0) {
+                        itemName = boxName,
+                        summary = if (worn > 0) {
                             UiText.StringResource(
                                 R.string.unpack_copied_and_wearing,
                                 UiText.PluralResource(
@@ -783,6 +798,9 @@ internal class BoxUnpackCoordinator(
                                 boxName,
                             )
                         },
+                        destFolderId = destFolderId,
+                        unpackedItemCount = verification.verifiedCount,
+                        sourceBoxItemId = null,
                     )
                 }
 
@@ -802,13 +820,16 @@ internal class BoxUnpackCoordinator(
             }
         } else {
             _unpackProgress.value = UnpackProgressState.Done(
-                boxName,
-                UiText.PluralResource(
+                itemName = boxName,
+                summary = UiText.PluralResource(
                     R.plurals.unpack_copied_into_folder,
                     verification.verifiedCount,
                     verification.verifiedCount,
                     boxName,
                 ),
+                destFolderId = destFolderId,
+                unpackedItemCount = verification.verifiedCount,
+                sourceBoxItemId = null,
             )
         }
         onUnpackSucceeded()

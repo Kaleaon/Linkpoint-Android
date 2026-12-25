@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -1507,9 +1508,10 @@ class ThemedSurfaceOverlaysContractTest {
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
+        assertEquals(8.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)))
         assertNull(
-            "CutCornerShape must return null uniform radius",
-            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+            "Non-CornerBasedShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(GenericShape { _, _ -> }),
         )
 
         val palette = Palettes.byKey("ink")
@@ -1877,9 +1879,10 @@ class ThemedSurfaceOverlaysContractTest {
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
+        assertEquals(8.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)))
         assertNull(
-            "Non-RoundedCornerShape must return null uniform radius",
-            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+            "Non-CornerBasedShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(GenericShape { _, _ -> }),
         )
 
         val palette = Palettes.byKey("ink")
@@ -2090,9 +2093,14 @@ class ThemedSurfaceOverlaysContractTest {
             resolveThemedDropdownCornerRadius(RoundedCornerShape(10.dp), LayoutPacks.ORBITAL),
         )
         assertEquals(
+            "Custom symmetric CutCornerShape dropdown must extract its chamfer size",
+            8.dp,
+            resolveThemedDropdownCornerRadius(CutCornerShape(8.dp), LayoutPacks.ORBITAL),
+        )
+        assertEquals(
             "Unsupported dropdown shape must fall back to layout.cornerLarge",
             LayoutPacks.ORBITAL.cornerLarge,
-            resolveThemedDropdownCornerRadius(CutCornerShape(8.dp), LayoutPacks.ORBITAL),
+            resolveThemedDropdownCornerRadius(GenericShape { _, _ -> }, LayoutPacks.ORBITAL),
         )
 
         composeRule.setContent {

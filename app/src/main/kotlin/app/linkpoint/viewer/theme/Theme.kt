@@ -670,6 +670,46 @@ private data class ResolvedThemeSurfaces(
     val mutedSurfaces: List<Color>,
 )
 
+/**
+ * Shared OLED Void surface and light-palette ink override constants applied when a layout pack
+ * enables [LayoutPack.useVoidBackground] (such as LCARS and Metro). Used by both
+ * [resolveThemeSurfaces] / [resolveDynamicThemeSurfaces] and
+ * [CustomThemeCodec.auditCustomThemeContrast] so contrast auditing and Theme Studio indicators
+ * match rendered colors.
+ */
+internal object OledVoidTokens {
+    val BG = Color(0xFF000000)
+    val SURF = Color(0xFF0E0E14)
+    val SURF2 = Color(0xFF1A1A24)
+    val LIGHT_INK = Color(0xFFF4F6FA)
+    val LIGHT_INK2 = Color(0xFFC2C9D6)
+    val SURF_LOW = ColorContrast.blend(BG, SURF, 0.55f)
+
+    const val BG_HEX = "#000000"
+    const val SURF_HEX = "#0E0E14"
+    const val SURF2_HEX = "#1A1A24"
+    const val LIGHT_INK_HEX = "#F4F6FA"
+    const val LIGHT_INK2_HEX = "#C2C9D6"
+
+    fun overrideHexForToken(tokenKey: String, isLightPalette: Boolean): String? = when (tokenKey) {
+        "bg" -> BG_HEX
+        "surf" -> SURF_HEX
+        "surf2" -> SURF2_HEX
+        "ink" -> if (isLightPalette) LIGHT_INK_HEX else null
+        "ink2" -> if (isLightPalette) LIGHT_INK2_HEX else null
+        else -> null
+    }
+
+    fun overrideColorForToken(tokenKey: String, isLightPalette: Boolean): Color? = when (tokenKey) {
+        "bg" -> BG
+        "surf" -> SURF
+        "surf2" -> SURF2
+        "ink" -> if (isLightPalette) LIGHT_INK else null
+        "ink2" -> if (isLightPalette) LIGHT_INK2 else null
+        else -> null
+    }
+}
+
 private fun resolveThemeSurfaces(
     palette: PaletteDef,
     layout: LayoutPack,
@@ -677,16 +717,16 @@ private fun resolveThemeSurfaces(
     val forceVoid = layout.useVoidBackground
     val effectiveLight = palette.light && !forceVoid
 
-    val bg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
-    val surf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
+    val bg = if (forceVoid) OledVoidTokens.BG else palette.color("bg")
+    val surf = if (forceVoid) OledVoidTokens.SURF else palette.color("surf")
     val surf2 = if (forceVoid) {
-        Color(0xFF1A1A24)
+        OledVoidTokens.SURF2
     } else {
         palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
     }
 
-    val rawInk = if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink")
-    val rawInk2 = if (forceVoid && palette.light) Color(0xFFC2C9D6) else palette.color("ink2")
+    val rawInk = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK else palette.color("ink")
+    val rawInk2 = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK2 else palette.color("ink2")
 
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
@@ -1059,12 +1099,12 @@ private fun resolveDynamicThemeSurfaces(
     val forceVoid = layout.useVoidBackground
     val effectiveLight = isLight && !forceVoid
 
-    val bg = if (forceVoid) Color(0xFF000000) else dynamicScheme.background.copy(alpha = 1f)
-    val surf = if (forceVoid) Color(0xFF0E0E14) else dynamicScheme.surface.copy(alpha = 1f)
-    val surf2 = if (forceVoid) Color(0xFF1A1A24) else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val bg = if (forceVoid) OledVoidTokens.BG else dynamicScheme.background.copy(alpha = 1f)
+    val surf = if (forceVoid) OledVoidTokens.SURF else dynamicScheme.surface.copy(alpha = 1f)
+    val surf2 = if (forceVoid) OledVoidTokens.SURF2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
 
-    val rawInk = if (forceVoid && isLight) Color(0xFFF4F6FA) else dynamicScheme.onSurface.copy(alpha = 1f)
-    val rawInk2 = if (forceVoid && isLight) Color(0xFFC2C9D6) else dynamicScheme.onSurfaceVariant.copy(alpha = 1f)
+    val rawInk = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK else dynamicScheme.onSurface.copy(alpha = 1f)
+    val rawInk2 = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK2 else dynamicScheme.onSurfaceVariant.copy(alpha = 1f)
 
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
@@ -1536,10 +1576,14 @@ internal fun ComponentActivity.refreshWindowBackgroundForConfigChange() {
 }
 
 /**
- * Synchronizes status and navigation bar icon contrast on the enclosing Compose
- * [DialogWindowProvider] window (dialogs, full-screen overlays, and Material 3 bottom sheets)
- * with [LocalLinkpoint.current.isLight], ensuring dark icons remain legible in light palettes
- * and custom light themes even when OS dark mode is active.
+ * Synchronizes status and navigation bar icon contrast, display cutout mode, and system bar
+ * contrast enforcement on the enclosing Compose [DialogWindowProvider] window (dialogs,
+ * full-screen overlays, and Material 3 bottom sheets) with [LocalLinkpoint.current.isLight].
+ *
+ * Ensures dark icons remain legible in light palettes and custom light themes even when OS dark
+ * mode is active, disables platform status/navigation bar contrast scrims, and extends dialog
+ * windows into display cutouts across Android 10–14 (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`
+ * on API 29 and `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on API 30+).
  */
 @Composable
 fun SyncDialogWindowSystemBars() {
@@ -1550,13 +1594,38 @@ fun SyncDialogWindowSystemBars() {
     DisposableEffect(view, isLightUi, uiMode) {
         val window = findDialogWindow(view)
         if (window != null) {
-            window.isNavigationBarContrastEnforced = false
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = isLightUi
-                isAppearanceLightNavigationBars = isLightUi
-            }
+            configureDialogWindowSystemBars(
+                window = window,
+                view = view,
+                isLightUi = isLightUi,
+            )
         }
         onDispose {}
+    }
+}
+
+internal fun configureDialogWindowSystemBars(
+    window: Window,
+    view: View,
+    isLightUi: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+) {
+    window.isStatusBarContrastEnforced = false
+    window.isNavigationBarContrastEnforced = false
+    window.attributes = WindowManager.LayoutParams().apply {
+        val _ = copyFrom(window.attributes)
+        layoutInDisplayCutoutMode = if (
+            sdkInt >= Build.VERSION_CODES.R &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        ) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+    WindowCompat.getInsetsController(window, view).apply {
+        isAppearanceLightStatusBars = isLightUi
+        isAppearanceLightNavigationBars = isLightUi
     }
 }
 
@@ -1613,6 +1682,7 @@ fun LinkpointTheme(
     glassEffectsEnabled: Boolean = true,
     decorativeMotionAllowed: Boolean = true,
     largeTypeEnabled: Boolean = false,
+    compactDensityEnabled: Boolean = false,
     uiEffectsState: UiEffectsState? = null,
     content: @Composable () -> Unit,
 ) {
@@ -1680,6 +1750,7 @@ fun LinkpointTheme(
         effectivePalette.effects,
         effectivePalette.desktopAdaptation,
         layout.key,
+        compactDensityEnabled,
     ) {
         LookResolver.resolve(
             layout = layout,
@@ -1687,6 +1758,7 @@ fun LinkpointTheme(
             extra = extra,
             paletteEffects = effectivePalette.effects,
             paletteDesktopAdaptation = effectivePalette.desktopAdaptation,
+            compactDensityEnabled = compactDensityEnabled,
         )
     }
     val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {

@@ -295,8 +295,12 @@ fun PhototoolsDrawer(
     onRecenterCameraPassthrough: () -> Unit = {},
     onToggleLiveLightMatch: () -> Unit = {},
     onResetArCoreAnchor: () -> Unit = {},
+    onOpenPoser: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
+    val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -579,6 +583,25 @@ fun PhototoolsDrawer(
                     onHideHud = onHideHud,
                 )
             }
+            ThemedHudChip(
+                label =
+                if (stagedAvatarCount > 0) {
+                    stringResource(
+                        R.string.phototools_action_stage_avatars_count,
+                        stagedAvatarCount,
+                    )
+                } else {
+                    stringResource(R.string.phototools_action_stage_avatars)
+                },
+                icon = LinkpointIcons.Avatar.NearbyGroup,
+                checked = stagedAvatarCount > 0,
+                accent = cs.secondary,
+                onClick = onOpenPoser,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_stage_avatars"),
+            )
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
                     ThemedFlowActionRow(
@@ -957,7 +980,7 @@ private fun PhototoolsVideoSettingsSection(
         val blockReason = activeVideoState.lastBlockReason
         if (blockReason != null) {
             Text(
-                text = blockReason.statusMessage,
+                text = stringResource(blockReason.labelRes()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
                 modifier = Modifier

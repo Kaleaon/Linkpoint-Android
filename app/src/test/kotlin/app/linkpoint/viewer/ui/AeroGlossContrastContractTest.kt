@@ -1263,4 +1263,58 @@ class AeroGlossContrastContractTest {
             desktopRadii,
         )
     }
+
+    @Test
+    fun frutigerAeroStartOrbPassesWcagAaUnderCalibratedGlossAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            for (selected in listOf(true, false)) {
+                for (glassEnabled in listOf(true, false)) {
+                    val tag = "${palette.key}(selected=$selected,glass=$glassEnabled)"
+                    val orb = resolveFrutigerAeroStartOrbColors(
+                        colorScheme = cs,
+                        specularHighlight = extra.specularHighlight,
+                        selected = selected,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    if (orb.glossWeights.upperPeak !in 0.02f - 0.0001f..0.22f + 0.0001f) {
+                        failures += "$tag upperPeak=${orb.glossWeights.upperPeak} out of [0.02, 0.22]"
+                    }
+                    if (!glassEnabled) {
+                        assertEquals("$tag opaque fallback orbCoreColor alpha", 1f, orb.orbCoreColor.alpha, 0.0001f)
+                        assertEquals("$tag opaque fallback effectiveBase alpha", 1f, orb.glossWeights.effectiveBase.alpha, 0.0001f)
+                    }
+
+                    val opaqueBase = orb.glossWeights.effectiveBase.copy(alpha = 1f)
+                    val glossedSurface = ColorContrast.aeroGlossCompositedSurface(
+                        base = opaqueBase,
+                        highlight = orb.orbHighlight,
+                    )
+                    val baseRatio = ColorContrast.contrastRatio(orb.iconTint, opaqueBase)
+                    val glossedRatio = ColorContrast.contrastRatio(orb.iconTint, glossedSurface)
+                    val rimRatio = ColorContrast.contrastRatio(orb.glossWeights.outerRimColor, opaqueBase)
+
+                    if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag iconTint vs base ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                    }
+                    if (glossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag iconTint vs glossed ${"%.2f".format(glossedRatio)}:1 < 4.5:1"
+                    }
+                    if (rimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$tag outerRimColor vs base ${"%.2f".format(rimRatio)}:1 < 3.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "FrutigerAeroStartOrb calibrated gloss contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

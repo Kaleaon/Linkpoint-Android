@@ -1358,6 +1358,27 @@ fun resolveOfflineAttachmentFace(
 private const val CLASSIC_ALPHA_MASK_CUTOFF = 0.5f
 
 /**
+ * Viewport-facing contract implemented by [OfflineDressingRoomRenderer] so
+ * `OfflineDressingRoomSheet` can be unit-tested in Robolectric without loading native
+ * Filament libraries.
+ */
+interface DressingRoomViewportRenderer : RenderMemoryTrimmable {
+    fun attach(surfaceView: SurfaceView)
+
+    fun updateSettings(settings: DressingRoomRenderSettings)
+
+    fun updateCamera(next: DressingRoomCameraState)
+
+    fun setPosePreset(preset: DressingRoomPosePreset)
+
+    fun setLightingPreset(preset: DressingRoomLightingPreset)
+
+    fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit)
+
+    fun destroy()
+}
+
+/**
  * Lightweight standalone Filament 3D renderer for the Offline Companion Hub dressing room.
  *
  * Modeled on [PlanetRenderer]:
@@ -1382,7 +1403,7 @@ class OfflineDressingRoomRenderer(
     private val onAssetsLoaded: (DressingRoomAssetAudit) -> Unit = {},
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback,
-    RenderMemoryTrimmable {
+    DressingRoomViewportRenderer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1638,7 +1659,7 @@ class OfflineDressingRoomRenderer(
         }
     }
 
-    fun updateSettings(settings: DressingRoomRenderSettings) {
+    override fun updateSettings(settings: DressingRoomRenderSettings) {
         if (destroyed || settings == currentSettings) return
         val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
             settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
@@ -1829,7 +1850,7 @@ class OfflineDressingRoomRenderer(
         return qualityChanged
     }
 
-    fun attach(surfaceView: SurfaceView) {
+    override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
         attachedHolder?.removeCallback(this)
@@ -1848,20 +1869,20 @@ class OfflineDressingRoomRenderer(
         frameScheduler.onStarted()
     }
 
-    fun updateCamera(next: DressingRoomCameraState) {
+    override fun updateCamera(next: DressingRoomCameraState) {
         if (cameraState == next) return
         cameraState = next
         frameScheduler.markCameraDirty()
     }
 
-    fun setPosePreset(preset: DressingRoomPosePreset) {
+    override fun setPosePreset(preset: DressingRoomPosePreset) {
         if (posePreset == preset) return
         posePreset = preset
         avatarRenderer.selfPoserOverrides = preset.resolveBoneOverrides()
         frameScheduler.markPoseDirty()
     }
 
-    fun setLightingPreset(preset: DressingRoomLightingPreset) {
+    override fun setLightingPreset(preset: DressingRoomLightingPreset) {
         if (lightingPreset == preset) return
         lightingPreset = preset
         frameScheduler.markLightingDirty()
@@ -1872,7 +1893,7 @@ class OfflineDressingRoomRenderer(
      * blocking the main thread. Ensures at least one frame renders before capture even when
      * the renderer is idle. Invokes [onResult] with `null` if the surface is not ready.
      */
-    fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
+    override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
         val surfaceView = attachedSurface
         val surface = surfaceView?.holder?.surface
         if (destroyed || !frameScheduler.started || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
@@ -2046,6 +2067,7 @@ class OfflineDressingRoomRenderer(
                 cameraPos = cameraState.eyePosition(),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+                gpuMorphTargetsSupported = false,
             )
             rebuildAvatarAndAttachments(loaded, readyAttachmentIds)
         }
@@ -2071,7 +2093,16 @@ class OfflineDressingRoomRenderer(
     private fun recreateSwapChain(holder: SurfaceHolder) {
         val surface = holder.surface ?: return
         if (!surface.isValid) return
-        val _ = swapChainCoordinator.onSurfaceCreated { engine.createSwapChain(surface) }
+        val _ = swapChainCoordinator.onSurfaceCreated {
+            createSwapChainGuarded(
+                isDestroyed = destroyed,
+                isSurfaceValid = surface.isValid,
+                create = { engine.createSwapChain(surface) },
+                onFailure = { t ->
+                    Log.w(TAG, "Failed to create Filament SwapChain in OfflineDressingRoomRenderer", t)
+                },
+            )
+        }
         view?.viewport = Viewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
         updateProjection()
         frameScheduler.onSurfaceReady()
@@ -2582,7 +2613,7 @@ class OfflineDressingRoomRenderer(
         val _ = drawnFaces.add(gpuFace)
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (destroyed) return
         destroyed = true
         trimDispatcher.cancel()
@@ -2624,6 +2655,7 @@ class OfflineDressingRoomRenderer(
                 uploadedTextures.destroyAll { tex ->
                     engine.destroyTexture(tex)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonDressingRoomResourcesCpuOnly()

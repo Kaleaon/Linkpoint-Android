@@ -203,6 +203,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -251,6 +252,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             trailingDrawerClearanceDp = trailingDrawerClearance,
                             imeBottomInsetDp = metrics.imeBottomInsetDp,
                             resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
+                            resolvedSnappedPositionOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.snappedPosition,
                             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                             onCommitPosition = { id, pos ->
                                 host.setHud2dClusterPosition(
@@ -571,6 +573,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             null
                         } else {
                             resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds
+                        },
+                        resolvedSnappedPositionOverride = if (overlayMetrics.isConstrained) {
+                            null
+                        } else {
+                            resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.snappedPosition
                         },
                         suspendCustomPositions = isOneHandedActive || overlayMetrics.isConstrained,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
@@ -1544,6 +1551,7 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onPreviewCameraRail = previewCameraRailAction,
         onRecordCameraRail = recordCameraRailAction,
         onStopCameraRail = stopCameraRailAction,
+        onOpenPoser = { activeTool = ActiveWorldTool.POSER },
         modifier = modifier,
     )
 }

@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
@@ -551,6 +550,8 @@ fun WorldRadialPieMenu(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
+    onSelectPick: ((PickHit) -> Unit)? = null,
+    onInspectPickedAttachment: ((PickHit) -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -678,6 +679,47 @@ fun WorldRadialPieMenu(
         },
     )
 
+    val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
+    val wearingAvatarHit = if (!hit.isAvatar) AttachmentPickResolver.toWearingAvatarHit(hit) else null
+    val inspectPickedAttachmentHandler = onInspectPickedAttachment ?: onSelectPick
+    val secondaryPillLabel = when {
+        pickedAttachmentHit != null && inspectPickedAttachmentHandler != null ->
+            stringResource(R.string.world_radial_pie_inspect_attachment)
+
+        wearingAvatarHit != null && onSelectPick != null ->
+            stringResource(R.string.world_radial_pie_resident)
+
+        else -> null
+    }
+    val secondaryPillTestTag = when {
+        pickedAttachmentHit != null && inspectPickedAttachmentHandler != null ->
+            "world_radial_inspect_picked_attachment"
+
+        wearingAvatarHit != null && onSelectPick != null ->
+            "world_radial_resident_actions"
+
+        else -> null
+    }
+    val onSecondaryPillClick: (() -> Unit)? = when {
+        pickedAttachmentHit != null && inspectPickedAttachmentHandler != null -> {
+            {
+                performHaptic(HapticEffect.VIEWPORT_PICK)
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                inspectPickedAttachmentHandler(pickedAttachmentHit)
+            }
+        }
+
+        wearingAvatarHit != null && onSelectPick != null -> {
+            {
+                performHaptic(HapticEffect.VIEWPORT_PICK)
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onSelectPick(wearingAvatarHit)
+            }
+        }
+
+        else -> null
+    }
+
     WorldRadialPieMenuContent(
         targetName = displayName,
         anchorXPx = hit.screenX,
@@ -786,6 +828,9 @@ fun WorldRadialPieMenu(
         },
         onDismiss = onDismiss,
         modifier = modifier,
+        secondaryPillLabel = secondaryPillLabel,
+        secondaryPillTestTag = secondaryPillTestTag,
+        onSecondaryPillClick = onSecondaryPillClick,
     )
 }
 
@@ -805,6 +850,9 @@ internal fun WorldRadialPieMenuContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
+    secondaryPillLabel: String? = null,
+    secondaryPillTestTag: String? = null,
+    onSecondaryPillClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1360,77 +1408,164 @@ internal fun WorldRadialPieMenuContent(
         val maxMoreBottomPx = viewportHeightPx - effectiveSafeBottomPx - edgePadPx
         val safeAvailableWidthDp = with(density) { (maxMoreRightPx - minMoreLeftPx).coerceAtLeast(0f).toDp() }
 
-        ThemedClickableSurface(
-            onClick = onMoreActions,
-            role = ThemedSurfaceRole.CARD,
-            shape = look.buttonShape,
-            color = cs.hudOverlaySurface(look),
-            contentColor = cs.onSurface,
-            border = resolveRadialPieButtonBorder(
-                look = look,
-                fallbackColor = cs.hudOverlayBorderColor(look),
-            ),
-            modifier = Modifier
-                .align(AbsoluteAlignment.TopLeft)
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val pillW = placeable.width.toFloat()
-                    val pillH = placeable.height.toFloat()
-                    val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
-                    val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - pillH
-                    val maxMoreTopPx = (maxMoreBottomPx - pillH).coerceAtLeast(minMoreTopPx)
-                    val morePillTopPx = if (belowPillTopPx + pillH <= maxMoreBottomPx) {
-                        belowPillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
-                    } else {
-                        abovePillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
-                    }
-                    val morePillLeftPx = computeClampedPillLeftPx(
-                        centerXPx = centerXPx,
-                        pillWidthPx = pillW,
-                        viewportWidthPx = viewportWidthPx,
-                        edgePadPx = edgePadPx,
-                        safeLeftPx = effectiveSafeLeftPx,
-                        safeRightPx = effectiveSafeRightPx,
-                    )
-                    layout(placeable.width, placeable.height) {
-                        placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
-                    }
+        val pillAnchorModifier = Modifier
+            .align(AbsoluteAlignment.TopLeft)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val pillW = placeable.width.toFloat()
+                val pillH = placeable.height.toFloat()
+                val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
+                val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - pillH
+                val maxMoreTopPx = (maxMoreBottomPx - pillH).coerceAtLeast(minMoreTopPx)
+                val morePillTopPx = if (belowPillTopPx + pillH <= maxMoreBottomPx) {
+                    belowPillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
+                } else {
+                    abovePillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
                 }
-                .scale(effectiveScale)
-                .alpha(effectiveAlpha)
-                .widthIn(max = safeAvailableWidthDp)
-                .defaultMinSize(
-                    minWidth = minOf(160.dp, safeAvailableWidthDp),
-                    minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP,
+                val morePillLeftPx = computeClampedPillLeftPx(
+                    centerXPx = centerXPx,
+                    pillWidthPx = pillW,
+                    viewportWidthPx = viewportWidthPx,
+                    edgePadPx = edgePadPx,
+                    safeLeftPx = effectiveSafeLeftPx,
+                    safeRightPx = effectiveSafeRightPx,
                 )
-                .focusRequester(moreActionsFocusRequester)
-                .onFocusChanged { moreActionsFocused = it.isFocused }
-                .semantics(mergeDescendants = true) {
-                    contentDescription = moreActionsLabel
-                    role = Role.Button
+                layout(placeable.width, placeable.height) {
+                    placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
                 }
-                .testTag("world_radial_more_actions"),
-        ) {
-            val pillColors = MaterialTheme.colorScheme
+            }
+            .scale(effectiveScale)
+            .alpha(effectiveAlpha)
+
+        if (secondaryPillLabel != null && onSecondaryPillClick != null) {
             Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                modifier = pillAnchorModifier.widthIn(max = safeAvailableWidthDp),
             ) {
-                Text(
-                    text = moreActionsLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = pillColors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    imageVector = Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    tint = pillColors.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                ThemedClickableSurface(
+                    onClick = onMoreActions,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.buttonShape,
+                    color = cs.hudOverlaySurface(look),
+                    contentColor = cs.onSurface,
+                    border = resolveRadialPieButtonBorder(
+                        look = look,
+                        fallbackColor = cs.hudOverlayBorderColor(look),
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
+                        .focusRequester(moreActionsFocusRequester)
+                        .onFocusChanged { moreActionsFocused = it.isFocused }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = moreActionsLabel
+                            role = Role.Button
+                        }
+                        .testTag("world_radial_more_actions"),
+                ) {
+                    val pillColors = MaterialTheme.colorScheme
+                    Row(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                    ) {
+                        Text(
+                            text = moreActionsLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = pillColors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                            contentDescription = null,
+                            tint = pillColors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                ThemedClickableSurface(
+                    onClick = onSecondaryPillClick,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.buttonShape,
+                    color = cs.hudOverlaySurface(look),
+                    contentColor = cs.onSurface,
+                    border = resolveRadialPieButtonBorder(
+                        look = look,
+                        fallbackColor = cs.hudOverlayBorderColor(look),
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = secondaryPillLabel
+                            role = Role.Button
+                        }
+                        .testTag(secondaryPillTestTag ?: "world_radial_secondary_action"),
+                ) {
+                    val pillColors = MaterialTheme.colorScheme
+                    Row(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = secondaryPillLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = pillColors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
+            ThemedClickableSurface(
+                onClick = onMoreActions,
+                role = ThemedSurfaceRole.CARD,
+                shape = look.buttonShape,
+                color = cs.hudOverlaySurface(look),
+                contentColor = cs.onSurface,
+                border = resolveRadialPieButtonBorder(
+                    look = look,
+                    fallbackColor = cs.hudOverlayBorderColor(look),
+                ),
+                modifier = pillAnchorModifier
+                    .widthIn(max = safeAvailableWidthDp)
+                    .defaultMinSize(
+                        minWidth = minOf(160.dp, safeAvailableWidthDp),
+                        minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP,
+                    )
+                    .focusRequester(moreActionsFocusRequester)
+                    .onFocusChanged { moreActionsFocused = it.isFocused }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = moreActionsLabel
+                        role = Role.Button
+                    }
+                    .testTag("world_radial_more_actions"),
+            ) {
+                val pillColors = MaterialTheme.colorScheme
+                Row(
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = moreActionsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = pillColors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = null,
+                        tint = pillColors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -1581,7 +1716,7 @@ internal fun resolveRadialPieSliceColors(
             colorScheme.onSurface
         },
         disabledFill = if (isFrostedSurface && !glassEnabled) {
-            stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
+            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
         } else {
             stateTokens.hudDisabledContainerColor
         },

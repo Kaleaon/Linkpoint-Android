@@ -79,37 +79,23 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted per-file allowlist of existing translucent (`< 1.0f`)
+     * Scoped per-file allowlist of verified non-container translucent (`< 1.0f`)
      * `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
      * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
-     * `viewer/ui/` (verified non-text decorative, sheet, skin-gated chrome, or legacy fills).
+     * `viewer/ui/` (non-text canvas drawing, letterbox masks, and glass-gated native controls
+     * with opaque `1.0f` fallback when glass is disabled).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
+     * Text-bearing and overlay UI containers must use `ThemedCard`, default `ThemedSurface` roles,
+     * `look.sectionSurface`, `cs.surfaceContainerHigh`, `ColorScheme.hudOverlaySurface(look)`,
      * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
-     * mode) or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
+     * mode), or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
      * 128 canonical palette modes over `#000000` and `#FFFFFF` scenes and ensure opaque `1.0f`
-     * panels in Brutalist mode. Do not add new files or increase ceilings here; lower or remove
-     * entries as remaining usages are migrated.
+     * panels in Brutalist mode. Do not add UI container exemptions or increase counts here.
      */
-    private val legacySubFloorHudSurfaceFillCeilings = mapOf(
-        "AnimationExplorerPanel.kt" to 1,
-        "AppearanceEditorSupport.kt" to 1,
+    private val decorativeOrGlassGatedSurfaceFillCounts = mapOf(
         "AppearancePicker.kt" to 1,
-        "AssetUploadPreviewCards.kt" to 2,
-        "BomLayerCards.kt" to 1,
-        "ChatRichContent.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
-        "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 2,
-        "GridSearchScreen.kt" to 1,
-        "GridSplashPanel.kt" to 2,
-        "HelpAndGridStatusScreen.kt" to 1,
-        "PresenceAndLogsUi.kt" to 1,
-        "Root.kt" to 1,
-        "ShapeXmlImportPreviewSheet.kt" to 1,
         "SoundRadarOverlay.kt" to 1,
-        "WorldChatBar.kt" to 1,
-        "WorldGesturesSheet.kt" to 2,
         "WorldPhototoolsOverlay.kt" to 1,
         "components/SkinNativeControls.kt" to 6,
     )
@@ -566,7 +552,7 @@ class UiSemanticTokenGuardrailTest {
     private val drawRoundRectNonChamferAllowlist = mapOf(
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 3,
+        "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,
@@ -1861,27 +1847,27 @@ class UiSemanticTokenGuardrailTest {
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             observedFiles += relPath
             val fileViolations = findSubFloorHudSurfaceFillViolations(relPath, readSourceLines(file))
-            val ceiling = legacySubFloorHudSurfaceFillCeilings[relPath]
-            if (ceiling == null) {
+            val expectedCount = decorativeOrGlassGatedSurfaceFillCounts[relPath]
+            if (expectedCount == null) {
                 violations += fileViolations
             } else {
-                if (fileViolations.size > ceiling) {
-                    violations += "$relPath exceeded sub-floor surface fill ceiling ($ceiling -> ${fileViolations.size}):"
+                if (fileViolations.size > expectedCount) {
+                    violations += "$relPath exceeded decorative/glass-gated surface fill count ($expectedCount -> ${fileViolations.size}):"
                     violations += fileViolations
-                } else if (fileViolations.size < ceiling) {
-                    staleAllowlistEntries += "$relPath (ceiling $ceiling, actual ${fileViolations.size})"
+                } else if (fileViolations.size < expectedCount) {
+                    staleAllowlistEntries += "$relPath (expected $expectedCount, actual ${fileViolations.size})"
                 }
             }
         }
 
-        for (relPath in legacySubFloorHudSurfaceFillCeilings.keys.sorted()) {
+        for (relPath in decorativeOrGlassGatedSurfaceFillCounts.keys.sorted()) {
             if (relPath !in observedFiles) {
                 staleAllowlistEntries += "$relPath (file removed)"
             }
         }
 
         assertTrue(
-            "Found stale ceilings in legacySubFloorHudSurfaceFillCeilings; lower or remove them to lock in progress:\n" +
+            "Found stale entries in decorativeOrGlassGatedSurfaceFillCounts; lower or remove them to lock in progress:\n" +
                 staleAllowlistEntries.joinToString("\n"),
             staleAllowlistEntries.isEmpty(),
         )
@@ -4672,5 +4658,104 @@ class UiSemanticTokenGuardrailTest {
             listOf(1, 2, 3, 4),
             hits.map { it.first },
         )
+    }
+
+    private val themedSurfaceCallRegex = Regex("""\bThemedSurface\s*\(""")
+    private val panelSurfaceRoleRegex = Regex("""\brole\s*=\s*ThemedSurfaceRole\.PANEL\b""")
+    private val panelSurfaceOverrideArgRegex = Regex("""\b(shape|borderColor)\s*=""")
+
+    private fun findRootPanelSurfaceOverrideViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var idx = 0
+        while (idx < lines.size) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                idx++
+                continue
+            }
+            val match = themedSurfaceCallRegex.find(lines[idx])
+            if (match == null) {
+                idx++
+                continue
+            }
+            var parenDepth = 0
+            var endIdx = idx
+            var sawOpenParen = false
+            loop@ while (endIdx < lines.size) {
+                val scanLine = lines[endIdx]
+                for (ch in scanLine) {
+                    if (ch == '(') {
+                        parenDepth++
+                        sawOpenParen = true
+                    } else if (ch == ')') {
+                        parenDepth--
+                        if (sawOpenParen && parenDepth == 0) {
+                            break@loop
+                        }
+                    }
+                }
+                endIdx++
+            }
+            val blockEnd = endIdx.coerceAtMost(lines.lastIndex)
+            val isPanelRole = (idx..blockEnd).any { panelSurfaceRoleRegex.find(lines[it]) != null }
+            if (isPanelRole) {
+                for (lineIdx in idx..blockEnd) {
+                    val lineTrimmed = lines[lineIdx].trim()
+                    if (lineTrimmed.startsWith("//") || lineTrimmed.startsWith("*")) continue
+                    val overrideMatch = panelSurfaceOverrideArgRegex.find(lines[lineIdx])
+                    if (overrideMatch != null) {
+                        violations += "$relPath:${lineIdx + 1}: ${overrideMatch.groupValues[1]} override on PANEL ThemedSurface ($lineTrimmed)"
+                    }
+                }
+            }
+            idx = blockEnd + 1
+        }
+        return violations
+    }
+
+    @Test
+    fun wardrobeHygieneDrawerRootPanelUsesPackTokensWithoutShapeOrBorderOverrides() {
+        val uiDir = resolveUiDir()
+        val drawerFile = File(uiDir, "WardrobeHygieneDrawer.kt")
+        assertTrue("Expected WardrobeHygieneDrawer.kt to exist", drawerFile.isFile)
+        val lines = readSourceLines(drawerFile)
+        assertTrue(
+            "Expected WardrobeHygieneDrawer.kt to render a root ThemedSurface with ThemedSurfaceRole.PANEL",
+            lines.any { panelSurfaceRoleRegex.find(it) != null },
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", lines)
+        assertTrue(
+            "WardrobeHygieneDrawer.kt must let ThemedSurface(role = ThemedSurfaceRole.PANEL) resolve " +
+                "look.panelShape and look.panelBorder from the active layout pack instead of overriding " +
+                "shape or borderColor:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rootPanelSurfaceOverrideGuardrailFlagsShapeAndBorderColorOverridesOnlyOnPanelRole() {
+        val sampleLines = listOf(
+            "ThemedSurface(",
+            "    role = ThemedSurfaceRole.PANEL,",
+            "    shape = MaterialTheme.shapes.large,",
+            "    borderColor = cs.outlineVariant.copy(alpha = 0.45f),",
+            ") {",
+            "    ThemedSurface(",
+            "        shape = LocalLinkpointLook.current.badgeShape,",
+            "        containerColor = cs.tertiaryContainer,",
+            "    ) {}",
+            "}",
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", sampleLines)
+        assertEquals(
+            "Expected only lines 3 and 4 on the PANEL ThemedSurface to be flagged, got: $violations",
+            2,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
+        assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
     }
 }
