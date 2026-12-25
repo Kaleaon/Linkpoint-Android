@@ -537,6 +537,11 @@ def validate_latency_baseline_document(
             f"Latency baseline entry {key!r} elapsedMs",
             non_negative=True,
         )
+        if require_run_provenance and entry_elapsed <= 0.0:
+            raise ValueError(
+                f"Latency baseline entry {key!r} elapsedMs must be > 0.0 when "
+                f"--require-run-provenance is enabled (got {entry_elapsed})"
+            )
 
         entry_soft = default_soft
         if "softThresholdPct" in entry:
