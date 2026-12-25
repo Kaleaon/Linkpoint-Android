@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -32,8 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -120,6 +123,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -131,6 +135,7 @@ import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
+import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -335,6 +340,8 @@ internal fun FloaterWindowFrame(
     onResetRect: (() -> Unit)? = null,
     onTransientRectChange: ((LpRect) -> Unit)? = null,
     onRectCommit: (() -> Unit)? = null,
+    focusRequester: FocusRequester = remember(panelId) { FocusRequester() },
+    onComposeFocusChanged: ((Boolean) -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -352,6 +359,31 @@ internal fun FloaterWindowFrame(
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
     val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnComposeFocusChanged by rememberUpdatedState(onComposeFocusChanged)
+    var hasComposeFocus by remember(panelId) { mutableStateOf(false) }
+    var wasFocusedBeforeShade by remember(panelId) { mutableStateOf(false) }
+
+    SideEffect {
+        if (!shaded) {
+            wasFocusedBeforeShade = hasComposeFocus
+        }
+    }
+
+    LaunchedEffect(shaded) {
+        if (shaded && wasFocusedBeforeShade && !hasComposeFocus) {
+            val _ = runCatching { focusRequester.requestFocus() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    DisposableEffect(panelId) {
+        onDispose {
+            if (hasComposeFocus) {
+                hasComposeFocus = false
+                currentOnComposeFocusChanged?.invoke(false)
+            }
+        }
+    }
 
     var dragAccumX by remember(panelId) { mutableFloatStateOf(0f) }
     var dragAccumY by remember(panelId) { mutableFloatStateOf(0f) }
@@ -467,6 +499,8 @@ internal fun FloaterWindowFrame(
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
+    var focusedByPointer by remember(panelId) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -481,10 +515,29 @@ internal fun FloaterWindowFrame(
                 },
             )
             .accessibleOverlayPane(title)
+            .focusRequester(focusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.hasFocus) currentOnFocus()
+                val focused = focusState.hasFocus
+                if (!focusState.isFocused) {
+                    focusedByPointer = false
+                }
+                if (hasComposeFocus != focused) {
+                    hasComposeFocus = focused
+                    currentOnComposeFocusChanged?.invoke(focused)
+                }
+                if (focused) currentOnFocus()
             }
-            .linkpointFocusable(shape = chrome.shape)
+            .then(
+                if (focusedByPointer) {
+                    Modifier
+                } else {
+                    Modifier.linkpointFocusRing(
+                        interactionSource = focusInteractionSource,
+                        shape = chrome.shape,
+                    )
+                },
+            )
+            .focusable(interactionSource = focusInteractionSource)
             .onKeyEvent { event ->
                 handleFloaterKeyEvent(
                     event = event,
@@ -504,6 +557,11 @@ internal fun FloaterWindowFrame(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.type == PointerEventType.Press) {
                         currentOnFocus()
+                        if (!hasComposeFocus) {
+                            focusedByPointer = true
+                            val _ = runCatching { focusRequester.requestFocus() }
+                                .onFailure { if (it is CancellationException) throw it }
+                        }
                     }
                     // Consume any unconsumed events in Main pass (after children) so drags/scrolls never leak to the 3D world.
                     while (true) {

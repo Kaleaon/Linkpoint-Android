@@ -70,6 +70,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "press",
         "skeuomorph",
         "m3_expressive",
+        "rule_rail",
     )
 
     override val expectedSnapshotFileNames: List<String> = REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName)

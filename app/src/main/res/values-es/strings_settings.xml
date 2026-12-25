@@ -1567,6 +1567,16 @@
     <string name="settings_graphics_status_preset">Preajuste: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personalizado (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco ahorro</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Contadores técnicos como distancia de dibujo, objetos, VRAM y ping en ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avanzado (Técnico)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">Dist. %1$dm · 1.420 objs · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Vista previa de lectura del mundo</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centro)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distancia de visión %1$d m · Fluido (34 f/s)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Etiquetas claras como Distancia de visión, Fotogramas y Fluido.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Amigable)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Elige etiquetas claras o telemetría técnica de protocolo para las superposiciones del mundo.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Detalle de telemetría</string>
     <string name="settings_graphics_tier_budget">Económico</string>
     <string name="settings_graphics_tier_high_end">Gama alta</string>
     <string name="settings_graphics_tier_low_ram">RAM baja</string>
