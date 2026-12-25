@@ -520,7 +520,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
             ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, app-checks]\n"),
@@ -532,7 +532,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -5627,27 +5627,33 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-checks",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
             (
                 "app-unit-tests",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
             ),
             (
                 "app-roborazzi",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
             ),
@@ -5680,6 +5686,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "        shard_index: [0, 1, 2]\n",
                 "        shard_index: [0, 1]\n",
                 "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
+            ),
+            (
+                "unit-tests missing excludeRoborazzi flag",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (
                 "roborazzi missing roborazziOnly flag",
