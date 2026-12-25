@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.media.AudioManager
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -9,7 +10,14 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
+import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
+import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -881,5 +889,585 @@ class CompanionAlertAndNotificationTest {
         assertTrue(poster.postedConversations.isEmpty())
         assertEquals(null, poster.latestSummary)
         assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
+    }
+
+    @Test
+    fun filterPolicyResolvesLiveCompanionStateCachesPrefsAndFailsSafelyOnDetach() = runTest(UnconfinedTestDispatcher()) {
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val primaryMutedId = UUID.randomUUID()
+        val companionMutedId = UUID.randomUUID()
+        val companionVipId = UUID.randomUUID()
+        val primaryGridMutedGroupId = UUID.randomUUID()
+        val otherGridIndefiniteGroupId = UUID.randomUUID()
+        val otherGridSnoozedGroupId = UUID.randomUUID()
+
+        primarySession.setDoNotDisturb(true)
+        (primarySession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(primaryMutedId)
+        companionSession.setDoNotDisturb(false)
+        (companionSession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(companionMutedId)
+
+        val scopeSameGrid = "agni|aria.trader"
+        val scopeOtherGrid = "osgrid|kai.builder"
+        val sessions = LinkedHashMap<String, ViewerSession>().apply {
+            put(scopeSameGrid, companionSession)
+            put(scopeOtherGrid, companionSession)
+        }
+        val accountGrids = mapOf(
+            scopeSameGrid to "agni",
+            scopeOtherGrid to "osgrid",
+        )
+        var vipLoadCount = 0
+        var groupRuleLoadCount = 0
+        var nowMs = 1_700_000_000_000L
+        var vipStore = mutableMapOf(scopeSameGrid to setOf(companionVipId))
+        val osgridRules = mutableMapOf<UUID, PersistedGroupSilence>(
+            otherGridIndefiniteGroupId to PersistedGroupSilence.Indefinite,
+            otherGridSnoozedGroupId to PersistedGroupSilence.SnoozedUntil(nowMs + 60_000L),
+        )
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { sessions[it] },
+            vipFriendIdsLoader = { scopeKey ->
+                vipLoadCount++
+                vipStore[scopeKey].orEmpty()
+            },
+            gridScopeForAccount = { accountGrids[it] },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { groupId, _ -> groupId == primaryGridMutedGroupId },
+            groupMuteRulesLoader = { gridScope, _ ->
+                groupRuleLoadCount++
+                if (gridScope == "osgrid") osgridRules.toMap() else emptyMap()
+            },
+            clock = { nowMs },
+        )
+
+        // Live companion DND & mute list are independent of primary session.
+        assertFalse(policy.isDoNotDisturb(scopeSameGrid))
+        assertEquals(setOf(companionMutedId), policy.mutedIds(scopeSameGrid))
+        assertFalse(primaryMutedId in policy.mutedIds(scopeSameGrid))
+
+        companionSession.setDoNotDisturb(true)
+        assertTrue(policy.isDoNotDisturb(scopeSameGrid))
+
+        // VIP friend lookup is cached in memory until invalidated.
+        assertTrue(policy.isVipFriend(scopeSameGrid, companionVipId))
+        assertTrue(policy.isVipFriend(scopeSameGrid, companionVipId))
+        assertEquals(1, vipLoadCount)
+
+        vipStore[scopeSameGrid] = emptySet()
+        assertTrue(policy.isVipFriend(scopeSameGrid, companionVipId))
+        policy.invalidateVipFriends(scopeSameGrid)
+        assertFalse(policy.isVipFriend(scopeSameGrid, companionVipId))
+        assertEquals(2, vipLoadCount)
+
+        // Same-grid companion reuses live primary group silence state without loading prefs.
+        assertTrue(policy.isGroupMuted(scopeSameGrid, primaryGridMutedGroupId, nowMs))
+        assertFalse(policy.isGroupMuted(scopeSameGrid, otherGridIndefiniteGroupId, nowMs))
+        assertEquals(0, groupRuleLoadCount)
+
+        // Different-grid companion loads and caches its own grid rules and prunes expired snoozes.
+        assertFalse(policy.isGroupMuted(scopeOtherGrid, primaryGridMutedGroupId, nowMs))
+        assertTrue(policy.isGroupMuted(scopeOtherGrid, otherGridIndefiniteGroupId, nowMs))
+        assertTrue(policy.isGroupMuted(scopeOtherGrid, otherGridSnoozedGroupId, nowMs))
+        assertEquals(1, groupRuleLoadCount)
+
+        // Timed snooze expires in memory without re-reading prefs.
+        nowMs += 120_000L
+        assertFalse(policy.isGroupMuted(scopeOtherGrid, otherGridSnoozedGroupId, nowMs))
+        assertTrue(policy.isGroupMuted(scopeOtherGrid, otherGridIndefiniteGroupId, nowMs))
+        assertEquals(1, groupRuleLoadCount)
+
+        // Direct grid-scoped lookup for headless companion sessions uses the same cache/isolation.
+        assertTrue(policy.isGroupMutedForGrid("osgrid", otherGridIndefiniteGroupId, nowMs))
+        assertFalse(policy.isGroupMutedForGrid("osgrid", primaryGridMutedGroupId, nowMs))
+        assertTrue(policy.isGroupMutedForGrid("agni", primaryGridMutedGroupId, nowMs))
+        assertEquals(1, groupRuleLoadCount)
+
+        // Detach evicts caches and fails safely (DND false, empty mutes) without reading primary.
+        val _ = sessions.remove(scopeOtherGrid)
+        policy.evictAccount(scopeOtherGrid)
+        assertFalse(policy.isDoNotDisturb(scopeOtherGrid))
+        assertTrue(policy.mutedIds(scopeOtherGrid).isEmpty())
+
+        // After eviction, a subsequent lookup reloads fresh grid rules.
+        assertTrue(policy.isGroupMuted(scopeOtherGrid, otherGridIndefiniteGroupId, nowMs))
+        assertEquals(2, groupRuleLoadCount)
+    }
+
+    @Test
+    fun backgroundNotificationsIsolateCompanionFiltersFromOpposingPrimarySession() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+
+        val primaryMutedSenderId = UUID.randomUUID()
+        val companionMutedSenderId = UUID.randomUUID()
+        val primaryVipId = UUID.randomUUID()
+        val companionVipId = UUID.randomUUID()
+        val primaryMutedGroupId = UUID.randomUUID()
+        val companionMutedGroupId = UUID.randomUUID()
+        val scopeAlt = "osgrid|aria.trader"
+        val nowMs = 1_700_000_000_000L
+
+        // Scenario A: Primary DND ON, primary mutes sender & group, primary marks primaryVipId as VIP.
+        // Companion DND OFF, companion mutes a different sender & group, companion marks companionVipId as VIP.
+        primarySession.setDoNotDisturb(true)
+        (primarySession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(primaryMutedSenderId)
+        companionSession.setDoNotDisturb(false)
+        (companionSession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(companionMutedSenderId)
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAlt) companionSession else null },
+            vipFriendIdsLoader = { scope -> if (scope == scopeAlt) setOf(companionVipId) else emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAlt) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { gid, _ -> gid == primaryMutedGroupId },
+            groupMuteRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") {
+                    mapOf(companionMutedGroupId to PersistedGroupSilence.Indefinite)
+                } else {
+                    emptyMap()
+                }
+            },
+            clock = { nowMs },
+        )
+
+        val manager = BackgroundNotificationManager(
+            session = primarySession,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            keywordMatcherProvider = {
+                KeywordAlertMatcher.compile(KeywordAlertConfig(enabled = true, rawKeywords = "urgent"))
+            },
+            mutedIdsProvider = { primarySession.mutedIds.value },
+            isGroupMuted = { it == primaryMutedGroupId },
+            notifyVipFriendIm = MutableStateFlow(true),
+            isVipFriend = { it == primaryVipId },
+            companionFilterPolicy = policy,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        // 1. Primary DND + primary mute must NOT suppress companion IM, group notice, offer, or payment.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 1001L,
+                fromId = primaryMutedSenderId,
+                fromName = "Primary.Muted",
+                text = "Hello store alt",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = primaryMutedGroupId,
+                groupName = "Primary Muted Group",
+                senderName = "Host",
+                subject = "Open on osgrid",
+                body = "Welcome",
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            offer = PendingOffer.InventoryOffer(
+                id = UUID.randomUUID(),
+                fromName = "Vendor",
+                text = "Box",
+                fromId = UUID.randomUUID(),
+                assetType = 6,
+            ),
+            timestampMs = nowMs,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = PaymentNotice(
+                id = 2001L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Buyer",
+                isResident = true,
+                amount = 250,
+                description = "Purchase",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+
+        // 2. Companion's own muted sender and companion's own grid-muted group ARE suppressed.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 1002L,
+                fromId = companionMutedSenderId,
+                fromName = "Alt.Muted",
+                text = "urgent spam",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = companionMutedGroupId,
+                groupName = "Alt Muted Group",
+                senderName = "Bot",
+                subject = "Spam",
+                body = "Ignored",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+
+        // Scenario B: Primary DND OFF, companion DND ON.
+        primarySession.setDoNotDisturb(false)
+        companionSession.setDoNotDisturb(true)
+
+        // Primary VIP friend must NOT break through companion DND.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 1003L,
+                fromId = primaryVipId,
+                fromName = "Primary.Vip",
+                text = "Not VIP on alt",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        // Companion group notice, offer, and payment are suppressed under companion DND.
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = UUID.randomUUID(),
+                groupName = "Quiet Group",
+                senderName = "Host",
+                subject = "Notice",
+                body = "Suppressed",
+                timestampMs = nowMs,
+            ),
+        )
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            offer = PendingOffer.InventoryOffer(
+                id = UUID.randomUUID(),
+                fromName = "Vendor",
+                text = "Suppressed Offer",
+                fromId = UUID.randomUUID(),
+                assetType = 6,
+            ),
+            timestampMs = nowMs,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = PaymentNotice(
+                id = 2002L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Buyer",
+                isResident = true,
+                amount = 100,
+                description = "Suppressed Payment",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+
+        // Companion's own VIP friend DOES break through companion DND on VIP_FRIEND_IM.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 1004L,
+                fromId = companionVipId,
+                fromName = "Alt.Vip",
+                text = "VIP breakthrough for alt",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(5, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, poster.postEvents[4].first.deliveryChannel)
+    }
+
+    @Test
+    fun foregroundRouterAndSpokenReadoutIsolateCompanionAlertsFromPrimarySession() = runTest(UnconfinedTestDispatcher()) {
+        val primarySession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val companionSession = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val primaryMutedSenderId = UUID.randomUUID()
+        val companionMutedSenderId = UUID.randomUUID()
+        val primaryVipId = UUID.randomUUID()
+        val companionVipId = UUID.randomUUID()
+        val primaryMutedGroupId = UUID.randomUUID()
+        val companionMutedGroupId = UUID.randomUUID()
+        val scopeAlt = "osgrid|aria.trader"
+
+        primarySession.setDoNotDisturb(true)
+        (primarySession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(primaryMutedSenderId)
+        companionSession.setDoNotDisturb(false)
+        (companionSession.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(companionMutedSenderId)
+
+        val policy = CompanionAlertFilterPolicy(
+            sessionProvider = { scope -> if (scope == scopeAlt) companionSession else null },
+            vipFriendIdsLoader = { scope -> if (scope == scopeAlt) setOf(companionVipId) else emptySet() },
+            gridScopeForAccount = { scope -> if (scope == scopeAlt) "osgrid" else null },
+            primaryGridScopeProvider = { "agni" },
+            primaryIsGroupMuted = { gid, _ -> gid == primaryMutedGroupId },
+            groupMuteRulesLoader = { gridScope, _ ->
+                if (gridScope == "osgrid") {
+                    mapOf(companionMutedGroupId to PersistedGroupSilence.Indefinite)
+                } else {
+                    emptyMap()
+                }
+            },
+        )
+
+        val spokenTexts = ArrayList<String>()
+        val fakeTts = object : SpokenReadoutTtsEngine {
+            override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
+                onReady(SpokenReadoutEngineStatus.READY)
+            }
+
+            override fun isLanguageAvailable(localeTag: String): Boolean = true
+
+            override fun speak(
+                utteranceId: String,
+                text: String,
+                localeTag: String?,
+                volume: Float,
+                speechRate: Float,
+                onDone: (String) -> Unit,
+                onError: (String, Int) -> Unit,
+            ): Boolean {
+                val _ = spokenTexts.add(text)
+                onDone(utteranceId)
+                return true
+            }
+
+            override fun stop() = Unit
+
+            override fun shutdown() = Unit
+        }
+        val fakeFocusBridge = object : AppAudioFocusCoordinator.FocusBridge {
+            override fun requestVoiceFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonVoiceFocus(token: Long) = Unit
+
+            override fun requestSpokenReadoutFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonSpokenReadoutFocus(token: Long) = Unit
+
+            override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonMediaFocus(token: Long) = Unit
+        }
+        val spokenReadout = SpokenReadoutCoordinator(
+            engine = fakeTts,
+            audioFocusCoordinator = AppAudioFocusCoordinator(fakeFocusBridge),
+            settingsProvider = {
+                AudioSettings(
+                    spokenReadoutEnabled = true,
+                    spokenReadoutPrivateIm = true,
+                    spokenReadoutHeadsetOnly = false,
+                )
+            },
+            isDoNotDisturb = { primarySession.doNotDisturb.value },
+            mutedIdsProvider = { primarySession.mutedIds.value },
+            isDoNotDisturbForAccount = { policy.isDoNotDisturb(it) },
+            mutedIdsForAccount = { policy.mutedIds(it) },
+        )
+
+        val uiSoundPolicy = UiSoundPolicy(cooldownsMs = emptyMap())
+        val playedCompanionEffects = ArrayList<Pair<String, UiSoundEffect>>()
+        val router = ForegroundAlertRouter(
+            scope = backgroundScope,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            offers = MutableStateFlow(emptyList()),
+            dialogs = MutableStateFlow(emptyList()),
+            scriptPermissions = MutableStateFlow(emptyList()),
+            paymentNotices = MutableStateFlow(emptyList()),
+            groupNotices = MutableStateFlow(emptyList()),
+            playSound = { _, _, _, _, _, _ -> },
+            isGroupMuted = { it == primaryMutedGroupId },
+            onSpokenAlert = spokenReadout::onAlertEvent,
+            isAppInForeground = { true },
+            isVipFriend = { it == primaryVipId },
+            playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, _, _, cooldownBucket ->
+                if (uiSoundPolicy.canPlay(
+                        effect = effect,
+                        settings = AudioSettings(uiSoundsOn = true),
+                        doNotDisturb = policy.isDoNotDisturb(accountScope),
+                        respectDoNotDisturb = respectDoNotDisturb,
+                        senderId = senderId,
+                        mutedIds = policy.mutedIds(accountScope),
+                        cooldownBucket = cooldownBucket,
+                    )
+                ) {
+                    val _ = playedCompanionEffects.add(accountScope to effect)
+                }
+            },
+            companionFilterPolicy = policy,
+        )
+
+        // Primary DND ON + primary mute must NOT suppress companion IM chime, spoken alert, or group notice.
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 501L,
+                fromId = primaryMutedSenderId,
+                fromName = "Primary.Muted",
+                text = "Hello companion",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_000_000L,
+            ),
+        )
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = primaryMutedGroupId,
+                groupName = "Primary Muted Group",
+                senderName = "Host",
+                subject = "Allowed on osgrid",
+                body = "Body",
+                timestampMs = 1_700_000_000_000L,
+            ),
+        )
+        assertEquals(
+            listOf(scopeAlt to UiSoundEffect.IM_RECEIVED, scopeAlt to UiSoundEffect.GROUP_NOTICE),
+            playedCompanionEffects,
+        )
+        assertEquals(1, spokenTexts.size)
+        assertTrue(spokenTexts[0].contains("Hello companion"))
+
+        // Companion muted sender and companion grid-muted group ARE suppressed (chime & spoken).
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 502L,
+                fromId = companionMutedSenderId,
+                fromName = "Alt.Muted",
+                text = "Blocked on alt",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_001_000L,
+            ),
+        )
+        router.onCompanionGroupNotice(
+            accountScope = scopeAlt,
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = companionMutedGroupId,
+                groupName = "Alt Muted Group",
+                senderName = "Bot",
+                subject = "Muted",
+                body = "Ignored",
+                timestampMs = 1_700_000_001_000L,
+            ),
+        )
+        assertEquals(2, playedCompanionEffects.size)
+        assertEquals(1, spokenTexts.size)
+
+        // Flip DND: primary OFF, companion ON. Primary VIP is suppressed; companion VIP breaks through.
+        primarySession.setDoNotDisturb(false)
+        companionSession.setDoNotDisturb(true)
+
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 503L,
+                fromId = primaryVipId,
+                fromName = "Primary.Vip",
+                text = "Suppressed on alt DND",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_002_000L,
+            ),
+        )
+        router.onCompanionInventoryOffer(
+            accountScope = scopeAlt,
+            offer = PendingOffer.InventoryOffer(
+                id = UUID.randomUUID(),
+                fromName = "Vendor",
+                text = "Suppressed Offer",
+                fromId = UUID.randomUUID(),
+                assetType = 6,
+            ),
+        )
+        router.onCompanionPaymentNotice(
+            accountScope = scopeAlt,
+            notice = PaymentNotice(
+                id = 601L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = UUID.randomUUID(),
+                targetName = "Buyer",
+                isResident = true,
+                amount = 100,
+                description = "Suppressed Payment",
+                timestampMs = 1_700_000_002_000L,
+            ),
+        )
+        assertEquals(2, playedCompanionEffects.size)
+        assertEquals(1, spokenTexts.size)
+
+        router.onCompanionIncomingIm(
+            accountScope = scopeAlt,
+            entry = ChatEntry(
+                id = 504L,
+                fromId = companionVipId,
+                fromName = "Alt.Vip",
+                text = "VIP breakthrough spoken and chimed",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_003_000L,
+            ),
+        )
+        assertEquals(3, playedCompanionEffects.size)
+        assertEquals(scopeAlt to UiSoundEffect.IM_RECEIVED, playedCompanionEffects[2])
+        assertEquals(2, spokenTexts.size)
+        assertTrue(spokenTexts[1].contains("VIP breakthrough spoken and chimed"))
     }
 }
