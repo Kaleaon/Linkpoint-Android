@@ -1383,16 +1383,53 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         for job_id in ("app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release"):
             with self.subTest(include_ndk_job=job_id):
+                job_steps = self._jobs[job_id]["steps"]
                 sdk_steps = [
-                    s for s in self._jobs[job_id]["steps"]
+                    s for s in job_steps
                     if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
                 ]
                 self.assertEqual(len(sdk_steps), 1, f"{job_id}: expected 1 setup-android-sdk step")
                 self.assertIs(
                     sdk_steps[0].get("with", {}).get("include-ndk"),
-                    True,
-                    f"{job_id}: must pass include-ndk: true so Gradle reuses the cached NDK",
+                    False,
+                    f"{job_id}: must pass include-ndk: false to restore the slim SDK cache",
                 )
+                job_gradle_steps = [
+                    s for s in job_steps
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertGreaterEqual(len(job_gradle_steps), 1, f"{job_id}: expected ./gradlew step")
+                for step in job_gradle_steps:
+                    self.assertIn(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        str(step.get("run") or ""),
+                        f"{job_id}: must pass -Plinkpoint.skipNativeBuild=true to ./gradlew",
+                    )
+
+        for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile"):
+            with self.subTest(native_ndk_job=job_id):
+                job_steps = self._jobs[job_id]["steps"]
+                sdk_steps = [
+                    s for s in job_steps
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+                ]
+                self.assertEqual(len(sdk_steps), 1, f"{job_id}: expected 1 setup-android-sdk step")
+                self.assertIsNot(
+                    sdk_steps[0].get("with", {}).get("include-ndk"),
+                    False,
+                    f"{job_id}: must keep default NDK setup (include-ndk not false)",
+                )
+                job_gradle_steps = [
+                    s for s in job_steps
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertGreaterEqual(len(job_gradle_steps), 1, f"{job_id}: expected ./gradlew step")
+                for step in job_gradle_steps:
+                    self.assertNotIn(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        str(step.get("run") or ""),
+                        f"{job_id}: native job must not pass -Plinkpoint.skipNativeBuild=true",
+                    )
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:

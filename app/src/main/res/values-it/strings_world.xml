@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">%1$dm fa</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d mancia</item>
+        <item quantity="many">%1$d mance</item>
         <item quantity="other">%1$d mance</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Avvia un set per tracciare qui le mance in arrivo.</string>
@@ -924,6 +925,8 @@
         <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
+    <string name="unpack_fallback_item">Elemento estratto</string>
+    <string name="unpack_fallback_object">Oggetto estratto</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d elemento</item>
         <item quantity="many">%1$d elementi</item>
@@ -3304,6 +3307,7 @@
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
     <string name="world_map_friend_dismiss">Chiudi</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · griglia %4$s, %5$s</string>
     <string name="world_map_friend_locating">Localizzazione di %1$s sulla mappa…</string>
     <string name="world_map_friend_refresh">Aggiorna</string>
     <string name="world_map_friend_teleport">Teletrasporta da %1$s</string>
@@ -4470,6 +4474,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Esplora suoni</string>
     <string name="world_sound_head_tracked_spatial_audio">Audio spaziale con tracciamento testa</string>
+    <string name="world_sound_live_mixer_activity_high">Attività elevata</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderata</string>
+    <string name="world_sound_live_mixer_activity_muted">Disattivato</string>
+    <string name="world_sound_live_mixer_activity_quiet">Bassa</string>
+    <string name="world_sound_live_mixer_empty">Nessuna sorgente audio 3D attiva nelle vicinanze.</string>
+    <string name="world_sound_live_mixer_loudness_label">Livello in tempo reale</string>
+    <string name="world_sound_live_mixer_mute_session">Silenzia sessione</string>
+    <string name="world_sound_live_mixer_muted_badge">Silenziato nella sessione</string>
+    <string name="world_sound_live_mixer_reset_all">Ripristina tutto</string>
+    <string name="world_sound_live_mixer_session_note">Controlli solo per la sessione. Il blocco permanente resta in Esplora suoni qui sotto.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume per %1$s</string>
+    <string name="world_sound_live_mixer_title">Mixer spaziale in tempo reale</string>
+    <string name="world_sound_live_mixer_unmute_session">Riattiva sessione</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d canale attivo · Brevi e loop 30 s</item>
         <item quantity="many">%1$d canali attivi · Brevi e loop 30 s</item>
@@ -4495,6 +4512,10 @@
     <string name="world_sound_parcel_video_stream_title">Flusso video del lotto</string>
     <string name="world_sound_play_media">Riproduci media</string>
     <string name="world_sound_play_stream">Riproduci stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, a %2$s di distanza. Tocca per i controlli rapidi di volume e silenziamento.</string>
+    <string name="world_sound_radar_open_mixer">Apri mixer</string>
+    <string name="world_sound_radar_popover_close_cd">Chiudi controlli rapidi audio</string>
+    <string name="world_sound_radar_popover_hint">Solo audio di sessione · Tocca fuori per chiudere</string>
     <string name="world_sound_recent_tracks_clear">Cancella cronologia</string>
     <string name="world_sound_recent_tracks_clear_message">Questa azione rimuove tutta la cronologia dei brani salvata su questo dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">Cancellare i brani recenti?</string>

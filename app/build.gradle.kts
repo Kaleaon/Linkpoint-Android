@@ -218,10 +218,37 @@ val benchmarkAbis =
             emptyList()
         }
 
+val skipNativeBuild =
+    providers
+        .gradleProperty("linkpoint.skipNativeBuild")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipNativeBuild) {
+    val blockedSkipNativeTaskPattern =
+        Regex(
+            """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+        )
+    val blockedTasks =
+        gradle.startParameter.taskNames.filter { rawTask ->
+            val simpleTaskName = rawTask.substringAfterLast(':')
+            blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+        }
+    if (blockedTasks.isNotEmpty()) {
+        throw org.gradle.api.GradleException(
+            "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
+                "${blockedTasks.joinToString(", ")}. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+        )
+    }
+}
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
-    ndkVersion = "28.2.13676358"
+    if (!skipNativeBuild) {
+        ndkVersion = "28.2.13676358"
+    }
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -277,19 +304,21 @@ android {
                 ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
 
-        val ccachePath =
-            (
-                providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
-                    ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
-                )?.trim()
-        if (!ccachePath.isNullOrEmpty()) {
-            externalNativeBuild {
-                cmake {
-                    arguments +=
-                        listOf(
-                            "-DCMAKE_C_COMPILER_LAUNCHER=$ccachePath",
-                            "-DCMAKE_CXX_COMPILER_LAUNCHER=$ccachePath",
-                        )
+        if (!skipNativeBuild) {
+            val ccachePath =
+                (
+                    providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
+                        ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
+                    )?.trim()
+            if (!ccachePath.isNullOrEmpty()) {
+                externalNativeBuild {
+                    cmake {
+                        arguments +=
+                            listOf(
+                                "-DCMAKE_C_COMPILER_LAUNCHER=$ccachePath",
+                                "-DCMAKE_CXX_COMPILER_LAUNCHER=$ccachePath",
+                            )
+                    }
                 }
             }
         }
@@ -404,9 +433,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
+    if (!skipNativeBuild) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+            }
         }
     }
 

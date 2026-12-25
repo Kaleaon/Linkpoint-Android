@@ -439,6 +439,64 @@ class UiLocalizationCoverageTest {
         return results
     }
 
+    private val rawMappedEnumLabelRegex =
+        Regex("""\b(?:preset|pending\.category|category|wearableType|type)\.label\b""")
+    private val uiFallbackIfBlankRegex =
+        Regex("""\.ifBlank\s*\{\s*"((?:[^"\\]|\\.)+)"\s*\}""")
+    private val uiFallbackElvisRegex =
+        Regex("""\?:\s*"((?:[^"\\]|\\.)+)"""")
+    private val auditedEnglishFallbackNouns = setOf(
+        "Resident",
+        "Teleport offer",
+        "Unknown",
+        "Object",
+        "Folder",
+        "My Inventory",
+        "Conference",
+        "Group",
+        "Favorite Landmark",
+        "Outfit",
+        "Unpacked Item",
+        "Unpacked Object",
+        "Item",
+    )
+
+    internal fun findRawMappedEnumLabelFormatArgs(src: String): List<String> {
+        val results = mutableListOf<String>()
+        val monitoredFormatCalls = listOf(
+            "stringResource",
+            "getString",
+            "LocalizedStringSpec",
+            "formatApprovalRequest",
+            "mcpHudFormat",
+        )
+        for (callName in monitoredFormatCalls) {
+            for (argList in extractCallArgs(src, callName)) {
+                for (match in generateSequence(rawMappedEnumLabelRegex.find(argList)) { it.next() }) {
+                    results += "$callName(${match.value})"
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun findHardcodedUiFallbackLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (match in generateSequence(uiFallbackIfBlankRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "ifBlank { \"$lit\" }"
+            }
+        }
+        for (match in generateSequence(uiFallbackElvisRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "?: \"$lit\""
+            }
+        }
+        return results
+    }
+
     internal fun findNonExemptLocalVariableTextLiterals(src: String): List<String> {
         val results = mutableListOf<String>()
         for ((callOffset, argList) in extractCallArgsWithOffsets(src, "Text")) {
@@ -544,15 +602,20 @@ class UiLocalizationCoverageTest {
         var conditionalHardcodedCount = 0
         var localVarHardcodedCount = 0
         var uploadFlowLocalVarCount = 0
+        var rawMappedEnumLabelCount = 0
+        var hardcodedUiFallbackCount = 0
         val offenders = mutableListOf<String>()
         val conditionalOffenders = mutableListOf<String>()
         val localVarOffenders = mutableListOf<String>()
         val uploadFlowLocalVarOffenders = mutableListOf<String>()
+        val rawMappedEnumLabelOffenders = mutableListOf<String>()
+        val hardcodedUiFallbackOffenders = mutableListOf<String>()
         val uploadFlowFiles = setOf(
             "AssetUploadPreviewCards.kt",
             "AssetUploadBulkQueue.kt",
             "MeshUploadDialog.kt",
         )
+        val uiDirPath = File(viewerDir, "ui").path
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -579,18 +642,43 @@ class UiLocalizationCoverageTest {
                     uploadFlowLocalVarOffenders += "${file.name}: $raw"
                 }
             }
+            for (raw in findRawMappedEnumLabelFormatArgs(src)) {
+                rawMappedEnumLabelCount++
+                if (rawMappedEnumLabelOffenders.size < 15) {
+                    rawMappedEnumLabelOffenders += "${file.name}: $raw"
+                }
+            }
+            if (file.path.startsWith(uiDirPath)) {
+                for (raw in findHardcodedUiFallbackLiterals(src)) {
+                    hardcodedUiFallbackCount++
+                    if (hardcodedUiFallbackOffenders.size < 15) {
+                        hardcodedUiFallbackOffenders += "${file.name}: $raw"
+                    }
+                }
+            }
         }
 
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
         val maxAllowed = 0
-        val maxLocalVarRatchet = 25
+        val maxLocalVarRatchet = 9
 
         assertTrue(
             "Upload-flow files must have zero hardcoded local-variable Text literals " +
                 "(found $uploadFlowLocalVarCount): $uploadFlowLocalVarOffenders",
             uploadFlowLocalVarCount == 0,
+        )
+        assertTrue(
+            "Mapped core enums (PrimPreset, McpToolCategory, WearableType) must use @StringRes labelRes() " +
+                "instead of raw .label in formatted UI strings (found $rawMappedEnumLabelCount): " +
+                "$rawMappedEnumLabelOffenders",
+            rawMappedEnumLabelCount == 0,
+        )
+        assertTrue(
+            "UI files must not hardcode English fallback nouns in ifBlank or ?: expressions " +
+                "(found $hardcodedUiFallbackCount): $hardcodedUiFallbackOffenders",
+            hardcodedUiFallbackCount == 0,
         )
 
         assertTrue(
@@ -605,6 +693,39 @@ class UiLocalizationCoverageTest {
                 conditionalHardcodedCount == 0 &&
                 localVarHardcodedCount <= maxLocalVarRatchet,
         )
+    }
+
+    @Test
+    fun indirectEnumLabelAndUiFallbackScannersDetectLeaksAndAllowLocalizedForms() {
+        val leakyEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, preset.label)
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label)
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
+            val d = LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
+        """.trimIndent()
+        val enumHits = findRawMappedEnumLabelFormatArgs(leakyEnumSrc)
+        assertEquals(4, enumHits.size)
+
+        val localizedEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, resources.getString(preset.labelRes()))
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, stringResource(pending.category.labelRes()))
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(LocalizedStringSpec(wearableType.labelRes())))
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findRawMappedEnumLabelFormatArgs(localizedEnumSrc))
+
+        val leakyFallbackSrc = """
+            val a = name.ifBlank { "Resident" }
+            val b = dest.name.ifBlank { "My Inventory" }
+            val c = label ?: "Folder"
+        """.trimIndent()
+        assertEquals(3, findHardcodedUiFallbackLiterals(leakyFallbackSrc).size)
+
+        val localizedFallbackSrc = """
+            val a = name.ifBlank { residentFallback }
+            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val c = label ?: folderFallback
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
     }
 
     @Test
@@ -5213,7 +5334,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val unsuppressedIntegerCountPluralRegex = Regex(
+            """%\d+\$d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
@@ -5251,11 +5376,13 @@ class UiLocalizationCoverageTest {
                 val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
                     .split(',')
                     .map { it.trim() }
-                if (ignoredChecks.any { it == "PluralsCandidate" } &&
-                    name !in knownMultiCountExemptions &&
-                    countableNounRegex.find(text) != null
-                ) {
-                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                if (name !in knownMultiCountExemptions) {
+                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                    }
                 }
             }
         }

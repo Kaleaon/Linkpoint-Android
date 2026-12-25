@@ -2046,6 +2046,14 @@
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="zero">%1$s قريب</item>
+        <item quantity="one">%1$s قريب</item>
+        <item quantity="two">%1$s قريبان</item>
+        <item quantity="few">%1$s قريبون</item>
+        <item quantity="many">%1$s قريبًا</item>
+        <item quantity="other">%1$s قريب</item>
+    </plurals>
     <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
