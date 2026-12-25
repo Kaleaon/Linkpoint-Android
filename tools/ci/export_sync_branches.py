@@ -96,15 +96,12 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "wear/src/test/",
-    "wear/src/androidTest/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
     "tools/ci/raw_material_icons_allowlist/",
-    "tools/ci/test_",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(

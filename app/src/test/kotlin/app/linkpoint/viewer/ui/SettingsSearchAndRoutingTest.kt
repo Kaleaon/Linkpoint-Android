@@ -1046,7 +1046,6 @@ class SettingsSearchAndRoutingTest {
                 uiInteractionSoundsOn = true,
             )
         }
-        app.host.session.voice.setListenOnly(false)
         app.host.setVoicePttEnabled(false)
         app.host.setVoicePttToggleMode(false)
         var openSoundMixerCount = 0
@@ -1119,12 +1118,7 @@ class SettingsSearchAndRoutingTest {
         assertEquals(1, openSoundMixerCount)
 
         // Voice Preferences subsection: pttToggleMode disabled while pttEnabled = false
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_listen_only_switch")
-            .performScrollTo()
-            .assertIsOff()
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(app.host.session.voice.listenOnly.value)
+        composeRule.onNodeWithTag("settings_audio_voice_listen_only_switch").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_toggle_switch")
             .performScrollTo()
@@ -1146,12 +1140,8 @@ class SettingsSearchAndRoutingTest {
         assertTrue(app.host.session.voice.pttToggleMode.value)
 
         // External host.session.voice updates reflect immediately in Settings (two-way sync)
-        app.host.session.voice.setListenOnly(false)
         app.host.setVoicePttEnabled(false)
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_listen_only_switch")
-            .performScrollTo()
-            .assertIsOff()
         val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_switch")
             .performScrollTo()
             .assertIsOff()
