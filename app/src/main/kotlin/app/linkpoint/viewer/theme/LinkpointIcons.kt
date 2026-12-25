@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.Flight
@@ -444,6 +445,8 @@ object LinkpointIcons {
             get() = Icons.Filled.Terminal
         val EffectsSparkle: ImageVector
             get() = Icons.Filled.AutoAwesome
+        val Fingerprint: ImageVector
+            get() = Icons.Filled.Fingerprint
         val GlassTint: ImageVector
             get() = Icons.Filled.WaterDrop
         val Locale: ImageVector

@@ -80,6 +80,7 @@ open class FakeWorldRenderEngine(
     override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
     override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+    override var buildModeSelectionActive: Boolean = false
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false

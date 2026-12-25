@@ -382,7 +382,7 @@ class KeywordAlertsUiTest {
     @Config(shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class])
     fun keywordAlertsTonePreviewRoutesThroughViewerHostPolicyAndStopsOnDispose() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audioManager = app.getSystemService(AudioManager::class.java)!!
         val previousRingerMode = audioManager.ringerMode
         val wasInForeground = app.host.appInForeground.value
 
