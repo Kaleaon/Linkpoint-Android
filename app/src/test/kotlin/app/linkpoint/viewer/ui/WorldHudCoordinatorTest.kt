@@ -4076,4 +4076,345 @@ class WorldHudCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun desktopCameraHudPlacementCapsMaxPanelWidthAndAvoidsDrawerClusterAndMinimapOn840x480() {
+        val width = 840.dp
+        val height = 480.dp
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+        val dockedTrailingClearance = HUD_DOCKED_SIDE_DRAWER_WIDTH + HUD_DOCKED_SIDE_DRAWER_MARGIN + HUD_SLOT_HORIZONTAL_GUTTER
+        assertEquals(360.dp, dockedTrailingClearance)
+
+        val clusterWidth = 174.dp
+        val clusterHeight = 160.dp
+        val oversizedMeasuredWidth = 420.dp
+
+        val drawerPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            trailingDrawerClearance = dockedTrailingClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = clusterHeight,
+            fallbackBottomEndClusterHeight = clusterHeight,
+            measuredBottomEndClusterWidth = clusterWidth,
+            fallbackBottomEndClusterWidth = clusterWidth,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+
+        val expectedDrawerMaxWidth = width - HUD_BOTTOM_CLUSTER_EDGE_PADDING - dockedTrailingClearance - clusterWidth - HUD_SLOT_HORIZONTAL_GUTTER
+        assertEquals(expectedDrawerMaxWidth, drawerPlacement.maxPanelWidthDp)
+        assertTrue(
+            "maxPanelWidthDp (${drawerPlacement.maxPanelWidthDp}) must stay within [DESKTOP_CAMERA_HUD_WIDTH, DESKTOP_CAMERA_HUD_MAX_WIDTH]",
+            drawerPlacement.maxPanelWidthDp in DESKTOP_CAMERA_HUD_WIDTH..DESKTOP_CAMERA_HUD_MAX_WIDTH,
+        )
+
+        val drawerPanelBounds = drawerPlacement.panelBounds(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertEquals(drawerPlacement.maxPanelWidthDp.value, drawerPanelBounds.width, 0.01f)
+        assertTrue("Panel must stay within start edge padding: left=${drawerPanelBounds.left}", drawerPanelBounds.left >= HUD_BOTTOM_CLUSTER_EDGE_PADDING.value - 0.01f)
+
+        val clusterRight = (width - dockedTrailingClearance).value
+        val clusterRect = HudRect(
+            left = clusterRight - clusterWidth.value,
+            top = (height - hudBottomClearance - clusterHeight).value,
+            right = clusterRight,
+            bottom = (height - hudBottomClearance).value,
+        )
+        assertFalse(
+            "Clamped DesktopCameraHud must not overlap bottom-end cluster with 360dp docked drawer: panel=$drawerPanelBounds cluster=$clusterRect",
+            drawerPanelBounds.overlaps(clusterRect),
+        )
+
+        val obstacles = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            placement = drawerPlacement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertEquals(2, obstacles.size)
+        assertEquals(drawerPlacement.maxPanelWidthDp.value, obstacles.first().width, 0.01f)
+
+        // Minimap avoidance on 840x480dp with oversized measured panel width must also remain overlap-free.
+        val minimapBounds = HudRect(
+            left = 634f,
+            top = hudTopClearance.value,
+            right = 830f,
+            bottom = hudTopClearance.value + 160f,
+        )
+        val minimapPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = 160.dp,
+            fallbackBottomEndClusterHeight = 160.dp,
+            measuredBottomEndClusterWidth = 156.dp,
+            fallbackBottomEndClusterWidth = 156.dp,
+            panelWidthDp = oversizedMeasuredWidth,
+            minimapBounds = minimapBounds,
+        )
+        val minimapPanelBounds = minimapPlacement.panelBounds(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertTrue(
+            "Panel width (${minimapPanelBounds.width}) must be clamped to maxPanelWidthDp (${minimapPlacement.maxPanelWidthDp})",
+            minimapPanelBounds.width <= minimapPlacement.maxPanelWidthDp.value + 0.01f,
+        )
+        assertFalse(
+            "Clamped DesktopCameraHud must not overlap minimap on 840x480dp: panel=$minimapPanelBounds minimap=$minimapBounds",
+            minimapPanelBounds.overlaps(minimapBounds),
+        )
+    }
+
+    @Test
+    fun desktopCameraHudMinWidthAndObstaclesScaleConsistentlyWithActionClusterScale() {
+        val baseSpacing = 10.dp
+        val minWidth075 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 0.75f, maxSpacing = 14.dp),
+            hudScale = 0.75f,
+        )
+        val minWidth100 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 1.0f, maxSpacing = 14.dp),
+            hudScale = 1.0f,
+        )
+        val minWidth140 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 1.40f, maxSpacing = 14.dp),
+            hudScale = 1.40f,
+        )
+        assertEquals(DESKTOP_CAMERA_HUD_WIDTH, minWidth100)
+        assertTrue("0.75x minWidth ($minWidth075) must shrink below 1.0x ($minWidth100) while preserving 48dp buttons", minWidth075 < minWidth100 && minWidth075 >= 16.dp + HUD_MIN_TOUCH_TARGET * 3)
+        assertTrue("1.40x minWidth ($minWidth140) must grow above 1.0x ($minWidth100)", minWidth140 > minWidth100)
+
+        val placement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            panelWidthDp = minWidth140,
+        )
+        val obstacles100 = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            placement = placement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = minWidth100,
+        )
+        val obstacles140 = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            placement = placement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = minWidth140,
+        )
+        assertTrue(
+            "Obstacle width at 1.40x (${obstacles140.first().width}) must exceed 1.0x (${obstacles100.first().width})",
+            obstacles140.first().width > obstacles100.first().width,
+        )
+    }
+
+    @Test
+    fun computeActionClusterFallbackWidthDpScalesByIconAndSpacingDeltasAcrossAllStates() {
+        // Wide rows (compactActionRows = false)
+        // Standing [!isSeated && !isFlying]: [Posture (icon), Cam, Fly] -> 174dp + 1*iconDelta + 2*spacingDelta
+        assertEquals(171.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(174.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(198.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Flying [!isSeated && isFlying]: [Cam, Fly] -> 160dp + 0*iconDelta + 1*spacingDelta
+        assertEquals(158.5f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(160.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(162.4f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Seated [isSeated && !isGroundSitting]: [Cam, Sit] -> 160dp + 1*spacingDelta
+        assertEquals(158.5f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(160.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(162.4f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Ground-sitting [isSeated && isGroundSitting]: [Cam] -> 96dp (fixed chip width)
+        assertEquals(96.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = true, isFlying = false, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(96.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = true, isFlying = false, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(96.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = true, isFlying = false, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Posture-expanded standing: [Posture (icon), Cam, Sit, Fly] -> 228dp + 1*iconDelta + 3*spacingDelta
+        assertEquals(223.5f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, postureExpanded = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(228.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, postureExpanded = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(254.4f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, postureExpanded = true, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Worn HUD standing: [Posture (icon), Cam, Fly, HUD] -> 244dp + 1*iconDelta + 3*spacingDelta
+        assertEquals(239.5f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(244.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(270.4f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Worn HUD + posture-expanded standing: [Posture (icon), Cam, Sit, Fly, HUD] -> 312dp + 1*iconDelta + 4*spacingDelta
+        assertEquals(306.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, postureExpanded = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(312.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, postureExpanded = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(340.8f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, postureExpanded = true, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Worn HUD seated: [Cam, Sit, HUD] -> 228dp + 0*iconDelta + 2*spacingDelta
+        assertEquals(225.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(228.0f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(232.8f, computeActionClusterFallbackWidthDp(compactActionRows = false, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Compact rows (compactActionRows = true)
+        // Standing: [Posture (icon), Cam, Fly] -> 166dp + 1*iconDelta + 2*spacingDelta
+        assertEquals(163.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(166.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(190.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Flying: [Cam, Fly] -> 158dp + 1*spacingDelta
+        assertEquals(156.5f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(158.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(160.4f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = true, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Seated without worn HUD: [Cam] / [Sit] -> 156dp
+        assertEquals(156.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(156.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(156.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = false, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Seated with worn HUD: [Sit, HUD] -> 162dp + 1*spacingDelta
+        assertEquals(160.5f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(162.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(164.4f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = true, isGroundSitting = false, isFlying = false, hasWornHud = true, actionClusterScale = 1.40f).value, 0.01f)
+
+        // Compact worn HUD adjust mode: 166dp at 1.0x, 3-button pan row (218.4dp) at 1.40x
+        assertEquals(163.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, hudAdjustActive = true, actionClusterScale = 0.75f).value, 0.01f)
+        assertEquals(166.0f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, hudAdjustActive = true, actionClusterScale = 1.0f).value, 0.01f)
+        assertEquals(218.4f, computeActionClusterFallbackWidthDp(compactActionRows = true, isSeated = false, isGroundSitting = false, isFlying = false, hasWornHud = true, hudAdjustActive = true, actionClusterScale = 1.40f).value, 0.01f)
+    }
+
+    @Test
+    fun preMeasurementInlineChatBarPlacementMatchesComponentScaledActionClusterWidthAcrossLandscapeScales() {
+        fun checkInline(widthDp: Dp, heightDp: Dp, actionScale: Float): Boolean {
+            val joystick = computeJoystickDiameter(viewportWidthDp = widthDp, viewportHeightDp = heightDp)
+            val (padWidth, _) = computeMovementPadFallbackSizeDp(
+                isNarrowToolbar = false,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = joystick,
+                isTabletViewport = false,
+            )
+            val actionWidth = computeActionClusterFallbackWidthDp(
+                compactActionRows = false,
+                isSeated = false,
+                isGroundSitting = false,
+                isFlying = false,
+                hasWornHud = false,
+                actionClusterScale = actionScale,
+            )
+            val chatBarWidth = computeChatBarMaxWidthDp(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = heightDp,
+            )
+            return canPlaceBottomClustersInlineWithChatBar(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = heightDp,
+                chatBarVisible = true,
+                chatBarWidthDp = chatBarWidth,
+                leftClusterWidthDp = padWidth,
+                rightClusterWidthDp = actionWidth,
+                startEdgePaddingDp = 12.dp,
+                endEdgePaddingDp = 12.dp,
+            )
+        }
+
+        // At 1.40x on 800x360dp and 844x390dp, true 198dp action width keeps CHAT_BAR inline.
+        assertTrue(
+            "800x360dp at 1.40x must keep CHAT_BAR inline before first measurement",
+            checkInline(widthDp = 800.dp, heightDp = 360.dp, actionScale = 1.40f),
+        )
+        assertTrue(
+            "844x390dp at 1.40x must keep CHAT_BAR inline before first measurement",
+            checkInline(widthDp = 844.dp, heightDp = 390.dp, actionScale = 1.40f),
+        )
+
+        // At 0.75x on 720x360dp, true 171dp action width does not fit inline and must stack cleanly.
+        assertFalse(
+            "720x360dp at 0.75x must stack CHAT_BAR before first measurement",
+            checkInline(widthDp = 720.dp, heightDp = 360.dp, actionScale = 0.75f),
+        )
+    }
+
+    @Test
+    fun solveOneHandedSlotsAt140PercentOn360x800PreservesFull112dpUtilityRailWidth() {
+        val settings = HudOverlayLayoutSettings.DEFAULT
+            .withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+            .copy(actionClusterScale = 1.40f)
+        val geom = requireNotNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutSettings = settings,
+                isSeated = false,
+                isFlying = false,
+                hasWornHud = false,
+                chatBarVisible = true,
+            ),
+        )
+        assertEquals(
+            "One-handed 360x800dp standing action cluster at 1.40x must use 190.0dp width",
+            190.0f,
+            geom.actionClusterBounds.width,
+            0.01f,
+        )
+        assertEquals(
+            "One-handed 360x800dp utility rail at 1.40x must preserve full 112.0dp width",
+            112.0f,
+            geom.utilityRailBounds.width,
+            0.01f,
+        )
+    }
+
+    @Test
+    fun solveBottomSlotsActionClusterWidthMatchesComponentScaledFallbackAcrossViewportsAndScales() {
+        val viewports = listOf(
+            360f to 800f,
+            800f to 360f,
+            1280f to 800f,
+        )
+        val scales = listOf(0.75f, 1.0f, 1.40f)
+
+        for ((width, height) in viewports) {
+            val compactRows = width < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
+            for (scale in scales) {
+                val layout = HudOverlayLayoutSettings.DEFAULT.copy(actionClusterScale = scale)
+                val solved = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    placement = ThumbstickPlacement.LEFT,
+                    useDpad = false,
+                    movementPadRevealed = true,
+                    isSeated = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    chatBarVisible = true,
+                    layoutSettings = layout,
+                )
+                val expectedWidth = computeActionClusterFallbackWidthDp(
+                    compactActionRows = compactRows,
+                    isSeated = false,
+                    isGroundSitting = false,
+                    isFlying = false,
+                    hasWornHud = false,
+                    actionClusterScale = scale,
+                ).value
+                assertEquals(
+                    "solveBottomSlots actionClusterBounds.width must match component-scaled fallback (${width.toInt()}x${height.toInt()} scale=$scale)",
+                    expectedWidth,
+                    solved.actionClusterBounds.width,
+                    0.01f,
+                )
+            }
+        }
+    }
 }
