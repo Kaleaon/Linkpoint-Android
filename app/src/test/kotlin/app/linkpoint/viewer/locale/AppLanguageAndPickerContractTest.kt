@@ -5,6 +5,7 @@ import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.LoginFormDraft
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.ui.SETTINGS_CONNECTION_PANEL_KEY
 import app.linkpoint.viewer.ui.SETTINGS_MATURITY_PANEL_KEY
 import app.linkpoint.viewer.ui.SETTINGS_NOTIFICATIONS_PANEL_KEY
@@ -401,7 +402,7 @@ class AppLanguageAndPickerContractTest {
             connectIdx > 0 && clearAfterConnectIdx > connectIdx,
         )
 
-        val baseStringsShell = readAppFile("src/main/res/values/strings_shell.xml")
+        val baseStringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
         assertTrue(baseStringsShell.contains("name=\"shell_login_language_cd\""))
         assertTrue(baseStringsShell.contains("%1\$s"))
 

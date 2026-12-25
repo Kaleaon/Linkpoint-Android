@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import org.junit.Assert.assertEquals
@@ -99,7 +100,7 @@ class BodyShapeEditorTest {
         assertTrue(screenSrc.contains("saveAndSyncShape("))
         assertTrue(screenSrc.contains("worldTool = \"BODY_SHAPE\""))
 
-        val stringsXml = resolveAppFile("src/main/res/values/strings_settings.xml").readText()
+        val stringsXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_settings.xml").readText()
         assertNotNull(stringsXml)
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_shape_morphs"))
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_3d_preview"))

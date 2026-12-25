@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -227,11 +228,11 @@ class InSessionDestinationsTest {
         )
 
         for (locale in locales) {
-            val worldXml = File(resDir, "$locale/strings_world.xml").readText()
+            val worldXml = resolveLocaleCatalogFile(resDir, locale, "strings_world.xml").readText()
             for (key in worldKeys) {
                 assertTrue("Missing $key in $locale/strings_world.xml", worldXml.contains("""name="$key""""))
             }
-            val shellXml = File(resDir, "$locale/strings_shell.xml").readText()
+            val shellXml = resolveLocaleCatalogFile(resDir, locale, "strings_shell.xml").readText()
             for (key in shellKeys) {
                 assertTrue("Missing $key in $locale/strings_shell.xml", shellXml.contains("""name="$key""""))
             }

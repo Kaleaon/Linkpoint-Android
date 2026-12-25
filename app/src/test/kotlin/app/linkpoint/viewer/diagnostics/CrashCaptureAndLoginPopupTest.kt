@@ -8,6 +8,7 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -766,7 +767,7 @@ class CrashCaptureAndLoginPopupTest {
             "LoginScreen must expose login_send_bug_report_button",
             loginSrc.contains("login_send_bug_report_button"),
         )
-        val stringsShell = readAppFile("src/main/res/values/strings_shell.xml")
+        val stringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
         assertTrue(
             "LoginScreen must expose Send bug report label",
             loginSrc.contains("R.plurals.shell_login_send_bug_report_saved") &&

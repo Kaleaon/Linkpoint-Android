@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,17 +44,6 @@ class ReconnectingSimulatorGateTest {
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
             File("../app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
-
-    private fun readResFile(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/res/$relativePath"),
-            File("app/src/main/res/$relativePath"),
-            File("../app/src/main/res/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -262,7 +252,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun estateToolsSectionGatesSimulatorActionsAndKeepsBroadcastInputActive() {
         val estate = readAppSource("app/linkpoint/viewer/ui/EstateToolsSection.kt")
-        val stringsShell = readResFile("values/strings_shell.xml")
+        val stringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
 
         assertTrue(
             "EstateToolsSection must collect host.session.state",

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
@@ -92,7 +93,7 @@ class MapRadarLogoAccessibilityTest {
         assertTrue(source.contains("map_center_reticle"))
         assertTrue(source.contains("map_center_badge"))
         assertTrue(source.contains("ImeAction.Go"))
-        val worldStrings = resolveAppFile("src/main/res/values/strings_world.xml").readText()
+        val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
         assertTrue(source.contains("label = { Text(stringResource(R.string.world_map_teleport_to_region_or_slurl)) }"))
         assertTrue(worldStrings.contains("Teleport to region or SLurl"))
     }
