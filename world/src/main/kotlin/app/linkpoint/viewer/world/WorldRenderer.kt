@@ -3355,9 +3355,10 @@ class WorldRenderer(
                     MaterialInstance.duplicate(templateMi).also { dup ->
                         dup.setParameter("uUseInstanceColors", 1f)
                         if (shaderPath.startsWith("prim_lit")) {
-                            materials.registerStaticBatchLitInstance(dup)
+                            materials.registerStaticBatchLitInstance(templateMi, dup)
                         } else {
                             materials.registerStaticBatchUnlitInstance(
+                                templateMi,
                                 dup,
                                 hasWaterFog = WorldRenderOptimization.isBlendShaderPath(shaderPath),
                             )
@@ -3479,7 +3480,6 @@ class WorldRenderer(
             val ownedMats = batch.handle.ownedMaterialInstances
             for (i in ownedMats.indices) {
                 val mi = ownedMats[i]
-                materials.unregisterStaticBatchInstance(mi)
                 val _ = pendingDestroyMaterialInstances.add(mi)
             }
         }
@@ -3501,6 +3501,7 @@ class WorldRenderer(
                 if (safeMaterialNativeObject(mi) != 0L) {
                     engine.destroyMaterialInstance(mi)
                 }
+                materials.unregisterStaticBatchInstance(mi)
             }
             pendingDestroyMaterialInstances.clear()
         }
