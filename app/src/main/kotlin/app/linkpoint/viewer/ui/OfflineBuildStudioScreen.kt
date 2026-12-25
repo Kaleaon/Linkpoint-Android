@@ -290,8 +290,7 @@ internal fun formatOfflineColladaExportError(
 
     else -> resources.getString(
         R.string.offline_build_collada_export_failed,
-        error.message?.takeIf { it.isNotBlank() }
-            ?: resources.getString(R.string.shell_dest_unknown_error),
+        resources.getString(R.string.shell_dest_unknown_error),
     )
 }
 
@@ -609,7 +608,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -670,7 +669,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -722,8 +721,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -1076,8 +1074,7 @@ internal fun OfflineBuildStudioScreen(
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,
-                                    e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                    e.toUserFacingError(ctx),
                                 ),
                                 isError = true,
                             )

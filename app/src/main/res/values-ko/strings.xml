@@ -5808,7 +5808,7 @@
     <string name="roleplay_persona_switch_done">페르소나 %1$s(으)로 전환됨</string>
     <string name="roleplay_persona_switch_partial">%1$s(으)로 전환됨(경고: %2$s)</string>
     <string name="roleplay_persona_titler_channel_label">타이틀러 채널</string>
-    <string name="roleplay_persona_titler_command_hint">예: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
     <string name="roleplay_persona_titler_command_label">타이틀러 명령</string>
     <string name="roleplay_strip_toggle_cd">롤플레이 도구 전환</string>
     <string name="service_action_disconnect">연결 해제</string>
