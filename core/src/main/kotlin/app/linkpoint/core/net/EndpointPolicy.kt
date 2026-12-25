@@ -80,11 +80,11 @@ class EndpointPolicy private constructor(
         context: String = address.hostAddress.orEmpty(),
         allowTrustedGridPrivateProxy: Boolean = false,
     ) {
-        if (!isAllowed(address) && !(allowTrustedGridPrivateProxy && isTrustedGridProxyAddress(address, context))) {
-            throw EndpointBlockedException(
-                "Blocked non-public endpoint ${address.hostAddress} ($context) under public-only policy",
-            )
-        }
+        if (isAllowed(address)) return
+        if (allowTrustedGridPrivateProxy && !allowInsecureTls && isTrustedGridProxyAddress(address, context)) return
+        throw EndpointBlockedException(
+            "Blocked non-public endpoint ${address.hostAddress} ($context) under public-only policy",
+        )
     }
 
     /**
@@ -94,7 +94,8 @@ class EndpointPolicy private constructor(
      * authenticates the endpoint, and blocking it makes Second Life login impossible
      * on those networks. Only private-proxy ranges (excluding Android emulator loopback
      * `10.0.2.2`) are excused, only for a hostname matching [TrustedGridDomains]
-     * when the caller explicitly opts in for HTTPS; loopback, link-local, multicast,
+     * when the caller explicitly opts in for verified HTTPS and TLS verification is not bypassed;
+     * loopback, link-local, multicast,
      * reserved, plain-UDP, cleartext HTTP, and every other host stay blocked.
      */
     private fun isTrustedGridProxyAddress(address: InetAddress, context: String): Boolean = isTrustedGridHost(context) && isPrivateProxyAddress(address)
