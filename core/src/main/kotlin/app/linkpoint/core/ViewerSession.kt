@@ -339,6 +339,10 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    internal val _maxBandwidthKbps = MutableStateFlow(Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
+    val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
     internal val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -5864,7 +5868,31 @@ class ViewerSession(
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = messageSyncHandler.onBackgroundHeartbeatAndFlush(timeoutMs)
-    internal fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    /**
+     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+     * [Messages.BACKGROUND_THROTTLE].
+     */
+    fun setMaxBandwidthKbps(kbps: Int) {
+        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+        if (_maxBandwidthKbps.value == clamped) return
+        _maxBandwidthKbps.value = clamped
+        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+            messageSyncHandler.sendActiveThrottleToAllCircuits()
+        }
+    }
+
+    internal fun activeThrottleBps(): List<Float> {
+        val profile = _powerProfile.value
+        return if (profile == BackgroundPowerProfile.FOREGROUND) {
+            Messages.throttleForMaxBandwidthKbps(_maxBandwidthKbps.value)
+        } else {
+            profile.throttleBps
+        }
+    }
 
     fun setForeground(inForeground: Boolean) = messageSyncHandler.setForeground(inForeground)
 
