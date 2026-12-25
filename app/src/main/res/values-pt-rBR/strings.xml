@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Não é possível copiar %1$s porque não permite cópia.</string>
     <string name="core_notice_no_modify_object">Você não tem permissão para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">Você não tem permissão para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">Não é possível adicionar %1$s a um objeto que não é seu porque não é transferível.</string>
     <string name="core_notice_not_connected">Não conectado a um simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">Não foi possível carregar a pasta do traje.</string>
     <string name="core_notice_outfit_op_in_progress">Outra troca de traje já está em andamento.</string>

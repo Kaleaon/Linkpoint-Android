@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>
     <string name="core_notice_no_modify_object">Vous n\'avez pas l\'autorisation de modifier cet objet.</string>
     <string name="core_notice_no_modify_script">Vous n\'avez pas l\'autorisation de modifier ce script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossible d\'ajouter %1$s à un objet qui ne vous appartient pas car il n\'est pas transférable.</string>
     <string name="core_notice_not_connected">Non connecté à un simulateur.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossible de charger le dossier de tenue.</string>
     <string name="core_notice_outfit_op_in_progress">Un autre changement de tenue est déjà en cours.</string>

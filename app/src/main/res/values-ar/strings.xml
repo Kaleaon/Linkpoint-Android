@@ -388,6 +388,7 @@
     <string name="core_notice_no_copy_permission">لا يمكن نسخ %1$s لأنه غير قابل للنسخ.</string>
     <string name="core_notice_no_modify_object">ليس لديك إذن لتعديل هذا الكائن.</string>
     <string name="core_notice_no_modify_script">ليس لديك إذن لتعديل هذا النص البرمجي.</string>
+    <string name="core_notice_no_transfer_object_drop">لا يمكن إضافة %1$s إلى كائن لا تملكه لأنه غير قابل للتحويل.</string>
     <string name="core_notice_not_connected">غير متصل بأي محاكي.</string>
     <string name="core_notice_outfit_folder_load_failed">تعذر تحميل مجلد الزي.</string>
     <string name="core_notice_outfit_op_in_progress">تغيير زي آخر قيد التنفيذ بالفعل.</string>

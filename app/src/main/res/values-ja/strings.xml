@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s はコピー不可のためコピーできません。</string>
     <string name="core_notice_no_modify_object">このオブジェクトを変更する権限がありません。</string>
     <string name="core_notice_no_modify_script">このスクリプトを変更する権限がありません。</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s は譲渡不可のため、自分が所有していないオブジェクトには追加できません。</string>
     <string name="core_notice_not_connected">シミュレーターに接続されていません。</string>
     <string name="core_notice_outfit_folder_load_failed">アウトフィットフォルダを読み込めませんでした。</string>
     <string name="core_notice_outfit_op_in_progress">別のアウトフィット変更がすでに進行中です。</string>

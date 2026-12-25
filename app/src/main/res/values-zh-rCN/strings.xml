@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">无法复制 %1$s，因为该项目禁止复制。</string>
     <string name="core_notice_no_modify_object">您没有修改此对象的权限。</string>
     <string name="core_notice_no_modify_script">您没有修改此脚本的权限。</string>
+    <string name="core_notice_no_transfer_object_drop">无法将 %1$s 添加到非本人拥有的对象中，因为该项目不可转让。</string>
     <string name="core_notice_not_connected">未连接到模拟器。</string>
     <string name="core_notice_outfit_folder_load_failed">无法加载服装文件夹。</string>
     <string name="core_notice_outfit_op_in_progress">另一项服装更改正在进行中。</string>

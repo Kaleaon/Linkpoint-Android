@@ -370,6 +370,7 @@
     <string name="core_notice_no_copy_permission">Нельзя скопировать «%1$s», так как предмет не подлежит копированию.</string>
     <string name="core_notice_no_modify_object">У вас нет прав на изменение этого объекта.</string>
     <string name="core_notice_no_modify_script">У вас нет прав на изменение этого скрипта.</string>
+    <string name="core_notice_no_transfer_object_drop">Нельзя добавить «%1$s» в чужой объект, так как предмет не подлежит передаче.</string>
     <string name="core_notice_not_connected">Нет подключения к симулятору.</string>
     <string name="core_notice_outfit_folder_load_failed">Не удалось загрузить папку наряда.</string>
     <string name="core_notice_outfit_op_in_progress">Другая смена наряда уже выполняется.</string>

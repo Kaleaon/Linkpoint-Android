@@ -1774,8 +1774,10 @@
     <string name="world_build_section_target_face">Cara objetivo</string>
     <string name="world_build_studio_add_item">Añadir elemento</string>
     <string name="world_build_studio_add_item_empty">No hay elementos de inventario cargados coinciden. Carpetas abiertas en Inventario para cargar elementos.</string>
+    <string name="world_build_studio_add_item_empty_transferable">No coinciden elementos transferibles cargados del inventario. Abre carpetas en Inventario para cargar elementos.</string>
     <string name="world_build_studio_add_item_search">Artículos de inventario cargados de filtro</string>
     <string name="world_build_studio_add_item_title">Agregar artículo de inventario a objetos</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Solo se pueden añadir elementos transferibles a objetos que no son tuyos.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Caras planares alineadas en %1$d objeto</item>
         <item quantity="many">Caras planares alineadas en %1$d objetos</item>

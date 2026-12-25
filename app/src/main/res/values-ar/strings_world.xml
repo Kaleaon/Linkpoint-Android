@@ -2008,8 +2008,10 @@
     <string name="world_build_section_target_face">الوجه المستهدف</string>
     <string name="world_build_studio_add_item">البند</string>
     <string name="world_build_studio_add_item_empty">لا يوجد تطابق مع أصناف المخزون المحملة، فتح الملفات في المخزون لتحميل المواد.</string>
+    <string name="world_build_studio_add_item_empty_transferable">لا توجد عناصر مخزون محملة وقابلة للتحويل مطابقة. افتح المجلدات في المخزون لتحميل العناصر.</string>
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
     <string name="world_build_studio_add_item_title">يضاف بند الجرد إلى الاعتراض</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">يمكن إضافة العناصر القابلة للتحويل فقط إلى الكائنات التي لا تملكها.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
         <item quantity="one">تمت محاذاة الأوجه المستوية على كائن واحد (%1$d)</item>
