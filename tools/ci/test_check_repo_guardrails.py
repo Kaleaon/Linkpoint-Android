@@ -326,6 +326,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("Latency baseline validation failed", result.stderr)
         self.assertIn("blinding minDeltaMs", result.stderr)
 
+    def test_opensim_live_latency_ratchet_enforces_provenance_and_positive_elapsed_ms(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
+        # which rejects both missing runId and 0.0 elapsedMs entries.
+        data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result.stderr)
+        self.assertIn("runId", result.stderr)
+
+        # Adding runId still fails because the committed baseline has 0.0 elapsedMs entries.
+        data["commit"]["runId"] = "51525520576"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result_zero = self._run_guardrails(fixture)
+        self.assertNotEqual(result_zero.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_zero.stderr)
+        self.assertIn("elapsedMs", result_zero.stderr)
+
+    def test_opensim_workload_ratchet_enforces_provenance_when_commit_metadata_present(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/opensim_workload_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"]["workflow"] = "Benchmark Baseline Refresh"
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("runId", result.stderr)
+
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
         catalog = fixture / "wear/src/main/res/values/strings.xml"
