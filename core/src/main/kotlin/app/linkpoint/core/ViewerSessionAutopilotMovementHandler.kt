@@ -1098,51 +1098,53 @@ internal class ViewerSessionAutopilotMovementHandler(
                 )
                 return
             }
-            synchronized(autoPilotLock) {
-                val cancelledAutoPilot = if (!enabled) {
-                    if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
-                        pendingSitRequest = null
-                    }
-                    if (_autoPilot.value !is AutoPilotState.Idle) {
-                        resetAutoPilotTrackingLocked()
-                        lastAutoPilotEmittedYaw = Float.NaN
-                        applySessionBodyYaw(bodyYaw)
-                        _autoPilot.value = AutoPilotState.Idle
-                        transientRunActive = false
-                        true
+            synchronized(sitStateLock) {
+                synchronized(autoPilotLock) {
+                    val cancelledAutoPilot = if (!enabled) {
+                        if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+                            pendingSitRequest = null
+                        }
+                        if (_autoPilot.value !is AutoPilotState.Idle) {
+                            resetAutoPilotTrackingLocked()
+                            lastAutoPilotEmittedYaw = Float.NaN
+                            applySessionBodyYaw(bodyYaw)
+                            _autoPilot.value = AutoPilotState.Idle
+                            transientRunActive = false
+                            true
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     }
-                } else {
-                    false
+                    pendingFlyState = enabled
+                    pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                    controlFlags = when {
+                        enabled -> controlFlags or AgentControl.FLY
+                        cancelledAutoPilot -> controlFlags and (FLIGHT_EXIT_CONTROL_FLAGS_MASK or AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK).inv()
+                        else -> controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
+                    }
+                    _locomotion.update { cur ->
+                        cur.copy(
+                            forward = if (cancelledAutoPilot) 0 else cur.forward,
+                            strafe = if (cancelledAutoPilot) 0 else cur.strafe,
+                            up = if (enabled) cur.up else 0,
+                            turn = if (cancelledAutoPilot) 0 else cur.turn,
+                            isRunning = if (cancelledAutoPilot) false else cur.isRunning,
+                            isFlying = enabled,
+                            isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                            isFalling = if (enabled) false else cur.isFalling,
+                            isPreJumping = if (enabled) false else cur.isPreJumping,
+                            isJumping = if (enabled) false else cur.isJumping,
+                            isLanding = if (enabled) false else cur.isLanding,
+                            isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                            isCrouching = if (enabled) false else cur.isCrouching,
+                            isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                        )
+                    }
+                    // Publish isFlying last (see applyReconciledFlightStateLocked).
+                    _isFlying.value = enabled
                 }
-                pendingFlyState = enabled
-                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
-                controlFlags = when {
-                    enabled -> controlFlags or AgentControl.FLY
-                    cancelledAutoPilot -> controlFlags and (FLIGHT_EXIT_CONTROL_FLAGS_MASK or AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK).inv()
-                    else -> controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
-                }
-                _locomotion.update { cur ->
-                    cur.copy(
-                        forward = if (cancelledAutoPilot) 0 else cur.forward,
-                        strafe = if (cancelledAutoPilot) 0 else cur.strafe,
-                        up = if (enabled) cur.up else 0,
-                        turn = if (cancelledAutoPilot) 0 else cur.turn,
-                        isRunning = if (cancelledAutoPilot) false else cur.isRunning,
-                        isFlying = enabled,
-                        isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                        isFalling = if (enabled) false else cur.isFalling,
-                        isPreJumping = if (enabled) false else cur.isPreJumping,
-                        isJumping = if (enabled) false else cur.isJumping,
-                        isLanding = if (enabled) false else cur.isLanding,
-                        isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                        isCrouching = if (enabled) false else cur.isCrouching,
-                        isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-                    )
-                }
-                // Publish isFlying last (see applyReconciledFlightStateLocked).
-                _isFlying.value = enabled
             }
             lslBridge.onFlightStateChanged(
                 isFlying = enabled,
@@ -1150,7 +1152,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                 rlvaCanFly = rlva.canFly(),
                 altitudeMeters = _agentPosition.value?.z,
             )
-            if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+            if (_state.value == ConnectionState.CONNECTED) {
+                syncSimulatorAlwaysRun()
+                sendAgentUpdate()
+            }
         }
     }
 
