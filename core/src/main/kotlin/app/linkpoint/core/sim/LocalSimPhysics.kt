@@ -819,7 +819,8 @@ object LocalSimPhysics {
         }
 
         // 7. Vertical integration, prim-top support, ceiling clamping, and terrain landing.
-        val supportHeight = computeSupportHeight(x, y, state.z, prevHalfH, terrainHeight, colliders, allowRampStepUp = !flying)
+        val supportSurface = computeSupportSurface(x, y, state.z, prevHalfH, terrainHeight, colliders, allowRampStepUp = !flying)
+        val supportHeight = supportSurface.height
         val ceilingHeight = computeCeilingHeight(x, y, state.z, prevHalfH, colliders)
         if (!flying && grounded && !wantCrouch && (state.crouching || crouching)) {
             crouching = supportHeight + 2f * STANDING_HALF_HEIGHT > ceilingHeight
@@ -839,7 +840,28 @@ object LocalSimPhysics {
             grounded = false
         } else if (grounded) {
             // Check if the avatar walked off an elevated prim top.
-            if (state.z - prevHalfH > floorZ - halfH + 0.05f) {
+            val dropDistance = (state.z - prevHalfH) - (floorZ - halfH)
+            val stepDownAllowance = if (supportSurface.normalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                MAX_RAMP_STEP_HEIGHT
+            } else if (dropDistance > VERTICAL_OVERLAP_EPSILON) {
+                val prevSupport = computeSupportSurface(
+                    state.x,
+                    state.y,
+                    state.z,
+                    prevHalfH,
+                    terrainHeight,
+                    colliders,
+                    allowRampStepUp = false,
+                )
+                if (prevSupport.normalZ < FLAT_NORMAL_Z_THRESHOLD) {
+                    MAX_RAMP_STEP_HEIGHT
+                } else {
+                    VERTICAL_OVERLAP_EPSILON
+                }
+            } else {
+                VERTICAL_OVERLAP_EPSILON
+            }
+            if (dropDistance > stepDownAllowance) {
                 grounded = false
                 vz = (-GRAVITY * dt).coerceAtLeast(-MAX_FALL_SPEED)
                 z = max(state.z + vz * dt, floorZ)
@@ -890,8 +912,12 @@ object LocalSimPhysics {
         )
     }
 
-    /** Highest walkable floor surface (terrain or walkable top face of any prim currently under the avatar's feet). */
-    fun computeSupportHeight(
+    private data class SupportSurface(
+        val height: Float,
+        val normalZ: Float,
+    )
+
+    private fun computeSupportSurface(
         x: Float,
         y: Float,
         currentZ: Float,
@@ -899,8 +925,9 @@ object LocalSimPhysics {
         terrainHeight: Float,
         colliders: List<PrimCollider>,
         allowRampStepUp: Boolean = true,
-    ): Float {
+    ): SupportSurface {
         var support = terrainHeight
+        var normalZ = 1f
         val feetZ = currentZ - currentHalfH
         for (i in colliders.indices) {
             val c = colliders[i]
@@ -911,12 +938,32 @@ object LocalSimPhysics {
             } else {
                 VERTICAL_OVERLAP_EPSILON
             }
-            if (feetZ >= surface.highestWalkableTopZ - stepAllowance) {
-                support = max(support, surface.highestWalkableTopZ)
+            if (feetZ >= surface.highestWalkableTopZ - stepAllowance && surface.highestWalkableTopZ > support) {
+                support = surface.highestWalkableTopZ
+                normalZ = surface.walkableTopNormalZ
             }
         }
-        return support
+        return SupportSurface(height = support, normalZ = normalZ)
     }
+
+    /** Highest walkable floor surface (terrain or walkable top face of any prim currently under the avatar's feet). */
+    fun computeSupportHeight(
+        x: Float,
+        y: Float,
+        currentZ: Float,
+        currentHalfH: Float,
+        terrainHeight: Float,
+        colliders: List<PrimCollider>,
+        allowRampStepUp: Boolean = true,
+    ): Float = computeSupportSurface(
+        x = x,
+        y = y,
+        currentZ = currentZ,
+        currentHalfH = currentHalfH,
+        terrainHeight = terrainHeight,
+        colliders = colliders,
+        allowRampStepUp = allowRampStepUp,
+    ).height
 
     /** Lowest overhead ceiling surface (bottom face of any prim currently above the avatar's head), or [MAX_ALTITUDE]. */
     fun computeCeilingHeight(

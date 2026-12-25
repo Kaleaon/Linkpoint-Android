@@ -1136,7 +1136,12 @@ private fun LocalChatComposerSection(
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
     }.collectAsStateWithLifecycle()
-    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    val range by host.localChatRange.collectAsStateWithLifecycle()
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
+    var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPersonaStudio by remember { mutableStateOf(false) }
+    var showIcLogExport by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var replyLanguageCode by rememberSaveable { mutableStateOf(defaultReplyLanguageCode) }
@@ -1176,6 +1181,24 @@ private fun LocalChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
+    if (showPersonaStudio) {
+        PersonaStudioSheet(
+            host = host,
+            onDismiss = { showPersonaStudio = false },
+            onOpenIcLogExport = {
+                showPersonaStudio = false
+                showIcLogExport = true
+            },
+        )
+    }
+    if (showIcLogExport) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showIcLogExport = false },
+            initialChannelKey = ChatLogStore.CHANNEL_LOCAL,
+            initialIcOnly = true,
+        )
+    }
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
@@ -1188,10 +1211,14 @@ private fun LocalChatComposerSection(
             host.chatDrafts.setDraft(ChatDraftKey.Local, it)
             if (commandError != null) onCommandErrorChange(null)
         },
-        hint = when (range) {
-            LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
-            LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
-            LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+        hint = if (oocMode) {
+            "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+        } else {
+            when (range) {
+                LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
+                LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
+                LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+            }
         },
         accessibilityLabel = activeInputDescription,
         errorMessage = commandError,
@@ -1208,6 +1235,37 @@ private fun LocalChatComposerSection(
         },
         replyTranslateEnabled = replyTranslateEnabled,
         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+        roleplayStripExpanded = roleplayStripExpanded,
+        onToggleRoleplayStrip = { roleplayStripExpanded = !roleplayStripExpanded },
+        roleplayStrip = {
+            RoleplayChatStrip(
+                host = host,
+                onOpenPersonaStudio = { showPersonaStudio = true },
+                onRollDice = { spec, isPrivate ->
+                    val prefix = if (isPrivate) "/roll private " else "/roll "
+                    when (val result = dispatchChatOrSlashCommand(host, "$prefix${spec.toNotation()}", range, scope, context = context)) {
+                        is SlashCommandDispatchResult.Status -> {
+                            onSlashErrorAnnouncement("")
+                            onSlashStatusAnnouncement(result.message)
+                            onCommandErrorChange(null)
+                        }
+
+                        is SlashCommandDispatchResult.Error -> {
+                            onSlashErrorAnnouncement(result.message)
+                            onCommandErrorChange(result.message)
+                        }
+
+                        SlashCommandDispatchResult.ChatSent,
+                        SlashCommandDispatchResult.Ignored,
+                        -> Unit
+                    }
+                },
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = 4.dp,
+                ),
+            )
+        },
         previewBanner = if (replyTranslateEnabled) {
             {
                 OutgoingTranslationPreviewStrip(
@@ -1228,7 +1286,7 @@ private fun LocalChatComposerSection(
                     stringResource(range.next().shortLabelRes),
                 ),
                 icon = LinkpointIcons.Comms.GroupNotice,
-                onClick = { range = range.next() },
+                onClick = { host.setLocalChatRange(range.next()) },
                 testTag = "chat_shout_switch",
             ),
         ),
@@ -1271,7 +1329,7 @@ private fun LocalChatComposerSection(
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
-                            onClick = { range = range.next() },
+                            onClick = { host.setLocalChatRange(range.next()) },
                         )
                         .semantics {
                             contentDescription = rangeSwitchCd
@@ -1415,6 +1473,7 @@ private fun Messages(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsStateWithLifecycle()
+    val resolvedLures by host.session.resolvedLures.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val me = host.session.selfId
@@ -2091,8 +2150,8 @@ private fun Messages(
                 val lines = imsBySession[imSessionKey].orEmpty()
                 val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
                 ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
-                val peerLures = remember(offers, id, openName) {
-                    matchLuresForPeer(offers, id, openName)
+                val peerLures = remember(offers, resolvedLures, id, openName) {
+                    matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
                 }
                 val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
                 val peerIsTyping = id in typingPeers
@@ -2352,7 +2411,7 @@ private fun Messages(
                     searchPausedAutoScroll = imSearchState.isOpen,
                     selfId = me,
                     mutedIds = mutedIds,
-                    pendingLures = peerLures,
+                    lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,
