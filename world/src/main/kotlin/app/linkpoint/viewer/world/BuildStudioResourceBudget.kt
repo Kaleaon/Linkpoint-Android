@@ -559,6 +559,68 @@ internal class BuildStudioTrimCoordinator<T : Any>(
     }
 
     /**
+     * Executes a GPU cache invalidation flush (triggered by active-grid or bucket cache clears)
+     * on the owning render thread.
+     *
+     * When [flushTextures] is true, waits for bounded Filament engine flush before destroying
+     * uploaded GPU textures and returns `completed = false` on timeout so the caller can re-arm
+     * its coalescing flush signal without leaking or tearing down live textures prematurely.
+     */
+    fun executeGpuCacheFlush(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        cancelTextureLoad: () -> Unit,
+        clearPrimScene: () -> Unit,
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+        trimMaterials: () -> Unit,
+        reclaimRetiredMaterials: () -> Unit,
+        clearStagingPool: () -> Unit,
+        clearSessionCaches: () -> Unit,
+        releaseScratchBuffers: () -> Unit,
+        markSceneGeometryDirty: () -> Unit,
+        requestActiveFrameIfVisible: () -> Unit,
+    ): BuildStudioTrimResult {
+        if (!flushTextures && !flushGeometry) {
+            return BuildStudioTrimResult(completed = true, evictedTextures = 0)
+        }
+        cancelTextureLoad()
+        if (flushTextures) {
+            if (!flushAndWait()) {
+                clearStagingPool()
+                clearSessionCaches()
+                releaseScratchBuffers()
+                return BuildStudioTrimResult(completed = false, evictedTextures = 0)
+            }
+            clearPrimScene()
+            val evictedCount = textureController.evictAll(
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+            trimMaterials()
+            reclaimRetiredMaterials()
+            clearStagingPool()
+            clearSessionCaches()
+            releaseScratchBuffers()
+            texturesEvictedByTrim = true
+            markSceneGeometryDirty()
+            requestActiveFrameIfVisible()
+            return BuildStudioTrimResult(completed = true, evictedTextures = evictedCount)
+        }
+        clearPrimScene()
+        trimMaterials()
+        reclaimRetiredMaterials()
+        clearStagingPool()
+        clearSessionCaches()
+        releaseScratchBuffers()
+        texturesEvictedByTrim = true
+        markSceneGeometryDirty()
+        requestActiveFrameIfVisible()
+        return BuildStudioTrimResult(completed = true, evictedTextures = 0)
+    }
+
+    /**
      * Triggers [startTextureLoad] at most once after a normal trim evicted GPU textures, only when
      * rendering is active with a valid `SwapChain` and no texture load job is currently running.
      */
