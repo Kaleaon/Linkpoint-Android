@@ -298,4 +298,12 @@ class OffscreenPassBudgetCoordinationTest {
             ),
         )
     }
+
+    @Test
+    fun deferredPlanarMirrorDoesNotReuseAnotherMirrorsReflection() {
+        assertTrue(canReuseDeferredPlanarMirror(true, 101L, 101L))
+        assertFalse(canReuseDeferredPlanarMirror(true, 101L, 102L))
+        assertFalse(canReuseDeferredPlanarMirror(false, 101L, 101L))
+        assertFalse(canReuseDeferredPlanarMirror(true, null, 101L))
+    }
 }

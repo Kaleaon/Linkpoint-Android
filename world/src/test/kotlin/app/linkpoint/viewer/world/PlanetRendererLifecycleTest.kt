@@ -193,13 +193,15 @@ class PlanetRendererLifecycleTest {
             val entities = mutableListOf(1, 2)
             var teardownAbandoned = false
             var coreHandlesCleared = false
+            var backendDrained = true
             val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
-                flushAndWait = { false },
+                flushAndWait = { backendDrained },
                 destroySwapChain = { events += "destroySwapChain:${it.id}" },
             )
-            val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-pending") }
-            val _ = coordinator.onSurfaceDestroyed()
             val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-window") }
+            val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("planet-pending") }
+            backendDrained = false
+            val _ = coordinator.onExternalSurfaceDestroyed()
 
             val completed = destroyFilamentRendererBounded(
                 timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -214,6 +216,7 @@ class PlanetRendererLifecycleTest {
                 destroySceneResources = {
                     entities.clear()
                     events += "destroySceneResources"
+                    true
                 },
                 abandonResourcesCpuOnly = {
                     entities.clear()

@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -118,6 +119,15 @@ class CompanionSessionManagerTest {
         isAltActivelyViewed: (String) -> Boolean = { false },
         maxCompanionSessionsProvider: () -> Int = { CompanionSessionManager.MAX_COMPANION_SESSIONS },
         deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
+        loginAction: suspend (
+            grid: Grid,
+            profile: SavedAccountProfile,
+            password: String,
+            mfaHash: String,
+            endpointPolicy: EndpointPolicy,
+        ) -> LoginResult = { _, _, _, _, _ ->
+            kotlinx.coroutines.awaitCancellation()
+        },
     ): CompanionSessionManager = CompanionSessionManager(
         parentScope = testScope.backgroundScope,
         activePrimaryAccountScope = primaryScope,
@@ -132,9 +142,7 @@ class CompanionSessionManagerTest {
             createdSessions[accountScope] = session
             session
         },
-        loginAction = { _, _, _, _, _ ->
-            kotlinx.coroutines.awaitCancellation()
-        },
+        loginAction = loginAction,
         listener = listener,
         clock = { 1_700_000_000_000L },
         isAltActivelyViewed = isAltActivelyViewed,
@@ -639,6 +647,151 @@ class CompanionSessionManagerTest {
         assertEquals(1, manager.activeSessionCount())
         assertEquals(listOf(kaiScope), manager.companionAlts.value.map { it.accountScope })
         assertEquals(listOf(ariaScope), listener.detachedScopes)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionRecoversAfterLoginFailureAndPreservesInbox() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginAttempts = 0
+        var shouldFailLogin = true
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            loginAction = { _, _, _, _, _ ->
+                loginAttempts += 1
+                if (shouldFailLogin) {
+                    throw IllegalStateException("Grid temporarily unavailable")
+                }
+                kotlinx.coroutines.awaitCancellation()
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+
+        val initial = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertTrue(initial is CompanionStartResult.Started)
+        assertEquals(1, loginAttempts)
+
+        val failedState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.DISCONNECTED, failedState.connectionState)
+        assertEquals("Grid temporarily unavailable", failedState.errorMessage)
+        assertEquals(0, manager.activeSessionCount())
+
+        // Seed an inbox IM on the tracked session to verify history survives reconnect.
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val lunaId = UUID.randomUUID()
+        setSessionFlow(
+            ariaSession,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 77L,
+                    fromId = lunaId,
+                    fromName = "Luna.Sterling",
+                    text = "Still there?",
+                    kind = ChatKind.IM,
+                    timestampMs = 1_700_000_050_000L,
+                ),
+            ),
+        )
+        assertEquals(1, manager.companionAlts.value.single().items.size)
+
+        // Retry in place: clears errorMessage, transitions to RECONNECTING, preserves inbox.
+        shouldFailLogin = false
+        val reconnect = manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(CompanionStartResult.Started(ariaScope), reconnect)
+        assertEquals(2, loginAttempts)
+
+        val reconnectingState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.RECONNECTING, reconnectingState.connectionState)
+        assertNull(reconnectingState.errorMessage)
+        assertEquals(1, reconnectingState.items.size)
+        assertEquals(lunaId, reconnectingState.selectedReplyPeerId)
+        assertEquals(1, manager.activeSessionCount())
+
+        // Session reaches CONNECTED while keeping the prior inbox item.
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        val connectedState = manager.companionAlts.value.single { it.accountScope == ariaScope }
+        assertEquals(ConnectionState.CONNECTED, connectedState.connectionState)
+        assertNull(connectedState.errorMessage)
+        assertEquals(1, connectedState.items.size)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionReturnsAlreadyActiveWithoutCancellingLiveJobs() = runTest(UnconfinedTestDispatcher()) {
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginAttempts = 0
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            loginAction = { _, _, _, _, _ ->
+                loginAttempts += 1
+                kotlinx.coroutines.awaitCancellation()
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(1, loginAttempts)
+
+        // CONNECTING -> AlreadyActive without restarting login
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        // CONNECTED -> AlreadyActive without restarting login
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        setSessionFlow(ariaSession, "_state", ConnectionState.CONNECTED)
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        // RECONNECTING -> AlreadyActive without restarting login
+        setSessionFlow(ariaSession, "_state", ConnectionState.RECONNECTING)
+        assertEquals(
+            CompanionStartResult.AlreadyActive(ariaScope),
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
+        assertEquals(1, loginAttempts)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun reconnectCompanionValidatesCredentialsTosAndPrimaryAccount() = runTest(UnconfinedTestDispatcher()) {
+        var primary = "secondlife|primary.resident"
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { primary },
+            loginAction = { _, _, _, _, _ ->
+                throw IllegalStateException("Auth failed")
+            },
+        )
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertEquals(ConnectionState.DISCONNECTED, manager.companionAlts.value.single().connectionState)
+
+        assertEquals(
+            CompanionStartResult.MissingSavedPassword,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "  ", "", true),
+        )
+        assertEquals(
+            CompanionStartResult.TermsNotAccepted,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", false),
+        )
+
+        primary = ariaScope
+        assertEquals(
+            CompanionStartResult.MatchesPrimaryAccount,
+            manager.reconnectCompanion(profileAria, Grid.AGNI, "secret", "", true),
+        )
 
         manager.disconnectAll()
     }

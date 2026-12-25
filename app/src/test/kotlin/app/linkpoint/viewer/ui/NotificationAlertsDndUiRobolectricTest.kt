@@ -4,10 +4,18 @@ import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ProviderInfo
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResult
@@ -25,6 +33,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,6 +60,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,6 +70,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -131,7 +143,12 @@ class NotificationAlertsDndUiRobolectricTest {
 
         val _ = statusNode.performScrollTo()
         val _ = statusNode.assertIsDisplayed()
-        val _ = statusNode.assertTextContains("Off", substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = statusNode.assertTextContains("Off", substring = true)
+                true
+            }.getOrDefault(false)
+        }
 
         val _ = settingsButton.performScrollTo()
         val _ = settingsButton.assertIsDisplayed()
@@ -333,12 +350,19 @@ class NotificationAlertsDndUiRobolectricTest {
                 }
             }
 
-            // Before the IO check finishes, the panel renders immediately with initialValue = false ("Off"),
+            // Before the IO check finishes, the panel renders immediately with initialValue = null ("—"),
             // proving queryChannelCanBypassDnd was NOT evaluated synchronously on the main thread.
             val statusNode = composeRule.onNodeWithTag("sound_notif_vip_dnd_status")
             val _ = statusNode.performScrollTo()
             val _ = statusNode.assertIsDisplayed()
-            val _ = statusNode.assertTextContains("Off", substring = true)
+            val _ = statusNode.assertTextEquals(app.getString(R.string.sound_notif_vip_dnd_status_unknown))
+            assertFalse(
+                "Pending VIP DND status must not display Off",
+                runCatching {
+                    val _ = statusNode.assertTextContains("Off", substring = true)
+                    true
+                }.getOrDefault(false),
+            )
 
             assertTrue("Expected VIP DND check to dispatch onto IO thread", ioEntered.await(5, TimeUnit.SECONDS))
             assertTrue(dispatchThreads.isNotEmpty())
@@ -479,6 +503,30 @@ class NotificationAlertsDndUiRobolectricTest {
         val launchedPickerIntents = CopyOnWriteArrayList<Intent>()
         val pendingRequestCode = AtomicReference<Int?>(null)
         val pickedUri = "content://media/internal/audio/media/42".toUri()
+        val backingToneFile = File(app.cacheDir, "keyword_picker_valid_tone.ogg").apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        }
+        val mediaProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?,
+            ): Cursor? = null
+
+            override fun getType(uri: Uri): String = "audio/ogg"
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
+                val pfd = ParcelFileDescriptor.open(backingToneFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                return AssetFileDescriptor(pfd, 0L, AssetFileDescriptor.UNKNOWN_LENGTH)
+            }
+        }
+        mediaProvider.attachInfo(app, ProviderInfo().apply { authority = "media" })
+        ShadowContentResolver.registerProviderInternal("media", mediaProvider)
         val testRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int,
@@ -578,6 +626,9 @@ class NotificationAlertsDndUiRobolectricTest {
                     ActivityResult(Activity.RESULT_OK, resultIntent),
                 )
             }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.notificationToneUris.value[BackgroundNotificationChannel.KEYWORD_ALERTS] == pickedUri.toString()
+            }
             runBlocking { host.awaitPendingToneRotations() }
             composeRule.waitForIdle()
             assertEquals(
@@ -587,6 +638,7 @@ class NotificationAlertsDndUiRobolectricTest {
         } finally {
             allowIo.get().countDown()
             val _ = executor.shutdownNow()
+            val _ = backingToneFile.delete()
         }
     }
 
@@ -630,7 +682,12 @@ class NotificationAlertsDndUiRobolectricTest {
         val vipIncomingButton = composeRule.onNodeWithTag("sound_notif_voice_vip_incoming_call_dnd_settings_button")
         val _ = vipIncomingStatus.performScrollTo()
         val _ = vipIncomingStatus.assertIsDisplayed()
-        val _ = vipIncomingStatus.assertTextContains("Off", substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = vipIncomingStatus.assertTextContains("Off", substring = true)
+                true
+            }.getOrDefault(false)
+        }
         val _ = vipIncomingButton.performScrollTo()
         val _ = vipIncomingButton.performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -645,7 +702,12 @@ class NotificationAlertsDndUiRobolectricTest {
         val vipMissedButton = composeRule.onNodeWithTag("sound_notif_voice_vip_missed_call_dnd_settings_button")
         val _ = vipMissedStatus.performScrollTo()
         val _ = vipMissedStatus.assertIsDisplayed()
-        val _ = vipMissedStatus.assertTextContains("Off", substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = vipMissedStatus.assertTextContains("Off", substring = true)
+                true
+            }.getOrDefault(false)
+        }
         val _ = vipMissedButton.performScrollTo()
         val _ = vipMissedButton.performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -1101,5 +1163,100 @@ class NotificationAlertsDndUiRobolectricTest {
             LiveRegionMode.Polite,
             activeBanner.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
         )
+    }
+
+    @Test
+    fun queryChannelCanBypassDndReturnsNullWhenChannelMissingManagerUnavailableOrThrows() {
+        val channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(7)
+
+        // Missing channel returns null rather than false.
+        assertNull(queryChannelCanBypassDnd(app, channelId))
+
+        // Register channel with bypassDnd = false and true to verify resolved non-null states.
+        val channel = NotificationChannel(
+            channelId,
+            "VIP Friend IMs",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { setBypassDnd(false) }
+        nm.createNotificationChannel(channel)
+        assertEquals(false, queryChannelCanBypassDnd(app, channelId))
+
+        channel.setBypassDnd(true)
+        nm.createNotificationChannel(channel)
+        assertEquals(true, queryChannelCanBypassDnd(app, channelId))
+
+        // Unavailable NotificationManager returns null.
+        val noManagerContext = object : ContextWrapper(app) {
+            override fun getSystemService(name: String): Any? = if (name == Context.NOTIFICATION_SERVICE) null else super.getSystemService(name)
+        }
+        assertNull(queryChannelCanBypassDnd(noManagerContext, channelId))
+
+        // Exception while querying NotificationManager returns null.
+        val throwingContext = object : ContextWrapper(app) {
+            override fun getSystemService(name: String): Any? = if (name == Context.NOTIFICATION_SERVICE) {
+                throw SecurityException("NotificationManager unavailable")
+            } else {
+                super.getSystemService(name)
+            }
+        }
+        assertNull(queryChannelCanBypassDnd(throwingContext, channelId))
+    }
+
+    @Test
+    fun missingVipChannelDisplaysEmDashAndKeepsChannelSettingsButtonVisible() {
+        val host = createHost("vip_dnd_missing_channel_ui_test")
+        host.prefs.setNotificationChannelRevision(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId, 9)
+        host.syncNotificationChannelRevision(BackgroundNotificationChannel.VIP_FRIEND_IM, 9)
+        runBlocking { host.awaitPendingToneRotations() }
+        val missingChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(9)
+        nm.deleteNotificationChannel(missingChannelId)
+        assertNull(nm.getNotificationChannel(missingChannelId))
+
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "vip-dnd-missing-channel-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        NotificationAlertsAndTonesPanel(
+                            host = host,
+                            ioDispatcher = ioDispatcher,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+            composeRule.waitForIdle()
+
+            val statusNode = composeRule.onNodeWithTag("sound_notif_vip_dnd_status")
+            val settingsButton = composeRule.onNodeWithTag("sound_notif_vip_dnd_settings_button")
+
+            val _ = statusNode.performScrollTo()
+            val _ = statusNode.assertIsDisplayed()
+            val _ = statusNode.assertTextEquals(app.getString(R.string.sound_notif_vip_dnd_status_unknown))
+            assertFalse(
+                "Missing VIP channel must not display Off",
+                runCatching {
+                    val _ = statusNode.assertTextContains("Off", substring = true)
+                    true
+                }.getOrDefault(false),
+            )
+            assertFalse(
+                "Missing VIP channel must not display Enabled",
+                runCatching {
+                    val _ = statusNode.assertTextContains("Enabled", substring = true)
+                    true
+                }.getOrDefault(false),
+            )
+
+            val _ = settingsButton.performScrollTo()
+            val _ = settingsButton.assertIsDisplayed()
+        } finally {
+            val _ = executor.shutdownNow()
+        }
     }
 }

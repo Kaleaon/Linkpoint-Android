@@ -491,8 +491,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D Ambient Sounds</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Fixed stereo spatialization without head tracking</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Head-tracked spatial audio enabled for supported headsets</string>
-    <string name="settings_audio_voice_listen_only_summary">Hear voice channels without transmitting your microphone</string>
-    <string name="settings_audio_voice_listen_only_title">Listen-Only Mode</string>
     <string name="settings_audio_voice_master_note">Controls world audio, music, and parcel media.</string>
     <string name="settings_audio_voice_master_volume_label">Master Volume</string>
     <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
@@ -703,6 +701,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Bulk Upload Staging</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
@@ -2619,9 +2618,12 @@
     <string name="sound_notif_preview_cd">Preview %1$s</string>
     <string name="sound_notif_tone_default">System Default</string>
     <string name="sound_notif_tone_silent">Silent</string>
+    <string name="sound_notif_tone_unreadable_body">Linkpoint could not read the selected audio file. Your previous notification tone was kept.</string>
+    <string name="sound_notif_tone_unreadable_title">Unable to use selected tone</string>
     <string name="sound_notif_vip_dnd_open_settings">Allow DND Override</string>
     <string name="sound_notif_vip_dnd_status_off">Do Not Disturb override: Off — enable in Android channel settings</string>
     <string name="sound_notif_vip_dnd_status_on">Do Not Disturb override: Enabled</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Do Not Disturb override: —</string>
     <string name="sound_ui_categories_section">Sound Categories</string>
     <string name="sound_ui_category_camera_summary">2D and 360° snapshot shutter clicks</string>
     <string name="sound_ui_category_camera_title">Camera &amp; UI</string>
