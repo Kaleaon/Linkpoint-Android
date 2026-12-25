@@ -107,6 +107,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -1198,11 +1199,20 @@ internal fun dispatchChatOrSlashCommandResult(
                     it.name?.contains(action.query, ignoreCase = true) == true
                 }
                 if (match != null) {
-                    session.startFollowAvatar(match.id, match.name)
-                    SlashCommandDispatchResult.Status(
-                        context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
-                            ?: "Following ${match.name ?: action.query}",
-                    )
+                    val ok = session.startFollowAvatar(match.id, match.name)
+                    if (ok) {
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
+                                ?: "Following ${match.name ?: action.query}",
+                        )
+                    } else {
+                        val msg = if (session.isSeated.value) {
+                            context?.getString(R.string.core_notice_stand_up_before_moving) ?: "Stand up before moving"
+                        } else {
+                            context?.getString(R.string.core_notice_resident_not_nearby) ?: "Resident is not nearby to follow"
+                        }
+                        SlashCommandDispatchResult.Error(msg, clearInput = false)
+                    }
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -2944,6 +2954,7 @@ private fun WorldChatMiniFeed(
     onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val chatAnnounceLabels = chatAnnouncementLabels()
     val listState = rememberLazyListState()
@@ -3017,7 +3028,7 @@ private fun WorldChatMiniFeed(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerHighest.copy(alpha = 0.35f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

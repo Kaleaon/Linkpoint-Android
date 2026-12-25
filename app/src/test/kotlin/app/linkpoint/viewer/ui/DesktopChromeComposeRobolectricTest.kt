@@ -1942,15 +1942,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
 
-        // At 1.0x font scale, Win95 titlebar and shaded floater retain compact 32dp height.
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("floater_titlebar_chat").getUnclippedBoundsInRoot().height.value, 1f)
-        composeRule.runOnIdle { shaded = true }
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot().height.value, 1f)
-
-        // At 1.5x and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for scaled text and 48dp caption targets.
-        for (scale in listOf(1.5f, 2.0f)) {
+        // At 1.0x, 1.5x, and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for 48dp caption targets.
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
             for (isShaded in listOf(false, true)) {
                 composeRule.runOnIdle {
                     fontScale = scale

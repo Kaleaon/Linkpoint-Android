@@ -62,7 +62,7 @@ class SharedViewportPickCoordinator(
     private val isHeadRiggedMesh: (UUID) -> Boolean = { false },
     private val buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
     private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
-    private val isBuildPickModeProvider: () -> Boolean = { false },
+    private val isBuildModeSelectionActive: () -> Boolean = { false },
     private val isSharedMediaInteractiveOnFirstClick: (PickHit, SimObject) -> Boolean = { _, _ -> false },
 ) {
     constructor(
@@ -93,7 +93,7 @@ class SharedViewportPickCoordinator(
         buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
         onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
         sharedMediaEnabledProvider: () -> Boolean = { true },
-        isBuildPickModeProvider: () -> Boolean = { false },
+        isBuildModeSelectionActive: () -> Boolean = { false },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -126,7 +126,7 @@ class SharedViewportPickCoordinator(
         isHeadRiggedMesh = isHeadRiggedMesh,
         buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
         onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
-        isBuildPickModeProvider = isBuildPickModeProvider,
+        isBuildModeSelectionActive = isBuildModeSelectionActive,
         isSharedMediaInteractiveOnFirstClick = { hit, liveObj ->
             val targetId = hit.fullId ?: liveObj.fullId
             val mediaImpl = targetId?.let { session.mediaImplFor(it, hit.faceIndex) }
@@ -227,6 +227,7 @@ class SharedViewportPickCoordinator(
             )
             val blacklist = assetBlacklistProvider()
             val activeBuildFilter = buildPickCandidateFilterProvider()
+            val buildModeSelectionActive = isBuildModeSelectionActive() || activeBuildFilter != null
             val candidateFilter: ((SimObject) -> Boolean)? = activeBuildFilter?.let { filter ->
                 { obj -> obj.isAvatar || filter(obj, ray.origin) }
             }
@@ -242,12 +243,13 @@ class SharedViewportPickCoordinator(
                 selfAvatarId = selfAvatarIdProvider(),
                 mouselookSelfVisibility = selfVisibility,
                 candidateFilter = candidateFilter,
+                ignoreClickActionIgnore = !buildModeSelectionActive,
             )
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 if (hit != null) {
                     val anchoredHit = normalizeWorldPickHit(
                         hit = hit.copy(screenX = tapX, screenY = tapY),
-                        bypassAvatarPromotion = isBuildPickModeProvider() || activeBuildFilter != null,
+                        bypassAvatarPromotion = buildModeSelectionActive,
                     ) ?: return@execute
                     postToMainThread {
                         if (!isDestroyed() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
@@ -514,6 +516,7 @@ class SharedViewportPickCoordinator(
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
             mouselookSelfVisibility = resolveMouselookSelfVisibilitySnapshot(),
+            ignoreClickActionIgnore = true,
         )?.let { normalizeWorldPickHit(it) }
     }
 
@@ -674,6 +677,8 @@ class SharedViewportPickCoordinator(
         postToMainThread: (() -> Unit) -> Unit,
     ): Boolean {
         if (cameraRig.isMouselookForced()) return false
+        val ignoreId = effectiveIgnoreLocalId()
+        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         cameraRig.enterCameraOnlyOrbit()
         if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) return true
         val pose = lastCameraPoseProvider()
@@ -690,8 +695,6 @@ class SharedViewportPickCoordinator(
         )
         val activePose = eyeMap.pose
         val gen = focusGeneration.incrementAndGet()
-        val ignoreId = effectiveIgnoreLocalId()
-        val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
             if (isDestroyed() || focusGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
@@ -800,6 +803,7 @@ class SharedViewportPickCoordinator(
                 aspect = eyeMap.aspect,
             )
             val blacklist = assetBlacklistProvider()
+            val buildModeSelectionActive = isBuildModeSelectionActive() || buildPickCandidateFilterProvider() != null
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = scene,
@@ -811,9 +815,15 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
                 mouselookSelfVisibility = selfVisibility,
+                ignoreClickActionIgnore = !buildModeSelectionActive,
             )
             if (!isDestroyed() && hoverGeneration.get() == gen) {
-                val target = hit?.let { normalizeWorldPickHit(it) }?.let { resolvedHit ->
+                val target = hit?.let { rawHit ->
+                    normalizeWorldPickHit(
+                        hit = rawHit,
+                        bypassAvatarPromotion = buildModeSelectionActive,
+                    )
+                }?.let { resolvedHit ->
                     ViewportHoverTarget(
                         label = resolveWorldLabel(resolvedHit),
                         screenX = hoverX,
@@ -851,9 +861,9 @@ class SharedViewportPickCoordinator(
      * Outside [CameraMode.MOUSELOOK], returns `null` so the user can tap, hover, right-click,
      * and alt-focus their own avatar and worn body attachments. In [CameraMode.MOUSELOOK],
      * returns `ownLocalIdProvider()` only for [MouselookSelfVisibility.HIDE_ALL]; for
-     * [MouselookSelfVisibility.HIDE_HEAD_ONLY], selective self-avatar and head-attachment
-     * filtering is handled via [resolveMouselookSelfVisibilitySnapshot] so visible body and hand
-     * attachments remain pickable.
+     * [MouselookSelfVisibility.HIDE_HEAD_ONLY] and [MouselookSelfVisibility.SHOW_ALL], selective
+     * self-avatar and head-attachment filtering is handled via
+     * [resolveMouselookSelfVisibilitySnapshot] so visible worn attachments remain pickable.
      */
     internal fun effectiveIgnoreLocalId(): Long? {
         if (cameraRig.mode != CameraMode.MOUSELOOK) return null
@@ -871,7 +881,6 @@ class SharedViewportPickCoordinator(
     internal fun resolveMouselookSelfVisibilitySnapshot(): MouselookSelfVisibilitySnapshot {
         if (cameraRig.mode != CameraMode.MOUSELOOK) return MouselookSelfVisibilitySnapshot.INACTIVE
         val visibility = mouselookSelfVisibilityProvider()
-        if (visibility == MouselookSelfVisibility.SHOW_ALL) return MouselookSelfVisibilitySnapshot.SHOW_ALL
         val ownId = ownLocalIdProvider()
         val selfUuid = selfAvatarIdProvider()
         val published = mouselookSelfVisibilitySnapshotProvider?.invoke()
@@ -895,7 +904,7 @@ class SharedViewportPickCoordinator(
 
     private fun normalizeWorldPickHit(
         hit: PickHit,
-        bypassAvatarPromotion: Boolean = isBuildPickModeProvider(),
+        bypassAvatarPromotion: Boolean = isBuildModeSelectionActive(),
     ): PickHit? {
         if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return null
         if (bypassAvatarPromotion) return hit

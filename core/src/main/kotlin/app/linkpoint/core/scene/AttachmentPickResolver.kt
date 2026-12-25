@@ -21,18 +21,7 @@ object AttachmentPickResolver {
      * Resolves the effective [ClickAction] for [obj], inheriting any non-default [ClickAction]
      * from its linkset ancestors (stopping before an avatar parent).
      */
-    fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
-        if (obj.clickAction != ClickAction.TOUCH) return obj.clickAction
-        var cur = obj
-        var hops = 0
-        while (cur.parentId != 0L && hops++ < MAX_PARENT_HOPS) {
-            val parent = scene.get(cur.parentId) ?: break
-            if (parent.isAvatar) break
-            if (parent.clickAction != ClickAction.TOUCH) return parent.clickAction
-            cur = parent
-        }
-        return obj.clickAction
-    }
+    fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = ClickAction.resolveEffective(obj, scene)
 
     /**
      * Returns true when [clickAction] is an explicit non-default action that makes an attachment

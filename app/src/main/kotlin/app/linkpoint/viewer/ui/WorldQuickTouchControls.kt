@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
@@ -183,7 +182,7 @@ internal data class QuickTouchOutcome(
     val performHaptic: Boolean,
 )
 
-internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = AttachmentPickResolver.resolveEffectiveClickAction(obj, scene)
+internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = ClickAction.resolveEffective(obj, scene)
 
 internal fun dispatchQuickTouch(
     hit: PickHit,

@@ -438,6 +438,7 @@
     <string name="core_notice_save_shape_failed">No se pudo guardar la forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">No se pudieron quitar algunos enlaces antiguos del atuendo.</string>
     <string name="core_notice_stand_up_before_flying">Levántate antes de volar</string>
+    <string name="core_notice_stand_up_before_moving">Levántate antes de moverte</string>
     <string name="core_notice_system_folder_cannot_empty">No se puede vaciar la carpeta del sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">La carpeta del sistema %1$s no se puede modificar.</string>
     <string name="core_notice_teleport_failed">Error en el teletransporte</string>
@@ -2213,6 +2214,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Pausar audio de la parcela</string>
     <string name="pocket_mode_parcel_audio_play_cd">Reproducir audio de la parcela</string>
     <string name="pocket_mode_parcel_audio_playing">Transmisión activa</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Silenciado</string>
+    <string name="pocket_mode_parcel_audio_state_paused">En pausa</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Reproduciendo</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Con sonido</string>
     <string name="pocket_mode_parcel_audio_title">Audio de la parcela</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Activar sonido de la parcela</string>
     <string name="pocket_mode_ptt_transmitting">Transmitiendo…</string>
@@ -2226,6 +2231,8 @@
     <string name="pocket_mode_topbar_pill_label">Sin 3D</string>
     <string name="pocket_mode_topbar_state_active">Renderizado 3D en pausa</string>
     <string name="pocket_mode_view_radar">Ver radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Micrófono silenciado</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Micrófono activo</string>
     <string name="pocket_mode_voice_ready">Voz lista</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Auricular</string>

@@ -1476,6 +1476,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Esta parcela no te permite crear objetos aquí.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">La distancia del conjunto enlazado (%1$.1f m) supera el máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
@@ -2413,6 +2414,8 @@
         <item quantity="other">%1$d coincidencias. Mejor resultado: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Sin comandos coincidentes</string>
+    <string name="world_command_palette_routine_busy">Ya hay otra rutina en ejecución. Detenla o espera a que termine.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s ya está en ejecución. Detenla o espera a que termine.</string>
     <string name="world_command_palette_routine_started">Rutina iniciada: %1$s</string>
     <string name="world_command_palette_run">Ejecutar</string>
     <string name="world_command_palette_run_cd">Ejecutar %1$s</string>
@@ -2423,6 +2426,8 @@
     <string name="world_command_palette_section_recent">Recientes</string>
     <string name="world_command_palette_shortcut_triggered">Abierto: %1$s</string>
     <string name="world_command_palette_title">Paleta de comandos</string>
+    <string name="world_command_palette_tool_failed">No se pudo ejecutar %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">No se pudo ejecutar %1$s: %2$s</string>
     <string name="world_command_palette_undo">Deshacer</string>
     <string name="world_command_palette_undone">Se restauraron el entorno y los ajustes anteriores.</string>
     <string name="world_command_palette_voice_cd">Comando de voz</string>

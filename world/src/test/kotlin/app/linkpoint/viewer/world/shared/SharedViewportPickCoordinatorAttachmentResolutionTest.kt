@@ -157,7 +157,7 @@ class SharedViewportPickCoordinatorAttachmentResolutionTest {
             onWorldSecondaryPickProvider = { onSecondaryPick },
             onDiagnosticPickProvider = { null },
             pickExecutor = Executor { it.run() },
-            isBuildPickModeProvider = isBuildPickMode,
+            isBuildModeSelectionActive = isBuildPickMode,
             isSharedMediaInteractiveOnFirstClick = isSharedMediaInteractiveOnFirstClick,
         )
         return coordinator to pool

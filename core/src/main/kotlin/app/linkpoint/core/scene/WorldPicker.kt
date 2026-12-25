@@ -220,6 +220,7 @@ object WorldPicker {
         ignoreAvatars: Boolean = false,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.INACTIVE,
         candidateFilter: ((SimObject) -> Boolean)? = null,
+        ignoreClickActionIgnore: Boolean = false,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
         val hideAllSelfInMouselook =
@@ -255,6 +256,12 @@ object WorldPicker {
                 mouselookSelfVisibility.isMouselook &&
                 mouselookSelfVisibility.isSelfAttachmentRoot(attachRoot, scene) &&
                 mouselookSelfVisibility.shouldHideSelfAttachment(attachRoot.attachmentPoint, attachRoot.localId)
+            ) {
+                continue
+            }
+            if (ignoreClickActionIgnore &&
+                !obj.isAvatar &&
+                ClickAction.resolveEffective(obj, scene) == ClickAction.IGNORE
             ) {
                 continue
             }

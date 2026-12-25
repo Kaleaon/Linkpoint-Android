@@ -452,6 +452,7 @@
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
+    <string name="core_notice_stand_up_before_moving">Встаньте перед движением</string>
     <string name="core_notice_system_folder_cannot_empty">Нельзя очистить системную папку «%1$s».</string>
     <string name="core_notice_system_folder_protected">Системную папку «%1$s» нельзя изменить.</string>
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
@@ -2297,6 +2298,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Приостановить звук участка</string>
     <string name="pocket_mode_parcel_audio_play_cd">Воспроизвести звук участка</string>
     <string name="pocket_mode_parcel_audio_playing">Поток активен</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Без звука</string>
+    <string name="pocket_mode_parcel_audio_state_paused">На паузе</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Воспроизводится</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Звук включён</string>
     <string name="pocket_mode_parcel_audio_title">Звук участка</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Включить звук участка</string>
     <string name="pocket_mode_ptt_transmitting">Передача…</string>
@@ -2310,6 +2315,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Выкл</string>
     <string name="pocket_mode_topbar_state_active">3D-рендеринг приостановлен</string>
     <string name="pocket_mode_view_radar">Открыть радар</string>
+    <string name="pocket_mode_voice_mic_state_muted">Микрофон отключён</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Микрофон включён</string>
     <string name="pocket_mode_voice_ready">Голос готов</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Разговорный динамик</string>
