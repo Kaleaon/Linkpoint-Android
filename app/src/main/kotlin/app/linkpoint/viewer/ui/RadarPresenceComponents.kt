@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -355,22 +356,47 @@ internal fun RadarDistanceChip(
         colorScheme = cs,
         linkpointColors = lp,
     )
+    val roundedMeters = RadarAccessibility.displayRoundedMeters(distanceMeters)
+    val bandLabel = stringResource(
+        if (roundedMeters == null) {
+            R.string.system_dialog_unknown_fallback
+        } else {
+            when (distanceBand) {
+                RadarDistanceBand.WHISPER -> R.string.radar_band_whisper
+                RadarDistanceBand.CHAT -> R.string.radar_band_chat
+                RadarDistanceBand.SHOUT -> R.string.radar_band_shout
+                RadarDistanceBand.OUT_OF_RANGE -> R.string.radar_band_far
+            }
+        },
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        modifier = modifier.testTag("radar_distance_chip"),
+        modifier = modifier
+            .testTag("radar_distance_chip")
+            .semantics { stateDescription = bandLabel },
         shape = MaterialTheme.shapes.small,
         containerColor = chipColors.containerColor,
         borderColor = chipColors.borderColor,
     ) {
-        Text(
-            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
-                ?.let { "${it}m" } ?: "—",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = chipColors.textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = roundedMeters?.let { "${it}m" } ?: "—",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = chipColors.textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = bandLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = chipColors.textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
