@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -13,6 +14,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -27,6 +29,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -736,4 +739,70 @@ fun attachmentPointLabelUiText(pointId: Int): UiText {
     } else {
         UiText.StringResource(R.string.enum_attachment_point_numbered, pointId)
     }
+}
+
+/**
+ * Resolves a localized display label for [pointId] when [context] is available, falling back to
+ * the canonical [AttachmentPoints.ALL] label for pure-JVM unit tests without an Android runtime.
+ */
+fun attachmentPointLabel(context: Context?, pointId: Int): String = if (context != null) {
+    attachmentPointLabelUiText(pointId).asString(context)
+} else {
+    AttachmentPoints.ALL.firstOrNull { it.first == pointId }?.second ?: "Point $pointId"
+}
+
+/**
+ * Maps all 11 official Second Life / OpenSim Bakes on Mesh composite channel baked-slot IDs
+ * (`AvatarTextureSlots.BOM_CHANNELS`) to localized full `@StringRes` titles.
+ */
+@StringRes
+fun bomChannelLabelResOrNull(bakedSlot: Int): Int? = when (bakedSlot) {
+    AvatarTextureSlots.HEAD_BAKED -> R.string.enum_bom_channel_head
+    AvatarTextureSlots.UPPER_BAKED -> R.string.enum_bom_channel_upper_body
+    AvatarTextureSlots.LOWER_BAKED -> R.string.enum_bom_channel_lower_body
+    AvatarTextureSlots.EYES_BAKED -> R.string.enum_bom_channel_eyes
+    AvatarTextureSlots.SKIRT_BAKED -> R.string.enum_bom_channel_skirt
+    AvatarTextureSlots.HAIR_BAKED -> R.string.enum_bom_channel_hair
+    AvatarTextureSlots.LEFTARM_BAKED -> R.string.enum_bom_channel_left_arm
+    AvatarTextureSlots.LEFTLEG_BAKED -> R.string.enum_bom_channel_left_leg
+    AvatarTextureSlots.AUX1_BAKED -> R.string.enum_bom_channel_aux1
+    AvatarTextureSlots.AUX2_BAKED -> R.string.enum_bom_channel_aux2
+    AvatarTextureSlots.AUX3_BAKED -> R.string.enum_bom_channel_aux3
+    else -> null
+}
+
+/**
+ * Maps all 11 official Second Life / OpenSim Bakes on Mesh composite channel baked-slot IDs
+ * (`AvatarTextureSlots.BOM_CHANNELS`) to localized compact chip `@StringRes` labels.
+ */
+@StringRes
+fun bomChannelShortLabelResOrNull(bakedSlot: Int): Int? = when (bakedSlot) {
+    AvatarTextureSlots.HEAD_BAKED -> R.string.enum_bom_channel_short_head
+    AvatarTextureSlots.UPPER_BAKED -> R.string.enum_bom_channel_short_upper_body
+    AvatarTextureSlots.LOWER_BAKED -> R.string.enum_bom_channel_short_lower_body
+    AvatarTextureSlots.EYES_BAKED -> R.string.enum_bom_channel_short_eyes
+    AvatarTextureSlots.SKIRT_BAKED -> R.string.enum_bom_channel_short_skirt
+    AvatarTextureSlots.HAIR_BAKED -> R.string.enum_bom_channel_short_hair
+    AvatarTextureSlots.LEFTARM_BAKED -> R.string.enum_bom_channel_short_left_arm
+    AvatarTextureSlots.LEFTLEG_BAKED -> R.string.enum_bom_channel_short_left_leg
+    AvatarTextureSlots.AUX1_BAKED -> R.string.enum_bom_channel_short_aux1
+    AvatarTextureSlots.AUX2_BAKED -> R.string.enum_bom_channel_short_aux2
+    AvatarTextureSlots.AUX3_BAKED -> R.string.enum_bom_channel_short_aux3
+    else -> null
+}
+
+@StringRes
+fun AvatarTextureSlots.BomChannelSpec.labelRes(): Int = bomChannelLabelResOrNull(bakedSlot) ?: R.string.bom_layer_this_channel
+
+@StringRes
+fun AvatarTextureSlots.BomChannelSpec.shortLabelRes(): Int = bomChannelShortLabelResOrNull(bakedSlot) ?: R.string.bom_layer_this_channel
+
+/**
+ * Resolves the localized short label for a BoM baked slot when [context] is available, falling back
+ * to the canonical [AvatarTextureSlots.BOM_CHANNELS] short label for pure-JVM unit tests.
+ */
+fun bomChannelShortLabel(context: Context?, bakedSlot: Int): String? = if (context != null) {
+    bomChannelShortLabelResOrNull(bakedSlot)?.let(context::getString)
+} else {
+    AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == bakedSlot }?.shortLabel
 }

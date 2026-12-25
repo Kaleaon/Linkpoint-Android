@@ -579,9 +579,120 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
         self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
 
+    def test_emulator_macrobenchmark_scope_promotes_independently_and_flips_only_emulator_macro_ratchets(self) -> None:
+        # Only populate the emulator macrobenchmark candidate — no pss_soak, thermal_stability,
+        # baseline_profile, startup_profile, or physical_macrobenchmark artifacts exist.
+        self._write_candidate(
+            "macrobenchmark",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=False),
+        )
+        original_pss = (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8")
+        original_thermal = (self.root / "tools/ci/thermal_stability_baseline.json").read_text(encoding="utf-8")
+        original_physical = (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8")
+        original_profile = (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8")
+        summary_path = self.root / "build/reports/macro-summary.md"
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="emulator-macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+            summary_out=summary_path,
+        )
+
+        self.assertEqual([v.artifact_key for v in validated], ["macrobenchmark"])
+        self.assertTrue(summary_path.is_file())
+        self.assertIn("emulator-macrobenchmark", summary)
+        self.assertIn("123456789", summary)
+
+        # Promoted macrobenchmark baseline passes strict provenance + renderer trace validation.
+        promoted_macro = json.loads(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        )
+        report_benchmarks.validate_baseline_document(
+            promoted_macro,
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+            require_renderer_trace_baselines=True,
+        )
+
+        # Only emulator macrobenchmark ratchets are flipped; all other ratchets and files remain untouched.
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
+
+        reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        self.assertIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '1'", reusable)
+        pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
+        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
+
+        self.assertEqual(
+            (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8"),
+            original_pss,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/thermal_stability_baseline.json").read_text(encoding="utf-8"),
+            original_thermal,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
+            original_physical,
+        )
+        self.assertEqual(
+            (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8"),
+            original_profile,
+        )
+        self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1",
+                "reusable-verify.yml: EMULATOR_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)",
+            ],
+        )
+
+    def test_emulator_macrobenchmark_dry_run_validates_without_other_artifacts(self) -> None:
+        self._write_candidate(
+            "macrobenchmark",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=False),
+        )
+        original_macro = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+
+        rc = promote_device_baselines.main(
+            [
+                "--repo-root",
+                str(self.root),
+                "--scope",
+                "emulator-macrobenchmark",
+                "--artifacts-dir",
+                str(self.artifacts_dir),
+                "--dry-run",
+            ]
+        )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
+            original_macro,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+
     def test_promotion_workflow_requires_verified_run_identity_and_digest(self) -> None:
         workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
         for requirement in (
+            '- emulator-macrobenchmark',
+            'SCOPES+=("emulator-macrobenchmark")',
+            'SCOPES+=("physical")',
+            'if [ "${SCOPE}" = "emulator-macrobenchmark" ]',
             '.workflow_id == $workflow_id',
             '.head_repository.full_name == $repo',
             '.head_branch == "main"',

@@ -320,11 +320,19 @@
     <string name="group_notice_no_subject">(Sans objet)</string>
     <string name="group_notices_digest_banner_action">Ouvrir les avis</string>
     <string name="group_notices_digest_banner_empty">Parcourez les avis archivés et les cadeaux de groupe de tous vos groupes.</string>
-    <string name="group_notices_digest_banner_summary">%1$d avis · %2$d non lus · %3$d avec pièces jointes</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+        <item quantity="many">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+        <item quantity="other">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Résumé des avis de groupe</string>
     <string name="group_notices_digest_cached_status">Affichage des avis en cache</string>
     <string name="group_notices_digest_empty">Aucun avis de groupe pour l’instant. Touchez Actualiser pour charger les avis récents de vos groupes.</string>
-    <string name="group_notices_digest_refresh_progress">Actualisation de %1$d sur %2$d groupes…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Actualisation de %1$d sur %2$d groupe…</item>
+        <item quantity="many">Actualisation de %1$d sur %2$d groupes…</item>
+        <item quantity="other">Actualisation de %1$d sur %2$d groupes…</item>
+    </plurals>
     <string name="group_notices_digest_title">Tous les avis de groupe (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Non lu</string>
     <string name="group_notices_digest_updated_at">Mis à jour %1$s</string>
@@ -815,6 +823,9 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <string name="social_chat_lure_offline_hint">Connectez-vous pour répondre à cette offre de téléportation</string>
+    <string name="social_chat_lure_status_accepted">Acceptée</string>
+    <string name="social_chat_lure_status_declined">Refusée</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s et %2$d autre personne écrivent…</item>
         <item quantity="many">%1$s et %2$d autres personnes écrivent…</item>
@@ -1181,6 +1192,8 @@
     <string name="social_logs_clear_cd">Effacer les journaux de chat</string>
     <string name="social_logs_clear_search_cd">Effacer la recherche dans les journaux</string>
     <string name="social_logs_export_open_failed">Impossible d\'ouvrir le fichier de destination.</string>
+    <string name="social_logs_ic_only_summary">Masquer les lignes OOC entre (( )) ou [[ ]] dans l\'aperçu et l\'export</string>
+    <string name="social_logs_ic_only_title">En personnage (IC) uniquement</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Charger les entrées plus anciennes (%1$d de plus)</item>
         <item quantity="many">Charger les entrées plus anciennes (%1$d de plus)</item>
@@ -1188,6 +1201,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">Aucune entrée du journal ne correspond à votre filtre actuel.</string>
     <string name="social_logs_no_saved_transcripts">Aucune transcription de chat enregistrée pour ce compte.</string>
+    <string name="social_logs_range_1h">Dernière 1 h</string>
+    <string name="social_logs_range_24h">Dernières 24 h</string>
+    <string name="social_logs_range_3h">3 dernières h</string>
+    <string name="social_logs_range_all">Tout</string>
     <string name="social_logs_record_summary">Enregistré en privé sur cet appareil par compte résident</string>
     <string name="social_logs_record_title">Enregistrer le chat local, les MI et le chat de groupe</string>
     <string name="social_logs_save_text_cd">Enregistrer les journaux en fichier texte</string>
