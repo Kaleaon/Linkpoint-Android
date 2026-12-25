@@ -178,10 +178,8 @@
     <string name="chat_im_compose_action_pending_cd">Sending friend request to %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Clear resident search</string>
     <string name="chat_im_compose_disconnected_add_friend">Connect to the grid to send a friend request.</string>
-    <string name="chat_im_compose_empty">No matching residents found. Try another name or paste a resident UUID.</string>
     <string name="chat_im_compose_empty_friends">No friends yet. Switch to Search or Nearby to message a resident.</string>
     <string name="chat_im_compose_empty_friends_filtered">No matching friends found.</string>
-    <string name="chat_im_compose_empty_initial">No friends or nearby residents yet. Type a name to search the directory or paste a resident UUID.</string>
     <string name="chat_im_compose_empty_nearby">Nobody nearby right now.</string>
     <string name="chat_im_compose_empty_nearby_filtered">No matching nearby residents found.</string>
     <string name="chat_im_compose_empty_search_no_results">No matching residents found in the grid directory.</string>
@@ -192,7 +190,6 @@
     <string name="chat_im_compose_meta_friend_online">Friend · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Nearby resident</string>
     <string name="chat_im_compose_search_people_placeholder">Resident name (min 2 chars)</string>
-    <string name="chat_im_compose_search_placeholder">Search friends, nearby, directory, or UUID</string>
     <string name="chat_im_compose_searching">Searching grid directory…</string>
     <string name="chat_im_compose_subtitle">Friends, nearby residents, or grid search</string>
     <string name="chat_im_compose_tab_friends">FRIENDS</string>

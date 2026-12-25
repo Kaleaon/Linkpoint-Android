@@ -190,10 +190,8 @@
     <string name="chat_im_compose_action_pending_cd">Envoi de la demande d’ami à %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Effacer la recherche de résidents</string>
     <string name="chat_im_compose_disconnected_add_friend">Connectez-vous à la grille pour envoyer une demande d’ami.</string>
-    <string name="chat_im_compose_empty">Aucun résident correspondant trouvé. Essayez un autre nom ou collez un UUID de résident.</string>
     <string name="chat_im_compose_empty_friends">Aucun ami pour le moment. Passez à Recherche ou À proximité pour envoyer un message à un résident.</string>
     <string name="chat_im_compose_empty_friends_filtered">Aucun ami correspondant trouvé.</string>
-    <string name="chat_im_compose_empty_initial">Aucun ami ni résident à proximité pour le moment. Saisissez un nom pour rechercher dans l’annuaire ou collez un UUID de résident.</string>
     <string name="chat_im_compose_empty_nearby">Personne à proximité pour le moment.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Aucun résident à proximité correspondant trouvé.</string>
     <string name="chat_im_compose_empty_search_no_results">Aucun résident correspondant trouvé dans l’annuaire de la grille.</string>
@@ -204,7 +202,6 @@
     <string name="chat_im_compose_meta_friend_online">Ami · En ligne</string>
     <string name="chat_im_compose_meta_nearby_resident">Résident à proximité</string>
     <string name="chat_im_compose_search_people_placeholder">Nom du résident (2 car. min.)</string>
-    <string name="chat_im_compose_search_placeholder">Rechercher amis, proximité, annuaire ou UUID</string>
     <string name="chat_im_compose_searching">Recherche dans l’annuaire de la grille…</string>
     <string name="chat_im_compose_subtitle">Choisissez un ami, un résident à proximité ou recherchez dans l’annuaire de la grille</string>
     <string name="chat_im_compose_tab_friends">AMIS</string>

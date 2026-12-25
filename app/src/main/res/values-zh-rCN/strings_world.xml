@@ -3201,7 +3201,6 @@
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
     <string name="world_map_mini_recenter">近期</string>

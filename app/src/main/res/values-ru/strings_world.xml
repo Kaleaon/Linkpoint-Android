@@ -3576,7 +3576,6 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
     <string name="world_map_mini_recenter">По центру</string>

@@ -3326,7 +3326,6 @@
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>

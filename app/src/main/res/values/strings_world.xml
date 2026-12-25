@@ -3355,7 +3355,6 @@
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Recenter</string>

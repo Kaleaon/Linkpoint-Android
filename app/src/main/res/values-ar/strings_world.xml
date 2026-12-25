@@ -3826,7 +3826,6 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
     <string name="world_map_mini_recenter">أحدث</string>

@@ -3201,7 +3201,6 @@
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">텔레포트 홈</string>
     <string name="world_map_mini_north">₢ 킹</string>
     <string name="world_map_mini_recenter">더 많은 정보</string>

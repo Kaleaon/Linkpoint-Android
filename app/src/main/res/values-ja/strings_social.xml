@@ -168,10 +168,8 @@
     <string name="chat_im_compose_action_pending_cd">%1$s にフレンド申請を送信中</string>
     <string name="chat_im_compose_clear_search_cd">住人検索をクリア</string>
     <string name="chat_im_compose_disconnected_add_friend">フレンド申請を送るにはグリッドに接続してください。</string>
-    <string name="chat_im_compose_empty">一致する住人が見つかりませんでした。別の名前を試すか、住人UUIDを貼り付けてください。</string>
     <string name="chat_im_compose_empty_friends">フレンドはまだいません。検索または近くタブに切り替えて住人にメッセージを送りましょう。</string>
     <string name="chat_im_compose_empty_friends_filtered">一致するフレンドが見つかりませんでした。</string>
-    <string name="chat_im_compose_empty_initial">フレンドや近くの住人はまだいません。名前を入力してディレクトリを検索するか、住人UUIDを貼り付けてください。</string>
     <string name="chat_im_compose_empty_nearby">現在近くにいる住人はいません。</string>
     <string name="chat_im_compose_empty_nearby_filtered">一致する近くの住人が見つかりませんでした。</string>
     <string name="chat_im_compose_empty_search_no_results">グリッドディレクトリで一致する住人が見つかりませんでした。</string>
@@ -182,7 +180,6 @@
     <string name="chat_im_compose_meta_friend_online">フレンド · オンライン</string>
     <string name="chat_im_compose_meta_nearby_resident">近くの住人</string>
     <string name="chat_im_compose_search_people_placeholder">住人名（2文字以上）</string>
-    <string name="chat_im_compose_search_placeholder">フレンド・近く・ディレクトリ・UUIDを検索</string>
     <string name="chat_im_compose_searching">グリッドディレクトリを検索中…</string>
     <string name="chat_im_compose_subtitle">フレンドや近くの住人を選択するか、グリッドディレクトリを検索</string>
     <string name="chat_im_compose_tab_friends">フレンド</string>

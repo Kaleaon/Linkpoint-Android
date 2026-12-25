@@ -190,10 +190,8 @@
     <string name="chat_im_compose_action_pending_cd">Invio richiesta di amicizia a %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Cancella ricerca residenti</string>
     <string name="chat_im_compose_disconnected_add_friend">Connettiti alla grid per inviare una richiesta di amicizia.</string>
-    <string name="chat_im_compose_empty">Nessun residente corrispondente trovato. Prova un altro nome o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_friends">Nessun amico ancora. Passa a Cerca o Vicini per scrivere a un residente.</string>
     <string name="chat_im_compose_empty_friends_filtered">Nessun amico corrispondente trovato.</string>
-    <string name="chat_im_compose_empty_initial">Ancora nessun amico o residente nelle vicinanze. Digita un nome per cercare nella directory o incolla un UUID residente.</string>
     <string name="chat_im_compose_empty_nearby">Nessuno nelle vicinanze al momento.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Nessun residente vicino corrispondente trovato.</string>
     <string name="chat_im_compose_empty_search_no_results">Nessun residente corrispondente trovato nella directory della grid.</string>
@@ -204,7 +202,6 @@
     <string name="chat_im_compose_meta_friend_online">Amico · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente vicino</string>
     <string name="chat_im_compose_search_people_placeholder">Nome residente (min. 2 caratteri)</string>
-    <string name="chat_im_compose_search_placeholder">Cerca amici, vicini, directory o UUID</string>
     <string name="chat_im_compose_searching">Ricerca nella directory della grid…</string>
     <string name="chat_im_compose_subtitle">Scegli un amico, un residente nelle vicinanze o cerca nella directory della grid</string>
     <string name="chat_im_compose_tab_friends">AMICI</string>
