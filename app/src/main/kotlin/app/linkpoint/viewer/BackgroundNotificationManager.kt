@@ -2551,6 +2551,7 @@ class BackgroundNotificationManager internal constructor(
     ) {
         if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyGroupChat.value) return
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
+        if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()
@@ -2600,6 +2601,8 @@ class BackgroundNotificationManager internal constructor(
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
         if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyInventoryOffers.value) return
+        val senderId = AlertEventClassifier.classifyOffer(offer).senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2637,6 +2640,9 @@ class BackgroundNotificationManager internal constructor(
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
         if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyWorldAlerts.value) return
+        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2649,7 +2655,7 @@ class BackgroundNotificationManager internal constructor(
         } else {
             val formattedAmount = "L$${notice.amount}"
             val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
-            val counterparty = notice.targetName.ifBlank { strings.fallbackResident }
+            val counterparty = if (canShowNames()) notice.targetName.ifBlank { strings.fallbackResident } else strings.fallbackResident
             val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
             if (detail.isNotEmpty()) {
                 "$formattedAmount $verb $counterparty — $detail"

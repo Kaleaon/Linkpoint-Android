@@ -899,6 +899,36 @@ class CompanionAlertAndNotificationTest {
         )
         assertEquals(4, poster.postEvents.size)
 
+        // The same per-account sender mute must cover non-chat background alerts.
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            offer = PendingOffer.InventoryOffer(
+                id = UUID.randomUUID(),
+                fromName = "Muted Vendor",
+                text = "Box",
+                fromId = companionMutedSenderId,
+                assetType = 6,
+            ),
+            timestampMs = nowMs,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = PaymentNotice(
+                id = 2003L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = companionMutedSenderId,
+                targetName = "Muted Buyer",
+                isResident = true,
+                amount = 250,
+                description = "Purchase",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+
         // Scenario B: Primary DND OFF, companion DND ON.
         primarySession.setDoNotDisturb(false)
         companionSession.setDoNotDisturb(true)
