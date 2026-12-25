@@ -1352,7 +1352,6 @@
     <string name="inventory_nav_back_cd">Atrás</string>
     <string name="inventory_nav_forward_cd">Adelante</string>
     <string name="inventory_nav_target_missing">La carpeta anterior ya no está disponible.</string>
-    <string name="inventory_new_window_short">Nueva ventana</string>
     <string name="inventory_open_folder_action">Abrir carpeta</string>
     <string name="inventory_open_item_action">Abrir elemento</string>
     <string name="inventory_picker_root_my_inventory">Mi inventario</string>
