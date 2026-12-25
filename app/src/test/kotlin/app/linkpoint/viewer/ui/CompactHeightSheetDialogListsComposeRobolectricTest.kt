@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -484,7 +486,8 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("chat_log_history_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("chat_logs_body_list").performScrollToNode(hasTestTag("chat_logs_search_input"))
+        val _ = composeRule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("chat_logs_body_list")))
+            .performScrollToNode(hasTestTag("chat_logs_search_input"))
         val _ = composeRule.onNodeWithTag("chat_logs_search_input").assertIsDisplayed()
     }
 
@@ -552,7 +555,12 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
         composeRule.runOnIdle { viewportSize = 360.dp to 320.dp }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("alt_monitor_inbox_feed").performScrollToNode(hasText("Compact inbox message 6", substring = true))
+        val feedBounds = composeRule.onNodeWithTag("alt_monitor_inbox_feed").getBoundsInRoot()
+        assertTrue(
+            "Expected alt_monitor_inbox_feed to retain positive height at 360x320dp, got ${feedBounds.bottom - feedBounds.top}",
+            (feedBounds.bottom - feedBounds.top) > 0.dp,
+        )
+        val _ = composeRule.onNodeWithTag("alt_monitor_inbox_feed").performScrollToIndex(7)
         val _ = composeRule.onNodeWithText("Compact inbox message 6", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").assertIsDisplayed()
     }
@@ -586,7 +594,7 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("persona_studio_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persona_studio_new_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("persona_studio_list").performScrollToNode(hasText("Captain Lyra"))
+        val _ = composeRule.onNodeWithTag("persona_studio_list").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Captain Lyra").assertIsDisplayed()
     }
 
