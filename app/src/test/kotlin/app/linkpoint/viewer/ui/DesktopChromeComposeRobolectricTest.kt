@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -73,6 +76,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +93,7 @@ import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
+import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -106,6 +111,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
@@ -120,6 +126,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1714,7 +1721,7 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         var viewportWidth by mutableStateOf(720.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
@@ -1788,7 +1795,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun desktopMenuBars_expandFluidlyAt15xAnd20xFontScalesAcrossDefaultWinampAndWin95() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var activeChrome by mutableStateOf(NavChrome.BOTTOM_DOCK)
 
         composeRule.setContent {
@@ -1909,7 +1916,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
 
         composeRule.setContent {
@@ -1980,7 +1987,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun desktopCameraHud_expandsWidthAtHighFontScalesSoOrbAndLookNeverClip() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var camMode by mutableStateOf(CameraMode.ORBIT)
 
         composeRule.setContent {
@@ -5403,6 +5410,151 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun desktopShadow_rendersOffsetSoftAndHardShadowsAndNoOpsForNone() {
+        assertSame(Modifier, Modifier.desktopShadow(DesktopShadowSpec.NONE, RectangleShape))
+        assertSame(
+            Modifier,
+            Modifier.desktopShadow(
+                spec = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 4.dp,
+                    offsetY = 8.dp,
+                    blurRadius = 6.dp,
+                    color = Color.Transparent,
+                ),
+                shape = RoundedCornerShape(4.dp),
+            ),
+        )
+
+        val softSpec = DesktopShadowSpec(
+            enabled = true,
+            offsetX = 16.dp,
+            offsetY = 20.dp,
+            blurRadius = 8.dp,
+            color = Color(0xCC000000),
+        )
+        val hardSpec = DesktopShadowSpec(
+            enabled = true,
+            offsetX = 12.dp,
+            offsetY = 14.dp,
+            blurRadius = 0.dp,
+            color = Color(0xFF000000),
+        )
+        var activeSpec by mutableStateOf(softSpec)
+        var activeShape by mutableStateOf<androidx.compose.ui.graphics.Shape>(RoundedCornerShape(4.dp))
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .background(Color.White)
+                        .testTag("desktop_shadow_canvas"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .desktopShadow(spec = activeSpec, shape = activeShape)
+                            .background(Color.White, activeShape),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootView = requireNotNull(hostView)
+
+        // 1. Soft shadow: box spans [70, 130], shifted shadow spans [86, 146] x [90, 150] with 8px blur
+        val softBitmap = captureNodeBitmap(rootView, "desktop_shadow_canvas")
+        val softBelowColor = Color(softBitmap.getPixel(100, 144))
+        val softBlurTailColor = Color(softBitmap.getPixel(100, 152))
+        val softAboveColor = Color(softBitmap.getPixel(100, 56))
+        assertTrue(
+            "Soft shadow must darken pixels on the positive offset side (y=144), got $softBelowColor",
+            softBelowColor.red < 0.7f && softBelowColor.green < 0.7f && softBelowColor.blue < 0.7f,
+        )
+        assertTrue(
+            "Soft shadow blur must extend past the unblurred offset edge (y=152), got $softBlurTailColor",
+            softBlurTailColor.red < 0.95f,
+        )
+        assertEquals(
+            "Opposite side of positive offset (y=56) must remain unshadowed white",
+            Color.White,
+            softAboveColor,
+        )
+
+        // 2. Hard shadow (blurRadius = 0.dp): shifted rect spans [82, 142] x [84, 144] with crisp edge
+        composeRule.runOnIdle {
+            activeSpec = hardSpec
+            activeShape = RectangleShape
+        }
+        composeRule.waitForIdle()
+        val hardBitmap = captureNodeBitmap(rootView, "desktop_shadow_canvas")
+        assertEquals("Hard shadow must fill inside offset bounds (y=140)", Color.Black, Color(hardBitmap.getPixel(100, 140)))
+        assertEquals("Hard shadow must not bleed past offset edge (y=146)", Color.White, Color(hardBitmap.getPixel(100, 146)))
+        assertEquals("Opposite side of hard shadow offset (y=56) must remain white", Color.White, Color(hardBitmap.getPixel(100, 56)))
+
+        // 3. DesktopShadowSpec.NONE: draws no shadow pixels
+        composeRule.runOnIdle { activeSpec = DesktopShadowSpec.NONE }
+        composeRule.waitForIdle()
+        val noneBitmap = captureNodeBitmap(rootView, "desktop_shadow_canvas")
+        assertEquals("NONE shadow must leave offset side white (y=140)", Color.White, Color(noneBitmap.getPixel(100, 140)))
+        assertEquals("NONE shadow must leave opposite side white (y=56)", Color.White, Color(noneBitmap.getPixel(100, 56)))
+    }
+
+    @Test
+    fun desktopMenuBar_dropdownMenuZeroesSurfaceShadowElevationToAvoidDoubleShadow() {
+        val expectedMenuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.POLISHED.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.POLISHED),
+            isChamfer = LayoutPacks.POLISHED.look.card == CardStyle.CHAMFER,
+        )
+        assertTrue(
+            "POLISHED dropdownShadow must be enabled with positive blurRadius for this regression test",
+            expectedMenuBarChrome.dropdownShadow.enabled && expectedMenuBarChrome.dropdownShadow.blurRadius > 0.dp,
+        )
+        assertTrue(
+            "LookResolver dropdownShadowElevation token must stay positive for contract compatibility",
+            expectedMenuBarChrome.dropdownShadowElevation > 0.dp,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val menuItemNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+
+        // Walk up to the DropdownMenu popup root and verify no ancestor surface stacks non-zero shadowElevation
+        val ancestorShadowElevations = generateSequence(menuItemNode.layoutInfo) { it.parentInfo }
+            .flatMap { layoutInfo -> extractModifierShadowElevations(layoutInfo.getModifierInfo().map { it.modifier }).asSequence() }
+            .toList()
+        assertTrue(
+            "Desktop dropdown menu must zero surface shadowElevation when desktopShadow is attached, got $ancestorShadowElevations",
+            ancestorShadowElevations.none { it > 0f },
+        )
+    }
+
+    @Test
     fun macAquaTaskbar_fitsAllEightDockButtonsWithoutClippingAt1024DpAndShowsOverflowCuesWhenConstrained() {
         var containerWidth by mutableStateOf(1024.dp)
         val openFloaters = defaultDesktopFloaters().map { floater ->
@@ -5550,6 +5702,37 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = kotlin.math.round(bounds.left).toInt().coerceIn(0, fullBitmap.width - 1)
+        val top = kotlin.math.round(bounds.top).toInt().coerceIn(0, fullBitmap.height - 1)
+        val width = kotlin.math.round(bounds.width).toInt().coerceIn(1, fullBitmap.width - left)
+        val height = kotlin.math.round(bounds.height).toInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
     private fun readTextStyle(

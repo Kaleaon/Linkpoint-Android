@@ -30,6 +30,49 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 
 @Immutable
+internal data class ThemedInlineStatusBannerColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val contentColor: Color,
+)
+
+internal fun resolveThemedInlineStatusBannerColors(
+    tone: StatusBadgeTone,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+): ThemedInlineStatusBannerColors = when (tone) {
+    StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
+        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        borderColor = cs.error,
+        contentColor = cs.error,
+    )
+
+    StatusBadgeTone.WARNING -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = lp.warn,
+        contentColor = cs.onSurface,
+    )
+
+    StatusBadgeTone.POSITIVE -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = lp.ok,
+        contentColor = cs.onSurface,
+    )
+
+    StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        borderColor = cs.primary,
+        contentColor = cs.primary,
+    )
+
+    StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        contentColor = cs.onSurfaceVariant,
+    )
+}
+
+@Immutable
 internal data class ThemedInlineStatusBannerStyle(
     val role: ThemedSurfaceRole,
     val shape: Shape,
@@ -45,49 +88,23 @@ internal fun resolveThemedInlineStatusBannerStyle(
     colorScheme: ColorScheme,
     linkpointColors: LinkpointColors,
 ): ThemedInlineStatusBannerStyle {
-    val (containerColor, borderColor, contentColor) = when (tone) {
-        StatusBadgeTone.ERROR -> Triple(
-            colorScheme.subtleContainerTint(ContainerTone.ERROR),
-            colorScheme.error.copy(alpha = 0.6f),
-            colorScheme.error,
-        )
-
-        StatusBadgeTone.WARNING -> Triple(
-            colorScheme.surfaceContainerLow,
-            linkpointColors.warn.copy(alpha = 0.7f),
-            colorScheme.onSurface,
-        )
-
-        StatusBadgeTone.POSITIVE -> Triple(
-            colorScheme.surfaceContainerLow,
-            linkpointColors.ok.copy(alpha = 0.7f),
-            colorScheme.onSurface,
-        )
-
-        StatusBadgeTone.PRIMARY -> Triple(
-            colorScheme.subtleContainerTint(ContainerTone.PRIMARY),
-            colorScheme.primary.copy(alpha = 0.5f),
-            colorScheme.primary,
-        )
-
-        StatusBadgeTone.NEUTRAL -> Triple(
-            colorScheme.surfaceContainerLow,
-            colorScheme.outlineVariant,
-            colorScheme.onSurfaceVariant,
-        )
-    }
+    val colors = resolveThemedInlineStatusBannerColors(
+        tone = tone,
+        cs = colorScheme,
+        lp = linkpointColors,
+    )
     val iconTint = when (tone) {
         StatusBadgeTone.WARNING -> linkpointColors.warn
         StatusBadgeTone.POSITIVE -> linkpointColors.ok
-        else -> contentColor
+        else -> colors.contentColor
     }
     val isRuleCard = look.look.card == CardStyle.RULE
     return ThemedInlineStatusBannerStyle(
         role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
         shape = if (isRuleCard) look.cardShape else look.tileShape,
-        containerColor = containerColor,
-        borderColor = borderColor,
-        contentColor = contentColor,
+        containerColor = colors.containerColor,
+        borderColor = colors.borderColor,
+        contentColor = colors.contentColor,
         iconTint = iconTint,
     )
 }
