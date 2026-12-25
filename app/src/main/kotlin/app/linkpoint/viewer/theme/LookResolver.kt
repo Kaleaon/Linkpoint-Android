@@ -608,6 +608,12 @@ data class ResolvedDensityTokens(
             vertical = rowVerticalPadding,
         )
 
+    val microContentPadding: PaddingValues
+        get() = PaddingValues(microSpacing)
+
+    val compactContentPadding: PaddingValues
+        get() = PaddingValues(compactSpacing)
+
     val screenContentPadding: PaddingValues
         get() = PaddingValues(screenPadding)
 
