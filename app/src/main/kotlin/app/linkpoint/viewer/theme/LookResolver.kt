@@ -1059,24 +1059,26 @@ data class ResolvedLook(
     fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
     /**
-     * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], and
-     * an optional [containerColor] (composited over [cardContrastSurface] when translucent),
-     * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
-     * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
-     * When [clampOpaque] is `true` (default when [containerColor] is non-null), opaque borders
-     * that fall below `3.0:1` are also lightness-clamped.
+     * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], an
+     * optional [containerColor], and any [extraBackgrounds] (composited over [cardContrastSurface]
+     * when translucent), raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11
+     * (`>= 3.0:1`) unless [enforceContrast] is `false` (for WCAG-exempt disabled states) or
+     * [color] is transparent. When [clampOpaque] is `true` (default when [containerColor] or
+     * [extraBackgrounds] is provided), opaque borders that fall below `3.0:1` are also
+     * lightness-clamped.
      */
     fun resolveInteractiveBorderColor(
         color: Color,
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
-        clampOpaque: Boolean = containerColor != null,
+        extraBackgrounds: List<Color> = emptyList(),
+        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
     ): Color {
         if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
             return color
         }
-        val resolvedContainerBackground = containerColor
-            ?.takeIf {
+        fun normalizeExtraBackground(candidate: Color): Color? = candidate
+            .takeIf {
                 it != Color.Transparent &&
                     it != Color.Unspecified &&
                     it.alpha > 0f &&
@@ -1091,8 +1093,15 @@ data class ResolvedLook(
                     fill.copy(alpha = 1f)
                 }
             }
-        val backgrounds = if (resolvedContainerBackground != null) {
-            listOf(resolvedContainerBackground, cardContrastSurface, panelSurface)
+
+        val resolvedExtras = buildList {
+            containerColor?.let(::normalizeExtraBackground)?.let(::add)
+            for (bg in extraBackgrounds) {
+                normalizeExtraBackground(bg)?.let(::add)
+            }
+        }.distinct()
+        val backgrounds = if (resolvedExtras.isNotEmpty()) {
+            resolvedExtras + listOf(cardContrastSurface, panelSurface)
         } else {
             listOf(cardContrastSurface, panelSurface)
         }
@@ -1103,14 +1112,16 @@ data class ResolvedLook(
             clampOpaque = clampOpaque,
         )
         if (
-            resolvedContainerBackground != null &&
+            resolvedExtras.isNotEmpty() &&
             (clampOpaque || color.alpha < 1f) &&
             color.alpha > 0f &&
-            ColorContrast.compositedContrastRatio(resolved, resolvedContainerBackground) < ColorContrast.WCAG_AA_CHROME
+            resolvedExtras.any { bg ->
+                ColorContrast.compositedContrastRatio(resolved, bg) < ColorContrast.WCAG_AA_CHROME
+            }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
                 borderColor = color,
-                backgrounds = listOf(resolvedContainerBackground),
+                backgrounds = resolvedExtras,
                 minRatio = ColorContrast.WCAG_AA_CHROME,
                 clampOpaque = clampOpaque,
             )
@@ -1122,20 +1133,23 @@ data class ResolvedLook(
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
      * Active border colors are clamped to at least `3.0:1` against [cardContrastSurface],
-     * [panelSurface], and an optional [containerColor] unless [enforceContrast] is `false`.
+     * [panelSurface], an optional [containerColor], and any [extraBackgrounds] unless
+     * [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
         width: Dp = controlBorderWidth,
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
-        clampOpaque: Boolean = containerColor != null,
+        extraBackgrounds: List<Color> = emptyList(),
+        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
     ): BorderStroke = BorderStroke(
         width,
         resolveInteractiveBorderColor(
             color = color,
             enforceContrast = enforceContrast,
             containerColor = containerColor,
+            extraBackgrounds = extraBackgrounds,
             clampOpaque = clampOpaque,
         ),
     )
