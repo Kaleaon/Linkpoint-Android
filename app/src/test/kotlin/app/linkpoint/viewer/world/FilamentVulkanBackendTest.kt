@@ -1043,6 +1043,31 @@ class FilamentVulkanBackendTest {
                 message = "Native Crash (SIG6)",
             ),
         )
+        val issue4350Tombstone = """
+            SIGABRT
+            SI_QUEUEr
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition\12in createVkSurfaceKHR:682\12reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            ServiceThread
+            /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so
+            /apex/com.android.runtime/lib64/bionic/libc.so
+        """.trimIndent()
+        assertTrue(
+            "Issue #4350 createVkSurfaceKHR / vkCreateAndroidSurfaceKHR tombstone without libvulkan frame must classify as Vulkan crash",
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = issue4350Tombstone,
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "in createVkSurfaceKHR:682",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "vkCreateAndroidSurfaceKHR failed with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR",
+            ),
+        )
         assertTrue(
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "VulkanCommands::flush vkQueueSubmit failed",
@@ -1057,6 +1082,12 @@ class FilamentVulkanBackendTest {
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "SIGSEGV in /system/lib64/libhwui.so",
                 message = "Native Crash (SIG11)",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGABRT in /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so\n/vendor/lib64/egl/libGLES_mali.so",
+                message = "Native Crash (SIG6)",
             ),
         )
         assertFalse(
