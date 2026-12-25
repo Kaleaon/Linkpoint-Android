@@ -402,6 +402,8 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
+    <string name="more_performance_deck_label">パフォーマンスデッキ</string>
+    <string name="more_performance_deck_subtitle">DJアナウンス、チップジャー、ホストキュー、会場ストリーム</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
     <string name="more_section_social_and_grid">ソーシャルとグリッド</string>

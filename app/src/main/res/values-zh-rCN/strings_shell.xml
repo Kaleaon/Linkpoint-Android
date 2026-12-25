@@ -402,6 +402,8 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
+    <string name="more_performance_deck_label">演出控制台</string>
+    <string name="more_performance_deck_subtitle">DJ 播报、打赏罐、主持快捷语与场地音频流</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
     <string name="more_section_social_and_grid">社交与网格</string>

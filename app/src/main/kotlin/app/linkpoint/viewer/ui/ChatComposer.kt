@@ -68,6 +68,9 @@ internal fun Composer(
     leadingOverflowActions: List<AdaptiveActionItem> = emptyList(),
     replyTranslateEnabled: Boolean = false,
     onToggleReplyTranslate: (() -> Unit)? = null,
+    roleplayStripExpanded: Boolean = false,
+    onToggleRoleplayStrip: (() -> Unit)? = null,
+    roleplayStrip: (@Composable () -> Unit)? = null,
     smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
     onSend: (String) -> Unit,
@@ -251,6 +254,9 @@ internal fun Composer(
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
+                if (roleplayStripExpanded) {
+                    roleplayStrip?.invoke()
+                }
                 ChatComposerAssistStrip(
                     controller = composerAssist,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
@@ -268,6 +274,7 @@ internal fun Composer(
                 }
                 val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
+                val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
                     if (composerAssist.hasHistory && !composerAssist.isRecalling && text.isEmpty()) {
                         add(
@@ -315,6 +322,18 @@ internal fun Composer(
                                 iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
                                 testTag = "chat_composer_translate_toggle",
+                            ),
+                        )
+                    }
+                    if (onToggleRoleplayStrip != null) {
+                        add(
+                            AdaptiveActionItem(
+                                label = roleplayToggleLabel,
+                                icon = LinkpointIcons.System.EffectsSparkle,
+                                selected = roleplayStripExpanded,
+                                iconTint = if (roleplayStripExpanded) cs.primary else cs.onSurfaceVariant,
+                                onClick = onToggleRoleplayStrip,
+                                testTag = "chat_composer_roleplay_toggle",
                             ),
                         )
                     }
