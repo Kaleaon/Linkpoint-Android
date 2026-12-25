@@ -6777,11 +6777,14 @@ class ViewerHost(
                                 val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
                                 prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
                             }
-                            val drained = if (userInitiatedLogout) {
-                                outboundChatQueue.clear()
-                                emptyList()
-                            } else if (seenNonDisconnectedState) {
-                                outboundChatQueue.drainAll().map { it.clientId }
+                            // A reconnect can begin after the earlier supersession check.
+                            // Check again under the queue lock, so newly queued chat is not
+                            // removed by a delayed terminal-disconnect handler.
+                            val drained = if (userInitiatedLogout || seenNonDisconnectedState) {
+                                val terminalEntries = outboundChatQueue.drainAllIf {
+                                    session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()
+                                }
+                                if (userInitiatedLogout) emptyList() else terminalEntries.map { it.clientId }
                             } else {
                                 emptyList()
                             }
@@ -6853,16 +6856,22 @@ class ViewerHost(
                             }
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
-                                    clearSessionTransientState(userInitiated = false)
-                                } else {
+                                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                                        clearSessionTransientState(userInitiated = false, clearOutboundChat = false)
+                                    }
+                                } else if (session.state.value == ConnectionState.DISCONNECTED) {
                                     clearSessionNotifications()
                                 }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    if (seenNonDisconnectedState) {
-                                        clearSessionTransientState(userInitiated = false)
-                                    } else {
-                                        clearSessionNotifications()
+                                    // The terminal queue drain already ran; don't clear chat
+                                    // again during slower notification/account cleanup.
+                                    if (session.state.value == ConnectionState.DISCONNECTED) {
+                                        if (seenNonDisconnectedState) {
+                                            clearSessionTransientState(userInitiated = false, clearOutboundChat = false)
+                                        } else {
+                                            clearSessionNotifications()
+                                        }
                                     }
                                 }
                             }
@@ -10641,7 +10650,7 @@ class ViewerHost(
         }
     }
 
-    private fun clearSessionTransientState(userInitiated: Boolean) {
+    private fun clearSessionTransientState(userInitiated: Boolean, clearOutboundChat: Boolean = true) {
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
@@ -10658,7 +10667,7 @@ class ViewerHost(
             clearAuditLog = true,
         )
         mcpApprovalNotifications.cancelForSessionReset()
-        outboundChatQueue.clear()
+        if (clearOutboundChat) outboundChatQueue.clear()
         activeBeacon.value = null
         focusCameraTarget.value = null
         clearDiagnosticOverlays()
