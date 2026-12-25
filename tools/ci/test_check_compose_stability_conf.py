@@ -347,6 +347,164 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
             self.assertEqual(len(violations_listed), 1)
             self.assertIn("intentionally excluded class 'app.linkpoint.core.model.RegionInfo'", violations_listed[0])
 
+    def test_detects_nested_immutable_models_and_qualified_references(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "core/src/main/kotlin/app/linkpoint/core/scene/MediaPlayback.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.core.scene",
+                        "object ObjectMediaPlayback {",
+                        "    var internalCounter: Int = 0",
+                        "    data class MediaImplState(val url: String, val playing: Boolean)",
+                        "    sealed interface TapOutcome {",
+                        "        data object Ignore : TapOutcome",
+                        "        data class Focus(val face: Int) : TapOutcome",
+                        "    }",
+                        "    private data class HiddenState(val id: Int)",
+                        "    internal data class InternalState(val id: Int)",
+                        "}",
+                        "class Container {",
+                        "    data class DirectImportState(val label: String)",
+                        "    data class WildcardState(val code: Int)",
+                        "    data class AliasedState(val flag: Boolean)",
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(
+                root,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/MediaSheet.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import androidx.compose.runtime.Composable",
+                        "import app.linkpoint.core.scene.ObjectMediaPlayback",
+                        "import app.linkpoint.core.scene.Container as Box",
+                        "import app.linkpoint.core.scene.Container.DirectImportState",
+                        "import app.linkpoint.core.scene.Container.*",
+                        "@Composable",
+                        "fun MediaSheet(",
+                        "    mediaImpl: ObjectMediaPlayback.MediaImplState?,",
+                        "    outcome: ObjectMediaPlayback.TapOutcome,",
+                        "    direct: DirectImportState,",
+                        "    wildcard: WildcardState,",
+                        "    aliased: Box.AliasedState,",
+                        ") {}",
+                    ]
+                )
+                + "\n",
+            )
+            _write_file(root, "compose_stability.conf", "// empty\n")
+
+            violations, _ = check_compose_stability(root)
+            joined = "\n".join(violations)
+            self.assertIn(
+                "missing immutable :core data class 'app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState'",
+                joined,
+            )
+            self.assertIn(
+                "missing immutable :core sealed interface 'app.linkpoint.core.scene.ObjectMediaPlayback.TapOutcome'",
+                joined,
+            )
+            self.assertIn(
+                "missing immutable :core data class 'app.linkpoint.core.scene.Container.DirectImportState'",
+                joined,
+            )
+            self.assertIn(
+                "missing immutable :core data class 'app.linkpoint.core.scene.Container.WildcardState'",
+                joined,
+            )
+            self.assertIn(
+                "missing immutable :core data class 'app.linkpoint.core.scene.Container.AliasedState'",
+                joined,
+            )
+            self.assertNotIn("HiddenState", joined)
+            self.assertNotIn("InternalState", joined)
+
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "\n".join(
+                    [
+                        "app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState",
+                        "app.linkpoint.core.scene.ObjectMediaPlayback.TapOutcome",
+                        "app.linkpoint.core.scene.ObjectMediaPlayback.TapOutcome.*",
+                        "app.linkpoint.core.scene.Container.DirectImportState",
+                        "app.linkpoint.core.scene.Container.WildcardState",
+                        "app.linkpoint.core.scene.Container.AliasedState",
+                    ]
+                )
+                + "\n",
+            )
+            violations_after, stats = check_compose_stability(root)
+            self.assertEqual(violations_after, [])
+            self.assertEqual(stats["used_immutable_models"], 5)
+
+    def test_rejects_nested_unsound_models_if_listed_and_skips_when_omitted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "core/src/main/kotlin/app/linkpoint/core/scene/NestedUnsound.kt",
+                "\n".join(
+                    [
+                        "package app.linkpoint.core.scene",
+                        "object Holder {",
+                        "    data class MutableState(var playing: Boolean)",
+                        "    data class ArrayPayload(val bytes: ByteArray)",
+                        "    sealed interface BadNestedSealed {",
+                        "        data class Dirty(var flag: Boolean) : BadNestedSealed",
+                        "    }",
+                        "}",
+                    ]
+                )
+                + "\n",
+            )
+            consumer = {
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/HolderScreen.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import androidx.compose.runtime.Composable\n"
+                    "import app.linkpoint.core.scene.Holder\n"
+                    "@Composable fun HolderScreen(\n"
+                    "    s: Holder.MutableState,\n"
+                    "    p: Holder.ArrayPayload,\n"
+                    "    b: Holder.BadNestedSealed,\n"
+                    ") {}\n"
+                )
+            }
+
+            # Unsound nested models must not be required when omitted.
+            _write_file(root, "compose_stability.conf", "// empty\n")
+            violations_omitted, _ = check_compose_stability(root, consumer_sources=consumer)
+            self.assertEqual(violations_omitted, [])
+
+            # Listing unsound nested models must be rejected.
+            _write_file(
+                root,
+                "compose_stability.conf",
+                "\n".join(
+                    [
+                        "app.linkpoint.core.scene.Holder.MutableState",
+                        "app.linkpoint.core.scene.Holder.ArrayPayload",
+                        "app.linkpoint.core.scene.Holder.BadNestedSealed",
+                        "app.linkpoint.core.scene.Holder.BadNestedSealed.*",
+                    ]
+                )
+                + "\n",
+            )
+            violations_listed, _ = check_compose_stability(root, consumer_sources=consumer)
+            self.assertEqual(len(violations_listed), 4)
+            joined = "\n".join(violations_listed)
+            self.assertIn("app.linkpoint.core.scene.Holder.MutableState", joined)
+            self.assertIn("mutable 'var' property", joined)
+            self.assertIn("app.linkpoint.core.scene.Holder.ArrayPayload", joined)
+            self.assertIn("'ByteArray' property", joined)
+            self.assertIn("app.linkpoint.core.scene.Holder.BadNestedSealed", joined)
+
     def test_cli_main_and_live_repository_pass(self) -> None:
         stdout_buf = io.StringIO()
         stderr_buf = io.StringIO()
@@ -357,6 +515,8 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
 
         entries = {e for _, e in load_compose_stability_config(REPO_ROOT / "compose_stability.conf")}
         for key_model in (
+            "app.linkpoint.core.model.StarterOutfitEntry",
+            "app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState",
             "app.linkpoint.core.scene.Vec3",
             "app.linkpoint.core.scene.SimObject",
             "app.linkpoint.core.login.Grid",

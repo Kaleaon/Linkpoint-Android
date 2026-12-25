@@ -115,6 +115,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_source_invariants.py"
+    "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
@@ -697,6 +698,7 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
+./tools/ci/check_module_abi_guardrails.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
@@ -2302,6 +2304,7 @@ else
 end
 
 required_ci_tasks = %w[
+  :build-logic:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2493,6 +2496,7 @@ end
 
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
+  :build-logic:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
@@ -3874,6 +3878,15 @@ else
   unless check_runs.include?("exit 1")
     errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
   end
+  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
+    errors << "publish.yml (job check-changes): must query ci.yml runs with branch=main&status=success&per_page=100 so cancelled runs do not hide green runs"
+  end
+  if check_runs.include?("/commits?sha=")
+    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan; validate ancestry via /compare/ instead"
+  end
+  unless check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}")
+    errors << "publish.yml (job check-changes): must validate candidate ancestry against HEAD_SHA via /compare/${candidate_sha}...${HEAD_SHA}"
+  end
 end
 
 verify_full_job = publish_jobs["verify-full"]
@@ -3886,6 +3899,11 @@ else
   vf_if = verify_full_job["if"].to_s
   unless vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
     errors << "publish.yml (job verify-full): must gate on needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
+  end
+  vf_with = verify_full_job["with"].is_a?(Hash) ? verify_full_job["with"] : {}
+  expected_non_blocking = "${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}"
+  unless vf_with["instrumentation_non_blocking"].to_s.strip == expected_non_blocking
+    errors << "publish.yml (job verify-full): instrumentation_non_blocking must be #{expected_non_blocking.inspect} so schedule events require full blocking verification (got #{vf_with["instrumentation_non_blocking"].inspect})"
   end
 end
 
@@ -3912,6 +3930,9 @@ if verify_job.is_a?(Hash)
   verify_runs = verify_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
   unless verify_runs.include?("verify / Verify Gate")
     errors << "publish.yml (job verify): must validate required \"verify / Verify Gate\" job status for promoted ci.yml runs"
+  end
+  unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
+    errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
   end
 end
 

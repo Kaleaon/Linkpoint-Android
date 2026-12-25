@@ -1028,6 +1028,12 @@ class Prefs(
         const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
         const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
         const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
+        const val KEY_DEFAULT_CREATION_PERMS_OBJECTS = "default_creation_perms_objects"
+        const val KEY_DEFAULT_CREATION_PERMS_UPLOADS = "default_creation_perms_uploads"
+        const val KEY_DEFAULT_CREATION_PERMS_SCRIPTS = "default_creation_perms_scripts"
+        const val KEY_DEFAULT_CREATION_PERMS_NOTECARDS = "default_creation_perms_notecards"
+        const val KEY_DEFAULT_CREATION_PERMS_GESTURES = "default_creation_perms_gestures"
+        const val KEY_DEFAULT_CREATION_PERMS_WEARABLES = "default_creation_perms_wearables"
         const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
         const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
@@ -3761,6 +3767,7 @@ class Prefs(
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         val protectedFoldersKey = protectedFoldersStorageKey(gridKey, residentName)
         val vipFriendsKey = vipFriendsStorageKey(gridKey, residentName)
+        val lastLogoffKey = lastLogoffEpochSecStorageKey(gridKey, residentName)
         val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
         val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
         val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
@@ -3788,6 +3795,9 @@ class Prefs(
             }
             if (vipFriendsKey != null) {
                 remove(vipFriendsKey)
+            }
+            if (lastLogoffKey != null) {
+                remove(lastLogoffKey)
             }
             if (contactSetsKey != null) {
                 remove(contactSetsKey)
@@ -3901,6 +3911,14 @@ class Prefs(
         if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
         val scope = canonicalAccountScope(cleanGrid, cleanName)
         return "$KEY_VIP_FRIENDS_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun lastLogoffEpochSecStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     private fun outfitMetadataStorageKey(gridKey: String, residentName: String): String? {

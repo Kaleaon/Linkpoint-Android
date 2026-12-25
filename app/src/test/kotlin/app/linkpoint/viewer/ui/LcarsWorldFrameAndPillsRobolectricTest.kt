@@ -841,7 +841,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
-    fun resolveLcarsCompactHeightPolicy_suppressesRailOnlyForSeparatingTabletopPosture() {
+    fun resolveShellCompactHeightPolicy_suppressesRailOnlyForSeparatingTabletopPosture() {
         val wideNormal = ShellCompactHeightPolicy(
             isCompactHeight = false,
             useStartRail = true,
@@ -849,15 +849,16 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             collapseHeaderToSingleLine = false,
             mergeHeaderIntoRail = false,
         )
-        val wideCompact = ShellCompactHeightPolicy(
-            isCompactHeight = true,
-            useStartRail = true,
-            hideBottomBar = true,
-            collapseHeaderToSingleLine = false,
-            mergeHeaderIntoRail = true,
-        )
 
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, WindowPostureState.FLAT))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = WindowPostureState.FLAT,
+            ),
+        )
 
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -866,7 +867,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             occlusionType = FoldingFeature.OcclusionType.FULL,
             foldState = FoldingFeature.State.HALF_OPENED,
         )
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, bookPosture))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = bookPosture,
+            ),
+        )
 
         val nonSeparatingTabletop = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
@@ -875,7 +884,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             occlusionType = FoldingFeature.OcclusionType.NONE,
             foldState = FoldingFeature.State.FLAT,
         )
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, nonSeparatingTabletop))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = nonSeparatingTabletop,
+            ),
+        )
 
         for (occlusion in listOf(FoldingFeature.OcclusionType.FULL, FoldingFeature.OcclusionType.NONE)) {
             val tabletop = WindowPostureState(
@@ -885,13 +902,23 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 occlusionType = occlusion,
                 foldState = FoldingFeature.State.HALF_OPENED,
             )
-            val normalResolved = resolveLcarsCompactHeightPolicy(wideNormal, tabletop)
+            val normalResolved = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = tabletop,
+            )
             assertFalse("Tabletop ($occlusion) must disable start rail", normalResolved.useStartRail)
             assertFalse("Tabletop ($occlusion) must show bottom bar", normalResolved.hideBottomBar)
             assertFalse("Tabletop ($occlusion) normal height keeps full compact header", normalResolved.collapseHeaderToSingleLine)
             assertFalse("Tabletop ($occlusion) must not merge header into rail", normalResolved.mergeHeaderIntoRail)
 
-            val compactResolved = resolveLcarsCompactHeightPolicy(wideCompact, tabletop)
+            val compactResolved = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = true,
+                windowWidthDp = 840.dp,
+                posture = tabletop,
+            )
             assertFalse("Compact tabletop ($occlusion) must disable start rail", compactResolved.useStartRail)
             assertFalse("Compact tabletop ($occlusion) must show bottom bar", compactResolved.hideBottomBar)
             assertTrue("Compact tabletop ($occlusion) must collapse header to single line", compactResolved.collapseHeaderToSingleLine)
