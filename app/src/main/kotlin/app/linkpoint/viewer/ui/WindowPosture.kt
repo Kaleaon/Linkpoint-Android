@@ -510,18 +510,19 @@ internal fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (post
 /**
  * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
  *
- * Flat viewports and tabletop foldables switch to the wide rail at [WIDE_RAIL_MIN_WIDTH_DP]
- * (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]). Book-posture foldables below
- * [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact bottom navigation so the leading
- * split pane keeps the full left half beside the vertical hinge.
+ * Separating tabletop foldables (`posture.isTabletop`) always suppress the wide rail so vertical
+ * chrome never crosses the horizontal hinge. Flat viewports switch to the wide rail at
+ * [WIDE_RAIL_MIN_WIDTH_DP] (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]).
+ * Book-posture foldables below [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact
+ * bottom navigation so the leading split pane keeps the full left half beside the vertical hinge.
  */
 internal fun shouldUseWideNavChrome(
     availWidthDp: Float,
     posture: WindowPostureState,
-): Boolean = if (posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) {
-    false
-} else {
-    availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
+): Boolean = when {
+    posture.isTabletop -> false
+    posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP -> false
+    else -> availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
 }
 
 /**

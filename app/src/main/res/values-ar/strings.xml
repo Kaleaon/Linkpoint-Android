@@ -3801,8 +3801,10 @@
         <item quantity="many">نقل %1$d عنصرًا</item>
         <item quantity="other">نقل %1$d عنصر</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">تم النسخ</string>
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
+    <string name="inventory_bulk_past_linked">تم الربط</string>
     <string name="inventory_bulk_past_moved">متحرك</string>
     <string name="inventory_bulk_past_permissions">تم التحديث</string>
     <string name="inventory_bulk_past_restored">تمت الاستعادة</string>
@@ -3913,8 +3915,10 @@
         <item quantity="many">مشاركة %1$d عنصرًا</item>
         <item quantity="other">مشاركة %1$d عنصر</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">جارٍ النسخ</string>
     <string name="inventory_bulk_verb_deleting">الانتقال إلى تراش</string>
     <string name="inventory_bulk_verb_detaching">الفصل</string>
+    <string name="inventory_bulk_verb_linking">جارٍ الربط</string>
     <string name="inventory_bulk_verb_moving">التحرك</string>
     <string name="inventory_bulk_verb_permissions">جارٍ تحديث الأذونات</string>
     <string name="inventory_bulk_verb_purging">جارٍ الحذف النهائي</string>

@@ -3567,8 +3567,10 @@
         <item quantity="many">Mover itens %1$d</item>
         <item quantity="other">Mover itens %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Excluídos permanentemente</string>
     <string name="inventory_bulk_past_detached">Desanexado.</string>
+    <string name="inventory_bulk_past_linked">Vinculado</string>
     <string name="inventory_bulk_past_moved">Movido.</string>
     <string name="inventory_bulk_past_permissions">Atualizados</string>
     <string name="inventory_bulk_past_restored">Restaurados</string>
@@ -3652,8 +3654,10 @@
         <item quantity="many">Compartilhar itens %1$d</item>
         <item quantity="other">Compartilhar itens %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudando para o Lixo</string>
     <string name="inventory_bulk_verb_detaching">Desanexando.</string>
+    <string name="inventory_bulk_verb_linking">Vinculando</string>
     <string name="inventory_bulk_verb_moving">Movendo.</string>
     <string name="inventory_bulk_verb_permissions">Atualizando permissões</string>
     <string name="inventory_bulk_verb_purging">Excluindo permanentemente</string>

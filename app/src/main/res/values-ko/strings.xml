@@ -3411,8 +3411,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
+    <string name="inventory_bulk_past_linked">링크됨</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
     <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
@@ -3478,8 +3480,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">%1$d 항목 공유</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">복사 중</string>
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
+    <string name="inventory_bulk_verb_linking">링크 생성 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
     <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>

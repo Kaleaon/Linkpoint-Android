@@ -3489,8 +3489,10 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
+    <string name="inventory_bulk_past_linked">Verknüpft</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
     <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
@@ -3565,8 +3567,10 @@
         <item quantity="one">Anteil %1$d-Position</item>
         <item quantity="other">Aktien %1$d-Positionen</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
+    <string name="inventory_bulk_verb_linking">Verknüpfen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
     <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>

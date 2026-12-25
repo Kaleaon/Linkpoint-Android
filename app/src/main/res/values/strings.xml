@@ -3522,8 +3522,10 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
+    <string name="inventory_bulk_past_linked">Linked</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_permissions">Updated</string>
     <string name="inventory_bulk_past_restored">Restored</string>
@@ -3598,8 +3600,10 @@
         <item quantity="one">Share %1$d item</item>
         <item quantity="other">Share %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copying</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
+    <string name="inventory_bulk_verb_linking">Linking</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_permissions">Updating permissions</string>
     <string name="inventory_bulk_verb_purging">Deleting permanently</string>
@@ -12371,6 +12375,24 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
     <string name="world_build_copy_to_inventory_cd">Copy item to inventory</string>
+    <string name="world_build_default_perms_category_gestures">Gestures</string>
+    <string name="world_build_default_perms_category_notecards">Notecards</string>
+    <string name="world_build_default_perms_category_objects">Objects</string>
+    <string name="world_build_default_perms_category_scripts">Scripts</string>
+    <string name="world_build_default_perms_category_uploads">Uploads</string>
+    <string name="world_build_default_perms_category_wearables">Wearables</string>
+    <string name="world_build_default_perms_chip">Default Permissions</string>
+    <string name="world_build_default_perms_copy">Copy</string>
+    <string name="world_build_default_perms_everyone_copy">Allow everyone to copy</string>
+    <string name="world_build_default_perms_modify">Modify</string>
+    <string name="world_build_default_perms_next_owner_rule">Next owner must keep at least Copy or Transfer.</string>
+    <string name="world_build_default_perms_reset">Reset</string>
+    <string name="world_build_default_perms_saved_status">Saved default creation permissions</string>
+    <string name="world_build_default_perms_section_next_owner">Next Owner</string>
+    <string name="world_build_default_perms_section_sharing">Sharing</string>
+    <string name="world_build_default_perms_share_group">Share with group</string>
+    <string name="world_build_default_perms_title">Default Creation Permissions</string>
+    <string name="world_build_default_perms_transfer">Transfer</string>
     <string name="world_build_edit_kind_features">Features</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Object flags</string>

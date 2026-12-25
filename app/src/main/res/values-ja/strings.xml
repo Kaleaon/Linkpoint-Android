@@ -3411,8 +3411,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d アイテムの移動</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">コピー済み</string>
     <string name="inventory_bulk_past_deleted">完全に削除しました</string>
     <string name="inventory_bulk_past_detached">デタッチ</string>
+    <string name="inventory_bulk_past_linked">リンク済み</string>
     <string name="inventory_bulk_past_moved">移動する</string>
     <string name="inventory_bulk_past_permissions">更新済み</string>
     <string name="inventory_bulk_past_restored">復元しました</string>
@@ -3478,8 +3480,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">%1$d アイテムをシェアする</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">コピー中</string>
     <string name="inventory_bulk_verb_deleting">ゴミ箱に移動</string>
     <string name="inventory_bulk_verb_detaching">デタッチング</string>
+    <string name="inventory_bulk_verb_linking">リンク作成中</string>
     <string name="inventory_bulk_verb_moving">交通アクセス</string>
     <string name="inventory_bulk_verb_permissions">権限を更新中</string>
     <string name="inventory_bulk_verb_purging">完全に削除中</string>
