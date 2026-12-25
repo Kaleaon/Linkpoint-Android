@@ -385,7 +385,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
 
-                val attachmentsToRestore = ArrayList<Pair<InventoryItem, TryOnAttachmentRecord>>()
+                val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
                 for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
                     if (itemId in currentAttachments) continue
                     val invItem = inv.findItem(itemId)
@@ -398,21 +398,22 @@ internal class ViewerSessionShapeAppearanceHandler(
                         )
                         continue
                     }
+                    val sanitizedPt = baseRec.pointId.coerceAtLeast(0) and 0x7F
                     val gate = attachmentRlvaGate.canAttachInventoryItem(
                         itemId = invItem.id,
                         targetId = itemId,
-                        attachmentPt = baseRec.pointId,
+                        attachmentPt = sanitizedPt,
                         add = true,
                     )
                     if (gate is AttachmentRlvaGate.Decision.Blocked) {
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = baseRec.pointLabel,
                             reason = gate.reason,
-                            pointId = baseRec.pointId,
+                            pointId = sanitizedPt,
                         )
                         continue
                     }
-                    attachmentsToRestore += (invItem to baseRec)
+                    attachmentsToRestore += (invItem to sanitizedPt)
                 }
 
                 // 2. Reconcile wearables & BoM layer order per slot, respecting RLVa outfit locks.
@@ -541,10 +542,17 @@ internal class ViewerSessionShapeAppearanceHandler(
                             }
 
                             if (attachmentsToRestore.isNotEmpty()) {
-                                val items = attachmentsToRestore.map { it.first }
-                                for ((item, baseRec) in attachmentsToRestore) {
-                                    if (baseRec.pointId > 0) {
-                                        wornAttachmentTracker.recordFallback(inv.linkTargetId(item), baseRec.pointId)
+                                val items = ArrayList<InventoryItem>(attachmentsToRestore.size)
+                                val attachmentPointByItemId = LinkedHashMap<UUID, Int>(attachmentsToRestore.size)
+                                for ((item, sanitizedPt) in attachmentsToRestore) {
+                                    items += item
+                                    val targetId = inv.linkTargetId(item)
+                                    attachmentPointByItemId[targetId] = sanitizedPt
+                                    if (item.id != targetId) {
+                                        attachmentPointByItemId[item.id] = sanitizedPt
+                                    }
+                                    if (sanitizedPt > 0) {
+                                        wornAttachmentTracker.recordFallback(targetId, sanitizedPt)
                                     }
                                 }
                                 restoredAttachmentItems += items
@@ -552,6 +560,7 @@ internal class ViewerSessionShapeAppearanceHandler(
                                     items,
                                     inv,
                                     recordOptimisticCofAdds = true,
+                                    attachmentPointByItemId = attachmentPointByItemId,
                                 )
                             }
                         },
