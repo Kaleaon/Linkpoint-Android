@@ -21,6 +21,7 @@ class LayoutPackStateController(
     initialViewport: LpViewport = DEFAULT_PHONE_VIEWPORT,
 ) {
     private val lock = Any()
+    private var hasUnpersistedChanges = false
 
     private val _layoutState = MutableStateFlow(
         switcher.loadForPack(
@@ -58,6 +59,7 @@ class LayoutPackStateController(
         )
         val persisted = switcher.mergeSave(storedWithCurrent, outcome.state)
         saveOverrides(persisted)
+        hasUnpersistedChanges = false
         _shadedPanels.value = _shadedPanels.value.filterNotTo(mutableSetOf()) {
             LpLayoutModel.isSecondaryInventoryPanelId(it)
         }
@@ -66,18 +68,43 @@ class LayoutPackStateController(
     }
 
     /**
-     * Applies [transform] to the active [LpLayoutState] and persists the result via
-     * [LpLayoutPackSwitcher.mergeSave] without clobbering other packs' stored overrides.
+     * Applies [transform] to the active [LpLayoutState]. When [persist] is true, persists the
+     * result via [LpLayoutPackSwitcher.mergeSave] without clobbering other packs' stored overrides;
+     * when [persist] is false, updates [layoutState] in memory only and marks the state dirty for a
+     * later [commitLayoutState] call.
      */
-    fun updateState(transform: (LpLayoutState) -> LpLayoutState): LpLayoutState = synchronized(lock) {
+    fun updateState(
+        persist: Boolean = true,
+        transform: (LpLayoutState) -> LpLayoutState,
+    ): LpLayoutState = synchronized(lock) {
         val current = _layoutState.value
         val updated = transform(current)
         if (updated != current) {
-            val persisted = switcher.mergeSave(loadOverrides(), updated)
-            saveOverrides(persisted)
             _layoutState.value = updated
+            if (persist) {
+                persistLocked(updated)
+            } else {
+                hasUnpersistedChanges = true
+            }
+        } else if (persist && hasUnpersistedChanges) {
+            persistLocked(current)
         }
         updated
+    }
+
+    /**
+     * Persists any pending transient layout state changes via [LpLayoutPackSwitcher.mergeSave]
+     * without clobbering other packs' stored overrides. No-op when no unpersisted changes exist.
+     */
+    fun commitLayoutState() = synchronized(lock) {
+        if (!hasUnpersistedChanges) return@synchronized
+        persistLocked(_layoutState.value)
+    }
+
+    private fun persistLocked(state: LpLayoutState) {
+        val persisted = switcher.mergeSave(loadOverrides(), state)
+        saveOverrides(persisted)
+        hasUnpersistedChanges = false
     }
 
     /**
@@ -119,8 +146,7 @@ class LayoutPackStateController(
         }
         val updated = current.copy(viewport = normalized, panels = reclampedPanels)
         if (rectsChanged) {
-            val persisted = switcher.mergeSave(loadOverrides(), updated)
-            saveOverrides(persisted)
+            persistLocked(updated)
         }
         _layoutState.value = updated
         updated
@@ -131,12 +157,16 @@ class LayoutPackStateController(
      * enforcing minimum floater dimensions ([MIN_FLOATER_WIDTH_DP] x [MIN_FLOATER_HEIGHT_DP]) and
      * clamping within the live viewport via [LpLayoutModel.clampFloatRect]. Also raises the panel
      * to the top of the z-order stack when newly floated or opened.
+     *
+     * Pass `persist = false` during continuous drag/resize gestures and invoke [commitLayoutState]
+     * when the gesture finishes or cancels.
      */
     fun floatPanel(
         panelId: String,
         rect: LpRect? = null,
+        persist: Boolean = true,
         headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
-    ): LpLayoutState = updateState { state ->
+    ): LpLayoutState = updateState(persist = persist) { state ->
         val panelDef = LpLayoutModel.def(panelId) ?: return@updateState state
         if (!panelDef.canFloat || panelDef.id == "world_3d") return@updateState state
         val current = state.panels[panelId]
@@ -298,6 +328,7 @@ class LayoutPackStateController(
         )
         val persisted = switcher.mergeSave(loadOverrides(), updated)
         saveOverrides(persisted)
+        hasUnpersistedChanges = false
         _layoutState.value = updated
     }
 
@@ -330,6 +361,7 @@ class LayoutPackStateController(
             viewport = current.viewport,
             currentPaletteKey = paletteKey,
         )
+        hasUnpersistedChanges = false
         _shadedPanels.value = emptySet()
         _layoutState.value = reloaded
         reloaded

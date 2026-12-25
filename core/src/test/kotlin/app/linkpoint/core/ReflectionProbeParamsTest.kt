@@ -4,6 +4,8 @@ import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
@@ -332,5 +334,136 @@ class ReflectionProbeParamsTest {
         assertEquals(102L, active?.localId)
         active = ReflectionProbeEvaluator.findEnclosingProbe(scene, 20.30f, 0f, 3f, includeMirrors = false, previousProbeLocalId = active?.localId, hysteresisMeters = margin)
         assertNull(active)
+    }
+
+    @Test fun selectActiveProbesPrioritizesCameraProbeWithHysteresisAndFillsUpToFourVisibleProbes() {
+        val scene = SceneStore()
+        // Camera at (5, 0, 3) looking toward +X.
+        val roomA = SimObject(
+            localId = 201L,
+            position = Vec3(5f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.1f, isBox = true),
+        )
+        val roomB = SimObject(
+            localId = 202L,
+            position = Vec3(15f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true),
+        )
+        val roomC = SimObject(
+            localId = 203L,
+            position = Vec3(26f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.3f, isBox = true),
+        )
+        val roomD = SimObject(
+            localId = 204L,
+            position = Vec3(38f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.4f, isBox = true),
+        )
+        val roomE = SimObject(
+            localId = 205L,
+            position = Vec3(50f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.5f, isBox = true),
+        )
+        // Behind camera (-X) -> frustum culled.
+        val behindRoom = SimObject(
+            localId = 206L,
+            position = Vec3(-20f, 0f, 3f),
+            scale = Vec3(8f, 8f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.1f, isBox = true),
+        )
+        // Mirror probe in front -> must be excluded.
+        val mirrorProbe = SimObject(
+            localId = 207L,
+            position = Vec3(12f, 0f, 3f),
+            scale = Vec3(4f, 4f, 4f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0f, isBox = true, isMirror = true),
+        )
+        for (o in listOf(roomA, roomB, roomC, roomD, roomE, behindRoom, mirrorProbe)) {
+            scene.putForTest(o)
+        }
+
+        val culler = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(5f, 0f, 3f),
+                center = Vec3(20f, 0f, 3f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 16f / 9f,
+            near = 0.1f,
+            far = 128f,
+        )
+
+        val selected = ReflectionProbeEvaluator.selectActiveProbes(
+            scene = scene,
+            camX = 5f,
+            camY = 0f,
+            camZ = 3f,
+            culler = culler,
+            maxDistanceMeters = 128f,
+            previousCameraProbeLocalId = null,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+            maxCount = 4,
+        )
+        assertEquals(listOf(201L, 202L, 203L, 204L), selected.map { it.localId })
+
+        // Doorway hysteresis: stepping 0.15m into Room B keeps Room A in slot 0 and Room B in slot 1.
+        val hysteresisSelected = ReflectionProbeEvaluator.selectActiveProbes(
+            scene = scene,
+            camX = 10.15f,
+            camY = 0f,
+            camZ = 3f,
+            culler = culler,
+            maxDistanceMeters = 128f,
+            previousCameraProbeLocalId = 201L,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+            maxCount = 4,
+        )
+        assertEquals(201L, hysteresisSelected.first().localId)
+        assertTrue(202L in hysteresisSelected.map { it.localId })
+    }
+
+    @Test fun findEnclosingProbeAmongResolvesSmallestEnclosingBoxProbe() {
+        val scene = SceneStore()
+        val largeRoom = SimObject(
+            localId = 301L,
+            position = Vec3(10f, 0f, 3f),
+            scale = Vec3(20f, 20f, 8f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = true),
+        )
+        val nestedAlcove = SimObject(
+            localId = 302L,
+            position = Vec3(10f, 0f, 3f),
+            scale = Vec3(4f, 4f, 4f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.1f, isBox = true),
+        )
+        val tinySphere = SimObject(
+            localId = 303L,
+            position = Vec3(10f, 0f, 3f),
+            scale = Vec3(2f, 2f, 2f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.0f, isBox = false),
+        )
+        for (o in listOf(largeRoom, nestedAlcove, tinySphere)) scene.putForTest(o)
+        val candidates = listOf(largeRoom, nestedAlcove, tinySphere)
+
+        // boxOnly = true ignores tinySphere and picks nestedAlcove (smaller than largeRoom).
+        assertEquals(
+            302L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, 10f, 0f, 3f, candidates, boxOnly = true)?.localId,
+        )
+        // Inside largeRoom but outside nestedAlcove -> picks largeRoom.
+        assertEquals(
+            301L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, 17f, 0f, 3f, candidates, boxOnly = true)?.localId,
+        )
+        // Outdoors -> null.
+        assertNull(
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, 50f, 0f, 3f, candidates, boxOnly = true),
+        )
     }
 }

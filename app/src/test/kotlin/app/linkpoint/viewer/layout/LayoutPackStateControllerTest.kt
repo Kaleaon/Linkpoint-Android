@@ -517,4 +517,157 @@ class LayoutPackStateControllerTest {
             controller.layoutState.value.panels["inventory"]?.floatRectDp,
         )
     }
+
+    @Test
+    fun transientFloatPanelUpdatesInMemoryWithoutPersistingUntilCommit() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        var loadCount = 0
+        var saveCount = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = {
+                loadCount += 1
+                prefs.layoutPackOverrides
+            },
+            saveOverrides = {
+                saveCount += 1
+                prefs.layoutPackOverrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        // Establish initial floated panel on the persisted path, then reset counters.
+        controller.floatPanel("friends", LpRect(40, 40, 320, 260))
+        loadCount = 0
+        saveCount = 0
+
+        // Repeated transient updates modify layoutState in memory with zero persistence I/O.
+        for (step in 1..10) {
+            val expected = LpRect(40 + step * 5, 40 + step * 3, 320 + step * 2, 260 + step)
+            controller.floatPanel("friends", expected, persist = false)
+            assertEquals(expected, controller.layoutState.value.panels["friends"]?.floatRectDp)
+            assertEquals("Transient floatPanel must not read overrides", 0, loadCount)
+            assertEquals("Transient floatPanel must not write overrides", 0, saveCount)
+        }
+
+        // Clamping and minimum-size rules still apply on transient steps without persistence I/O.
+        controller.floatPanel("friends", LpRect(1400, 880, 100, 40), persist = false)
+        val finalClamped = LpRect(
+            xDp = 1440 - LayoutPackStateController.MIN_FLOATER_WIDTH_DP,
+            yDp = 900 - LayoutPackStateController.MIN_FLOATER_HEIGHT_DP,
+            widthDp = LayoutPackStateController.MIN_FLOATER_WIDTH_DP,
+            heightDp = LayoutPackStateController.MIN_FLOATER_HEIGHT_DP,
+        )
+        assertEquals(finalClamped, controller.layoutState.value.panels["friends"]?.floatRectDp)
+        assertEquals(0, loadCount)
+        assertEquals(0, saveCount)
+
+        // commitLayoutState persists once with the final rectangle.
+        controller.commitLayoutState()
+        assertEquals(1, loadCount)
+        assertEquals(1, saveCount)
+
+        // Subsequent commitLayoutState when clean is a no-op.
+        controller.commitLayoutState()
+        assertEquals(1, loadCount)
+        assertEquals(1, saveCount)
+
+        // Restarting from Prefs restores the committed final rectangle.
+        val restarted = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = { Prefs(sp).layoutPackOverrides = it },
+            initialViewport = LpViewport(1440, 900),
+        )
+        assertEquals(finalClamped, restarted.layoutState.value.panels["friends"]?.floatRectDp)
+    }
+
+    @Test
+    fun commitLayoutStateIsNoOpWhenCleanAndClearedBySwitchPackReloadViewportAndPersistedUpdate() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        var loadCount = 0
+        var saveCount = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = {
+                loadCount += 1
+                prefs.layoutPackOverrides
+            },
+            saveOverrides = {
+                saveCount += 1
+                prefs.layoutPackOverrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        // Clean commit is a no-op.
+        loadCount = 0
+        saveCount = 0
+        controller.commitLayoutState()
+        assertEquals(0, loadCount)
+        assertEquals(0, saveCount)
+
+        // Establish a persisted lcars override so we can verify other packs are never clobbered.
+        controller.switchPack("lcars", "ink")
+        controller.floatPanel("map", LpRect(150, 90, 420, 320))
+        controller.switchPack("polished", "ink")
+
+        // Dirty transient edit in polished, then switchPack to lcars: polished's edit persists safely.
+        val polishedTransientRect = LpRect(220, 140, 340, 280)
+        controller.floatPanel("friends", polishedTransientRect, persist = false)
+        controller.switchPack("lcars", "ink")
+        assertEquals(LpRect(150, 90, 420, 320), controller.layoutState.value.panels["map"]?.floatRectDp)
+
+        // Dirty flag was cleared by switchPack, so commitLayoutState is a no-op.
+        loadCount = 0
+        saveCount = 0
+        controller.commitLayoutState()
+        assertEquals(0, loadCount)
+        assertEquals(0, saveCount)
+
+        // Switching back to polished confirms its dirty transient rect was preserved without clobbering lcars.
+        controller.switchPack("polished", "ink")
+        assertEquals(polishedTransientRect, controller.layoutState.value.panels["friends"]?.floatRectDp)
+
+        // Dirty transient edit followed by reloadFromStore discards transient edit and clears dirty flag.
+        controller.floatPanel("friends", LpRect(500, 300, 340, 280), persist = false)
+        controller.reloadFromStore("polished", "ink")
+        assertEquals(polishedTransientRect, controller.layoutState.value.panels["friends"]?.floatRectDp)
+        loadCount = 0
+        saveCount = 0
+        controller.commitLayoutState()
+        assertEquals(0, loadCount)
+        assertEquals(0, saveCount)
+
+        // Dirty transient edit followed by viewport shrink that re-clamps clears dirty flag.
+        controller.floatPanel("friends", LpRect(1050, 580, 340, 280), persist = false)
+        controller.updateViewport(LpViewport(1000, 600))
+        val clampedByViewport = controller.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue(clampedByViewport.xDp + clampedByViewport.widthDp <= 1000)
+        assertTrue(clampedByViewport.yDp + clampedByViewport.heightDp <= 600)
+        loadCount = 0
+        saveCount = 0
+        controller.commitLayoutState()
+        assertEquals(0, loadCount)
+        assertEquals(0, saveCount)
+
+        // Dirty transient edit followed by a persisted updateState (even a no-op focus) flushes and clears dirty flag.
+        val beforeFocusRect = LpRect(100, 100, 340, 280)
+        controller.floatPanel("friends", beforeFocusRect, persist = false)
+        loadCount = 0
+        saveCount = 0
+        controller.focusPanel("friends")
+        assertEquals(1, saveCount)
+        controller.commitLayoutState()
+        assertEquals(1, saveCount)
+        assertEquals(
+            "100",
+            Prefs(sp).layoutPackOverrides["layout.pack.polished.panel.friends.floatXdp"],
+        )
+    }
 }

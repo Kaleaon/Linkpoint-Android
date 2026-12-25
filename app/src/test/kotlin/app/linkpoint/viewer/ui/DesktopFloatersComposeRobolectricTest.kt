@@ -1,18 +1,36 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -267,9 +285,7 @@ class DesktopFloatersComposeRobolectricTest {
 
     @Test
     fun draggingShadedTallFloaterIntoLowerWorkspaceWorksAndUnshadeReclampsIntoViewport() {
-        for (panelId in CANONICAL_FLOATER_IDS) {
-            host.closeLayoutPanel(panelId)
-        }
+        closeAllCanonicalFloaters()
         // Place 440dp tall inventory floater right at the unshaded vertical ceiling (900 - 440 = 460).
         host.floatLayoutPanel("inventory", LpRect(xDp = 100, yDp = 460, widthDp = 420, heightDp = 440))
 
@@ -333,6 +349,455 @@ class DesktopFloatersComposeRobolectricTest {
             "Unshaded floater bottom (${unshadedBounds.bottom}) must fit within ${DESKTOP_HEIGHT_DP}dp",
             unshadedBounds.bottom.value <= DESKTOP_HEIGHT_DP + 0.5f,
         )
+    }
+
+    @Test
+    fun minimiseAndRestorePreservesSaveableStateAndScrollPositionWhileDisposingBody() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 80, yDp = 80, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        StatefulTestFloaterBody(
+                            panelId = panelId,
+                            activeCompositions = activeCompositions,
+                            latestListStates = latestListStates,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, activeCompositions["teleport"])
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("Ahern/128/128/25")
+        val _ = composeRule.onNodeWithTag("stateful_list_teleport").performScrollToIndex(15)
+        composeRule.waitForIdle()
+
+        val scrolledIndexBeforeMinimise = requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex
+        assertTrue("Expected list to scroll before minimise", scrolledIndexBeforeMinimise >= 10)
+
+        val _ = composeRule.onNodeWithTag("floater_minimise_teleport").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+        assertEquals("Minimised floater body must be disposed", 0, activeCompositions["teleport"])
+
+        val _ = composeRule.onNodeWithTag("desktop_restore_teleport").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, activeCompositions["teleport"])
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("Ahern/128/128/25")
+        assertEquals(
+            "Restored floater must preserve LazyListState scroll index",
+            scrolledIndexBeforeMinimise,
+            requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex,
+        )
+    }
+
+    @Test
+    fun shadeAndUnshadePreservesSaveableStateAndScrollPositionWhileDisposingBody() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("search", LpRect(xDp = 120, yDp = 80, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        StatefulTestFloaterBody(
+                            panelId = panelId,
+                            activeCompositions = activeCompositions,
+                            latestListStates = latestListStates,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("stateful_input_search").performTextInput("vintage sandbox")
+        val _ = composeRule.onNodeWithTag("stateful_list_search").performScrollToIndex(12)
+        composeRule.waitForIdle()
+
+        val scrolledIndexBeforeShade = requireNotNull(latestListStates["search"]).firstVisibleItemIndex
+        assertTrue("Expected list to scroll before shade", scrolledIndexBeforeShade >= 8)
+
+        val _ = composeRule.onNodeWithTag("floater_shade_search").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("floater_body_search").assertDoesNotExist()
+        assertEquals("Shaded floater body must be disposed", 0, activeCompositions["search"])
+
+        val _ = composeRule.onNodeWithTag("floater_shade_search").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_body_search").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stateful_input_search").assertTextEquals("vintage sandbox")
+        assertEquals(
+            "Unshaded floater must preserve LazyListState scroll index",
+            scrolledIndexBeforeShade,
+            requireNotNull(latestListStates["search"]).firstVisibleItemIndex,
+        )
+    }
+
+    @Test
+    fun zenModeTogglePreservesSaveableStateAndScrollPositionAcrossOpenFloaters() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+        host.floatLayoutPanel("search", LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        StatefulTestFloaterBody(
+                            panelId = panelId,
+                            activeCompositions = activeCompositions,
+                            latestListStates = latestListStates,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("Morris/64/64/30")
+        val _ = composeRule.onNodeWithTag("stateful_list_teleport").performScrollToIndex(14)
+        composeRule.onNodeWithTag("stateful_input_search").performTextInput("music clubs")
+        val _ = composeRule.onNodeWithTag("stateful_list_search").performScrollToIndex(10)
+        composeRule.waitForIdle()
+
+        val teleportIndexBeforeZen = requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex
+        val searchIndexBeforeZen = requireNotNull(latestListStates["search"]).firstVisibleItemIndex
+
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.updateState { LpLayoutModel.setZen(it, true) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_search").assertDoesNotExist()
+        assertEquals(0, activeCompositions["teleport"])
+        assertEquals(0, activeCompositions["search"])
+
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.updateState { LpLayoutModel.setZen(it, false) }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("Morris/64/64/30")
+        val _ = composeRule.onNodeWithTag("stateful_input_search").assertTextEquals("music clubs")
+        assertEquals(teleportIndexBeforeZen, requireNotNull(latestListStates["teleport"]).firstVisibleItemIndex)
+        assertEquals(searchIndexBeforeZen, requireNotNull(latestListStates["search"]).firstVisibleItemIndex)
+    }
+
+    @Test
+    fun closingFloaterViaFrameTaskbarOrWhileMinimisedClearsSavedStateOnReopen() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+        host.floatLayoutPanel("search", LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        StatefulTestFloaterBody(
+                            panelId = panelId,
+                            activeCompositions = activeCompositions,
+                            latestListStates = latestListStates,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Close via FloaterWindowFrame close button -> reopen starts fresh.
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("closed-via-frame")
+        val _ = composeRule.onNodeWithTag("floater_close_teleport").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("")
+
+        // 2. Close while minimized -> reopen starts fresh.
+        composeRule.onNodeWithTag("stateful_input_teleport").performTextInput("closed-while-minimised")
+        val _ = composeRule.onNodeWithTag("floater_minimise_teleport").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            host.closeLayoutPanel("teleport")
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("teleport", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stateful_input_teleport").assertTextEquals("")
+
+        // 3. Close via DesktopChrome taskbar toggle -> reopen starts fresh.
+        composeRule.onNodeWithTag("stateful_input_search").performTextInput("closed-via-taskbar")
+        composeRule.runOnIdle {
+            toggleDesktopFloaterInWorkspace(
+                floaterId = "search",
+                host = host,
+                isDesktopFloatersMode = true,
+                onPinWorldDestination = {},
+                onSelectDestination = {},
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_search").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("search", LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stateful_input_search").assertTextEquals("")
+    }
+
+    @Test
+    fun secondaryInventoryFloatersPreserveAndClearStateIndependentlyAndOnCloseAll() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("inventory", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+        val secondaryId = requireNotNull(host.openNewInventoryWindow())
+        assertEquals("inventory#2", secondaryId)
+        host.floatLayoutPanel(secondaryId, LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+
+        val activeCompositions = mutableMapOf<String, Int>()
+        val latestListStates = mutableMapOf<String, LazyListState>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        StatefulTestFloaterBody(
+                            panelId = panelId,
+                            activeCompositions = activeCompositions,
+                            latestListStates = latestListStates,
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("stateful_input_inventory").performTextInput("primary-filter")
+        composeRule.onNodeWithTag("stateful_input_$secondaryId").performTextInput("secondary-filter")
+        composeRule.waitForIdle()
+
+        // Minimize and restore secondary inventory window independently.
+        val _ = composeRule.onNodeWithTag("floater_minimise_$secondaryId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_restore_$secondaryId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("stateful_input_inventory").assertTextEquals("primary-filter")
+        val _ = composeRule.onNodeWithTag("stateful_input_$secondaryId").assertTextEquals("secondary-filter")
+
+        // Close secondary inventory window -> primary keeps state, reopened secondary starts fresh.
+        val _ = composeRule.onNodeWithTag("floater_close_$secondaryId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("stateful_input_inventory").assertTextEquals("primary-filter")
+        composeRule.runOnIdle {
+            val reopened = requireNotNull(host.openNewInventoryWindow())
+            assertEquals("inventory#2", reopened)
+            host.floatLayoutPanel(reopened, LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stateful_input_$secondaryId").assertTextEquals("")
+
+        // Close all inventory windows -> both primary and secondary clear saved state.
+        composeRule.onNodeWithTag("stateful_input_$secondaryId").performTextInput("secondary-before-close-all")
+        composeRule.runOnIdle {
+            host.closeAllInventoryWindows()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_$secondaryId").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("inventory", LpRect(xDp = 60, yDp = 60, widthDp = 420, heightDp = 400))
+            val reopened = requireNotNull(host.openNewInventoryWindow())
+            host.floatLayoutPanel(reopened, LpRect(xDp = 520, yDp = 60, widthDp = 420, heightDp = 400))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stateful_input_inventory").assertTextEquals("")
+        val _ = composeRule.onNodeWithTag("stateful_input_$secondaryId").assertTextEquals("")
+    }
+
+    @Test
+    fun realTeleportFloaterPreservesSlurlInputAcrossMinimiseShadeZenAndResetsOnClose() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("teleport", LpRect(xDp = 80, yDp = 60, widthDp = 460, heightDp = 480))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val typedSlurl = "secondlife://Ahern/128/128/25"
+        composeRule.onNodeWithTag("teleport_slurl_input").performTextInput(typedSlurl)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_slurl_input").assertTextContains(typedSlurl)
+
+        // Minimize & restore
+        val _ = composeRule.onNodeWithTag("floater_minimise_teleport").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_restore_teleport").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_slurl_input").assertTextContains(typedSlurl)
+
+        // Shade & unshade
+        val _ = composeRule.onNodeWithTag("floater_shade_teleport").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_teleport").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_shade_teleport").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_slurl_input").assertTextContains(typedSlurl)
+
+        // Zen toggle on & off
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.updateState { LpLayoutModel.setZen(it, true) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_teleport").assertDoesNotExist()
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.updateState { LpLayoutModel.setZen(it, false) }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_slurl_input").assertTextContains(typedSlurl)
+
+        // Close & reopen -> resets SLURL input
+        val _ = composeRule.onNodeWithTag("floater_close_teleport").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("teleport", LpRect(xDp = 80, yDp = 60, widthDp = 460, heightDp = 480))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_slurl_input").assertTextContains("")
+        assertTrue(
+            "Reopened Teleport floater must clear typed SLURL",
+            composeRule.onNodeWithTag("teleport_slurl_input")
+                .fetchSemanticsNode()
+                .config
+                .toString()
+                .contains(typedSlurl)
+                .not(),
+        )
+    }
+
+    private fun closeAllCanonicalFloaters() {
+        for (panelId in CANONICAL_FLOATER_IDS) {
+            host.closeLayoutPanel(panelId)
+        }
+        host.closeAllInventoryWindows()
+    }
+
+    @Composable
+    private fun StatefulTestFloaterBody(
+        panelId: String,
+        activeCompositions: MutableMap<String, Int>,
+        latestListStates: MutableMap<String, LazyListState>,
+    ) {
+        DisposableEffect(panelId) {
+            activeCompositions[panelId] = (activeCompositions[panelId] ?: 0) + 1
+            onDispose {
+                activeCompositions[panelId] = (activeCompositions[panelId] ?: 1) - 1
+            }
+        }
+        var draft by rememberSaveable { mutableStateOf("") }
+        val listState = rememberLazyListState()
+        latestListStates[panelId] = listState
+        Column(modifier = Modifier.fillMaxSize()) {
+            BasicTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("stateful_input_$panelId"),
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("stateful_list_$panelId"),
+            ) {
+                items(40) { index ->
+                    Text(
+                        text = "$panelId item $index",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                    )
+                }
+            }
+        }
     }
 
     private companion object {

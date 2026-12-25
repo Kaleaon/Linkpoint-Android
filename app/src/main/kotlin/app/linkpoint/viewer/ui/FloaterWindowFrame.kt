@@ -337,6 +337,8 @@ internal fun FloaterWindowFrame(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onResetRect: (() -> Unit)? = null,
+    onTransientRectChange: ((LpRect) -> Unit)? = null,
+    onRectCommit: (() -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -351,6 +353,8 @@ internal fun FloaterWindowFrame(
     val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
+    val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
     val currentOnClose by rememberUpdatedState(onClose)
 
@@ -775,56 +779,64 @@ internal fun FloaterWindowFrame(
                                 dragAccumX = 0f
                                 dragAccumY = 0f
                                 var dragged = false
+                                var emittedDragUpdate = false
                                 var totalDragPx = 0f
                                 val slopPx = viewConfiguration.touchSlop
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        if (!dragged && !change.isConsumed) {
-                                            val nowMs = change.uptimeMillis
-                                            val isDoubleTap = lastTitlebarTapUptimeMs > 0L &&
-                                                (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
-                                            if (isDoubleTap) {
-                                                lastTitlebarTapUptimeMs = 0L
-                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
-                                                currentOnToggleShade()
-                                            } else {
-                                                lastTitlebarTapUptimeMs = nowMs
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            if (!dragged && !change.isConsumed) {
+                                                val nowMs = change.uptimeMillis
+                                                val isDoubleTap = lastTitlebarTapUptimeMs > 0L &&
+                                                    (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
+                                                if (isDoubleTap) {
+                                                    lastTitlebarTapUptimeMs = 0L
+                                                    currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
+                                                    currentOnToggleShade()
+                                                } else {
+                                                    lastTitlebarTapUptimeMs = nowMs
+                                                }
+                                            }
+                                            change.consume()
+                                            break
+                                        }
+                                        val delta = change.position - change.previousPosition
+                                        if (!dragged) {
+                                            totalDragPx += delta.getDistance()
+                                            if (totalDragPx >= slopPx) {
+                                                dragged = true
                                             }
                                         }
-                                        change.consume()
-                                        break
-                                    }
-                                    val delta = change.position - change.previousPosition
-                                    if (!dragged) {
-                                        totalDragPx += delta.getDistance()
-                                        if (totalDragPx >= slopPx) {
-                                            dragged = true
+                                        if (dragged && (delta.x != 0f || delta.y != 0f)) {
+                                            change.consume()
+                                            dragAccumX += with(density) { delta.x.toDp().value }
+                                            dragAccumY += with(density) { delta.y.toDp().value }
+                                            val dx = dragAccumX.roundToInt()
+                                            val dy = dragAccumY.roundToInt()
+                                            if (dx != 0 || dy != 0) {
+                                                dragAccumX -= dx
+                                                dragAccumY -= dy
+                                                val next = currentRect.copy(
+                                                    xDp = currentRect.xDp + dx,
+                                                    yDp = currentRect.yDp + dy,
+                                                )
+                                                (currentOnTransientRectChange ?: currentOnRectChange).invoke(
+                                                    LayoutPackStateController.enforceFloaterRect(
+                                                        rect = next,
+                                                        viewport = currentViewport,
+                                                        shaded = currentShaded,
+                                                        headerHeightDp = currentShadedHeaderHeightDp,
+                                                    ),
+                                                )
+                                                emittedDragUpdate = true
+                                            }
                                         }
                                     }
-                                    if (dragged && (delta.x != 0f || delta.y != 0f)) {
-                                        change.consume()
-                                        dragAccumX += with(density) { delta.x.toDp().value }
-                                        dragAccumY += with(density) { delta.y.toDp().value }
-                                        val dx = dragAccumX.roundToInt()
-                                        val dy = dragAccumY.roundToInt()
-                                        if (dx != 0 || dy != 0) {
-                                            dragAccumX -= dx
-                                            dragAccumY -= dy
-                                            val next = currentRect.copy(
-                                                xDp = currentRect.xDp + dx,
-                                                yDp = currentRect.yDp + dy,
-                                            )
-                                            currentOnRectChange(
-                                                LayoutPackStateController.enforceFloaterRect(
-                                                    rect = next,
-                                                    viewport = currentViewport,
-                                                    shaded = currentShaded,
-                                                    headerHeightDp = currentShadedHeaderHeightDp,
-                                                ),
-                                            )
-                                        }
+                                } finally {
+                                    if (emittedDragUpdate) {
+                                        currentOnRectCommit?.invoke()
                                     }
                                 }
                             }
@@ -1149,31 +1161,53 @@ internal fun FloaterWindowFrame(
                                         customActions = resizeCustomActions
                                     }
                                     .pointerInput(panelId) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                currentOnFocus()
-                                                resizeAccumW = 0f
-                                                resizeAccumH = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                resizeAccumW += with(density) { dragAmount.x.toDp().value }
-                                                resizeAccumH += with(density) { dragAmount.y.toDp().value }
-                                                val dw = resizeAccumW.roundToInt()
-                                                val dh = resizeAccumH.roundToInt()
-                                                if (dw != 0 || dh != 0) {
-                                                    resizeAccumW -= dw
-                                                    resizeAccumH -= dh
-                                                    val next = currentRect.copy(
-                                                        widthDp = currentRect.widthDp + dw,
-                                                        heightDp = currentRect.heightDp + dh,
-                                                    )
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(next, currentViewport),
-                                                    )
-                                                }
-                                            },
-                                        )
+                                        var emittedResizeUpdate = false
+                                        try {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    currentOnFocus()
+                                                    resizeAccumW = 0f
+                                                    resizeAccumH = 0f
+                                                    emittedResizeUpdate = false
+                                                },
+                                                onDragEnd = {
+                                                    if (emittedResizeUpdate) {
+                                                        emittedResizeUpdate = false
+                                                        currentOnRectCommit?.invoke()
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    if (emittedResizeUpdate) {
+                                                        emittedResizeUpdate = false
+                                                        currentOnRectCommit?.invoke()
+                                                    }
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    resizeAccumW += with(density) { dragAmount.x.toDp().value }
+                                                    resizeAccumH += with(density) { dragAmount.y.toDp().value }
+                                                    val dw = resizeAccumW.roundToInt()
+                                                    val dh = resizeAccumH.roundToInt()
+                                                    if (dw != 0 || dh != 0) {
+                                                        resizeAccumW -= dw
+                                                        resizeAccumH -= dh
+                                                        val next = currentRect.copy(
+                                                            widthDp = currentRect.widthDp + dw,
+                                                            heightDp = currentRect.heightDp + dh,
+                                                        )
+                                                        (currentOnTransientRectChange ?: currentOnRectChange).invoke(
+                                                            LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                        )
+                                                        emittedResizeUpdate = true
+                                                    }
+                                                },
+                                            )
+                                        } finally {
+                                            if (emittedResizeUpdate) {
+                                                emittedResizeUpdate = false
+                                                currentOnRectCommit?.invoke()
+                                            }
+                                        }
                                     }
                                     .testTag("floater_resize_$panelId"),
                                 contentAlignment = Alignment.BottomEnd,

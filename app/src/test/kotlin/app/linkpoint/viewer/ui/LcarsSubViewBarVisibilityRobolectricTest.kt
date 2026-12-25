@@ -128,6 +128,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
         ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entryId) {
             "outfits" -> "outfits_tab_outfits"
             "saved" -> "outfits_tab_saved"
+            "starters" -> "outfits_tab_starters"
             else -> "outfits_tab_appearance"
         }
 
