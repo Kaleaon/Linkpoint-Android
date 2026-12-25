@@ -179,13 +179,14 @@ class RlvaEngine(
 
             when (behaviour) {
                 "clear" -> {
-                    if (option.isEmpty()) {
+                    val filter = param.ifEmpty { option }
+                    if (filter.isEmpty()) {
                         byObject.remove(objectId)
                         sphereParamsByObject.remove(objectId)
                     } else {
-                        byObject[objectId]?.removeIf { it.contains(option, ignoreCase = true) }
+                        byObject[objectId]?.removeIf { it.contains(filter, ignoreCase = true) }
                         if (byObject[objectId]?.isEmpty() == true) byObject.remove(objectId)
-                        if (option.contains("setsphere", ignoreCase = true) || option.contains("sphere", ignoreCase = true)) {
+                        if ("setsphere".contains(filter, ignoreCase = true) || filter.contains("sphere", ignoreCase = true)) {
                             sphereParamsByObject.remove(objectId)
                         }
                     }

@@ -80,7 +80,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -103,6 +102,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -2641,6 +2641,7 @@ data class OverflowMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val testTag: String? = null,
+    val playInteractionSound: Boolean = true,
 )
 
 /**
@@ -2733,7 +2734,7 @@ fun ThemedOverflowActionMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
-                    playInteractionSound = playInteractionSound,
+                    playInteractionSound = playInteractionSound && action.playInteractionSound,
                 )
             }
         }
