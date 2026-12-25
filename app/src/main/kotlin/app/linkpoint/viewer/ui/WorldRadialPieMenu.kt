@@ -1693,7 +1693,7 @@ internal fun resolveRadialPieSliceColors(
                 highlight = aeroColors.highlight,
                 preferred = colorScheme.onPrimaryContainer,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
             inactiveFill = inactiveFill,
             inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent),
@@ -1702,7 +1702,7 @@ internal fun resolveRadialPieSliceColors(
                 highlight = aeroColors.highlight,
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onPrimaryContainer,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
             disabledFill = disabledFill,
             disabledStroke = stateTokens.hudDisabledBorderColor,
@@ -1728,20 +1728,28 @@ internal fun resolveRadialPieSliceColors(
         val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.outgoingLiveRowBorder,
             backgrounds = sliceBackdrops,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.inactiveBorder,
             backgrounds = sliceBackdrops,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
             activeStroke = activeStroke,
-            activeText = colorScheme.onPrimaryContainer,
+            activeText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onPrimaryContainer,
+                backgrounds = sliceBackdrops.subList(3, 6),
+                minRatio = textFloor,
+            ),
             inactiveFill = inactiveFill,
             inactiveStroke = inactiveStroke,
-            inactiveText = colorScheme.onSurface,
+            inactiveText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onSurface,
+                backgrounds = sliceBackdrops.subList(0, 3),
+                minRatio = textFloor,
+            ),
             disabledFill = stateTokens.hudDisabledContainerColor,
             disabledStroke = stateTokens.hudDisabledBorderColor,
             disabledText = stateTokens.hudDisabledContentColor,
