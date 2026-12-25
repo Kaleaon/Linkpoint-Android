@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "ca37d131486ca7ef82c76d9261587826c88fa5fefd5753f5ab59afe298b14c76"
+    "benchmarksSha256": "b6ba0c73c909de35cc682844c1820be1590cacada3c5fd72f597c27edbeee357"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -65,6 +65,26 @@
       "median": 4.80077,
       "p05": 3.232982,
       "p95": 7.425314
+    },
+    "ArSpatialInspectorPolicyBenchmarkTest::resolve_face_shader_and_fps_cap_batch": {
+      "suite": "ArSpatialInspectorPolicyBenchmarkTest",
+      "metric": "resolve_face_shader_and_fps_cap_batch",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 336.311,
+      "p05": 240.9707,
+      "p95": 451.5707
+    },
+    "ArSpatialInspectorPolicyBenchmarkTest::resolve_render_profile_3600_states": {
+      "suite": "ArSpatialInspectorPolicyBenchmarkTest",
+      "metric": "resolve_render_profile_3600_states",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.242211,
+      "p05": 0.173138,
+      "p95": 0.425392
     },
     "AreaSearchCoroutineOffloadBenchmarkTest::name_burst_recomposition_latency": {
       "suite": "AreaSearchCoroutineOffloadBenchmarkTest",
@@ -556,6 +576,46 @@
       "p95": 3.235428,
       "p05": 1.218689
     },
+    "GlesSkyIblBenchmarkTest::cubemap_pack_r11g11b10f_50_calls": {
+      "suite": "GlesSkyIblBenchmarkTest",
+      "metric": "cubemap_pack_r11g11b10f_50_calls",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 6.07632,
+      "p05": 5.658031,
+      "p95": 13.066572
+    },
+    "GlesSkyIblBenchmarkTest::cubemap_unpack_r11g11b10f_to_rgba8_6_faces_32": {
+      "suite": "GlesSkyIblBenchmarkTest",
+      "metric": "cubemap_unpack_r11g11b10f_to_rgba8_6_faces_32",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.663694,
+      "p05": 0.612921,
+      "p95": 0.926942
+    },
+    "GlesSkyIblBenchmarkTest::dynamic_sky_ibl_rebuild_gate_200000_evals": {
+      "suite": "GlesSkyIblBenchmarkTest",
+      "metric": "dynamic_sky_ibl_rebuild_gate_200000_evals",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 183.402,
+      "p05": 177.9538,
+      "p95": 297.0599
+    },
+    "GlesSkyIblBenchmarkTest::sky_ibl_worker_generate_and_handoff_32": {
+      "suite": "GlesSkyIblBenchmarkTest",
+      "metric": "sky_ibl_worker_generate_and_handoff_32",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 4.671068,
+      "p05": 4.279385,
+      "p95": 6.915373
+    },
     "GlesTerrainChunkUpdaterBenchmarkTest::dirty_terrain_chunk_rebuild_4_updates": {
       "suite": "GlesTerrainChunkUpdaterBenchmarkTest",
       "metric": "dirty_terrain_chunk_rebuild_4_updates",
@@ -946,6 +1006,26 @@
       "p05": 12.248578,
       "p95": 14.977353
     },
+    "LocalGridIarCodecBenchmarkTest::inspect_64_items_12_assets_iar": {
+      "suite": "LocalGridIarCodecBenchmarkTest",
+      "metric": "inspect_64_items_12_assets_iar",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 11.818682,
+      "p05": 4.769884,
+      "p95": 18.776521
+    },
+    "LocalGridIarCodecBenchmarkTest::write_64_items_12_assets_iar": {
+      "suite": "LocalGridIarCodecBenchmarkTest",
+      "metric": "write_64_items_12_assets_iar",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 4.263009,
+      "p05": 3.692243,
+      "p95": 5.402158
+    },
     "LslScriptEditorLogicBenchmarkTest::syntax_highlight_64kib": {
       "suite": "LslScriptEditorLogicBenchmarkTest",
       "metric": "syntax_highlight_64kib",
@@ -955,6 +1035,56 @@
       "median": 2.257581,
       "p05": 1.918628,
       "p95": 2.621853
+    },
+    "MeshUploadPipelineBenchmarkTest::collada_dom_parse_and_scene_bake": {
+      "suite": "MeshUploadPipelineBenchmarkTest",
+      "metric": "collada_dom_parse_and_scene_bake",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 3.618478,
+      "p05": 3.35381,
+      "p95": 6.516121
+    },
+    "MeshUploadPipelineBenchmarkTest::collada_to_gltf_glb_convert": {
+      "suite": "MeshUploadPipelineBenchmarkTest",
+      "metric": "collada_to_gltf_glb_convert",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 5.565685,
+      "p05": 4.963238,
+      "p95": 9.831771
+    },
+    "MeshUploadPipelineBenchmarkTest::mesh_upload_convex_hull_multi_decomp": {
+      "suite": "MeshUploadPipelineBenchmarkTest",
+      "metric": "mesh_upload_convex_hull_multi_decomp",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 3.218761,
+      "p05": 2.798238,
+      "p95": 6.137726
+    },
+    "MeshUploadPipelineBenchmarkTest::mesh_upload_decimate_submesh_5x": {
+      "suite": "MeshUploadPipelineBenchmarkTest",
+      "metric": "mesh_upload_decimate_submesh_5x",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 2.120709,
+      "p05": 1.953976,
+      "p95": 3.870096
+    },
+    "MeshUploadPipelineBenchmarkTest::mesh_upload_encode_multi_lod_package": {
+      "suite": "MeshUploadPipelineBenchmarkTest",
+      "metric": "mesh_upload_encode_multi_lod_package",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 3.015893,
+      "p05": 2.577365,
+      "p95": 4.695918
     },
     "MockGridFaultStreamingBenchmarkTest::stream_congested_5g_200_packets": {
       "suite": "MockGridFaultStreamingBenchmarkTest",
@@ -1135,6 +1265,56 @@
       "median": 1.451435,
       "p05": 1.317788,
       "p95": 3.012159
+    },
+    "PbrSplitTexturePackerBenchmarkTest::specular_fast_path_256_8x": {
+      "suite": "PbrSplitTexturePackerBenchmarkTest",
+      "metric": "specular_fast_path_256_8x",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 5.00954,
+      "p05": 4.613485,
+      "p95": 8.779584
+    },
+    "PbrSplitTexturePackerBenchmarkTest::specular_uv_bake_256": {
+      "suite": "PbrSplitTexturePackerBenchmarkTest",
+      "metric": "specular_uv_bake_256",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 9.445429,
+      "p05": 9.205464,
+      "p95": 13.155359
+    },
+    "PbrSplitTexturePackerBenchmarkTest::split_pack_caches_lru_1200_ops": {
+      "suite": "PbrSplitTexturePackerBenchmarkTest",
+      "metric": "split_pack_caches_lru_1200_ops",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 2.807234,
+      "p05": 2.465142,
+      "p95": 8.665721
+    },
+    "PbrSplitTexturePackerBenchmarkTest::transmission_thickness_fast_path_256_8x": {
+      "suite": "PbrSplitTexturePackerBenchmarkTest",
+      "metric": "transmission_thickness_fast_path_256_8x",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 3.355406,
+      "p05": 3.265139,
+      "p95": 6.102875
+    },
+    "PbrSplitTexturePackerBenchmarkTest::transmission_thickness_uv_bake_256": {
+      "suite": "PbrSplitTexturePackerBenchmarkTest",
+      "metric": "transmission_thickness_uv_bake_256",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 8.240376,
+      "p05": 8.030134,
+      "p95": 12.607664
     },
     "PrimAndSculptGeometryBenchmarkTest::prim_mesh_triangulated_12_shapes": {
       "suite": "PrimAndSculptGeometryBenchmarkTest",
@@ -1535,6 +1715,16 @@
       "median": 0.542137,
       "p05": 0.497726,
       "p95": 0.590379
+    },
+    "WaterLodGridBenchmarkTest::build_concentric_water_lod_grid": {
+      "suite": "WaterLodGridBenchmarkTest",
+      "metric": "build_concentric_water_lod_grid",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 18.856186,
+      "p05": 18.149122,
+      "p95": 28.787513
     }
   }
 }
