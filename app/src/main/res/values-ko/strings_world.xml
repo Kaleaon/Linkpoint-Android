@@ -729,7 +729,7 @@
     <string name="roleplay_dice_roll_action">굴리기</string>
     <string name="roleplay_dice_tray_toggle_cd">사용자 지정 주사위 트레이 전환</string>
     <string name="roleplay_export_ic_log_cd">IC 채팅 로그 내보내기</string>
-    <string name="roleplay_ooc_placeholder">OOC 메시지...</string>
+    <string name="roleplay_ooc_placeholder">OOC 메시지…</string>
     <string name="roleplay_persona_active_badge">활성</string>
     <string name="roleplay_persona_ao_section">AO 세트</string>
     <string name="roleplay_persona_cancel_action">취소</string>
@@ -2835,7 +2835,9 @@
     <string name="world_inspector_linkset_owner_value">소유자: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">루트</string>
-    <string name="world_inspector_linkset_show_more">더 보기 (%1$d개 남음)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">더 보기 (%1$d개 남음)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">링크셋 부품 접기</string>
     <string name="world_inspector_linkset_toggle_expand_cd">링크셋 부품 펼치기</string>
     <string name="world_inspector_perm_copy_short">복사</string>
@@ -3201,7 +3203,6 @@
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">텔레포트 홈</string>
     <string name="world_map_mini_north">₢ 킹</string>
     <string name="world_map_mini_recenter">더 많은 정보</string>
