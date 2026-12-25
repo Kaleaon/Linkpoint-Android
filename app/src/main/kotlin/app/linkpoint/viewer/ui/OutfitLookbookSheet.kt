@@ -40,8 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -437,7 +438,8 @@ fun OutfitLookbookSheet(
         if (pinnedOnly) ordered.filter { it.id in pinnedIds } else ordered
     }
 
-    val compactHeightViewport = LocalConfiguration.current.screenHeightDp < 480
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val compactHeightViewport = with(LocalDensity.current) { windowHeightPx.toDp() < 480.dp }
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()

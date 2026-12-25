@@ -113,7 +113,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -2881,6 +2883,8 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val configuration = LocalConfiguration.current
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
+    val windowWidthDp = with(LocalDensity.current) { windowWidthPx.toDp() }
     val currentLocale = configuration.locales.get(0) ?: Locale.getDefault()
     val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
         label.lowercase(currentLocale)
@@ -2906,7 +2910,7 @@ fun ThemedTab(
                     displayLabel,
                     displayCompactLabel,
                     textStyle,
-                    configuration.screenWidthDp,
+                    windowWidthDp,
                     configuration.fontScale,
                 ) {
                     mutableStateOf(false)

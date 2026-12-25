@@ -323,9 +323,9 @@ internal fun ObjectInspectorCategorizedGrid(
 internal fun ObjectInspectorLinksetPartsCard(
     objectKey: Any,
     parts: List<LinksetPartInspectorItem>,
+    modifier: Modifier = Modifier,
     onOpenProfile: ((UUID, String) -> Unit)? = null,
     onRequestPartProperties: (suspend (List<LinksetPartInspectorItem>) -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val cs = MaterialTheme.colorScheme
