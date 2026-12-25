@@ -141,6 +141,19 @@ object AppLanguages {
     ): String = resolveActive(selectedTag, systemLocale).shortCode
 
     /**
+     * Maps the active viewer language selection (or [systemLocale] when [selectedTag] is empty)
+     * to the standard lowercase two-letter language code expected by Second Life's
+     * `UpdateAgentLanguage` capability (for example `pt-BR` -> `pt`, `zh-CN` -> `zh`).
+     */
+    fun toSecondLifeLanguageCode(
+        selectedTag: String,
+        systemLocale: Locale = Locale.getDefault(),
+    ): String = resolveActive(selectedTag, systemLocale)
+        .tag
+        .substringBefore('-')
+        .lowercase(Locale.ROOT)
+
+    /**
      * Returns the native-script name of the system default locale (e.g. `English`, `Español`).
      * Falls back to `systemLocale.getDisplayLanguage(systemLocale)` if the device is set to a
      * locale outside [ALL].

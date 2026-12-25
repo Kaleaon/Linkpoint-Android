@@ -918,7 +918,11 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         nestedInFrostedHost && isNeutralSurfaceContainer ->
             resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
-        (surfaceTreatment == SurfaceTreatment.FROSTED || surfaceTreatment == SurfaceTreatment.GLOSS) &&
+        (
+            surfaceTreatment == SurfaceTreatment.FROSTED ||
+                surfaceTreatment == SurfaceTreatment.GLOSS ||
+                surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+            ) &&
             !glassEnabled &&
             eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
