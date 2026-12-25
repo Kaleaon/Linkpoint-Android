@@ -728,12 +728,13 @@ internal class WorldScreenState(
         anyOverlayOpen = anyOverlayOpen,
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
+        windowHasFocus = windowHasFocus && windowInfo.isWindowFocused,
     )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
-        isWindowFocused = windowInfo.isWindowFocused,
+        isWindowFocused = windowInfo.isWindowFocused && windowHasFocus,
         overlaySuppressed = worldInputOverlaySuppressed,
     )
     val hasCameraHardware: Boolean
@@ -1610,6 +1611,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, avatarPhysicsDetail) { renderer.avatarPhysicsDetail = avatarPhysicsDetail }
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, dynamicResolution) { renderer.dynamicResolutionEnabled = dynamicResolution }
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()

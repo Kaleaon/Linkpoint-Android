@@ -4485,7 +4485,7 @@ internal fun Modifier.themedSurfaceTreatment(
             )
         }
 
-        surfaceTreatment == SurfaceTreatment.FROSTED -> drawBehind {
+        surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> drawBehind {
             val edgePx = 1.dp.toPx()
             drawRect(
                 color = highlightColor.copy(alpha = 0.16f),
