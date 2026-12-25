@@ -184,6 +184,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
     var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var buildModeSelectionActive: Boolean
+        get() = false
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}

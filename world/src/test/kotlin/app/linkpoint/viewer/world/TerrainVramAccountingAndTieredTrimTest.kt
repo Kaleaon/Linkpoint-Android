@@ -398,7 +398,6 @@ class TerrainVramAccountingAndTieredTrimTest {
                 isEs3 = true,
                 deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
-                maxTerrainArrayDimension = 256,
             )
             assertEquals(0L, env.estimatedGpuTextureBytes)
 
@@ -417,7 +416,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             val waterHeightTexId = 777
             env.seedWaterTerrainHeightTextureForTest(waterHeightTexId)
 
-            val fullFourArraysBytes = 5_592_384L // 256x256 constrained tier
+            val fullFourArraysBytes = 22_369_600L // 512x512 standard tier
             val waterHeightBytes = 4_096L
             assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
             assertEquals(4, glOps.created.size)
@@ -730,7 +729,7 @@ class TerrainVramAccountingAndTieredTrimTest {
                 isEs3 = true,
                 deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
-                maxTerrainArrayDimension = 256,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
             )
             val (info, materials) = pbrTerrainFixture(glesHarness.pool)
             envPasses.updateTerrain(
