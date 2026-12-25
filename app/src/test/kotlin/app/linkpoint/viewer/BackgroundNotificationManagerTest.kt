@@ -934,7 +934,7 @@ class BackgroundNotificationManagerTest {
         assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertTrue(viewerHost.contains("chatTabTarget.value = (++chatNavSeq) to 0"))
         assertTrue(viewerHost.contains("groupNoticeTarget.value = groupId"))
         assertTrue(viewerHost.contains("startGroupNoticeChatLogging()"))
@@ -1270,7 +1270,7 @@ class BackgroundNotificationManagerTest {
         val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
-        assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
+        assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
     }
 
@@ -3731,5 +3731,26 @@ class BackgroundNotificationManagerTest {
         assertEquals(2, updatedSummary.conversationCount)
         assertTrue(updatedSummary.inboxLines.all { it == PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY })
         assertNull(updatedSummary.deepLink.displayName)
+    }
+
+    @Test
+    fun `cancelPrimaryBackgroundNotifications clears primary cards and cancels summary when no companion alerts remain`() {
+        val (manager, poster, _) = createTestFixture()
+        val peerId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(301L, ChatKind.IM, peerId, "Alice", "Primary IM", sessionId = peerId, timestampMs = 1_000L),
+        )
+        manager.onNewWorldAlert("offer:primary-only", "Teleport lure from Alice", 2_000L)
+        assertEquals(2, poster.postedConversations.size)
+        assertNotNull(poster.latestSummary)
+
+        manager.cancelPrimaryBackgroundNotifications()
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        assertTrue(poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+        assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelledIds)
+        assertFalse(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds)
     }
 }
