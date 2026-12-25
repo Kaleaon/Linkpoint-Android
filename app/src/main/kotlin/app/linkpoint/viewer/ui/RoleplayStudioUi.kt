@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.DiceRollSpec
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.OocBracketStyle
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
@@ -410,7 +411,7 @@ internal fun PersonaStudioSheet(
         } else {
             inventory.folders.values
                 .filter { it.parentId == myOutfitsId }
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
         }
     }
 
