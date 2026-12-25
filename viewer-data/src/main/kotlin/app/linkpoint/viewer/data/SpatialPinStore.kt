@@ -154,9 +154,10 @@ class SpatialPinStore(
                 .sortedByDescending { it.updatedAtEpochMs }
             val cap = effectiveMaxPinsPerAccount
             val kept = if (merged.size > cap) merged.take(cap) else merged
-            writePinsLocked(accDir, kept)
+            if (writePinsLocked(accDir, kept)) {
+                _revision.value += 1L
+            }
         }
-        _revision.value += 1L
         return clean
     }
 
@@ -178,17 +179,22 @@ class SpatialPinStore(
                 nowMs = nowMs + index,
             )
         }
-        synchronized(lock) {
+        return synchronized(lock) {
             val accDir = File(rootDir, scope)
             val existing = readPinsLocked(accDir)
             val merged = (imported + existing)
                 .sortedByDescending { it.updatedAtEpochMs }
             val cap = effectiveMaxPinsPerAccount
             val kept = if (merged.size > cap) merged.take(cap) else merged
-            writePinsLocked(accDir, kept)
+            val keptIds = kept.mapTo(HashSet()) { it.id }
+            val persisted = imported.filter { it.id in keptIds }
+            if (persisted.isEmpty() || !writePinsLocked(accDir, kept)) {
+                emptyList()
+            } else {
+                _revision.value += 1L
+                persisted
+            }
         }
-        _revision.value += 1L
-        return imported
     }
 
     /** Loads all persisted spatial pins for [accountScope], sorted newest-updated first. */
@@ -228,15 +234,15 @@ class SpatialPinStore(
             val existing = readPinsLocked(accDir)
             val filtered = existing.filterNot { it.id == pinId }
             val didRemove = filtered.size != existing.size
-            if (didRemove) {
-                if (filtered.isEmpty()) {
-                    val _ = File(accDir, INDEX_FILE_NAME).delete()
-                    pruneEmptyAccountDirLocked(accDir)
-                } else {
-                    writePinsLocked(accDir, filtered)
-                }
+            if (!didRemove) {
+                false
+            } else if (filtered.isEmpty()) {
+                val deleted = File(accDir, INDEX_FILE_NAME).delete()
+                if (deleted) pruneEmptyAccountDirLocked(accDir)
+                deleted
+            } else {
+                writePinsLocked(accDir, filtered)
             }
-            didRemove
         }
         if (removed) {
             _revision.value += 1L
@@ -295,11 +301,11 @@ class SpatialPinStore(
         return SpatialPinCodec.decode(raw)
     }
 
-    private fun writePinsLocked(accountDir: File, pins: List<SpatialPin>) {
+    private fun writePinsLocked(accountDir: File, pins: List<SpatialPin>): Boolean {
         val _ = accountDir.mkdirs()
         val target = File(accountDir, INDEX_FILE_NAME)
         val encoded = SpatialPinCodec.encode(pins).toByteArray(Charsets.UTF_8)
-        val _ = writeAtomically(target, encoded)
+        return writeAtomically(target, encoded)
     }
 
     private fun writeAtomically(target: File, bytes: ByteArray): Boolean {
@@ -308,11 +314,12 @@ class SpatialPinStore(
         val tmp = File(parent, "${target.name}.tmp")
         return runCatching {
             tmp.writeBytes(bytes)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(bytes)
+            // Do not truncate the original index if same-directory replacement fails.
+            val replaced = tmp.renameTo(target)
+            if (!replaced) {
                 val _ = tmp.delete()
             }
-            true
+            replaced
         }.getOrElse {
             val _ = runCatching { tmp.delete() }
             false
