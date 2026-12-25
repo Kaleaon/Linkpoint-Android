@@ -2372,6 +2372,13 @@ fun MasterAudioMuteButton(
         tonalFloating = tonalFloating,
         overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
     )
+    val interactionSource = remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrChecked = muted,
+    )
     val shape = look.buttonShape
     val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
@@ -2387,9 +2394,20 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .themedBorder(border = look.borderStroke(colors.borderColor), shape = shape)
+                .then(
+                    if (isRetroBevel) {
+                        Modifier.retroBevelChrome(
+                            look = look,
+                            polarity = bevelPolarity,
+                        )
+                    } else {
+                        Modifier.themedBorder(border = look.borderStroke(colors.borderColor), shape = shape)
+                    },
+                )
                 .toggleable(
                     value = muted,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     onValueChange = { nextMuted ->
                         LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
