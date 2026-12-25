@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.InputDevice
@@ -69,6 +70,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
@@ -624,6 +626,7 @@ class DesktopFloatersHostTest {
             assertEquals(28f, chromeBounds.height.value, 1f)
             val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
             assertTrue("Caption button $action must preserve >= 48dp hit target width", hitBounds.width.value >= 47.5f)
+            assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
         // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
@@ -2352,6 +2355,349 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun titlebarDragDefersPreferencePersistenceUntilGestureEndsOrCancels() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("titlebar_drag_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            val initialRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                down(Offset(left + 32f, centerY))
+                moveBy(Offset(36f, 0f))
+                advanceEventTime(16L)
+                moveBy(Offset(40f, 20f))
+                advanceEventTime(16L)
+                moveBy(Offset(40f, 20f))
+            }
+            composeRule.waitForIdle()
+
+            val midDragRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Titlebar drag should update live layoutState xDp mid-drag", midDragRect.xDp > initialRect.xDp)
+            assertTrue("Titlebar drag should update live layoutState yDp mid-drag", midDragRect.yDp > initialRect.yDp)
+            assertEquals("No layout override reads should occur during titlebar drag", 0, countingSp.readCount)
+            assertEquals("No layout override writes should occur during titlebar drag", 0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                up()
+            }
+            composeRule.waitForIdle()
+
+            val afterUpRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Completed titlebar drag should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                afterUpRect.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+            assertEquals(
+                afterUpRect.yDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatYdp"],
+            )
+
+            // Cancelled drag also defers writes mid-drag and flushes once on cancel.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                down(Offset(left + 32f, centerY))
+                moveBy(Offset(36f, 0f))
+                advanceEventTime(16L)
+                moveBy(Offset(36f, 16f))
+            }
+            composeRule.waitForIdle()
+            val midCancelRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Cancelled drag should still update live xDp mid-drag", midCancelRect.xDp > afterUpRect.xDp)
+            assertEquals(0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                cancel()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Cancelled titlebar drag should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                midCancelRect.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
+    fun cornerResizeDefersPreferencePersistenceUntilGestureEndsOrCancels() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("corner_resize_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            val initialRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                down(center)
+                moveBy(Offset(32f, 24f))
+                advanceEventTime(16L)
+                moveBy(Offset(32f, 24f))
+            }
+            composeRule.waitForIdle()
+
+            val midResizeRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Corner resize should update live widthDp mid-drag", midResizeRect.widthDp > initialRect.widthDp)
+            assertTrue("Corner resize should update live heightDp mid-drag", midResizeRect.heightDp > initialRect.heightDp)
+            assertEquals("No layout override reads should occur during corner resize", 0, countingSp.readCount)
+            assertEquals("No layout override writes should occur during corner resize", 0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                up()
+            }
+            composeRule.waitForIdle()
+
+            val afterUpRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Completed corner resize should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                afterUpRect.widthDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatWidthDp"],
+            )
+            assertEquals(
+                afterUpRect.heightDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatHeightDp"],
+            )
+
+            // Cancelled resize also flushes once.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                down(center)
+                moveBy(Offset(28f, 20f))
+                advanceEventTime(16L)
+                moveBy(Offset(28f, 20f))
+            }
+            composeRule.waitForIdle()
+            val midCancelResize = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue(midCancelResize.widthDp > afterUpRect.widthDp)
+            assertEquals(0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                cancel()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Cancelled corner resize should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                midCancelResize.widthDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatWidthDp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
+    fun disposingHostAndClosingViewerHostFlushPendingTransientLayoutState() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("dispose_flush_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        var hostMounted by mutableStateOf(true)
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    if (hostMounted) {
+                        DesktopFloatersHost(
+                            host = countingHost,
+                            mountWorldViewport = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            // Unmounting DesktopFloatersHost flushes pending transient state via DisposableEffect.
+            composeRule.runOnIdle {
+                countingHost.floatLayoutPanel("friends", LpRect(180, 120, 360, 290), persist = false)
+            }
+            assertEquals(0, countingSp.writeCount)
+            composeRule.runOnIdle { hostMounted = false }
+            composeRule.waitForIdle()
+            assertEquals(1, countingSp.writeCount)
+            assertEquals(
+                "180",
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // ViewerHost.close() flushes pending transient state when host is closed directly.
+            countingSp.resetCounts()
+            countingHost.floatLayoutPanel("friends", LpRect(240, 160, 360, 290), persist = false)
+            assertEquals(0, countingSp.writeCount)
+            countingHost.close()
+            assertEquals(1, countingSp.writeCount)
+            assertEquals(
+                "240",
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun discreteFloaterGeometryActionsPersistImmediately() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("discrete_floater_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(120, 120, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. Accessibility custom action persists immediately.
+            countingSp.resetCounts()
+            val titlebarActions = composeRule.onNodeWithTag("floater_titlebar_friends")
+                .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!
+            val moveRightAction = titlebarActions.first {
+                it.label == app.getString(R.string.desktop_floater_move_right_cd)
+            }
+            composeRule.runOnIdle { assertTrue(moveRightAction.action()) }
+            composeRule.waitForIdle()
+            val afterA11y = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("TalkBack move action must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterA11y.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // 2. Geometry popover move action persists immediately.
+            composeRule.onNodeWithTag("floater_geometry_friends").performClick()
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_move_right_friends").performClick()
+            composeRule.waitForIdle()
+            val afterPopoverMove = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Geometry popover move must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterPopoverMove.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // 3. Reset action persists immediately.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_geometry_reset_friends").performClick()
+            composeRule.waitForIdle()
+            val afterReset = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Geometry reset must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterReset.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+            composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+            composeRule.waitForIdle()
+
+            // 4. Keyboard move (D-pad capture on titlebar + ArrowRight) persists immediately.
+            composeRule.onNodeWithTag("floater_titlebar_friends").performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performKeyInput {
+                pressKey(Key.DirectionCenter)
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performKeyInput {
+                pressKey(Key.DirectionRight)
+            }
+            composeRule.waitForIdle()
+            val afterKeyMove = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Keyboard arrow move should advance xDp", afterKeyMove.xDp > afterReset.xDp)
+            assertEquals("Keyboard move must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterKeyMove.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
     fun secondaryInventoryFloaterMinimizesRestoresArbitratesFocusAndSyncsCoordinatorViaTaskbar() {
         host.closeLayoutPanel("radar")
         host.closeLayoutPanel("friends")
@@ -2477,5 +2823,43 @@ class DesktopFloatersHostTest {
         assertEquals("chat", nextAfterInv2)
         val prevBeforeInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = true)
         assertEquals("inventory", prevBeforeInv2)
+    }
+}
+
+private class CountingLayoutOverridesSharedPreferences(
+    private val delegate: SharedPreferences,
+) : SharedPreferences by delegate {
+    var readCount: Int = 0
+        private set
+    var writeCount: Int = 0
+        private set
+
+    fun resetCounts() {
+        readCount = 0
+        writeCount = 0
+    }
+
+    override fun getString(key: String?, defValue: String?): String? {
+        if (key == LAYOUT_OVERRIDES_KEY) {
+            readCount += 1
+        }
+        return delegate.getString(key, defValue)
+    }
+
+    override fun edit(): SharedPreferences.Editor {
+        val editor = delegate.edit()
+        return object : SharedPreferences.Editor by editor {
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                if (key == LAYOUT_OVERRIDES_KEY) {
+                    writeCount += 1
+                }
+                editor.putString(key, value)
+                return this
+            }
+        }
+    }
+
+    private companion object {
+        const val LAYOUT_OVERRIDES_KEY = "layout_pack_overrides_v1"
     }
 }
