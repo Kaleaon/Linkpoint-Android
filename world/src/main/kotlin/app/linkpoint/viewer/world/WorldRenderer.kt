@@ -737,8 +737,8 @@ class WorldRenderer(
         FilamentSplitTransmissionThicknessCache(
             engine = engine,
             textureDestroyer = textureDestroyer,
-            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            maxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
             stagingPool = sharedPool.textureStagingPool,
         ).also { cache ->
             cache.onBeforeDestroyTexture = { oldTexture ->
