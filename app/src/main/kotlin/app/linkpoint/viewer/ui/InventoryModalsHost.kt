@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -110,6 +112,10 @@ internal fun InventoryScreenModalsHost(
                     editingScript = created
                 }
             },
+            onNewGesture = { folderId ->
+                createMenuStateHolder.value = null
+                creatingGestureFolderId = folderId
+            },
             onCreateWearable = { folderId, wearableType ->
                 createMenuStateHolder.value = null
                 runMutation("create ${wearableType.label}") {
@@ -118,6 +124,26 @@ internal fun InventoryScreenModalsHost(
                         folderId = folderId,
                     )
                     outfitNotice = ctx.getString(R.string.inventory_create_wearable_notice, LocaleFormatters.isolateBidi(created.name))
+                }
+            },
+            onCreateSettings = { folderId, kind ->
+                createMenuStateHolder.value = null
+                runMutation(kind.mutationLabel) {
+                    val nowSeconds = System.currentTimeMillis() / 1000.0
+                    val sample = host.session.environment.value.sample(nowSeconds)
+                    val assetName = ctx.getString(kind.labelRes)
+                    val settingsMap = when (kind) {
+                        InventorySettingsKind.SKY -> EnvironmentSerializer.skyToLlsd(sample.sky, assetName)
+                        InventorySettingsKind.WATER -> EnvironmentSerializer.waterToLlsd(sample.water, assetName)
+                        InventorySettingsKind.DAY_CYCLE -> EnvironmentSerializer.singleFrameDayCycle(sample.sky, sample.water, assetName)
+                    }
+                    val xml = EnvironmentSerializer.toSettingsAssetXml(settingsMap)
+                    val _ = host.session.saveSettingsAsset(
+                        name = assetName,
+                        settingsXml = xml,
+                        targetFolderId = folderId,
+                    )
+                    outfitNotice = ctx.getString(R.string.inventory_create_settings_notice, LocaleFormatters.isolateBidi(assetName))
                 }
             },
             onUploadLocalAsset = { folderId ->
@@ -530,6 +556,7 @@ private fun InventoryOrganizeDialogsHost(
 
         // Rename Folder or Item Dialog
         renamingTarget?.let { target ->
+            val itemActionController = rememberInventoryItemActionController(host)
             val isFolder = target is InventoryTarget.Folder
             ThemedDialog(
                 title = stringResource(
@@ -543,6 +570,10 @@ private fun InventoryOrganizeDialogsHost(
                 confirmButton = {
                     ThemedButton(
                         onClick = {
+                            if (target is InventoryTarget.Item && !itemActionController.evaluate(target.item, isBusy = mutationBusy).isRenameEligible) {
+                                renamingTarget = null
+                                return@ThemedButton
+                            }
                             val updatedName = renameText
                             val previousName = target.name
                             renamingTarget = null
@@ -670,7 +701,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_copy_folder_filter",
                 onSelectFolder = { dest ->
                     copyingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
@@ -694,7 +725,7 @@ private fun InventoryOrganizeDialogsHost(
                 filterTestTag = "inventory_link_folder_filter",
                 onSelectFolder = { dest ->
                     linkingTarget = null
-                    val destLabel = dest.name.ifBlank { "My Inventory" }
+                    val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
                     runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
@@ -1074,6 +1105,15 @@ private fun InventoryPreviewAndEditorModalsHost(
         }
 
         // Inventory Gesture Editor Modal (uploads via UpdateGestureAgentInventory)
+        creatingGestureFolderId?.let { folderId ->
+            GestureEditorDialog(
+                host = host,
+                mode = GestureEditMode.Create(folderId = folderId),
+                onSaved = { creatingGestureFolderId = null },
+                onDismiss = { creatingGestureFolderId = null },
+            )
+        }
+
         editingGestureItem?.let { gestureItem ->
             GestureEditorLoaderDialog(
                 host = host,
@@ -2016,6 +2056,25 @@ internal enum class InventoryCreateMenuPage {
     ROOT,
     CLOTHES,
     BODY_PARTS,
+    SETTINGS,
+}
+
+internal enum class InventorySettingsKind(
+    @param:StringRes val labelRes: Int,
+    val mutationLabel: String,
+) {
+    SKY(
+        labelRes = R.string.inventory_create_new_sky,
+        mutationLabel = "create sky settings",
+    ),
+    WATER(
+        labelRes = R.string.inventory_create_new_water,
+        mutationLabel = "create water settings",
+    ),
+    DAY_CYCLE(
+        labelRes = R.string.inventory_create_new_day_cycle,
+        mutationLabel = "create day cycle settings",
+    ),
 }
 
 internal data class InventoryCreateMenuState(
@@ -2031,7 +2090,9 @@ private fun InventoryCreateMenuHost(
     onNewFolder: (UUID) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
+    onNewGesture: (UUID) -> Unit,
     onCreateWearable: (UUID, WearableType) -> Unit,
+    onCreateSettings: (UUID, InventorySettingsKind) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
     onBulkUploadAssets: (UUID) -> Unit = {},
 ) {
@@ -2049,5 +2110,7 @@ private fun InventoryCreateMenuHost(
         onCreateWearable = onCreateWearable,
         onUploadLocalAsset = onUploadLocalAsset,
         onBulkUploadAssets = onBulkUploadAssets,
+        onNewGesture = onNewGesture,
+        onCreateSettings = onCreateSettings,
     )
 }

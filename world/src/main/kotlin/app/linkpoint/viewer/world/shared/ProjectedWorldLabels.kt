@@ -17,6 +17,8 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpatialPin
+import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
@@ -33,6 +35,7 @@ enum class ProjectedWorldLabelKind {
     AVATAR_NAMEPLATE,
     CHAT_BUBBLE,
     VOICE_CAPTION_BUBBLE,
+    SPATIAL_PIN,
 }
 
 /**
@@ -68,6 +71,9 @@ data class ProjectedWorldLabel(
     val complexitySeverity: AvatarComplexitySeverity? = null,
     val isJellyDoll: Boolean = false,
     val isLiveVoice: Boolean = false,
+    val pinId: UUID? = null,
+    val pinCategory: SpatialPinCategory? = null,
+    val pinColorArgb: Int? = null,
 )
 
 /**
@@ -107,6 +113,8 @@ data class ProjectedLookAtCrosshair(
 object WorldLabelProjector {
     const val MAX_DISTANCE_METERS: Float = 40f
     const val MAX_VISIBLE_LABELS: Int = 32
+    const val MAX_VISIBLE_SPATIAL_PINS: Int = 12
+    const val DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS: Float = 96f
     const val MAX_VISIBLE_VOICE_CAPTION_BUBBLES: Int = 4
     const val DEFAULT_VOICE_CAPTION_FADE_DURATION_MS: Long = 6_000L
     const val MAX_VISIBLE_SCRIPT_ERROR_BADGES: Int = 16
@@ -232,6 +240,12 @@ object WorldLabelProjector {
         voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput> = emptyMap(),
         voiceCaptionFadeDurationMs: Long = DEFAULT_VOICE_CAPTION_FADE_DURATION_MS,
         maxVoiceCaptionBubbles: Int = MAX_VISIBLE_VOICE_CAPTION_BUBBLES,
+        isRiggedProvider: (SimObject) -> Boolean = { false },
+        riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        showSpatialPins: Boolean = true,
+        spatialPins: List<SpatialPin> = emptyList(),
+        maxSpatialPins: Int = MAX_VISIBLE_SPATIAL_PINS,
+        spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -279,6 +293,12 @@ object WorldLabelProjector {
         voiceCaptionInputs = voiceCaptionInputs,
         voiceCaptionFadeDurationMs = voiceCaptionFadeDurationMs,
         maxVoiceCaptionBubbles = maxVoiceCaptionBubbles,
+        isRiggedProvider = isRiggedProvider,
+        riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+        showSpatialPins = showSpatialPins,
+        spatialPins = spatialPins,
+        maxSpatialPins = maxSpatialPins,
+        spatialPinMaxDistanceMeters = spatialPinMaxDistanceMeters,
     )
 
     /**
@@ -324,6 +344,12 @@ object WorldLabelProjector {
         voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput> = emptyMap(),
         voiceCaptionFadeDurationMs: Long = DEFAULT_VOICE_CAPTION_FADE_DURATION_MS,
         maxVoiceCaptionBubbles: Int = MAX_VISIBLE_VOICE_CAPTION_BUBBLES,
+        isRiggedProvider: (SimObject) -> Boolean = { false },
+        riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
+        showSpatialPins: Boolean = true,
+        spatialPins: List<SpatialPin> = emptyList(),
+        maxSpatialPins: Int = MAX_VISIBLE_SPATIAL_PINS,
+        spatialPinMaxDistanceMeters: Float = DEFAULT_SPATIAL_PIN_MAX_DISTANCE_METERS,
     ): List<ProjectedWorldLabel> {
         val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
@@ -334,7 +360,16 @@ object WorldLabelProjector {
             allowVoiceCaptionBubbles &&
             voiceCaptionInputs.isNotEmpty() &&
             maxVoiceCaptionBubbles > 0
-        if (!showHoverText && !includeNameplates && !includeChatBubbles && !includeVoiceCaptionBubbles) {
+        val includeSpatialPins = showSpatialPins &&
+            spatialPins.isNotEmpty() &&
+            maxSpatialPins > 0 &&
+            spatialPinMaxDistanceMeters > 0f
+        if (!showHoverText &&
+            !includeNameplates &&
+            !includeChatBubbles &&
+            !includeVoiceCaptionBubbles &&
+            !includeSpatialPins
+        ) {
             return emptyList()
         }
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -549,37 +584,21 @@ object WorldLabelProjector {
                 val attachRoot = scene.attachmentRoot(obj)
                 if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
 
-                val worldPos = if (attachRoot != null) {
-                    val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-                    if (ownerAv != null) {
-                        val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
-                            (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
-                        if (shouldHideSelfAttachmentLabel(
-                                isSelfOwner = isSelfOwner,
-                                attachmentPoint = attachRoot.attachmentPoint,
-                                attachRootLocalId = attachRoot.localId,
-                                hideSelfAttachments = hideSelfAttachments,
-                                hideSelfHeadOnly = hideSelfHeadOnly,
-                                mouselookSelfVisibility = mouselookSelfVisibility,
-                            )
-                        ) {
-                            continue
-                        }
-                        val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
-                        val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
-                        val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
-                        val relPos = if (obj.localId == attachRoot.localId) {
-                            attachRoot.position
-                        } else {
-                            scene.relativeTransform(obj, attachRoot)?.first ?: continue
-                        }
-                        avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))
-                    } else {
-                        scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-                    }
-                } else {
-                    scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-                }
+                val resolved = resolveObjectLabelAnchor(
+                    obj = obj,
+                    attachRoot = attachRoot,
+                    scene = scene,
+                    selfLocalId = selfLocalId,
+                    selfAvatarId = selfAvatarId,
+                    nowNanos = nowNanos,
+                    avatarPoseProvider = avatarPoseProvider,
+                    hideSelfAttachments = hideSelfAttachments,
+                    hideSelfHeadOnly = hideSelfHeadOnly,
+                    mouselookSelfVisibility = mouselookSelfVisibility,
+                    isRiggedProvider = isRiggedProvider,
+                    riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                ) ?: continue
+                val worldPos = resolved.worldPos
 
                 val dx = worldPos.x - pose.eye.x
                 val dy = worldPos.y - pose.eye.y
@@ -588,11 +607,10 @@ object WorldLabelProjector {
                 val maxChatDist = maxChatBubbleDistanceMeters(bubble.chatType, maxDistanceMeters)
                 if (distSq > maxChatDist * maxChatDist) continue
 
-                val halfHeight = (obj.scale.z * 0.5f).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
                 val anchor = Vec3(
                     worldPos.x,
                     worldPos.y,
-                    worldPos.z + halfHeight + HOVER_TEXT_Z_OFFSET + CHAT_BUBBLE_OBJECT_EXTRA_Z,
+                    worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET + CHAT_BUBBLE_OBJECT_EXTRA_Z,
                 )
                 val projected = projectPointWithBasis(
                     worldPoint = anchor,
@@ -634,48 +652,31 @@ object WorldLabelProjector {
                 if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
                 val sanitizedText = sanitizeHoverText(obj.text) ?: continue
 
-                val worldPos = if (attachRoot != null) {
-                    val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-                    if (ownerAv != null) {
-                        val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
-                            (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
-                        if (shouldHideSelfAttachmentLabel(
-                                isSelfOwner = isSelfOwner,
-                                attachmentPoint = attachRoot.attachmentPoint,
-                                attachRootLocalId = attachRoot.localId,
-                                hideSelfAttachments = hideSelfAttachments,
-                                hideSelfHeadOnly = hideSelfHeadOnly,
-                                mouselookSelfVisibility = mouselookSelfVisibility,
-                            )
-                        ) {
-                            continue
-                        }
-                        val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
-                        val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
-                        val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
-                        val relPos = if (obj.localId == attachRoot.localId) {
-                            attachRoot.position
-                        } else {
-                            scene.relativeTransform(obj, attachRoot)?.first ?: continue
-                        }
-                        avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))
-                    } else {
-                        scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-                    }
-                } else {
-                    scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-                }
+                val resolved = resolveObjectLabelAnchor(
+                    obj = obj,
+                    attachRoot = attachRoot,
+                    scene = scene,
+                    selfLocalId = selfLocalId,
+                    selfAvatarId = selfAvatarId,
+                    nowNanos = nowNanos,
+                    avatarPoseProvider = avatarPoseProvider,
+                    hideSelfAttachments = hideSelfAttachments,
+                    hideSelfHeadOnly = hideSelfHeadOnly,
+                    mouselookSelfVisibility = mouselookSelfVisibility,
+                    isRiggedProvider = isRiggedProvider,
+                    riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+                ) ?: continue
+                val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
                 val dy = worldPos.y - pose.eye.y
                 val dz = worldPos.z - pose.eye.z
                 val distSq = dx * dx + dy * dy + dz * dz
                 if (distSq > maxDistSq) continue
 
-                val halfHeight = (obj.scale.z * 0.5f).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
                 val anchor = Vec3(
                     worldPos.x,
                     worldPos.y,
-                    worldPos.z + halfHeight + HOVER_TEXT_Z_OFFSET,
+                    worldPos.z + resolved.halfHeight + HOVER_TEXT_Z_OFFSET,
                 )
                 val projected = projectPointWithBasis(
                     worldPoint = anchor,
@@ -718,7 +719,61 @@ object WorldLabelProjector {
             emptyList()
         }
 
-        if (selectedVoiceLabels.isEmpty()) {
+        val selectedSpatialPinLabels = if (includeSpatialPins) {
+            val pinMaxDistSq = spatialPinMaxDistanceMeters * spatialPinMaxDistanceMeters
+            val pinFar = minOf(farPlane, spatialPinMaxDistanceMeters + 8f)
+            val pinCandidates = ArrayList<ProjectedWorldLabel>(minOf(spatialPins.size, maxSpatialPins))
+            for (pin in spatialPins) {
+                if (!pin.x.isFinite() || !pin.y.isFinite() || !pin.z.isFinite()) continue
+                val dx = pin.x - pose.eye.x
+                val dy = pin.y - pose.eye.y
+                val dz = pin.z - pose.eye.z
+                val distSq = dx * dx + dy * dy + dz * dz
+                if (distSq > pinMaxDistSq) continue
+                val projected = projectPointWithBasis(
+                    worldPoint = Vec3(pin.x, pin.y, pin.z),
+                    eye = pose.eye,
+                    fwd = fwd,
+                    right = right,
+                    camUp = camUp,
+                    tanHalfFov = tanHalfFov,
+                    safeAspect = safeAspect,
+                    nearPlane = nearPlane,
+                    farPlane = pinFar,
+                    viewportOffsetX = viewportOffsetX,
+                    vpWidth = vpWidth,
+                    height = height,
+                ) ?: continue
+                val distMeters = sqrt(distSq)
+                val stableLocalId = (pin.id.mostSignificantBits xor pin.id.leastSignificantBits) or Long.MIN_VALUE
+                pinCandidates += ProjectedWorldLabel(
+                    localId = stableLocalId,
+                    kind = ProjectedWorldLabelKind.SPATIAL_PIN,
+                    text = pin.title,
+                    secondaryText = formatDistanceMeters(distMeters),
+                    textColorArgb = pin.color.argb,
+                    screenX = projected.x,
+                    screenY = projected.y,
+                    distanceMeters = distMeters,
+                    pinId = pin.id,
+                    pinCategory = pin.category,
+                    pinColorArgb = pin.color.argb,
+                )
+            }
+            if (pinCandidates.size > 1) {
+                pinCandidates.sortBy { it.distanceMeters }
+            }
+            val pinCap = maxSpatialPins.coerceAtMost((maxLabels - selectedVoiceLabels.size).coerceAtLeast(0))
+            if (pinCandidates.size > pinCap) {
+                ArrayList(pinCandidates.subList(0, pinCap))
+            } else {
+                pinCandidates
+            }
+        } else {
+            emptyList()
+        }
+
+        if (selectedVoiceLabels.isEmpty() && selectedSpatialPinLabels.isEmpty()) {
             if (candidates.size <= 1) return candidates
             candidates.sortBy { it.distanceMeters }
             return if (candidates.size > maxLabels) {
@@ -728,13 +783,15 @@ object WorldLabelProjector {
             }
         }
 
-        val remainingSlots = (maxLabels - selectedVoiceLabels.size).coerceAtLeast(0)
+        val reservedCount = selectedVoiceLabels.size + selectedSpatialPinLabels.size
+        val remainingSlots = (maxLabels - reservedCount).coerceAtLeast(0)
         candidates.sortBy { it.distanceMeters }
-        val combined = ArrayList<ProjectedWorldLabel>(minOf(candidates.size, remainingSlots) + selectedVoiceLabels.size)
+        val combined = ArrayList<ProjectedWorldLabel>(minOf(candidates.size, remainingSlots) + reservedCount)
         for (i in 0 until minOf(candidates.size, remainingSlots)) {
             combined += candidates[i]
         }
         combined.addAll(selectedVoiceLabels)
+        combined.addAll(selectedSpatialPinLabels)
         combined.sortBy { it.distanceMeters }
         return combined
     }
@@ -788,7 +845,10 @@ object WorldLabelProjector {
                 a.arcScore != b.arcScore ||
                 a.complexitySeverity != b.complexitySeverity ||
                 a.isJellyDoll != b.isJellyDoll ||
-                a.isLiveVoice != b.isLiveVoice
+                a.isLiveVoice != b.isLiveVoice ||
+                a.pinId != b.pinId ||
+                a.pinCategory != b.pinCategory ||
+                a.pinColorArgb != b.pinColorArgb
             ) {
                 return true
             }
@@ -827,6 +887,8 @@ object WorldLabelProjector {
         hideSelfAttachments: Boolean = false,
         hideSelfHeadOnly: Boolean = false,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
+        isRiggedProvider: (SimObject) -> Boolean = { false },
+        riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -850,37 +912,21 @@ object WorldLabelProjector {
             val attachRoot = scene.attachmentRoot(obj)
             if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
 
-            val worldPos = if (attachRoot != null) {
-                val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-                if (ownerAv != null) {
-                    val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
-                        (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
-                    if (shouldHideSelfAttachmentLabel(
-                            isSelfOwner = isSelfOwner,
-                            attachmentPoint = attachRoot.attachmentPoint,
-                            attachRootLocalId = attachRoot.localId,
-                            hideSelfAttachments = hideSelfAttachments,
-                            hideSelfHeadOnly = hideSelfHeadOnly,
-                            mouselookSelfVisibility = mouselookSelfVisibility,
-                        )
-                    ) {
-                        continue
-                    }
-                    val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: continue
-                    val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
-                    val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
-                    val relPos = if (obj.localId == attachRoot.localId) {
-                        attachRoot.position
-                    } else {
-                        scene.relativeTransform(obj, attachRoot)?.first ?: continue
-                    }
-                    avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))
-                } else {
-                    scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-                }
-            } else {
-                scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: continue
-            }
+            val resolved = resolveObjectLabelAnchor(
+                obj = obj,
+                attachRoot = attachRoot,
+                scene = scene,
+                selfLocalId = selfLocalId,
+                selfAvatarId = selfAvatarId,
+                nowNanos = nowNanos,
+                avatarPoseProvider = avatarPoseProvider,
+                hideSelfAttachments = hideSelfAttachments,
+                hideSelfHeadOnly = hideSelfHeadOnly,
+                mouselookSelfVisibility = mouselookSelfVisibility,
+                isRiggedProvider = isRiggedProvider,
+                riggedHalfExtentsProvider = riggedHalfExtentsProvider,
+            ) ?: continue
+            val worldPos = resolved.worldPos
 
             val dx = worldPos.x - pose.eye.x
             val dy = worldPos.y - pose.eye.y
@@ -888,11 +934,10 @@ object WorldLabelProjector {
             val distSq = dx * dx + dy * dy + dz * dz
             if (distSq > maxDistSq) continue
 
-            val halfHeight = (obj.scale.z * 0.5f).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
             val anchor = Vec3(
                 worldPos.x,
                 worldPos.y,
-                worldPos.z + halfHeight + SCRIPT_ERROR_Z_OFFSET,
+                worldPos.z + resolved.halfHeight + SCRIPT_ERROR_Z_OFFSET,
             )
             val projected = projectPointWithBasis(
                 worldPoint = anchor,
@@ -926,6 +971,80 @@ object WorldLabelProjector {
         } else {
             candidates
         }
+    }
+
+    private data class ObjectLabelAnchor(
+        val worldPos: Vec3,
+        val halfHeight: Float,
+    )
+
+    private fun resolveObjectLabelAnchor(
+        obj: SimObject,
+        attachRoot: SimObject?,
+        scene: SceneStore,
+        selfLocalId: Long?,
+        selfAvatarId: UUID?,
+        nowNanos: Long,
+        avatarPoseProvider: (Long) -> AvatarPose?,
+        hideSelfAttachments: Boolean,
+        hideSelfHeadOnly: Boolean,
+        mouselookSelfVisibility: MouselookSelfVisibilitySnapshot?,
+        isRiggedProvider: (SimObject) -> Boolean,
+        riggedHalfExtentsProvider: (SimObject) -> Vec3?,
+    ): ObjectLabelAnchor? {
+        val animeshRoot = scene.animeshRoot(obj)
+        if (attachRoot != null) {
+            val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
+            if (ownerAv != null) {
+                val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
+                    (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
+                if (shouldHideSelfAttachmentLabel(
+                        isSelfOwner = isSelfOwner,
+                        attachmentPoint = attachRoot.attachmentPoint,
+                        attachRootLocalId = attachRoot.localId,
+                        hideSelfAttachments = hideSelfAttachments,
+                        hideSelfHeadOnly = hideSelfHeadOnly,
+                        mouselookSelfVisibility = mouselookSelfVisibility,
+                    )
+                ) {
+                    return null
+                }
+                val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: return null
+                val isRigged = isRiggedProvider(obj)
+                if (isRigged && animeshRoot == null) {
+                    val halfHeight = (
+                        riggedHalfExtentsProvider(obj)?.z?.takeIf { it.isFinite() }
+                            ?: (ownerAv.scale.z * 0.5f)
+                        ).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
+                    return ObjectLabelAnchor(worldPos = avPos, halfHeight = halfHeight)
+                }
+                val ownerPose = avatarPoseProvider(ownerAv.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
+                val (bonePos, boneRot) = ownerPose.attachmentTransform(attachRoot.attachmentPoint)
+                val relPos = if ((isRigged && animeshRoot != null) || obj.localId == attachRoot.localId) {
+                    attachRoot.position
+                } else {
+                    scene.relativeTransform(obj, attachRoot)?.first ?: return null
+                }
+                val worldPos = avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))
+                val halfHeight = (
+                    (if (isRigged && animeshRoot != null) riggedHalfExtentsProvider(obj)?.z?.takeIf { it.isFinite() } else null)
+                        ?: (obj.scale.z * 0.5f)
+                    ).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
+                return ObjectLabelAnchor(worldPos = worldPos, halfHeight = halfHeight)
+            }
+            val worldPos = scene.interpolatedWorldTransform(obj, nowNanos)?.first ?: return null
+            val halfHeight = (obj.scale.z * 0.5f).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
+            return ObjectLabelAnchor(worldPos = worldPos, halfHeight = halfHeight)
+        }
+
+        val isRiggedAnimesh = animeshRoot != null && isRiggedProvider(obj)
+        val anchorTarget = if (isRiggedAnimesh) animeshRoot else obj
+        val worldPos = scene.interpolatedWorldTransform(anchorTarget, nowNanos)?.first ?: return null
+        val halfHeight = (
+            (if (isRiggedAnimesh) riggedHalfExtentsProvider(obj)?.z?.takeIf { it.isFinite() } else null)
+                ?: (obj.scale.z * 0.5f)
+            ).coerceIn(0.1f, MAX_OBJECT_HALF_HEIGHT)
+        return ObjectLabelAnchor(worldPos = worldPos, halfHeight = halfHeight)
     }
 
     private fun shouldHideSelfAttachmentLabel(

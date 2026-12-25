@@ -753,7 +753,6 @@ fun TransactionsScreen(
         BlockKeypadDialog(
             title = stringResource(R.string.transactions_buy_linden_title),
             subtitle = stringResource(R.string.transactions_buy_linden_keypad_subtitle),
-            systemCode = "FIN-01-BUY",
             unit = "L$",
             unitPosition = BlockKeypadUnitPosition.PREFIX,
             minValue = 1,
@@ -937,16 +936,6 @@ private fun LindeXBuyPackageDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = "FIN-01-BUY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = monoFont,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = cs.primary,
-                modifier = Modifier.testTag("transactions_buy_linden_system_code"),
-            )
-
             TransactionsLogic.LINDEX_PACKAGE_AMOUNTS.forEach { amount ->
                 ThemedButton(
                     onClick = { onSelectPackage(amount) },
@@ -967,7 +956,7 @@ private fun LindeXBuyPackageDialog(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = LocaleFormatters.formatLinden(amount),
@@ -1012,7 +1001,7 @@ private fun LindeXBuyPackageDialog(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.transactions_buy_linden_custom_option),

@@ -74,24 +74,14 @@ internal class WindowFrameMetricsBridge(
         val totalDurationNs = getMetric(FrameMetrics.TOTAL_DURATION)
         if (totalDurationNs <= 0L) return
 
-        val uiToSwapNs =
-            safeMetric(getMetric, FrameMetrics.INPUT_HANDLING_DURATION) +
-                safeMetric(getMetric, FrameMetrics.ANIMATION_DURATION) +
-                safeMetric(getMetric, FrameMetrics.LAYOUT_MEASURE_DURATION) +
-                safeMetric(getMetric, FrameMetrics.DRAW_DURATION) +
-                safeMetric(getMetric, FrameMetrics.SYNC_DURATION) +
-                safeMetric(getMetric, FrameMetrics.COMMAND_ISSUE_DURATION) +
-                safeMetric(getMetric, FrameMetrics.SWAP_BUFFERS_DURATION)
+        val cpuDurationNs = deriveCpuDurationNanos(getMetric)
+        val uiToSwapNs = cpuDurationNs + safeMetric(getMetric, FrameMetrics.SWAP_BUFFERS_DURATION)
 
         val validGpuDurationNs = if (sdkInt >= Build.VERSION_CODES.S) {
             sanitizeGpuDurationNanos(gpuDurationNanos)
         } else {
             FramePacingTelemetry.UNMEASURED_DURATION_NS
         }
-        val cpuDurationNs = deriveCpuDurationNanos(
-            totalDurationNanos = totalDurationNs,
-            gpuDurationNanos = validGpuDurationNs,
-        )
         val deadlineNs = resolveDeadlineNanos(osDeadlineNanos)
         val isJank = totalDurationNs > deadlineNs
         telemetry.recordFrameMetricsSample(
@@ -180,13 +170,13 @@ internal class WindowFrameMetricsBridge(
         }
 
         internal fun deriveCpuDurationNanos(
-            totalDurationNanos: Long,
-            gpuDurationNanos: Long,
-        ): Long = if (gpuDurationNanos >= 0L) {
-            (totalDurationNanos - gpuDurationNanos).coerceAtLeast(0L)
-        } else {
-            FramePacingTelemetry.UNMEASURED_DURATION_NS
-        }
+            getMetric: (Int) -> Long,
+        ): Long = safeMetric(getMetric, FrameMetrics.INPUT_HANDLING_DURATION) +
+            safeMetric(getMetric, FrameMetrics.ANIMATION_DURATION) +
+            safeMetric(getMetric, FrameMetrics.LAYOUT_MEASURE_DURATION) +
+            safeMetric(getMetric, FrameMetrics.DRAW_DURATION) +
+            safeMetric(getMetric, FrameMetrics.SYNC_DURATION) +
+            safeMetric(getMetric, FrameMetrics.COMMAND_ISSUE_DURATION)
 
         internal fun resolveWindow(context: Context?): Window? {
             var current = context

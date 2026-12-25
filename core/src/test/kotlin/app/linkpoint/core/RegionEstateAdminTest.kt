@@ -40,6 +40,117 @@ import java.util.concurrent.Executors
 class RegionEstateAdminTest {
 
     @Test
+    fun regionAndEstateFlagBitsMatchOfficialAssignments() {
+        // RegionFlags (llregionflags.h): every bit pinned, including the
+        // high bits that overflow a signed 32-bit int on the wire.
+        assertEquals(1L shl 0, RegionFlags.ALLOW_DAMAGE)
+        assertEquals(1L shl 1, RegionFlags.ALLOW_LANDMARK)
+        assertEquals(1L shl 2, RegionFlags.ALLOW_SET_HOME)
+        assertEquals(1L shl 3, RegionFlags.RESET_HOME_ON_TELEPORT)
+        assertEquals(1L shl 4, RegionFlags.SUN_FIXED)
+        assertEquals(1L shl 5, RegionFlags.ALLOW_ACCESS_OVERRIDE)
+        assertEquals(1L shl 6, RegionFlags.BLOCK_TERRAFORM)
+        assertEquals(1L shl 7, RegionFlags.BLOCK_LAND_RESELL)
+        assertEquals(1L shl 8, RegionFlags.SANDBOX)
+        assertEquals(1L shl 9, RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE)
+        assertEquals(1L shl 12, RegionFlags.DISABLE_COLLISIONS)
+        assertEquals(1L shl 13, RegionFlags.DISABLE_SCRIPTS)
+        assertEquals(1L shl 14, RegionFlags.DISABLE_PHYSICS)
+        assertEquals(1L shl 15, RegionFlags.EXTERNALLY_VISIBLE)
+        assertEquals(1L shl 16, RegionFlags.MAINLAND_VISIBLE)
+        assertEquals(1L shl 17, RegionFlags.PUBLIC_ALLOWED)
+        assertEquals(1L shl 18, RegionFlags.BLOCK_DWELL)
+        assertEquals(1L shl 19, RegionFlags.NO_FLY)
+        assertEquals(1L shl 20, RegionFlags.ALLOW_DIRECT_TELEPORT)
+        assertEquals(1L shl 21, RegionFlags.ESTATE_SKIP_SCRIPTS)
+        assertEquals(1L shl 22, RegionFlags.RESTRICT_PUSHOBJECT)
+        assertEquals(1L shl 23, RegionFlags.DENY_ANONYMOUS)
+        assertEquals(1L shl 26, RegionFlags.ALLOW_PARCEL_CHANGES)
+        assertEquals(1L shl 27, RegionFlags.BLOCK_FLYOVER)
+        assertEquals(1L shl 28, RegionFlags.ALLOW_VOICE)
+        assertEquals(1L shl 29, RegionFlags.BLOCK_PARCEL_SEARCH)
+        assertEquals(1L shl 30, RegionFlags.DENY_AGEUNVERIFIED)
+        assertEquals(1L shl 31, RegionFlags.DENY_BOTS)
+        assertEquals(2147483648L, RegionFlags.DENY_BOTS)
+        val regionBits = listOf(
+            RegionFlags.ALLOW_DAMAGE,
+            RegionFlags.ALLOW_LANDMARK,
+            RegionFlags.ALLOW_SET_HOME,
+            RegionFlags.RESET_HOME_ON_TELEPORT,
+            RegionFlags.SUN_FIXED,
+            RegionFlags.ALLOW_ACCESS_OVERRIDE,
+            RegionFlags.BLOCK_TERRAFORM,
+            RegionFlags.BLOCK_LAND_RESELL,
+            RegionFlags.SANDBOX,
+            RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE,
+            RegionFlags.DISABLE_COLLISIONS,
+            RegionFlags.DISABLE_SCRIPTS,
+            RegionFlags.DISABLE_PHYSICS,
+            RegionFlags.EXTERNALLY_VISIBLE,
+            RegionFlags.MAINLAND_VISIBLE,
+            RegionFlags.PUBLIC_ALLOWED,
+            RegionFlags.BLOCK_DWELL,
+            RegionFlags.NO_FLY,
+            RegionFlags.ALLOW_DIRECT_TELEPORT,
+            RegionFlags.ESTATE_SKIP_SCRIPTS,
+            RegionFlags.RESTRICT_PUSHOBJECT,
+            RegionFlags.DENY_ANONYMOUS,
+            RegionFlags.ALLOW_PARCEL_CHANGES,
+            RegionFlags.BLOCK_FLYOVER,
+            RegionFlags.ALLOW_VOICE,
+            RegionFlags.BLOCK_PARCEL_SEARCH,
+            RegionFlags.DENY_AGEUNVERIFIED,
+            RegionFlags.DENY_BOTS,
+        )
+        assertEquals(regionBits.size, regionBits.toSet().size)
+        assertTrue(regionBits.all { it.countOneBits() == 1 })
+        // Bits 10, 11, 24, 25 carry no named region flag.
+        val combined = regionBits.fold(0L) { acc, bit -> acc or bit }
+        assertEquals(0L, combined and ((1L shl 10) or (1L shl 11) or (1L shl 24) or (1L shl 25)))
+
+        // EstateAccessDeltaFlags (estateaccessdelta command bits).
+        assertEquals(1, EstateAccessDeltaFlags.APPLY_TO_ALL_ESTATES)
+        assertEquals(2, EstateAccessDeltaFlags.APPLY_TO_MANAGED_ESTATES)
+        assertEquals(4, EstateAccessDeltaFlags.ALLOWED_AGENT_ADD)
+        assertEquals(8, EstateAccessDeltaFlags.ALLOWED_AGENT_REMOVE)
+        assertEquals(16, EstateAccessDeltaFlags.ALLOWED_GROUP_ADD)
+        assertEquals(32, EstateAccessDeltaFlags.ALLOWED_GROUP_REMOVE)
+        assertEquals(64, EstateAccessDeltaFlags.BANNED_AGENT_ADD)
+        assertEquals(128, EstateAccessDeltaFlags.BANNED_AGENT_REMOVE)
+        assertEquals(256, EstateAccessDeltaFlags.MANAGER_ADD)
+        assertEquals(512, EstateAccessDeltaFlags.MANAGER_REMOVE)
+        assertEquals(1024, EstateAccessDeltaFlags.NO_REPLY)
+        val deltaBits = listOf(
+            EstateAccessDeltaFlags.APPLY_TO_ALL_ESTATES,
+            EstateAccessDeltaFlags.APPLY_TO_MANAGED_ESTATES,
+            EstateAccessDeltaFlags.ALLOWED_AGENT_ADD,
+            EstateAccessDeltaFlags.ALLOWED_AGENT_REMOVE,
+            EstateAccessDeltaFlags.ALLOWED_GROUP_ADD,
+            EstateAccessDeltaFlags.ALLOWED_GROUP_REMOVE,
+            EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+            EstateAccessDeltaFlags.BANNED_AGENT_REMOVE,
+            EstateAccessDeltaFlags.MANAGER_ADD,
+            EstateAccessDeltaFlags.MANAGER_REMOVE,
+            EstateAccessDeltaFlags.NO_REPLY,
+        )
+        assertEquals(deltaBits.size, deltaBits.toSet().size)
+        assertEquals(2047, deltaBits.fold(0) { acc: Int, bit -> acc or bit })
+
+        // EstateAccessListFlags (setaccess reply bits).
+        assertEquals(1, EstateAccessListFlags.ALLOWED_AGENTS)
+        assertEquals(2, EstateAccessListFlags.ALLOWED_GROUPS)
+        assertEquals(4, EstateAccessListFlags.BANNED_AGENTS)
+        assertEquals(8, EstateAccessListFlags.MANAGERS)
+        assertEquals(
+            15,
+            EstateAccessListFlags.ALLOWED_AGENTS or
+                EstateAccessListFlags.ALLOWED_GROUPS or
+                EstateAccessListFlags.BANNED_AGENTS or
+                EstateAccessListFlags.MANAGERS,
+        )
+    }
+
+    @Test
     fun capsWantedIncludesEstateChangeInfo() {
         assertTrue("EstateChangeInfo" in Caps.WANTED)
         assertTrue("ModifyRegion" in Caps.WANTED)

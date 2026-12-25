@@ -66,9 +66,11 @@ abstract class DefaultRoborazziVisualSnapshotSpec(
  */
 object VisualSnapshotSuiteRegistry {
     val ALL_SUITES: List<VisualSnapshotSuiteSpec> = listOf(
+        ArtDecoVisualSnapshotSpec,
         CatalogVisualSnapshotSpec,
         CatalogOverlayVisualSnapshotSpec,
         CompactDockVisualSnapshotSpec,
+        DesktopFloaterChromeMatrixVisualSnapshotSpec,
         LayoutPackVisualSnapshotSpec,
         LcarsVisualSnapshotSpec,
         M3ExpressiveVisualSnapshotSpec,

@@ -3,17 +3,67 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.util.XmlSupport
 import org.w3c.dom.Document
 import org.w3c.dom.Element
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
  * Shared XXE-hardened Collada (`.dae`) DOM parser for [ColladaToGltfConverter] and [MeshUploadEncoder].
  *
- * Decodes `<library_geometries>` (`<source>`, `<vertices>` `POSITION`/`NORMAL`/`TEXCOORD`,
- * `<triangles>`, and `<polylist>` with fan-triangulation and corner deduplication) once so
- * both pipelines stay in lockstep.
+ * Decodes `<asset>`, `<library_geometries>` (`<source>`, `<vertices>` `POSITION`/`NORMAL`/`TEXCOORD`,
+ * `<triangles>`, and `<polylist>` with fan-triangulation and corner deduplication), and
+ * `<library_visual_scenes>` / `<library_nodes>` hierarchies once so both pipelines stay in lockstep.
  */
 internal object ColladaDomParser {
+
+    internal const val MAX_SCENE_GRAPH_DEPTH = 64
+    internal const val MAX_SCENE_GRAPH_VISITS = 4_096
+    internal const val MAX_EMITTED_PRIMITIVES = MeshUploadEncoder.MAX_MODEL_SUBMESHES
+    internal const val MAX_TOTAL_VERTICES = MeshUploadEncoder.MAX_MODEL_TOTAL_VERTICES
+
+    internal class SceneGraphBudget(
+        private val maxVisits: Int = MAX_SCENE_GRAPH_VISITS,
+        private val maxPrimitives: Int = MAX_EMITTED_PRIMITIVES,
+        private val maxTotalVertices: Int = MAX_TOTAL_VERTICES,
+    ) {
+        var visits: Int = 0
+            private set
+        var emittedPrimitives: Int = 0
+            private set
+        var totalVertices: Int = 0
+            private set
+
+        fun recordNodeVisit(format: String) {
+            visits++
+            if (visits > maxVisits) {
+                throw IllegalArgumentException(
+                    "$format scene graph exceeds maximum node visit limit ($maxVisits)",
+                )
+            }
+        }
+
+        fun recordPrimitiveEmission(vertexCount: Int, format: String) {
+            emittedPrimitives++
+            if (emittedPrimitives > maxPrimitives) {
+                throw IllegalArgumentException(
+                    "$format model exceeds maximum submesh limit ($maxPrimitives)",
+                )
+            }
+            val safeVertexCount = vertexCount.coerceAtLeast(0)
+            if (safeVertexCount > maxTotalVertices - totalVertices) {
+                throw IllegalArgumentException(
+                    "$format model exceeds maximum total vertex limit ($maxTotalVertices)",
+                )
+            }
+            totalVertices += safeVertexCount
+        }
+    }
+
+    internal data class AssetMetadata(
+        val upAxis: String = "Y_UP",
+        val unitMeterScale: Float = 1f,
+        val authoringTool: String = "Unknown",
+    )
 
     internal data class ParsedPrimitive(
         val name: String,
@@ -35,15 +85,279 @@ internal object ColladaDomParser {
         }
     }
 
-    internal fun parseGeometries(doc: Document): List<ParsedPrimitive> {
+    internal fun parseAssetMetadata(doc: Document): AssetMetadata {
+        val assetEl = doc.getElementsByTagName("asset").item(0) as? Element
+        val upAxis = XmlSupport.firstChildByTag(assetEl, "up_axis")?.textContent?.trim()?.uppercase().orEmpty()
+            .ifBlank { "Y_UP" }
+        val unitMeter = XmlSupport.firstChildByTag(assetEl, "unit")?.getAttribute("meter")?.toFloatOrNull()
+            ?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val contributorEl = XmlSupport.firstChildByTag(assetEl, "contributor")
+        val authoringTool = XmlSupport.firstChildByTag(contributorEl, "authoring_tool")?.textContent?.trim().orEmpty()
+            .ifBlank { "Unknown" }
+        return AssetMetadata(
+            upAxis = upAxis,
+            unitMeterScale = unitMeter,
+            authoringTool = authoringTool,
+        )
+    }
+
+    internal fun parseGeometries(doc: Document): List<ParsedPrimitive> = parseGeometriesIndexed(doc).allPrimitives
+
+    /**
+     * Traverse the active `<scene>/<instance_visual_scene>` in `<library_visual_scenes>` (including
+     * nested `<node>` and `<instance_node>` references), compose node transforms in document order,
+     * resolve per-instance `<bind_material>` symbols, and bake world transforms into positions and
+     * normals (flipping triangle winding on negative-determinant transforms).
+     *
+     * Falls back cleanly to raw `<library_geometries>` with identity transforms when no visual scene
+     * or geometry instances exist.
+     */
+    internal fun parseScenePrimitives(doc: Document): List<ParsedPrimitive> {
+        val indexed = parseGeometriesIndexed(doc)
+        if (indexed.allPrimitives.isEmpty()) return emptyList()
+
+        val activeVisualScene = findActiveVisualScene(doc)
+        if (activeVisualScene == null) {
+            validateRawPrimitivesBudget(indexed.allPrimitives)
+            return indexed.allPrimitives
+        }
+        val nodesById = indexNodesById(doc)
+        val out = ArrayList<ParsedPrimitive>()
+        val activePath = HashSet<String>()
+        val budget = SceneGraphBudget()
+        val rootIdentity = identityMat4()
+
+        for (nodeEl in XmlSupport.childElementsByTag(activeVisualScene, "node")) {
+            traverseColladaNode(
+                nodeEl = nodeEl,
+                parentWorld = rootIdentity,
+                geometriesById = indexed.byId,
+                nodesById = nodesById,
+                activePath = activePath,
+                budget = budget,
+                depth = 0,
+                out = out,
+            )
+        }
+
+        if (out.isNotEmpty()) return out
+        validateRawPrimitivesBudget(indexed.allPrimitives)
+        return indexed.allPrimitives
+    }
+
+    private fun validateRawPrimitivesBudget(primitives: List<ParsedPrimitive>) {
+        val budget = SceneGraphBudget()
+        for (prim in primitives) {
+            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+        }
+    }
+
+    private data class IndexedGeometries(
+        val byId: Map<String, List<ParsedPrimitive>>,
+        val allPrimitives: List<ParsedPrimitive>,
+    )
+
+    private fun findActiveVisualScene(doc: Document): Element? {
+        val visualScenes = doc.getElementsByTagName("visual_scene")
+        if (visualScenes.length == 0) return null
+
+        val scenesById = LinkedHashMap<String, Element>(visualScenes.length)
+        var firstScene: Element? = null
+        for (i in 0 until visualScenes.length) {
+            val vs = visualScenes.item(i) as? Element ?: continue
+            if (firstScene == null) firstScene = vs
+            val id = vs.getAttribute("id")
+            if (id.isNotBlank()) scenesById[id] = vs
+        }
+
+        val sceneEl = doc.getElementsByTagName("scene").item(0) as? Element
+        val instVs = XmlSupport.firstChildByTag(sceneEl, "instance_visual_scene")
+        val targetId = instVs?.getAttribute("url")?.removePrefix("#").orEmpty()
+        return if (targetId.isNotBlank()) {
+            scenesById[targetId] ?: firstScene
+        } else {
+            firstScene
+        }
+    }
+
+    private fun indexNodesById(doc: Document): Map<String, Element> {
+        val nodes = doc.getElementsByTagName("node")
+        val out = HashMap<String, Element>(nodes.length)
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as? Element ?: continue
+            val id = el.getAttribute("id")
+            if (id.isNotBlank() && id !in out) {
+                out[id] = el
+            }
+        }
+        return out
+    }
+
+    private fun composeNodeLocalMatrix(nodeEl: Element): FloatArray {
+        var local = identityMat4()
+        val degToRad = (PI / 180.0).toFloat()
+        for (child in XmlSupport.childElements(nodeEl)) {
+            when (child.tagName) {
+                "matrix" -> {
+                    val vals = parseFloatList(child.textContent.orEmpty())
+                    if (vals.size >= 16 && (0 until 16).all { vals[it].isFinite() }) {
+                        local = multiplyMat4(local, mat4FromRowMajor(vals))
+                    }
+                }
+
+                "translate" -> {
+                    val vals = parseFloatList(child.textContent.orEmpty())
+                    if (vals.size >= 3 && vals[0].isFinite() && vals[1].isFinite() && vals[2].isFinite()) {
+                        local = multiplyMat4(local, translationMat4(vals[0], vals[1], vals[2]))
+                    }
+                }
+
+                "rotate" -> {
+                    val vals = parseFloatList(child.textContent.orEmpty())
+                    if (vals.size >= 4 && (0 until 4).all { vals[it].isFinite() }) {
+                        val rot = rotationAxisAngleMat4(vals[0], vals[1], vals[2], vals[3] * degToRad)
+                        local = multiplyMat4(local, rot)
+                    }
+                }
+
+                "scale" -> {
+                    val vals = parseFloatList(child.textContent.orEmpty())
+                    if (vals.size >= 3 && vals[0].isFinite() && vals[1].isFinite() && vals[2].isFinite()) {
+                        local = multiplyMat4(local, scaleMat4(vals[0], vals[1], vals[2]))
+                    }
+                }
+            }
+        }
+        return local
+    }
+
+    private fun parseBindMaterialMap(instanceGeomEl: Element): Map<String, String> {
+        val bindMat = XmlSupport.firstChildByTag(instanceGeomEl, "bind_material") ?: return emptyMap()
+        val tech = XmlSupport.firstChildByTag(bindMat, "technique_common") ?: return emptyMap()
+        val instMats = XmlSupport.childElementsByTag(tech, "instance_material")
+        if (instMats.isEmpty()) return emptyMap()
+        val map = HashMap<String, String>(instMats.size)
+        for (im in instMats) {
+            val symbol = im.getAttribute("symbol")
+            val target = im.getAttribute("target").removePrefix("#")
+            if (symbol.isNotBlank() && target.isNotBlank()) {
+                map[symbol] = target
+            }
+        }
+        return map
+    }
+
+    private fun traverseColladaNode(
+        nodeEl: Element,
+        parentWorld: FloatArray,
+        geometriesById: Map<String, List<ParsedPrimitive>>,
+        nodesById: Map<String, Element>,
+        activePath: MutableSet<String>,
+        budget: SceneGraphBudget,
+        depth: Int,
+        out: MutableList<ParsedPrimitive>,
+    ) {
+        if (depth > MAX_SCENE_GRAPH_DEPTH) return
+        val nodeId = nodeEl.getAttribute("id")
+        if (nodeId.isNotBlank() && !activePath.add(nodeId)) return
+        try {
+            budget.recordNodeVisit("Collada")
+            val localMat = composeNodeLocalMatrix(nodeEl)
+            val worldMat = when {
+                isIdentityMat4(parentWorld) -> localMat
+                isIdentityMat4(localMat) -> parentWorld
+                else -> multiplyMat4(parentWorld, localMat)
+            }
+            val isIdentity = isIdentityMat4(worldMat)
+            val negDet = !isIdentity && mat4Determinant3x3(worldMat) < 0f
+
+            for (child in XmlSupport.childElements(nodeEl)) {
+                when (child.tagName) {
+                    "instance_geometry" -> {
+                        val geomId = child.getAttribute("url").removePrefix("#")
+                        val geomPrims = geometriesById[geomId] ?: continue
+                        val bindMap = parseBindMaterialMap(child)
+                        for (prim in geomPrims) {
+                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+                            val resolvedSymbol = bindMap[prim.materialSymbol] ?: prim.materialSymbol
+                            val bakedPositions = if (isIdentity) {
+                                prim.positions.copyOf()
+                            } else {
+                                transformPositions(prim.positions, worldMat)
+                            }
+                            val bakedIndices = if (negDet) {
+                                flipTriangleWinding(prim.indices)
+                            } else {
+                                prim.indices.copyOf()
+                            }
+                            val bakedNormals = prim.normals?.let { norms ->
+                                if (isIdentity) {
+                                    norms.copyOf()
+                                } else {
+                                    transformNormals(norms, worldMat)
+                                }
+                            }
+                            val _ = out.add(
+                                ParsedPrimitive(
+                                    name = prim.name,
+                                    materialSymbol = resolvedSymbol,
+                                    positions = bakedPositions,
+                                    normals = bakedNormals,
+                                    uvs = prim.uvs.copyOf(),
+                                    indices = bakedIndices,
+                                ),
+                            )
+                        }
+                    }
+
+                    "node" -> {
+                        traverseColladaNode(
+                            nodeEl = child,
+                            parentWorld = worldMat,
+                            geometriesById = geometriesById,
+                            nodesById = nodesById,
+                            activePath = activePath,
+                            budget = budget,
+                            depth = depth + 1,
+                            out = out,
+                        )
+                    }
+
+                    "instance_node" -> {
+                        val refId = child.getAttribute("url").removePrefix("#")
+                        val targetNode = nodesById[refId] ?: continue
+                        traverseColladaNode(
+                            nodeEl = targetNode,
+                            parentWorld = worldMat,
+                            geometriesById = geometriesById,
+                            nodesById = nodesById,
+                            activePath = activePath,
+                            budget = budget,
+                            depth = depth + 1,
+                            out = out,
+                        )
+                    }
+                }
+            }
+        } finally {
+            if (nodeId.isNotBlank()) {
+                val _ = activePath.remove(nodeId)
+            }
+        }
+    }
+
+    private fun parseGeometriesIndexed(doc: Document): IndexedGeometries {
         val primitives = ArrayList<ParsedPrimitive>()
+        val byId = LinkedHashMap<String, List<ParsedPrimitive>>()
         val geometries = doc.getElementsByTagName("geometry")
         for (gIdx in 0 until geometries.length) {
             val geomEl = geometries.item(gIdx) as? Element ?: continue
+            val geomId = geomEl.getAttribute("id")
             val geomName = geomEl.getAttribute("name").ifBlank {
-                geomEl.getAttribute("id").ifBlank { "Geometry #$gIdx" }
+                geomId.ifBlank { "Geometry #$gIdx" }
             }
             val meshEl = XmlSupport.firstChildByTag(geomEl, "mesh") ?: continue
+            val geomPrimitives = ArrayList<ParsedPrimitive>()
 
             val floatArrays = HashMap<String, Pair<FloatArray, Int>>() // sourceId -> (floats, stride)
             for (src in XmlSupport.childElementsByTag(meshEl, "source")) {
@@ -204,7 +518,7 @@ internal object ColladaDomParser {
                     FloatArray((posArr.size / 3) * 2)
                 }
 
-                primitives += ParsedPrimitive(
+                val prim = ParsedPrimitive(
                     name = "$geomName #$pIdx",
                     materialSymbol = pg.getAttribute("material"),
                     positions = posArr,
@@ -212,9 +526,14 @@ internal object ColladaDomParser {
                     uvs = uvArr,
                     indices = outIdx,
                 )
+                primitives += prim
+                geomPrimitives += prim
+            }
+            if (geomId.isNotBlank() && geomPrimitives.isNotEmpty()) {
+                byId[geomId] = geomPrimitives
             }
         }
-        return primitives
+        return IndexedGeometries(byId = byId, allPrimitives = primitives)
     }
 
     internal fun parseFloatList(raw: String): FloatArray {

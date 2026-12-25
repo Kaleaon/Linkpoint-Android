@@ -393,7 +393,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = cs.tertiary.copy(alpha = 0.12f),
-                            borderColor = cs.tertiary.copy(alpha = 0.35f),
+                            borderColor = cs.tertiary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_no_modify_banner")
@@ -435,7 +435,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
                             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error.copy(alpha = 0.45f),
+                            borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("shape_import_preview_sex_change_banner")
@@ -498,7 +498,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceContainerHigh.copy(alpha = 0.45f))
+                                        .background(LocalLinkpointLook.current.sectionSurface)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
