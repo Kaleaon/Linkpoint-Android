@@ -251,10 +251,10 @@ class DestructiveActionGuardsTest {
         // canManageParcel guard lives in the extracted handler body.
         assertTrue(
             "ViewerSession.updateParcelAccessList must delegate to mapLandmarkHandler",
-            session.contains(
+            (
                 "fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean = " +
-                    "mapLandmarkHandler.updateParcelAccessList(isBanList, entries)",
-            ),
+                    "mapLandmarkHandler.updateParcelAccessList(isBanList, entries)"
+                ) in session,
         )
         val handler = readCoreSource("src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt")
         val updateAccessFn =

@@ -720,6 +720,8 @@ class GlesEnvironmentPasses(
     private var lastTerrainTextureCapabilityUrl: String? = null
     private val uploadedTerrainSliceIds = ArrayList<UUID>(16)
     private var terrainTriplanarEnabled: Boolean = false
+    private var terrainTriplanarFadeStartMeters: Float = 0f
+    private var terrainTriplanarFadeEndMeters: Float = 0f
 
     // ---- Water ----
     private val waterMeshController = GlesWaterMeshTierController(initialTier = deviceTier)
@@ -961,6 +963,7 @@ class GlesEnvironmentPasses(
         val wasUsingTerrainPbrArrays = useTerrainPbrArrays
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
+        val nowUsingTerrainPbrArrays = useTerrainPbrArrays
         waterMeshController.updateDeviceTier(tier)
         if (upgraded) {
             secondaryTrimCooldown.clear()
@@ -978,27 +981,36 @@ class GlesEnvironmentPasses(
         val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
         terrainPbrArrayDimension = nextDim
         releaseTerrainStagingBuffers()
-        if (useTerrainPbrArrays) {
+        if (wasUsingTerrainPbrArrays && !nowUsingTerrainPbrArrays) {
+            secondaryTrimCooldown.clear()
+            val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
+            val _ = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
+            terrainSliceCache.reset()
+            terrainPbrUploader.updateDimension(nextDim)
+            terrainPbrUploader.updateStagingLimits(tier)
+            terrainPbrUploader.trimStagingPool()
+            terrainPbrUploader.clearCpuSlices()
+            if (hasCurrentGlContext) {
+                releaseTerrainPbrArrays()
+            }
+            terrainPbrState.clearAll { textures.touch(it) }
+            resetEs2TerrainDetailSlots(touchTextures = true)
+        } else if (nowUsingTerrainPbrArrays) {
             val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
             val dimChanged = terrainSliceCache.updateConfig(nextDim, nextCacheEntries)
             terrainPbrUploader.updateDimension(nextDim)
             terrainPbrUploader.updateStagingLimits(tier)
-            if (dimChanged) {
+            if (!wasUsingTerrainPbrArrays) {
+                if (hasCurrentGlContext) {
+                    ensureDefaultTerrainArrays()
+                }
+                resetEs2TerrainDetailSlots(touchTextures = true)
+            } else if (dimChanged) {
                 terrainPbrUploader.trimStagingPool()
                 if (hasCurrentGlContext) {
                     releaseTerrainPbrArrayTextures()
                 }
             }
-        } else if (wasUsingTerrainPbrArrays) {
-            secondaryTrimCooldown.clear()
-            terrainPbrUploader.trimStagingPool()
-            terrainPbrUploader.clearCpuSlices()
-            terrainPbrState.clearAll { textures.touch(it) }
-            terrainSliceCache.clear()
-            if (hasCurrentGlContext) {
-                releaseTerrainPbrArrays()
-            }
-            resetEs2TerrainDetailSlots(touchTextures = true)
         } else if (nextDim < prevDim) {
             for (i in detailIds.indices) {
                 val id = detailIds[i] ?: continue
@@ -1377,8 +1389,17 @@ class GlesEnvironmentPasses(
         pbrEnabled: Boolean = true,
         textureCapabilityUrl: String? = null,
         useTriplanar: Boolean = terrainTriplanarEnabled,
+        triplanarFadeStartMeters: Float = terrainTriplanarFadeStartMeters,
+        triplanarFadeEndMeters: Float = terrainTriplanarFadeEndMeters,
     ) {
         terrainTriplanarEnabled = useTerrainPbrArrays && useTriplanar
+        val (effectiveFadeStart, effectiveFadeEnd) = app.linkpoint.viewer.world.sanitizeTerrainTriplanarFade(
+            enabled = terrainTriplanarEnabled,
+            fadeStartMeters = triplanarFadeStartMeters,
+            fadeEndMeters = triplanarFadeEndMeters,
+        )
+        terrainTriplanarFadeStartMeters = effectiveFadeStart
+        terrainTriplanarFadeEndMeters = effectiveFadeEnd
         lastTerrainUpdateNanos = nowNanos
         hasTerrainUpdateNanos = true
         if (useTerrainPbrArrays) {
@@ -1701,6 +1722,10 @@ class GlesEnvironmentPasses(
             GLES20.glUniform4f(program.uniform("uEmissiveOffset01"), eXfs[0].offsetU, eXfs[0].offsetV, eXfs[1].offsetU, eXfs[1].offsetV)
             GLES20.glUniform4f(program.uniform("uEmissiveOffset23"), eXfs[2].offsetU, eXfs[2].offsetV, eXfs[3].offsetU, eXfs[3].offsetV)
             GLES20.glUniform1f(program.uniform("uUseTriplanar"), if (terrainTriplanarEnabled) 1f else 0f)
+            val triFadeLoc = program.uniform("uTriplanarFadeParams")
+            if (triFadeLoc >= 0) {
+                GLES20.glUniform2f(triFadeLoc, terrainTriplanarFadeStartMeters, terrainTriplanarFadeEndMeters)
+            }
 
             val lvpLoc = program.uniform("uLightViewProj")
             if (lvpLoc >= 0) {

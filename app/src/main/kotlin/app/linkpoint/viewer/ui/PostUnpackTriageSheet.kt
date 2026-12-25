@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -60,7 +61,7 @@ import java.util.UUID
  * destination folder and move selected clutter items (and optional copyable spent boxes) to Trash
  * in a single reversible batch.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostUnpackTriageSheet(
     host: ViewerHost,
@@ -70,11 +71,15 @@ internal fun PostUnpackTriageSheet(
     onCompleted: (TriageBatchExecutionResult) -> Unit,
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
-    val plan = remember(inv, folderId, sourceBoxItemId) {
+    val locales = LocalConfiguration.current.locales
+    val activeLocaleTags = locales.toLanguageTags()
+    val activeLocale = locales.get(0) ?: Locale.getDefault()
+    val plan = remember(inv, folderId, sourceBoxItemId, activeLocaleTags, activeLocale) {
         PostUnpackTriageLogic.buildTriagePlan(
             inv = inv,
             folderId = folderId,
             sourceBoxItemId = sourceBoxItemId,
+            locale = activeLocale,
         )
     }
     if (plan == null) {
@@ -443,8 +448,12 @@ internal fun PostUnpackTriageSheet(
     }
 
     if (showFolderPicker) {
-        val candidateFolders = remember(inv, folderId) {
-            PostUnpackTriageLogic.eligibleWardrobeMoveTargets(inv, listOf(folderId))
+        val candidateFolders = remember(inv, folderId, activeLocaleTags, activeLocale) {
+            PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+                inv = inv,
+                movingFolderIds = listOf(folderId),
+                locale = activeLocale,
+            )
         }
         InventoryDestinationFolderPickerDialog(
             title = stringResource(R.string.unpack_triage_picker_title),

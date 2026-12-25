@@ -667,7 +667,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ViewerReconnect.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/OfflineInventorySnapshotStore.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/media/ParcelMediaController.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/mediaaudio/AppMediaAudioHostBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/net/AndroidHttpTransport.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/search/WorldSearchIndex.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/xr/XrSessionController.kt",
@@ -896,36 +896,59 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
-        match = re.search(
-            r'const\s+val\s+DEFAULT_BASELINE_PATH(?:\s*:\s*String)?\s*=\s*"([^"]+)"',
-            scanner_text,
-        )
-        self.assertIsNotNone(match, f"Could not find DEFAULT_BASELINE_PATH in {scanner_path}")
-        baseline_path = match.group(1)
-        self.assertTrue((repo_root / baseline_path).is_file(), f"Baseline file missing: {baseline_path}")
+        expected_flags = {
+            "code": True,
+            "ci_helpers": True,
+            "spotless": False,
+            "spotless_full": False,
+            "core": True,
+            "mockgrid": True,
+            "jvm_gradle": True,
+            "jvm_tests": True,
+            "app": True,
+            "wear": False,
+            "filament_matc": False,
+            "app_build": False,
+            "app_instrumentation": False,
+            "import_build": False,
+            "benchmarks": True,
+            "opensim": False,
+        }
+        for const_name in ("DEFAULT_BASELINE_PATH", "DEFAULT_REAL_DISPATCHER_BASELINE_PATH"):
+            with self.subTest(const_name=const_name):
+                match = re.search(
+                    rf'const\s+val\s+{const_name}(?:\s*:\s*String)?\s*=\s*"([^"]+)"',
+                    scanner_text,
+                )
+                self.assertIsNotNone(match, f"Could not find {const_name} in {scanner_path}")
+                baseline_path = match.group(1)
+                self.assertTrue((repo_root / baseline_path).is_file(), f"Baseline file missing: {baseline_path}")
 
-        flags = detector.classify_changed_files([baseline_path])
-        self.assertEqual(
-            flags,
-            {
-                "code": True,
-                "ci_helpers": True,
-                "spotless": False,
-                "spotless_full": False,
-                "core": True,
-                "mockgrid": True,
-                "jvm_gradle": True,
-                "jvm_tests": True,
-                "app": True,
-                "wear": False,
-                "filament_matc": False,
-                "app_build": False,
-                "app_instrumentation": False,
-                "import_build": False,
-                "benchmarks": True,
-                "opensim": False,
-            },
+                flags = detector.classify_changed_files([baseline_path])
+                self.assertEqual(flags, expected_flags)
+
+    def test_app_instrumentation_viewer_package_directories_exist(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        viewer_root = repo_root / "app/src/main/kotlin/app/linkpoint/viewer"
+        matches = re.findall(
+            r"\|app/src/main/kotlin/app/linkpoint/viewer/\(([a-z0-9_|]+)\)/",
+            detector.APP_INSTRUMENTATION_RE.pattern,
         )
+        self.assertEqual(
+            len(matches),
+            1,
+            f"Expected exactly one viewer/(...)/ package alternation in APP_INSTRUMENTATION_RE, found {matches}",
+        )
+        packages = matches[0].split("|")
+        self.assertTrue(packages, "Expected non-empty viewer package alternation in APP_INSTRUMENTATION_RE")
+        self.assertIn("mediaaudio", packages)
+        for package in packages:
+            with self.subTest(viewer_package=package):
+                package_dir = viewer_root / package
+                self.assertTrue(
+                    package_dir.is_dir(),
+                    f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
@@ -3263,7 +3286,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
                     )
                     if "--no-daemon" in step_run:
-                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + step_run.count("./gradlew")
+                        build_invocations = step_run.count("./gradlew") - step_run.count("./gradlew --stop")
+                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + build_invocations
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
                 if job_id == "app-lint-debug" and step_name == "Run Android Debug Lint":
@@ -3275,8 +3299,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
-        # p95-only confirmation rerun; wear-test-and-lint runs debug tasks and optional release
-        # tasks in separate ./gradlew invocations so main populates both config-cache entries.
+        # p95-only confirmation rerun; wear-test-and-lint runs debug tasks with --no-daemon on
+        # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
+        # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3289,6 +3314,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 expected_count,
                 f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
             )
+
+        wear_tests_step = next(
+            step
+            for step in jobs["wear-test-and-lint"].get("steps", [])
+            if step.get("id") == "wear-tests"
+        )
+        wear_tests_run = str(wear_tests_step.get("run") or "")
+        self.assertIn('DAEMON_FLAG="--no-daemon"', wear_tests_run)
+        self.assertIn('DAEMON_FLAG="--daemon"', wear_tests_run)
+        self.assertIn("trap './gradlew --stop || true' EXIT", wear_tests_run)
+        self.assertLess(
+            wear_tests_run.index("./gradlew --stop", wear_tests_run.index('./gradlew "${RELEASE_ARGS[@]}"')),
+            wear_tests_run.index('CONFIG_CACHE_AFTER="$(snapshot_config_cache)"'),
+            "wear-tests must stop the job-scoped Gradle daemon before snapshotting configuration cache",
+        )
 
         macrobenchmark_steps_by_id = {
             str(step.get("id") or ""): step
