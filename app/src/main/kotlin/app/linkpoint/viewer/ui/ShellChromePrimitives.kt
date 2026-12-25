@@ -445,21 +445,6 @@ internal fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp 
 }
 
 /**
- * Resolves the adaptive wide navigation rail width for [packGeometry], honoring both the pack's
- * geometry contract and font-scale / viewport caps via [rememberAdaptiveRailWidth].
- */
-@Composable
-internal fun rememberPackRailWidth(
-    packGeometry: LpPackGeometry,
-    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
-    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
-): Dp = rememberAdaptiveRailWidth(
-    baseWidth = resolvePackRailBaseWidth(packGeometry),
-    maxWidth = maxWidth,
-    maxViewportFraction = maxViewportFraction,
-)
-
-/**
  * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
  * and [glassEnabled].
  * Flat (`ShadowPolicy.NONE`), beveled (`ShadowPolicy.BEVEL`), and active shader-backed
@@ -1403,38 +1388,6 @@ internal fun formatCyberpunkRailTelemetryAccessibility(
         ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
         ?: unavailable
     return resources.getString(
-        R.string.shell_cyberpunk_telemetry_summary_cd,
-        spokenFps,
-        spokenStatus,
-        spokenRegion,
-    )
-}
-
-/**
- * Composable wrapper around [formatCyberpunkRailTelemetryAccessibility] using localized string
- * resources so [CyberpunkRailTelemetryStrip] recomposes automatically on locale changes.
- */
-@Composable
-internal fun formatCyberpunkRailTelemetryContentDescription(
-    telemetry: ShellTelemetrySummary?,
-): String {
-    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
-    val isConnected = connectionState == ConnectionState.CONNECTED
-    val unavailable = stringResource(R.string.shell_cyberpunk_telemetry_unavailable)
-    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
-    val spokenFps = if (fpsValue != null) {
-        stringResource(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
-    } else {
-        unavailable
-    }
-    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
-    val statusRes = resolveCyberpunkRailTelemetryStatusRes(statusToken)
-    val spokenStatus = if (statusRes != null) stringResource(statusRes) else statusToken
-    val spokenRegion = telemetry?.regionName
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
-        ?: unavailable
-    return stringResource(
         R.string.shell_cyberpunk_telemetry_summary_cd,
         spokenFps,
         spokenStatus,
