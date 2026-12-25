@@ -7,11 +7,12 @@ Prunes superseded caches so active repository cache usage stays well below the
 1. ``gradle-build-cache-v2-`` on ``refs/heads/main``: retain only the newest
    entry per canonical scope (``core``, ``app-debug``, ``app-build``,
    ``wear-test``) and delete all legacy/non-canonical scopes.
-2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the newest snapshot
-   for the canonical ``setup-gradle`` writer (``app-build``) and delete older
-   canonical snapshots plus all non-canonical/legacy pre-PR #2513 job scopes
-   (such as ``app-test-and-lint``, ``app-lint-debug``, ``app-macrobenchmark``,
-   ``core-and-mockgrid``, ``wear-test-and-lint``, and ``opensim-live-gate``).
+2. ``gradle-home-v2`` on ``refs/heads/main``: retain only the single newest
+   snapshot across the canonical ``setup-gradle`` writers (``app-checks`` and
+   ``app-build``) and delete older canonical snapshots plus all
+   non-canonical/legacy pre-PR #2513 job scopes (such as ``app-test-and-lint``,
+   ``app-lint-debug``, ``app-macrobenchmark``, ``core-and-mockgrid``,
+   ``wear-test-and-lint``, and ``opensim-live-gate``).
 3. ``setup-gradle`` sub-caches on ``refs/heads/main``
    (``gradle-dependencies-v2-``, ``gradle-transforms-v2-``,
    ``gradle-kotlin-dsl-v2-``, ``gradle-groovy-dsl-v2-``,
@@ -22,7 +23,8 @@ Prunes superseded caches so active repository cache usage stays well below the
      window;
    - post-anchor orphan entries created more than ``save_window_minutes`` after
      ``latest_canonical_home.created_at`` (respecting an in-flight safety buffer
-     so active ``app-build`` runs are not interrupted);
+     so active canonical ``app-checks`` / ``app-build`` runs are not
+     interrupted);
    - older-accessed duplicate entries sharing a sub-cache prefix when created
      outside the canonical save window (retaining the entry with the newest
      ``last_activity_at``).
@@ -70,6 +72,7 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
 
+CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks", "app-build")
 CANONICAL_SETUP_GRADLE_JOB = "app-build"
 
 SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
@@ -161,19 +164,45 @@ def _classify_build_cache_scope(key: str) -> str:
     return "legacy"
 
 
-def _is_canonical_gradle_home_key(
+def _normalize_canonical_jobs(
+    canonical_jobs: Iterable[str] | str,
+) -> tuple[str, ...]:
+    if isinstance(canonical_jobs, str):
+        raw_jobs: Iterable[str] = (canonical_jobs,)
+    else:
+        raw_jobs = canonical_jobs
+    normalized: list[str] = []
+    for item in raw_jobs:
+        for token in str(item).split(","):
+            job = token.strip()
+            if job and job not in normalized:
+                normalized.append(job)
+    return tuple(normalized)
+
+
+def _match_canonical_gradle_home_job(
     key: str,
-    canonical_job: str = CANONICAL_SETUP_GRADLE_JOB,
-) -> bool:
+    canonical_jobs: Iterable[str] | str = CANONICAL_SETUP_GRADLE_JOBS,
+) -> str | None:
     parts = key.split("|")
     if len(parts) < 3 or parts[0] != "gradle-home-v2":
-        return False
+        return None
     job_segment = parts[2]
-    return (
-        job_segment == canonical_job
-        or job_segment.startswith(f"{canonical_job}-")
-        or job_segment.startswith(f"{canonical_job}[")
-    )
+    for canonical_job in _normalize_canonical_jobs(canonical_jobs):
+        if (
+            job_segment == canonical_job
+            or job_segment.startswith(f"{canonical_job}-")
+            or job_segment.startswith(f"{canonical_job}[")
+        ):
+            return canonical_job
+    return None
+
+
+def _is_canonical_gradle_home_key(
+    key: str,
+    canonical_jobs: Iterable[str] | str = CANONICAL_SETUP_GRADLE_JOBS,
+) -> bool:
+    return _match_canonical_gradle_home_job(key, canonical_jobs) is not None
 
 
 def _is_gradle_home_key(key: str) -> bool:
@@ -205,7 +234,7 @@ def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
     main_ref: str = MAIN_REF,
-    canonical_gradle_home_job: str = CANONICAL_SETUP_GRADLE_JOB,
+    canonical_gradle_home_jobs: Iterable[str] | str = CANONICAL_SETUP_GRADLE_JOBS,
     save_window_minutes: int = DEFAULT_SAVE_WINDOW_MINUTES,
     in_flight_buffer_minutes: int = DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
     now: datetime | None = None,
@@ -248,22 +277,27 @@ def select_caches_to_delete(
             for entry in ordered[:-1]:
                 mark(entry, f"superseded-gradle-build-cache:{scope}")
 
-    # 2. gradle-home-v2 on main: keep newest canonical writer snapshot, delete older & zombie scopes.
-    canonical_homes: list[CacheEntry] = []
+    # 2. gradle-home-v2 on main: keep single newest canonical writer snapshot, delete older & zombie scopes.
+    normalized_canonical_jobs = _normalize_canonical_jobs(canonical_gradle_home_jobs)
+    canonical_homes: list[tuple[CacheEntry, str]] = []
     for entry in main_entries:
         if not _is_gradle_home_key(entry.key):
             continue
-        if _is_canonical_gradle_home_key(entry.key, canonical_gradle_home_job):
-            canonical_homes.append(entry)
+        matched_job = _match_canonical_gradle_home_job(entry.key, normalized_canonical_jobs)
+        if matched_job is not None:
+            canonical_homes.append((entry, matched_job))
         else:
             mark(entry, "non-canonical-gradle-home-v2")
 
     latest_canonical_home: CacheEntry | None = None
     if canonical_homes:
-        ordered_homes = sorted(canonical_homes, key=lambda e: (e.created_at, e.cache_id))
-        latest_canonical_home = ordered_homes[-1]
-        for entry in ordered_homes[:-1]:
-            mark(entry, f"superseded-gradle-home-v2:{canonical_gradle_home_job}")
+        ordered_homes = sorted(
+            canonical_homes,
+            key=lambda item: (item[0].created_at, item[0].cache_id),
+        )
+        latest_canonical_home = ordered_homes[-1][0]
+        for entry, matched_job in ordered_homes[:-1]:
+            mark(entry, f"superseded-gradle-home-v2:{matched_job}")
 
     # 3. setup-gradle sub-caches on main:
     #    - prune entries whose last activity is older than the canonical save window;
@@ -416,8 +450,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--canonical-gradle-home-job",
-        default=CANONICAL_SETUP_GRADLE_JOB,
-        help=f"Canonical setup-gradle writer job ID (default: {CANONICAL_SETUP_GRADLE_JOB}).",
+        action="append",
+        default=None,
+        help=(
+            "Canonical setup-gradle writer job ID (repeatable; default: "
+            f"{', '.join(CANONICAL_SETUP_GRADLE_JOBS)})."
+        ),
     )
     parser.add_argument(
         "--save-window-minutes",
@@ -434,7 +472,8 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
         help=(
             "Safety buffer in minutes before now to protect sub-caches written by "
-            f"in-flight canonical app-build runs (default: {DEFAULT_IN_FLIGHT_BUFFER_MINUTES})."
+            "in-flight canonical setup-gradle writer runs "
+            f"(default: {DEFAULT_IN_FLIGHT_BUFFER_MINUTES})."
         ),
     )
     parser.add_argument(
@@ -444,11 +483,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    canonical_jobs = (
+        tuple(args.canonical_gradle_home_job)
+        if args.canonical_gradle_home_job
+        else CANONICAL_SETUP_GRADLE_JOBS
+    )
     raw_caches = fetch_repository_caches(args.repo)
     candidates = select_caches_to_delete(
         raw_caches,
         main_ref=args.main_ref,
-        canonical_gradle_home_job=args.canonical_gradle_home_job,
+        canonical_gradle_home_jobs=canonical_jobs,
         save_window_minutes=args.save_window_minutes,
         in_flight_buffer_minutes=args.in_flight_buffer_minutes,
     )
