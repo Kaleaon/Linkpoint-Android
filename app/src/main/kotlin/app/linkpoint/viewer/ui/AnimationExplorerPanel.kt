@@ -456,7 +456,7 @@ private fun AnimationExplorerRowItem(
     }
     val metadataLine = "$statusWord · $priorityLabel · $tailLabel"
 
-    val rowBg = if (expanded) cs.surfaceContainerHigh.copy(alpha = 0.5f) else Color.Transparent
+    val rowBg = if (expanded) look.sectionSurface else Color.Transparent
 
     val density = look.densityTokens
     Column(
