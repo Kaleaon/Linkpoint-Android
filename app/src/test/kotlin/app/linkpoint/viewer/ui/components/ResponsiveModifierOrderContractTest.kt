@@ -30,6 +30,7 @@ import app.linkpoint.viewer.ui.isSwitchableSecondaryPaneVisible
 import app.linkpoint.viewer.ui.nextAllowedSidePaneMode
 import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
+import app.linkpoint.viewer.ui.resolvePlacesPanelWidthPolicy
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
 import app.linkpoint.viewer.ui.shouldStackPersistentBothHorizontally
 import app.linkpoint.viewer.ui.widthMode
@@ -91,6 +92,117 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(
             Dp.Unspecified,
             effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+    }
+
+    @Test
+    fun panelContentWidthPolicyResolvesReadingWideGridAndFullWorkspaceUnderPress() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(520.dp, pressMeasure)
+
+        // READING honors Press 520.dp measure and falls back to 760.dp when lookMeasure is null.
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+
+        // WIDE_GRID bypasses Press 520.dp measure while preserving explicit container maxWidth caps.
+        assertEquals(
+            720.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = 720.dp,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = Dp.Unspecified,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+
+        // FULL_WORKSPACE bypasses both Press 520.dp measure and the default 760.dp screen cap.
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+
+        // ThemedToolPanel reading-measure resolution honors both applyReadingMeasure and widthPolicy.
+        assertEquals(520.dp, resolvePanelReadingMeasure(lookMeasure = pressMeasure))
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, applyReadingMeasure = false),
+        )
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, widthPolicy = PanelContentWidthPolicy.WIDE_GRID),
+        )
+        assertEquals(
+            null,
+            resolvePanelReadingMeasure(lookMeasure = pressMeasure, widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE),
+        )
+    }
+
+    @Test
+    fun placesPanelWidthPolicyAppliesFullWorkspaceAndWideGridOnlyOnWideViewports() {
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = true, isTileViewActive = false),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = true, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 600.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 599.dp, isFullWidth = false, isTileViewActive = true),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolvePlacesPanelWidthPolicy(windowWidthDp = 1024.dp, isFullWidth = false, isTileViewActive = false),
         )
     }
 

@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -478,7 +479,7 @@ fun GridSearchScreen(host: ViewerHost) {
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -488,6 +489,7 @@ fun GridSearchScreen(host: ViewerHost) {
             ThemedToolPanel(
                 title = stringResource(R.string.commerce_grid_search_title),
                 subtitle = stringResource(R.string.commerce_grid_search_subtitle),
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
                 modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
             ) {
                 if (isDestinationsSubView) {
