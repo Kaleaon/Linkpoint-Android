@@ -135,6 +135,10 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     activeEntry = entry
                 }
                 advanceDeterministicFrames()
+                OverlayRegistry.assertOverlayShellContract(
+                    composeRule = composeRule,
+                    entry = entry,
+                )
 
                 allViolations += LayoutInvariantChecker.collectSurfaceViolations(
                     composeRule = composeRule,

@@ -131,6 +131,7 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uNormalScales",
             "uOcclusionStrengths",
             "uUseTriplanar",
+            "uTriplanarFadeParams",
             "uLightViewProj",
             "uShadowMap",
             "uShadowParams",
