@@ -715,6 +715,7 @@ fun ChatScreen(host: ViewerHost) {
             paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {

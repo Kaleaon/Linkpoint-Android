@@ -263,6 +263,7 @@ internal fun InventoryActionBottomSheet(
         paneTitleText = target.name,
         sheetState = sheetState,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
