@@ -39,10 +39,16 @@ import verify_thermal_stability_report
 VALID_SCOPES: tuple[str, ...] = (
     "jvm",
     "emulator-macrobenchmark",
+    "pss-soak",
+    "thermal-stability",
     "emulator",
     "profile",
     "emulator-and-profile",
+    "physical-macrobenchmark",
+    "physical-instrumentation",
     "physical",
+    "opensim-live-latency",
+    "opensim-workload",
     "opensim",
     "all",
 )
@@ -50,6 +56,8 @@ VALID_SCOPES: tuple[str, ...] = (
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "jvm": ("jvm_benchmark",),
     "emulator-macrobenchmark": ("macrobenchmark",),
+    "pss-soak": ("pss_soak",),
+    "thermal-stability": ("thermal_stability",),
     "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
     "profile": ("baseline_profile", "startup_profile"),
     "emulator-and-profile": (
@@ -59,11 +67,18 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "baseline_profile",
         "startup_profile",
     ),
+    "physical-macrobenchmark": ("physical_macrobenchmark",),
+    "physical-instrumentation": (
+        "physical_pss_soak",
+        "physical_thermal_stability",
+    ),
     "physical": (
         "physical_macrobenchmark",
         "physical_pss_soak",
         "physical_thermal_stability",
     ),
+    "opensim-live-latency": ("opensim_live_latency",),
+    "opensim-workload": ("opensim_workload",),
     "opensim": ("opensim_live_latency", "opensim_workload"),
     "all": (
         "jvm_benchmark",
