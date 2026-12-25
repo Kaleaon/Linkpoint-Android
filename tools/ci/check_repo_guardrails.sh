@@ -115,6 +115,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_source_invariants.py"
+    "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
@@ -697,6 +698,7 @@ PY
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
+./tools/ci/check_module_abi_guardrails.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
