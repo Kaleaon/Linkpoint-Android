@@ -291,10 +291,12 @@ class HudOverlayContrastAndSafeAreaTest {
             extra = extra,
             look = look,
         )
+        // Packed sRGB Color alpha quantizes to 8 bits (0.45f -> 115/255), so
+        // tolerance is half an alpha step, still far from the 0.65f HC token.
         assertEquals(
             ThemedControlStateTokens.DISABLED_ALPHA,
             standard.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
         )
 
         val highContrast = resolveViewportOverlayScrimColors(
@@ -306,7 +308,82 @@ class HudOverlayContrastAndSafeAreaTest {
         assertEquals(
             ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
             highContrast.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
+        )
+    }
+
+    @Test
+    fun viewportOverlayScrimHighContrastRaisesTextAndChromeFloorsAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val brightSky = Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f)
+        val backdrops = listOf(Color.White, brightSky, Color.Black)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in listOf(LayoutPacks.DEFAULT, LayoutPacks.LCARS)) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra, highContrast = true)
+                val tokens = resolveViewportOverlayScrimColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    highContrast = true,
+                )
+                val tag = "${palette.key}+${layout.key}"
+                val topBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.topScrimStrong, backdrop),
+                        compositeOver(tokens.topScrimControl, backdrop),
+                    )
+                }
+                val bottomBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.bottomScrimControl, backdrop),
+                        compositeOver(tokens.bottomScrimStrong, backdrop),
+                    )
+                }
+                val glassBgs = backdrops.flatMap { backdrop ->
+                    listOf(
+                        compositeOver(tokens.glassPillContainer, backdrop),
+                        compositeOver(
+                            tokens.glassPillContainer,
+                            compositeOver(tokens.bottomScrimControl, backdrop),
+                        ),
+                    )
+                }
+                val textChecks = listOf(
+                    "onScrimText" to (tokens.onScrimText to (topBgs + bottomBgs)),
+                    "onScrimAccent" to (tokens.onScrimAccent to topBgs),
+                    "glassPillContent" to (tokens.glassPillContent to glassBgs),
+                )
+                for ((name, fgAndBgs) in textChecks) {
+                    val (fg, bgs) = fgAndBgs
+                    val minRatio = bgs.minOf { ColorContrast.contrastRatio(fg, it) }
+                    if (minRatio < 7.0) {
+                        failures += "$tag: $name ${"%.2f".format(minRatio)}:1 < 7.0:1 high-contrast text floor"
+                    }
+                }
+                val chromeChecks = listOf(
+                    "glassPillBorder" to (tokens.glassPillBorder to glassBgs),
+                    "glassPillInactiveDot" to (tokens.glassPillInactiveDot to glassBgs),
+                    "shutterRingColor" to (tokens.shutterRingColor to bottomBgs),
+                    "recordIndicatorColor" to (tokens.recordIndicatorColor to bottomBgs),
+                )
+                for ((name, fgAndBgs) in chromeChecks) {
+                    val (fg, bgs) = fgAndBgs
+                    val minRatio = bgs.minOf { ColorContrast.contrastRatio(fg, it) }
+                    if (minRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag: $name ${"%.2f".format(minRatio)}:1 < 4.5:1 high-contrast chrome floor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ViewportOverlayScrimColors high-contrast floors failed:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
         )
     }
 

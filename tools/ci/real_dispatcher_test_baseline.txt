@@ -10,7 +10,6 @@
 app/src/test/kotlin/app/linkpoint/viewer/CacheOperationCoordinatorTest.kt 6
 app/src/test/kotlin/app/linkpoint/viewer/ChatTranslationReconnectResetRobolectricTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/DisconnectAndAutoReconnectReliabilityTest.kt 20
-app/src/test/kotlin/app/linkpoint/viewer/DozeExitRecoveryTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/FlightStateUiAndMcpTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/GridSelectionAndCacheIsolationRobolectricTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/LazyViewerHostAndBootReceiverRobolectricTest.kt 1

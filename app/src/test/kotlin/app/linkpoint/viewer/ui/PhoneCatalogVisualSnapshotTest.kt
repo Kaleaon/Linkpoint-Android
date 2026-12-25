@@ -6,14 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.NavChrome
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,9 +99,17 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         else -> "phone_catalog_$bucket"
     }
 
+    fun navChromePackInvariantConfigName(pack: LayoutPack): String = "phone_catalog_${BUCKET_NAV_CHROME_PACK_PREFIX}_${pack.key}"
+
     override val invariantConfigNames: Set<String>
-        get() = (REQUIRED_BUCKETS + EXPANDED_REPRESENTATIVE_BUCKETS)
-            .mapTo(linkedSetOf()) { invariantConfigNameForBucket(it) }
+        get() = buildSet {
+            for (bucket in REQUIRED_BUCKETS + EXPANDED_REPRESENTATIVE_BUCKETS) {
+                add(invariantConfigNameForBucket(bucket))
+            }
+            for (pack in LayoutPacks.ALL) {
+                add(navChromePackInvariantConfigName(pack))
+            }
+        }
 
     override val expectedSnapshotFileNames: List<String>
         get() = buildList {
@@ -450,25 +456,29 @@ class PhoneCatalogVisualSnapshotTest {
         var activePack by mutableStateOf(packs.first())
         entry.setup(app)
 
+        fun configFor(pack: LayoutPack): FormFactorMatrixConfig = FormFactorMatrixConfig(
+            name = PhoneCatalogVisualSnapshotSpec.navChromePackInvariantConfigName(pack),
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = true,
+            layoutPack = pack,
+        )
+
         composeRule.setContent {
             key(activePack.key) {
                 CatalogScreenRegistry.MatrixScreenHost(
                     host = app.host,
                     entry = entry,
-                    config = FormFactorMatrixConfig(
-                        name = "${PhoneCatalogVisualSnapshotSpec.BUCKET_NAV_CHROME_PACK_PREFIX}_${activePack.key}",
-                        viewportWidthDp = 360f,
-                        viewportHeightDp = 800f,
-                        postureKind = DevicePostureKind.FLAT,
-                        fontScale = 1.0f,
-                        useSplitHost = false,
-                        useShellChrome = true,
-                        layoutPack = activePack,
-                    ),
+                    config = configFor(activePack),
                 )
             }
         }
 
+        val baselineEntries = LayoutInvariantBaseline.loadEntries()
+        val failureReports = mutableListOf<String>()
         for ((index, pack) in packs.withIndex()) {
             if (index > 0) {
                 composeRule.runOnUiThread {
@@ -477,13 +487,31 @@ class PhoneCatalogVisualSnapshotTest {
                 }
             }
             advanceDeterministicFrames()
+            val config = configFor(pack)
             val snapshotFile = snapshotOutputFile(
                 PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack),
             )
-            composeRule.onRoot().captureRoboImage(
+            val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                composeRule = composeRule,
+                entry = entry,
+                config = config,
                 file = snapshotFile,
                 roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
             )
+            val evaluation = LayoutInvariantBaseline.evaluate(
+                configName = config.name,
+                observedViolations = violations,
+                baselineEntries = baselineEntries,
+            )
+            if (!evaluation.isClean) {
+                failureReports += evaluation.formatFailureReport()
+            }
         }
+
+        assertTrue(
+            "NavChrome layout-pack invariant failures (${failureReports.size} pack(s)):\n" +
+                failureReports.joinToString("\n"),
+            failureReports.isEmpty(),
+        )
     }
 }

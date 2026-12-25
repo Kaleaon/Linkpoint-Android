@@ -978,6 +978,10 @@ class CatalogVisualSnapshotCompletenessTest {
                 "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
                 "catalog_login_flip_phone_320dp.png",
             ),
+            setOf(
+                "catalog_settings_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
+            ),
         )
 
         val PNG_SIGNATURE = byteArrayOf(

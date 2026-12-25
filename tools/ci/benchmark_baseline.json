@@ -386,6 +386,46 @@
       "p05": 17.922,
       "p95": 61.824
     },
+    "ChatTailScanDeltaBenchmarkTest::group4000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "group4000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 25.0,
+      "p05": 15.0,
+      "p95": 40.0
+    },
+    "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "group4000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 5.0,
+      "p05": 2.0,
+      "p95": 10.0
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 5.0,
+      "p05": 2.0,
+      "p95": 10.0
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1.0,
+      "p05": 0.5,
+      "p95": 2.0
+    },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
       "metric": "preset_json_roundtrip_24_presets_x20",

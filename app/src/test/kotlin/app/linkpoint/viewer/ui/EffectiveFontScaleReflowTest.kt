@@ -771,8 +771,8 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .height
         assertTrue(
-            "Expected compact floater caption button height (< $minTouchTarget) at 1.0x default, got $defaultCloseHeight",
-            defaultCloseHeight < minTouchTarget,
+            "Expected floater caption button height (>= $minTouchTarget) at 1.0x default, got $defaultCloseHeight",
+            defaultCloseHeight >= minTouchTarget,
         )
 
         composeRule.runOnIdle {

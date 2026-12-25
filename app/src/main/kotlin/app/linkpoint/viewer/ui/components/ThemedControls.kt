@@ -165,6 +165,7 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -2875,7 +2876,8 @@ fun ThemedTab(
                             Modifier
                                 .clip(look.navIndicatorShape)
                                 .roundedTactileBevel(
-                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    cornerRadius = layout.navIndicatorRadius.topStart,
+                                    bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
                                 )
@@ -2970,7 +2972,7 @@ fun ThemedTab(
                     displayCompactLabel,
                     textStyle,
                     windowWidthDp,
-                    configuration.fontScale,
+                    currentEffectiveFontScale(),
                 ) {
                     mutableStateOf(false)
                 }
