@@ -527,7 +527,7 @@ private fun MarketplaceListingsBody(
         else -> {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_listings_list"),
@@ -605,7 +605,6 @@ private fun MarketplaceListingCard(
 ) {
     val cardTag = "marketplace_card_${row.stableKey}"
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(cardTag),

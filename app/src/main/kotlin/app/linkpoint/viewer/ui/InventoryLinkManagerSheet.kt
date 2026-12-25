@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -2250,7 +2251,7 @@ internal fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
@@ -2259,9 +2260,7 @@ internal fun LinkManagerItemPickerSheet(
                 } else {
                     if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                         item(key = "picker_cap_notice") {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.CARD,
-                                containerColor = cs.surfaceContainerHigh,
+                            ThemedCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {}
@@ -2269,9 +2268,7 @@ internal fun LinkManagerItemPickerSheet(
                                     .testTag("link_manager_picker_cap_notice"),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2296,9 +2293,7 @@ internal fun LinkManagerItemPickerSheet(
                         }
                     }
                     items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainerLow,
+                        ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
@@ -2306,9 +2301,7 @@ internal fun LinkManagerItemPickerSheet(
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

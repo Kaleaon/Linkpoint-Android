@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +99,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
@@ -810,12 +813,21 @@ internal fun ContactSetsManagerContent(
                         modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     )
                 } else {
+                    val look = LocalLinkpointLook.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val rowHorizontalPadding = if (
+                        resolveThemedCardContentPadding(look, null).calculateStartPadding(layoutDirection) == 0.dp
+                    ) {
+                        0.dp
+                    } else {
+                        look.densityTokens.controlHorizontalPadding
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
                             val swatch = Color(set.colorArgb)
@@ -826,6 +838,7 @@ internal fun ContactSetsManagerContent(
                                 contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem owns its internal row padding
                             ) {
                                 SafeListItem(
+                                    horizontalPadding = rowHorizontalPadding,
                                     leadingContent = {
                                         Box(
                                             modifier = Modifier

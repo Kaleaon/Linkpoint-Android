@@ -554,8 +554,13 @@ internal fun UriSpatialPinImportSheet(
                 )
             }
 
-            for (entry in pending.pins) {
-                SpatialPinImportPreviewRow(entry = entry)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                for (entry in pending.pins) {
+                    SpatialPinImportPreviewRow(entry = entry)
+                }
             }
 
             Row(
@@ -594,9 +599,7 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
     val accent = Color(entry.color.argb)
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(look.densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
