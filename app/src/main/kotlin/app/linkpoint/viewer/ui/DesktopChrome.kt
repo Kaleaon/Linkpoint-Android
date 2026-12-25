@@ -732,7 +732,7 @@ internal fun DesktopMenuButtonsRow(
                     },
                     shape = menuBarChrome.dropdownShape,
                     containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
-                    shadowElevation = menuBarChrome.dropdownShadowElevation,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
