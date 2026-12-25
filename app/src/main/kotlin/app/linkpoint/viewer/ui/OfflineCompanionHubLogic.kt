@@ -5,6 +5,7 @@ import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.SpatialPinStore
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import app.linkpoint.viewer.security.GateDecision
@@ -77,6 +79,11 @@ internal data class ResolvedOfflineImPeer(
 internal data class OfflineJournalRegionGroup(
     val regionName: String?,
     val entries: List<SnapshotJournalEntry>,
+)
+
+internal data class OfflineSpatialPinRegionGroup(
+    val regionName: String,
+    val pins: List<SpatialPin>,
 )
 
 internal enum class OfflineInventoryAssetFilter {
@@ -232,6 +239,7 @@ internal object OfflineCompanionHubLogic {
         offlineOutboxStore: OfflineOutboxStore? = null,
         snapshotJournalStore: SnapshotJournalStore? = null,
         offlineInventorySnapshotStore: OfflineInventorySnapshotStore? = null,
+        spatialPinStore: SpatialPinStore? = null,
     ): Boolean {
         if (chatLogStore.totalBytesOnDisk(account.canonicalScope) > 0L) return true
         if (account.legacyAccountKey != account.canonicalScope &&
@@ -243,6 +251,7 @@ internal object OfflineCompanionHubLogic {
         if (prefs.loadRecentTeleportLocations(account.gridKey).isNotEmpty()) return true
         if (outfitLookbookStore.hasAnyOfflineOutfits(account.canonicalScope)) return true
         if (snapshotJournalStore?.hasAnyEntries(account.canonicalScope) == true) return true
+        if (spatialPinStore?.hasAnyPins(account.canonicalScope) == true) return true
         if (offlineInventorySnapshotStore?.hasOfflineData(account.canonicalScope) == true) return true
         return offlineOutboxStore?.hasPendingItems(account.canonicalScope) == true
     }
@@ -255,6 +264,7 @@ internal object OfflineCompanionHubLogic {
         offlineOutboxStore: OfflineOutboxStore? = null,
         snapshotJournalStore: SnapshotJournalStore? = null,
         offlineInventorySnapshotStore: OfflineInventorySnapshotStore? = null,
+        spatialPinStore: SpatialPinStore? = null,
     ): Boolean = accounts.any { account ->
         hasOfflineDataForAccount(
             account = account,
@@ -264,6 +274,7 @@ internal object OfflineCompanionHubLogic {
             offlineOutboxStore = offlineOutboxStore,
             snapshotJournalStore = snapshotJournalStore,
             offlineInventorySnapshotStore = offlineInventorySnapshotStore,
+            spatialPinStore = spatialPinStore,
         )
     }
 
@@ -492,6 +503,66 @@ internal object OfflineCompanionHubLogic {
         }
         return grouped.map { (region, items) ->
             OfflineJournalRegionGroup(regionName = region, entries = items)
+        }
+    }
+
+    fun spatialPinToOfflineLandmarkItem(pin: SpatialPin): OfflineLandmarkItem? {
+        val cleanRegion = pin.regionName.trim()
+        if (cleanRegion.isEmpty()) return null
+        val x = pin.x.roundToInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = pin.y.roundToInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = pin.z.roundToInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val title = pin.title.trim().ifEmpty { cleanRegion }
+        val asCached = CachedFavoriteLandmark(
+            name = title,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+        )
+        val startUri = runCatching { asCached.toStartLocationUri() }.getOrNull() ?: return null
+        val slurl = SlurlParser.buildSpatialPinSlurl(pin).ifBlank {
+            PairingPayloadCodec.encodeSlurl(cleanRegion, x, y, z) ?: return null
+        }
+        return OfflineLandmarkItem(
+            title = title,
+            regionName = cleanRegion,
+            x = x,
+            y = y,
+            z = z,
+            isFavorite = false,
+            startLocationUri = startUri,
+            slurl = slurl,
+            destination = SlurlDestination(region = cleanRegion, x = x, y = y, z = z),
+        )
+    }
+
+    fun filterSpatialPins(
+        pins: List<SpatialPin>,
+        query: String,
+    ): List<SpatialPin> {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return pins
+        return pins.filter { pin ->
+            pin.title.lowercase(Locale.ROOT).contains(q) ||
+                pin.note.lowercase(Locale.ROOT).contains(q) ||
+                pin.regionName.lowercase(Locale.ROOT).contains(q) ||
+                pin.category.name.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    fun groupSpatialPinsByRegion(
+        pins: List<SpatialPin>,
+    ): List<OfflineSpatialPinRegionGroup> {
+        if (pins.isEmpty()) return emptyList()
+        val grouped = LinkedHashMap<String, MutableList<SpatialPin>>()
+        for (pin in pins.sortedByDescending { it.updatedAtEpochMs }) {
+            val key = pin.regionName.trim().ifEmpty { "Unknown" }
+            val list = grouped.getOrPut(key) { ArrayList() }
+            list += pin
+        }
+        return grouped.map { (region, items) ->
+            OfflineSpatialPinRegionGroup(regionName = region, pins = items)
         }
     }
 

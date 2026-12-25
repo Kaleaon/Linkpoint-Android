@@ -587,11 +587,11 @@ object LayoutPacks {
             controlRadius = 0.dp,
             borderWidth = 1.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 6.dp,
-                blurRadius = 16.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         menuBar = DesktopMenuBarTokens(
@@ -601,11 +601,11 @@ object LayoutPacks {
             textTransform = DesktopTextTransform.NONE,
             dropdownRadius = 0.dp,
             dropdownShadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 8.dp,
-                blurRadius = 20.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         taskbar = DesktopTaskbarTokens(
@@ -618,11 +618,11 @@ object LayoutPacks {
             panelRadius = 0.dp,
             buttonRadius = 0.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 4.dp,
-                blurRadius = 12.dp,
-                color = Color(0x1F000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         sweep = DesktopSweepTokens(
