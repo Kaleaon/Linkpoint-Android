@@ -2146,6 +2146,7 @@
     <string name="dev_open_grid_console">Открыть консоль телеметрии грида</string>
     <string name="dev_open_offline_grid">Открыть офлайн-песочницу грида</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>
+    <string name="diagnostics_active_objects_label">Активные объекты / IPS</string>
     <string name="diagnostics_active_scripts_label">Активные скрипты</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
@@ -2171,6 +2172,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS сима: %1$s из %2$s</string>
     <string name="diagnostics_sim_fps_target">Цель: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Узел симулятора</string>
+    <string name="diagnostics_sim_pps_label">PPS симулятора</string>
+    <string name="diagnostics_spare_time_label">Запас / Ожидание</string>
     <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
     <string name="diagnostics_telemetry_age_days">%1$d д назад</string>
     <string name="diagnostics_telemetry_age_hours">%1$d ч назад</string>

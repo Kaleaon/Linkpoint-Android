@@ -1972,6 +1972,7 @@
     <string name="dev_open_grid_console">グリッドテレメトリーコンソールを開く</string>
     <string name="dev_open_offline_grid">オフライングリッドサンドボックスを開く</string>
     <string name="diagnostics_active_agents_label">アクティブエージェント</string>
+    <string name="diagnostics_active_objects_label">アクティブオブジェクト / IPS</string>
     <string name="diagnostics_active_scripts_label">アクティブスクリプト</string>
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
@@ -1997,6 +1998,8 @@
     <string name="diagnostics_sim_fps_meter_cd">シミュレーター FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">目標: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">シミュレーターホスト</string>
+    <string name="diagnostics_sim_pps_label">シミュレーター PPS</string>
+    <string name="diagnostics_spare_time_label">余剰 / スリープ時間</string>
     <string name="diagnostics_system_info_copied">システム情報をクリップボードにコピーしました。</string>
     <string name="diagnostics_telemetry_age_days">%1$d日前</string>
     <string name="diagnostics_telemetry_age_hours">%1$d時間前</string>

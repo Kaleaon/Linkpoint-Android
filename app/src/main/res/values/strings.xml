@@ -2039,6 +2039,7 @@
     <string name="dev_open_grid_console">Open Grid Telemetry Console</string>
     <string name="dev_open_offline_grid">Open Offline Grid Sandbox</string>
     <string name="diagnostics_active_agents_label">Active agents</string>
+    <string name="diagnostics_active_objects_label">Active objects / IPS</string>
     <string name="diagnostics_active_scripts_label">Active scripts</string>
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
@@ -2064,6 +2065,8 @@
     <string name="diagnostics_sim_fps_meter_cd">Simulator FPS: %1$s of %2$s</string>
     <string name="diagnostics_sim_fps_target">Target: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Simulator host</string>
+    <string name="diagnostics_sim_pps_label">Simulator PPS</string>
+    <string name="diagnostics_spare_time_label">Spare / Sleep time</string>
     <string name="diagnostics_system_info_copied">Copied system info to clipboard.</string>
     <string name="diagnostics_telemetry_age_days">%1$dd ago</string>
     <string name="diagnostics_telemetry_age_hours">%1$dh ago</string>
@@ -4854,6 +4857,10 @@
         <item quantity="other">%1$d stored lines</item>
     </plurals>
     <string name="offline_hub_chat_you">You</string>
+    <string name="offline_hub_field_notes_empty">No saved spatial pins yet. Drop a 3D pin in-world or import a pin SLURL to see it here.</string>
+    <string name="offline_hub_field_notes_empty_search">No field notes match your search.</string>
+    <string name="offline_hub_field_notes_pin_count_format">%1$d pins</string>
+    <string name="offline_hub_field_notes_pin_count_single">1 pin</string>
     <string name="offline_hub_inventory_badge_cached">Cached</string>
     <string name="offline_hub_inventory_badge_metadata_only">Metadata only</string>
     <string name="offline_hub_inventory_clear_search_cd">Clear inventory search</string>
@@ -4891,6 +4898,8 @@
     <string name="offline_hub_journal_empty_search">No snapshots match your search.</string>
     <string name="offline_hub_journal_entry_removed">Removed from Travel Journal.</string>
     <string name="offline_hub_journal_file_missing">Original photo missing from device gallery. Showing cached preview.</string>
+    <string name="offline_hub_journal_filter_field_notes">Field Notes</string>
+    <string name="offline_hub_journal_filter_snapshots">Snapshots</string>
     <string name="offline_hub_journal_location_hidden">Location redacted at capture</string>
     <string name="offline_hub_journal_location_hidden_group">Location Hidden</string>
     <plurals name="offline_hub_journal_photo_count">
@@ -10844,6 +10853,53 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_preview_section">Preview Cues</string>
     <string name="sound_ui_preview_shutter">Shutter</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
+    <string name="spatial_pin_badge_cd">%1$s, %2$s pin, %3$s</string>
+    <string name="spatial_pin_cancel">Cancel</string>
+    <string name="spatial_pin_category_build">Build</string>
+    <string name="spatial_pin_category_explore">Explore</string>
+    <string name="spatial_pin_category_label">Category</string>
+    <string name="spatial_pin_category_meet">Meetup</string>
+    <string name="spatial_pin_category_note">Note</string>
+    <string name="spatial_pin_category_photo">Photo</string>
+    <string name="spatial_pin_color_amber">Amber</string>
+    <string name="spatial_pin_color_coral">Coral</string>
+    <string name="spatial_pin_color_cyan">Cyan</string>
+    <string name="spatial_pin_color_emerald">Emerald</string>
+    <string name="spatial_pin_color_label">Pin color</string>
+    <string name="spatial_pin_color_violet">Violet</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Drop 3D Spatial Pin</string>
+    <string name="spatial_pin_delete_action">Delete</string>
+    <string name="spatial_pin_delete_cd">Delete pin</string>
+    <string name="spatial_pin_delete_confirm_body">Remove \"%1$s\" from your local field notes?</string>
+    <string name="spatial_pin_delete_confirm_title">Delete spatial pin?</string>
+    <string name="spatial_pin_drop_cd">Drop spatial pin here</string>
+    <string name="spatial_pin_drop_chip">Pin</string>
+    <string name="spatial_pin_edit_cd">Edit pin</string>
+    <string name="spatial_pin_edit_title">Edit Spatial Pin</string>
+    <string name="spatial_pin_export_pack">Export Region Pack</string>
+    <string name="spatial_pin_import_cancel">Cancel</string>
+    <string name="spatial_pin_import_confirm">Import to Field Notes</string>
+    <string name="spatial_pin_import_source">From %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">Imported %1$d spatial pin</item>
+        <item quantity="other">Imported %1$d spatial pins</item>
+    </plurals>
+    <string name="spatial_pin_import_title_pack">Import %1$d Spatial Pins</string>
+    <string name="spatial_pin_import_title_single">Import Spatial Pin</string>
+    <string name="spatial_pin_minimap_drop_here">Drop Pin Here</string>
+    <string name="spatial_pin_minimap_teleport_here">Teleport Here</string>
+    <string name="spatial_pin_no_note">No field note added yet.</string>
+    <string name="spatial_pin_note_label">Field note</string>
+    <string name="spatial_pin_note_placeholder">Lighting, camera angle, or build notes…</string>
+    <string name="spatial_pin_pack_copied">Region pin pack SLURL copied</string>
+    <string name="spatial_pin_save">Save Pin</string>
+    <string name="spatial_pin_set_waypoint">Set Waypoint</string>
+    <string name="spatial_pin_share_pin">Share Pin</string>
+    <string name="spatial_pin_slurl_copied">Pin SLURL copied</string>
+    <string name="spatial_pin_title_label">Pin title</string>
+    <string name="spatial_pin_title_placeholder">e.g. Photo Spot — Sunset Pier</string>
+    <string name="spatial_pin_waypoint_set">Waypoint set to %1$s</string>
     <string name="split_detail_action_pay_again">Pay Again</string>
     <string name="split_detail_action_pin">Pin</string>
     <string name="split_detail_action_rez">Rez</string>
@@ -11762,6 +11818,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="uri_label_remove_friend">Remove friend</string>
     <string name="uri_label_remove_friend_named">Remove %1$s from friends</string>
     <string name="uri_label_resident_profile">Resident profile</string>
+    <string name="uri_label_spatial_pin">Spatial Pin</string>
     <string name="uri_label_unblock_resident">Unblock resident</string>
     <string name="uri_label_unblock_resident_named">Unblock %1$s</string>
     <string name="uri_object_im_group_owned">Group-owned</string>
@@ -14675,6 +14732,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>
     <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_objects" translatable="false">Objects: %1$s (%2$s act) · Spare %3$s · Sleep %4$s</string>
+    <string name="world_perf_overlay_network_sim_rates" translatable="false">Scripts: %1$s IPS · Sim PPS: ↓%2$s ↑%3$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
@@ -15704,7 +15763,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
-    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
+    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">Sim: %1$s (TD %2$s) · Net: %3$s / %4$s · EQ: %5$s · J2K: %6$s (%7$s)</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
