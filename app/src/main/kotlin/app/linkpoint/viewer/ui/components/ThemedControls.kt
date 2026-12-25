@@ -2737,7 +2737,9 @@ fun ThemedTab(
 
 /**
  * String-label overload of [ThemedTab] that automatically applies locale-aware lowercasing
- * under [SegStyle.PIVOT] while keeping single-line ellipsized labels.
+ * under [SegStyle.PIVOT] while keeping single-line ellipsized labels. When [compactLabel] is
+ * provided and horizontal tab space is too narrow to fit [label] on a single line, automatically
+ * falls back to [compactLabel] so critical tab labels remain readable without ellipsis.
  */
 @Composable
 fun ThemedTab(
@@ -2751,13 +2753,22 @@ fun ThemedTab(
     unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
     interactionSource: MutableInteractionSource? = null,
     sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
+    compactLabel: String? = null,
 ) {
     val look = LocalLinkpointLook.current
-    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val configuration = LocalConfiguration.current
+    val currentLocale = configuration.locales.get(0) ?: Locale.getDefault()
     val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
         label.lowercase(currentLocale)
     } else {
         label
+    }
+    val displayCompactLabel = compactLabel?.let { compact ->
+        if (look.look.seg == SegStyle.PIVOT) {
+            compact.lowercase(currentLocale)
+        } else {
+            compact
+        }
     }
     ThemedTab(
         selected = selected,
@@ -2765,11 +2776,39 @@ fun ThemedTab(
         modifier = modifier,
         enabled = enabled,
         text = {
-            Text(
-                text = displayLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (displayCompactLabel != null && displayCompactLabel != displayLabel) {
+                val textStyle = LocalTextStyle.current
+                var useCompactLabel by remember(
+                    displayLabel,
+                    displayCompactLabel,
+                    textStyle,
+                    configuration.screenWidthDp,
+                    configuration.fontScale,
+                ) {
+                    mutableStateOf(false)
+                }
+                Text(
+                    text = if (useCompactLabel) displayCompactLabel else displayLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layoutResult ->
+                        if (!useCompactLabel) {
+                            val ellipsized = (0 until layoutResult.lineCount).any { line ->
+                                layoutResult.isLineEllipsized(line)
+                            }
+                            if (layoutResult.didOverflowWidth || ellipsized) {
+                                useCompactLabel = true
+                            }
+                        }
+                    },
+                )
+            } else {
+                Text(
+                    text = displayLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         icon = icon,
         selectedContentColor = selectedContentColor,
