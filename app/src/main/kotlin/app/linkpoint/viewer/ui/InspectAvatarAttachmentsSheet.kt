@@ -575,6 +575,7 @@ internal fun InspectAvatarAttachmentsSheet(
         sheetState = sheetState,
         accentColor = MaterialTheme.colorScheme.primary,
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("inspect_avatar_attachments_sheet"),

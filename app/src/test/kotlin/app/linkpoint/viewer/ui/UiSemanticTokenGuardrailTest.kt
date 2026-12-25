@@ -368,7 +368,7 @@ class UiSemanticTokenGuardrailTest {
         "AdaptiveSplitCockpit.kt" to 2,
         "AnimationExplorerPanel.kt" to 1,
         "AppearancePicker.kt" to 6,
-        "ArSpatialInspectorSheet.kt" to 6,
+        "ArSpatialInspectorSheet.kt" to 5,
         "AreaSearchPanel.kt" to 3,
         "AssetUploadPreviewCards.kt" to 1,
         "AvatarHealthSheet.kt" to 4,
@@ -391,7 +391,7 @@ class UiSemanticTokenGuardrailTest {
         "ChatComposerAssistUi.kt" to 3,
         "ChatIntelligenceUi.kt" to 4,
         "ChatMenusAndVoiceCall.kt" to 1,
-        "ChatRichContent.kt" to 8,
+        "ChatRichContent.kt" to 7,
         "ChatScreen.kt" to 12,
         "ChatTranscriptList.kt" to 1,
         "ChatTranslationComponents.kt" to 1,
@@ -468,7 +468,7 @@ class UiSemanticTokenGuardrailTest {
         "OutfitsStartersSubView.kt" to 1,
         "OxpImportWizardDialog.kt" to 1,
         "ParcelAdminScreen.kt" to 3,
-        "PhototoolsDrawer.kt" to 3,
+        "PhototoolsDrawer.kt" to 2,
         "PipBoyInventoryTerminal.kt" to 14,
         "PlacesHomeActionsBar.kt" to 1,
         "PlanetScreen.kt" to 1,
@@ -491,7 +491,7 @@ class UiSemanticTokenGuardrailTest {
         "ShapeXmlImportPreviewSheet.kt" to 1,
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 5,
-        "SnapshotPreviewSheet.kt" to 2,
+        "SnapshotPreviewSheet.kt" to 1,
         "SocialAndRlvaUi.kt" to 1,
         "SoftKeyHost.kt" to 1,
         "SoundScreen.kt" to 1,
@@ -557,7 +557,6 @@ class UiSemanticTokenGuardrailTest {
      * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
      */
     private val legacyLiteralContentPaddingAllowlist = mapOf(
-        "AvatarRenderSettingsScreen.kt" to 1,
         "BodyShapeStudio.kt" to 7,
         "CanonicalPackShells.kt" to 5,
         "ChatAutoReplaceUi.kt" to 1,
@@ -757,7 +756,6 @@ class UiSemanticTokenGuardrailTest {
      */
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
-        "components/ThemedControlStateTokens.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -4009,7 +4007,6 @@ class UiSemanticTokenGuardrailTest {
         val wrapperViolations = evaluateCountRatchetGuardrail(
             files = listOf(
                 "components/ThemedControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
-                "components/ThemedControlStateTokens.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/SkinNativeControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/ThemedBottomSheet.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/UndoSnackbar.kt" to listOf("Modifier.border(1.dp, cs.outline)"),

@@ -516,7 +516,9 @@ class ChatTailScanDeltaTest {
     }
 
     @Test
-    fun microbenchmarkBeforeVsAfterLocal1000AndGroup4000() {
+    fun tailScanMatchesLegacyFullScanLocal1000AndGroup4000() {
+        // Untimed equivalence only; the timed before-vs-after microbenchmark lives in
+        // ChatTailScanDeltaBenchmarkTest (benchmarkTest source set) per the wall-clock guardrail.
         // Warmup both paths briefly.
         val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
         var warmSum = 0L
@@ -530,7 +532,6 @@ class ChatTailScanDeltaTest {
         val localEntries = ArrayList<ChatEntry>(1_000)
         var legacyLocalSum = 0L
         var legacyLocalLastId = -1L
-        val legacyLocalStartNs = System.nanoTime()
         for (seq in 1L..1_000L) {
             val _ = localEntries.add(chatEntry(seq))
             val live = localEntries.filterNot { it.isHistorical }
@@ -540,20 +541,15 @@ class ChatTailScanDeltaTest {
                 legacyLocalSum += entry.id
             }
         }
-        val legacyLocalNs = System.nanoTime() - legacyLocalStartNs
-
         val tailLocalEntries = ArrayList<ChatEntry>(1_000)
         var tailLocalSum = 0L
         var tailLocalLastId = -1L
-        val tailLocalStartNs = System.nanoTime()
         for (seq in 1L..1_000L) {
             val _ = tailLocalEntries.add(chatEntry(seq))
             tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
                 tailLocalSum += entry.id
             }
         }
-        val tailLocalNs = System.nanoTime() - tailLocalStartNs
-
         assertEquals(legacyLocalSum, tailLocalSum)
         assertEquals(1_000L, tailLocalLastId)
 
@@ -563,7 +559,6 @@ class ChatTailScanDeltaTest {
         val legacyGroupLast = HashMap<UUID, Long>()
         var legacyGroupSum = 0L
         var seq = 1L
-        val legacyGroupStartNs = System.nanoTime()
         for (round in 0 until 250) {
             for (g in 0 until 16) {
                 val target = groupIds[g]
@@ -580,13 +575,10 @@ class ChatTailScanDeltaTest {
                 }
             }
         }
-        val legacyGroupNs = System.nanoTime() - legacyGroupStartNs
-
         val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
         val tailGroupLast = HashMap<UUID, Long>()
         var tailGroupSum = 0L
         seq = 1L
-        val tailGroupStartNs = System.nanoTime()
         for (round in 0 until 250) {
             for (g in 0 until 16) {
                 val target = groupIds[g]
@@ -600,18 +592,6 @@ class ChatTailScanDeltaTest {
                 }
             }
         }
-        val tailGroupNs = System.nanoTime() - tailGroupStartNs
-
         assertEquals(legacyGroupSum, tailGroupSum)
-        println(
-            "ChatTailScanDelta microbenchmark: " +
-                "local1000 legacy=${legacyLocalNs / 1_000}us tail=${tailLocalNs / 1_000}us; " +
-                "group4000 legacy=${legacyGroupNs / 1_000}us tail=${tailGroupNs / 1_000}us",
-        )
-        assertTrue(
-            "Expected tail scan to outperform legacy full scan on 4,000 group messages " +
-                "(legacy=${legacyGroupNs}ns, tail=${tailGroupNs}ns)",
-            tailGroupNs < legacyGroupNs,
-        )
     }
 }

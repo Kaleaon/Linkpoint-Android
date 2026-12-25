@@ -307,4 +307,175 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         val _ = composeRule.onNodeWithTag("compact_sheet_body").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("compact_sheet_footer").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun themedToolPanelDefaultsToCompactHeightAdaptiveAndRespectsOptOut() {
+        var defaultObserved by mutableStateOf(false)
+        var optOutObserved by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 320.dp, height = 220.dp)) {
+                    ThemedToolPanel(
+                        title = "Default Adaptive Panel",
+                        subtitle = "Defaults to compactHeightScrollAdaptive = true",
+                        onClose = {},
+                        scrollableBody = false,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            ) {
+                                Text("Default Footer")
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        defaultObserved = LocalCompactChromeUnifiedScroll.current
+                        Text("Default Body")
+                    }
+                }
+                Box(modifier = Modifier.size(width = 320.dp, height = 220.dp)) {
+                    ThemedToolPanel(
+                        title = "Opt-Out Panel",
+                        subtitle = "Explicitly opts out with compactHeightScrollAdaptive = false",
+                        onClose = {},
+                        scrollableBody = false,
+                        compactHeightScrollAdaptive = false,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            ) {
+                                Text("Opt-Out Footer")
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        optOutObserved = LocalCompactChromeUnifiedScroll.current
+                        Text("Opt-Out Body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected ThemedToolPanel to default compactHeightScrollAdaptive = true even when scrollableBody = false",
+            defaultObserved,
+        )
+        assertFalse(
+            "Expected explicit compactHeightScrollAdaptive = false to keep unified scroll disabled",
+            optOutObserved,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetPaneTitleOverloadActivatesUnifiedScrollOnCompactHeightAndHonorsOptOut() {
+        var compactObserved by mutableStateOf(false)
+        var tallObserved by mutableStateOf(true)
+        var optOutObserved by mutableStateOf(true)
+        var showMode by mutableStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                when (showMode) {
+                    0 -> Box(modifier = Modifier.size(width = 640.dp, height = 360.dp)) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Compact Pane Sheet",
+                            modifier = Modifier.heightIn(max = 300.dp),
+                        ) {
+                            compactObserved = LocalCompactChromeUnifiedScroll.current
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                repeat(8) { idx ->
+                                    Text(
+                                        text = "Pane item $idx",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("pane_item_$idx"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    1 -> Box(modifier = Modifier.size(width = 412.dp, height = 840.dp)) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Tall Pane Sheet",
+                            modifier = Modifier.heightIn(max = 720.dp),
+                        ) {
+                            tallObserved = LocalCompactChromeUnifiedScroll.current
+                            Text("Tall pane content")
+                        }
+                    }
+
+                    else -> Box(modifier = Modifier.size(width = 640.dp, height = 360.dp)) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Opt-Out Pane Sheet",
+                            compactHeightScrollAdaptive = false,
+                            modifier = Modifier.heightIn(max = 300.dp),
+                        ) {
+                            optOutObserved = LocalCompactChromeUnifiedScroll.current
+                            Text("Opt-out pane content")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected paneTitleText ThemedBottomSheet to activate unified scroll when bounded height < 480dp",
+            compactObserved,
+        )
+        val _ = composeRule.onNodeWithTag("pane_item_7").performScrollTo().assertIsDisplayed()
+
+        composeRule.runOnIdle { showMode = 1 }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected paneTitleText ThemedBottomSheet to keep unified scroll disabled on tall viewports",
+            tallObserved,
+        )
+
+        composeRule.runOnIdle { showMode = 2 }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Expected paneTitleText ThemedBottomSheet to honor compactHeightScrollAdaptive = false",
+            optOutObserved,
+        )
+    }
+
+    @Test
+    fun clampHeightBoundsToViewportClampsMinAndMaxToAvailableHeight() {
+        val clampedCompact = clampHeightBoundsToViewport(
+            availableMaxHeight = 240.dp,
+            minHeight = 320.dp,
+            maxHeight = 620.dp,
+        )
+        assertEquals(240.dp, clampedCompact.first)
+        assertEquals(240.dp, clampedCompact.second)
+
+        val clampedTall = clampHeightBoundsToViewport(
+            availableMaxHeight = 720.dp,
+            minHeight = 320.dp,
+            maxHeight = 620.dp,
+        )
+        assertEquals(320.dp, clampedTall.first)
+        assertEquals(620.dp, clampedTall.second)
+
+        val clampedMid = clampHeightBoundsToViewport(
+            availableMaxHeight = 450.dp,
+            minHeight = 320.dp,
+            maxHeight = 620.dp,
+        )
+        assertEquals(320.dp, clampedMid.first)
+        assertEquals(450.dp, clampedMid.second)
+    }
 }

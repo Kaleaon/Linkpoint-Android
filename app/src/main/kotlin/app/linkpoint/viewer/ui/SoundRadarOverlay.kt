@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
@@ -783,8 +782,8 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             listOf(fill.copy(alpha = 1f))
         } else {
             listOf(
-                ColorContrast.compositeOver(fill, Color.Black),
-                ColorContrast.compositeOver(fill, Color.White),
+                ColorContrast.compositeOver(fill, ColorContrast.BLACK),
+                ColorContrast.compositeOver(fill, ColorContrast.WHITE),
             )
         }
         recentBorderBase = colorScheme.outline
@@ -1215,12 +1214,12 @@ internal fun SoundRadarOverlayContent(
                                     }
                                     .linkpointFocusRing(
                                         interactionSource = blipInteractionSource,
-                                        shape = CircleShape,
+                                        shape = LocalLinkpointLook.current.badgeShape,
                                     )
-                                    .clickable(
-                                        role = Role.Button,
+                                    .audioClickable(
                                         interactionSource = blipInteractionSource,
                                         indication = null,
+                                        role = Role.Button,
                                     ) {
                                         restoreBlipFocusRequester = blipFocusRequester
                                         selectedBlipSnapshot = blip
@@ -1442,7 +1441,7 @@ private fun SoundRadarQuickMutePopover(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1506,12 +1505,20 @@ private fun SoundRadarQuickMutePopover(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val muteStateDescription = stringResource(
+                    if (isMuted) {
+                        R.string.world_sound_live_mixer_unmute_session
+                    } else {
+                        R.string.world_sound_live_mixer_mute_session
+                    },
+                )
                 ThemedButton(
                     onClick = onToggleSessionMute,
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = muteStateDescription }
                         .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
                 ) {
                     Icon(
