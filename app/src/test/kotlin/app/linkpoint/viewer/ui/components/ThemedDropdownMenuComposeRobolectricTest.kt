@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,9 +36,11 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -374,5 +378,65 @@ class ThemedDropdownMenuComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Officers", selectedRole)
         assertFalse(selectorExpanded)
+    }
+
+    @Test
+    fun macAquaDropdownContainerIsOpaqueWithAndWithoutGlassEffects() {
+        var glassEnabled by mutableStateOf(true)
+        var capturedStyle: ThemedDropdownContainerStyle? = null
+        var capturedPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedTranslucentFallbackPolicy: ThemedSurfaceBackdropPolicy? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aqua_pinstripe"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    capturedLook = look
+                    val (style, policy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                    )
+                    capturedStyle = style
+                    capturedPolicy = policy
+                    val (_, explicitTranslucentPolicy) = resolveThemedDropdownSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                        containerColor = look.panelSurface,
+                    )
+                    capturedTranslucentFallbackPolicy = explicitTranslucentPolicy
+                }
+            }
+        }
+
+        for (enabled in listOf(true, false)) {
+            glassEnabled = enabled
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val style = requireNotNull(capturedStyle)
+            val policy = requireNotNull(capturedPolicy)
+            val explicitTranslucentPolicy = requireNotNull(capturedTranslucentFallbackPolicy)
+
+            assertEquals(SurfaceTreatment.AQUA_PORCELAIN, look.surfaceTreatment)
+            assertEquals("Mac Aqua dropdown style must be opaque (glassEnabled=$enabled)", 1f, style.containerColor.alpha, 0.0001f)
+            assertEquals("Mac Aqua dropdown surfaceColor must be opaque (glassEnabled=$enabled)", 1f, policy.surfaceColor.alpha, 0.0001f)
+            assertFalse("Mac Aqua dropdown must not use shader backdrop", policy.useShaderBackdrop)
+            assertTrue("Mac Aqua dropdown must keep elevated shadow", policy.shadowElevation > 0.dp)
+            if (!enabled) {
+                assertEquals(
+                    "Reduced-effects AQUA_PORCELAIN dropdown must clamp translucent containerColor to opaque",
+                    1f,
+                    explicitTranslucentPolicy.surfaceColor.alpha,
+                    0.0001f,
+                )
+            }
+        }
     }
 }

@@ -498,7 +498,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceContainerHigh.copy(alpha = 0.45f))
+                                        .background(LocalLinkpointLook.current.sectionSurface)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,

@@ -6,10 +6,12 @@
 // channels, KHR_texture_transform, spot-light projectors, analytic amblit,
 // GPU skinning, and underwater fog intact.
 //!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_low,
     shadingModel : lit,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     variantFilter : [ stereo, fog ],
