@@ -153,8 +153,23 @@ data class StudioPlan(
     fun toPrimforgeProject(): PrimforgeProject {
         val effectiveRoot = if (prims.isEmpty()) 0 else rootIndex.coerceIn(0, prims.lastIndex)
         val rootLocalId = (effectiveRoot + 1).toLong()
+        val rootPrim = prims.getOrNull(effectiveRoot)
+        val rootPos = rootPrim?.positionOffset ?: Vec3.ZERO
+        val rootRot = rootPrim?.rotation?.normalized() ?: Quat.IDENTITY
+        val invRootRot = rootRot.inverse().normalized()
         val convertedPrims = prims.mapIndexed { idx, prim ->
             val localId = (idx + 1).toLong()
+            val isChild = prims.size > 1 && idx != effectiveRoot
+            val localPos = if (isChild) {
+                invRootRot.rotate(prim.positionOffset - rootPos)
+            } else {
+                prim.positionOffset
+            }
+            val localRot = if (isChild) {
+                (invRootRot * prim.rotation.normalized()).normalized()
+            } else {
+                prim.rotation.normalized()
+            }
             val effectiveParams = if (prim.params == PrimParams() && prim.preset != PrimPreset.BOX) {
                 prim.params.copy(
                     pathCurve = prim.preset.pathCurve,
@@ -166,15 +181,15 @@ data class StudioPlan(
             LocalScenePrim(
                 localId = localId,
                 name = prim.name.take(63),
-                x = prim.positionOffset.x,
-                y = prim.positionOffset.y,
-                z = prim.positionOffset.z,
+                x = localPos.x,
+                y = localPos.y,
+                z = localPos.z,
                 sx = prim.scale.x,
                 sy = prim.scale.y,
                 sz = prim.scale.z,
-                parentId = if (prims.size <= 1 || idx == effectiveRoot) 0L else rootLocalId,
+                parentId = if (isChild) rootLocalId else 0L,
                 linkOrder = idx,
-                rotation = prim.rotation,
+                rotation = localRot,
                 params = effectiveParams,
                 textures = prim.textures,
                 materialIds = prim.materialIds,
@@ -689,7 +704,14 @@ sealed interface StudioPlanPreflightBlocker {
     data object ParcelUnavailable : StudioPlanPreflightBlocker
     data object ParcelCreateDenied : StudioPlanPreflightBlocker
     data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
-    data class LinksetLimitExceeded(val primCount: Int, val maxPrims: Int = 255) : StudioPlanPreflightBlocker
+    data class LinksetLimitExceeded(
+        val primCount: Int,
+        val maxPrims: Int = LinksetRules.MAX_LINKSET_PRIMS,
+    ) : StudioPlanPreflightBlocker
+    data class LinksetDistanceExceeded(
+        val maxDistanceMeters: Float,
+        val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
+    ) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
@@ -759,22 +781,30 @@ fun evaluateStudioProjectPreflight(
     }
     if (project.prims.isEmpty()) {
         blockers += StudioPlanPreflightBlocker.EmptyPlan
-    } else if (project.prims.size > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+    } else if (project.prims.size >= 2) {
         val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
         for (prim in project.prims) {
             primsByLocalId[prim.localId] = prim
         }
-        val countsByRoot = LinkedHashMap<Long, Int>()
-        for (prim in project.prims) {
-            val rootId = resolveProjectLinksetRootId(prim, primsByLocalId)
-            countsByRoot[rootId] = (countsByRoot[rootId] ?: 0) + 1
-        }
-        for (count in countsByRoot.values) {
-            if (count > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
+        for (members in linksetsByRoot.values) {
+            if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
                 blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
-                    primCount = count,
-                    maxPrims = StudioPlanRezCoordinator.MAX_LINKSET_PRIMS,
+                    primCount = members.size,
+                    maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
                 )
+            }
+            if (members.size >= 2) {
+                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
+                    members = members,
+                    primsByLocalId = primsByLocalId,
+                )
+                if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
+                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(
+                        maxDistanceMeters = spanMeters,
+                        maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS,
+                    )
+                }
             }
         }
     }
@@ -857,15 +887,7 @@ fun evaluateStudioPlanPreflight(
 private fun resolveProjectLinksetRootId(
     prim: LocalScenePrim,
     primsByLocalId: Map<Long, LocalScenePrim>,
-): Long {
-    var current = prim
-    val visited = HashSet<Long>()
-    while (current.parentId != 0L && visited.add(current.localId)) {
-        val parent = primsByLocalId[current.parentId] ?: break
-        current = parent
-    }
-    return current.localId
-}
+): Long = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
 
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
 
@@ -922,6 +944,7 @@ data class StudioBuildReconcileItem(
     val existingFullId: UUID? = null,
     val existingLocalId: Long? = null,
     val targetPosition: Vec3,
+    val targetRotation: Quat = prim.rotation.normalized(),
     val projectPropertyHash: String,
     val livePropertyHash: String? = null,
 )
@@ -1347,20 +1370,26 @@ class StudioPlanRezCoordinator(
         val regionId = canonicalRegionIdentity(session.region.value)
         val anchor = resolveAnchor(anchorOverride, manifest) ?: return null
 
+        val primsByLocalId = HashMap<Long, LocalScenePrim>(project.prims.size)
+        for (prim in project.prims) {
+            primsByLocalId[prim.localId] = prim
+        }
         val rootIdx = project.rootPrimIndex()
         val rootOrigin = if (relativeToRoot && project.prims.isNotEmpty()) {
-            val rp = project.prims[rootIdx]
-            Vec3(rp.x, rp.y, rp.z)
+            resolveLocalScenePrimWorldTransform(project.prims[rootIdx], primsByLocalId).position
         } else {
             Vec3.ZERO
         }
 
         val items = ArrayList<StudioBuildReconcileItem>(project.prims.size)
         for (prim in project.prims) {
-            val targetPos = computeTargetPosition(anchor, rootOrigin, prim)
+            val worldTransform = resolveLocalScenePrimWorldTransform(prim, primsByLocalId)
+            val targetPos = computeTargetPosition(anchor, rootOrigin, worldTransform.position)
+            val targetRot = worldTransform.rotation
             val projectHash = computeProjectPrimHash(
                 prim = prim,
                 targetPosition = targetPos,
+                targetRotation = targetRot,
                 promotedTextures = promotedTextures,
                 promotedMaterials = promotedMaterials,
             )
@@ -1376,6 +1405,7 @@ class StudioPlanRezCoordinator(
                     prim = prim,
                     kind = StudioBuildReconcileActionKind.REZ_NEW,
                     targetPosition = targetPos,
+                    targetRotation = targetRot,
                     projectPropertyHash = projectHash,
                 )
             } else {
@@ -1394,6 +1424,7 @@ class StudioPlanRezCoordinator(
                     existingFullId = liveObj.fullId ?: fullUuid,
                     existingLocalId = liveObj.localId,
                     targetPosition = targetPos,
+                    targetRotation = targetRot,
                     projectPropertyHash = projectHash,
                     livePropertyHash = currentLiveHash,
                 )
@@ -1901,6 +1932,7 @@ class StudioPlanRezCoordinator(
                         fullId = item.existingFullId,
                         prim = prim,
                         targetPosition = item.targetPosition,
+                        targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = true,
@@ -2017,6 +2049,7 @@ class StudioPlanRezCoordinator(
                         fullId = liveBeforeApply?.fullId,
                         prim = prim,
                         targetPosition = item.targetPosition,
+                        targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = false,
@@ -2420,6 +2453,7 @@ class StudioPlanRezCoordinator(
         fullId: UUID?,
         prim: LocalScenePrim,
         targetPosition: Vec3,
+        targetRotation: Quat,
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
         isInPlaceUpdate: Boolean,
@@ -2428,7 +2462,7 @@ class StudioPlanRezCoordinator(
         val (wirePosition, wireRotation) = resolveWireTransform(
             localId = localId,
             targetWorldPosition = targetPosition,
-            targetWorldRotation = prim.rotation,
+            targetWorldRotation = targetRotation,
         )
         session.editObjectTransform(
             localId = localId,
@@ -2736,13 +2770,13 @@ class StudioPlanRezCoordinator(
         primsByLocalId: Map<Long, LocalScenePrim>,
     ): Long = resolveProjectLinksetRootId(prim, primsByLocalId)
 
-    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
+    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, worldPosition: Vec3): Vec3 {
         val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
         val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
         return Vec3(
-            x = (anchor.x + (prim.x - rootOrigin.x)).coerceIn(0f, maxX),
-            y = (anchor.y + (prim.y - rootOrigin.y)).coerceIn(0f, maxY),
-            z = (anchor.z + (prim.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
+            x = (anchor.x + (worldPosition.x - rootOrigin.x)).coerceIn(0f, maxX),
+            y = (anchor.y + (worldPosition.y - rootOrigin.y)).coerceIn(0f, maxY),
+            z = (anchor.z + (worldPosition.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
         )
     }
 
@@ -2835,7 +2869,7 @@ class StudioPlanRezCoordinator(
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
         const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
         const val MAX_REGION_Z: Float = 4096f
-        const val MAX_LINKSET_PRIMS: Int = 255
+        const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */
         fun buildRootFirstLinkOrder(localIds: List<Long>, rootIndex: Int): List<Long> {

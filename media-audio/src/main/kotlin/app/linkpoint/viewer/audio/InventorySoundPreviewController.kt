@@ -17,8 +17,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -93,6 +96,7 @@ class InventorySoundPreviewController internal constructor(
     private var previewGeneration: Long = 0L
     private var activeFocusOwner: Any? = null
     private var activePlaybackToken: Long? = null
+    private var deferredPreviewJob: Job? = null
     private var focusAcquired: Boolean = false
     private val settingsJob: Job
 
@@ -138,8 +142,88 @@ class InventorySoundPreviewController internal constructor(
         if (!isAppInForeground()) return PlayResult.APP_BACKGROUNDED
         if (isVoiceOrRingingActive()) return PlayResult.VOICE_OR_CALL_ACTIVE
         if (!isAssetReady(soundId)) return PlayResult.ASSET_UNAVAILABLE
-        if (!policyGate.allowsTonePreview()) return PlayResult.SYSTEM_POLICY_BLOCKED
+        if (!policyGate.allowsTonePreview()) {
+            if (
+                !policyGate.policyState.value.isCacheWarm &&
+                !audioFocusCoordinator.isVoiceFocusActive &&
+                !audioFocusCoordinator.isRingtoneFocusActive
+            ) {
+                if (deferPreviewWhilePolicyCold(soundId)) {
+                    return PlayResult.STARTED
+                }
+            }
+            return PlayResult.SYSTEM_POLICY_BLOCKED
+        }
+        return startPreviewNow(soundId)
+    }
 
+    private fun deferPreviewWhilePolicyCold(soundId: UUID): Boolean {
+        val startFocusRev = audioFocusCoordinator.voiceOrRingtoneFocusRevision.value
+        val gen = synchronized(lock) {
+            ++previewGeneration
+        }
+        val job = scope.launch {
+            val shouldReplay = withTimeoutOrNull(DEFAULT_COLD_START_REPLAY_WINDOW_MS) {
+                combine(
+                    policyGate.policyState,
+                    audioFocusCoordinator.voiceOrRingtoneFocusRevision,
+                ) { policy, focusRev ->
+                    policy.isCacheWarm to focusRev
+                }.first { (warm, focusRev) ->
+                    focusRev != startFocusRev || warm
+                }.let { (warm, focusRev) ->
+                    warm && focusRev == startFocusRev
+                }
+            } ?: false
+            if (!shouldReplay) {
+                synchronized(lock) {
+                    if (previewGeneration == gen) {
+                        deferredPreviewJob = null
+                    }
+                }
+                return@launch
+            }
+            val stillCurrent = synchronized(lock) {
+                if (previewGeneration == gen) {
+                    deferredPreviewJob = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!stillCurrent) return@launch
+            if (soundId == Messages.NULL_UUID) return@launch
+            if (!settings.value.effectiveSoundOn) return@launch
+            if (!isAppInForeground()) return@launch
+            if (isVoiceOrRingingActive()) return@launch
+            if (audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) return@launch
+            if (!isAssetReady(soundId)) return@launch
+            if (!policyGate.allowsTonePreview()) return@launch
+            val _ = startPreviewNow(soundId)
+        }
+        val cancelImmediately = synchronized(lock) {
+            if (previewGeneration != gen) {
+                true
+            } else {
+                deferredPreviewJob = job
+                false
+            }
+        }
+        if (cancelImmediately) {
+            job.cancel()
+            return false
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                if (deferredPreviewJob === job) {
+                    deferredPreviewJob = null
+                }
+            }
+        }
+        return true
+    }
+
+    private fun startPreviewNow(soundId: UUID): PlayResult {
         val attemptFocusOwner = Any()
         val gen = synchronized(lock) {
             val nextGen = ++previewGeneration
@@ -246,6 +330,10 @@ class InventorySoundPreviewController internal constructor(
      * non-normal call mode).
      */
     fun onSystemAudioPolicyChanged() {
+        if (!policyGate.policyState.value.isCacheWarm) {
+            stopInternal(cancelDeferred = false)
+            return
+        }
         if (!policyGate.allowsTonePreview()) {
             stop()
         }
@@ -253,8 +341,13 @@ class InventorySoundPreviewController internal constructor(
 
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
     fun stop() {
+        stopInternal(cancelDeferred = true)
+    }
+
+    private fun stopInternal(cancelDeferred: Boolean) {
         val tokenToStop: Long?
         val ownerToAbandon: Any?
+        val deferredToCancel: Job?
         synchronized(lock) {
             val active = _playingSoundId.value != null || focusAcquired || activePlaybackToken != null
             tokenToStop = if (active) activePlaybackToken else null
@@ -262,10 +355,20 @@ class InventorySoundPreviewController internal constructor(
             activeFocusOwner = null
             activePlaybackToken = null
             focusAcquired = false
-            previewGeneration++
+            if (cancelDeferred) {
+                deferredToCancel = deferredPreviewJob
+                deferredPreviewJob = null
+                previewGeneration++
+            } else {
+                deferredToCancel = null
+                if (active) {
+                    previewGeneration++
+                }
+            }
             _playingSoundId.value = null
             _playbackFailureSoundId.value = null
         }
+        deferredToCancel?.cancel()
         if (tokenToStop != null) {
             val _ = runCatching { activeBridge.stop(tokenToStop) }
         }
@@ -577,5 +680,9 @@ class InventorySoundPreviewController internal constructor(
                 return RealPcmAudioTrack(created)
             }
         }
+    }
+
+    companion object {
+        internal const val DEFAULT_COLD_START_REPLAY_WINDOW_MS: Long = 350L
     }
 }

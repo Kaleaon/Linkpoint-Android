@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -435,10 +437,11 @@ fun OutfitLookbookSheet(
         if (pinnedOnly) ordered.filter { it.id in pinnedIds } else ordered
     }
 
+    val compactHeightViewport = LocalConfiguration.current.screenHeightDp < 480
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
-            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(0.55f))
+            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(if (compactHeightViewport) 0.9f else 0.55f))
             .testTag("outfit_lookbook_sheet")
     } else {
         modifier
@@ -453,6 +456,7 @@ fun OutfitLookbookSheet(
         closeTestTag = "outfit_lookbook_close",
         closeContentDescription = stringResource(R.string.world_outfit_lookbook_close_cd),
         showBody = expanded,
+        scrollableBody = visibleOutfits.isEmpty(),
         headerActions = {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
@@ -614,12 +618,13 @@ fun OutfitLookbookSheet(
         }
 
         if (visibleOutfits.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("outfit_lookbook_empty"),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -632,6 +637,20 @@ fun OutfitLookbookSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
+                if (outfitFolders.isEmpty() && !pinnedOnly) {
+                    ThemedButton(
+                        onClick = {
+                            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+                            host.requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lookbook_choose_starter_button"),
+                    ) {
+                        Text(stringResource(R.string.outfits_choose_starter_avatar))
+                    }
+                }
             }
         } else {
             LazyVerticalGrid(

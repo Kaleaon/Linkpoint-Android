@@ -541,7 +541,6 @@ class ShellErgonomicsAndA11yContractTest {
                 "val packGeometry: LpPackGeometry",
                 "val destinationBadges: Map<NavDestination, Int> = emptyMap()",
                 "internal fun resolvePackRailBaseWidth(",
-                "internal fun rememberPackRailWidth(",
                 "internal fun resolveShellChromeElevation(",
                 "internal fun resolveShellRuleWidth(",
                 "internal fun ShellTabBadge(",

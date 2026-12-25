@@ -1,8 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.inventory.AssetUploadQuote
+import app.linkpoint.core.inventory.UploadedAssetResult
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.ConnectionState
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -11,18 +20,31 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapKind
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildReconcileActionKind
+import app.linkpoint.core.scene.StudioPlanRezCoordinator
+import app.linkpoint.core.scene.StudioPlanRezOutcome
+import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,6 +52,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.abs
 
 class OfflineSceneBuildBackendTest {
 
@@ -748,6 +771,12 @@ class OfflineSceneBuildBackendTest {
             assertTrue(backend.updateObjectClickAction(prim.localId, clickAction = 4))
         }
         assertRevisionOnlyBump {
+            assertTrue(backend.updateObjectMaterial(prim.localId, material = 0xF0 or PhysicalMaterial.PLASTIC))
+        }
+        assertEquals(PhysicalMaterial.PLASTIC, state.scene.get(prim.localId)?.physicalMaterial)
+        assertNotNull(state.undo())
+        assertEquals(PhysicalMaterial.WOOD, state.scene.get(prim.localId)?.physicalMaterial)
+        assertRevisionOnlyBump {
             assertTrue(
                 backend.updateObjectPhysics(
                     prim.localId,
@@ -950,5 +979,407 @@ class OfflineSceneBuildBackendTest {
         assertEquals(20f, dup.position.y, 1e-4f)
         assertEquals(30f, dup.position.z, 1e-4f)
         assertEquals(orphanRot, dup.rotation)
+    }
+
+    @Test
+    fun linkingTwoExistingLinksetsFlattensToRootPreservesWorldTransformsAndSupportsUndoRedo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        repeat(4) { assertTrue(backend.rezPrim(PrimPreset.BOX)) }
+        val prims = state.primsSnapshot()
+        val c1Id = prims[0].localId
+        val r1Id = prims[1].localId
+        val c2Id = prims[2].localId
+        val r2Id = prims[3].localId
+
+        val r1WorldPos = Vec3(120f, 128f, 25f)
+        val r1WorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 90f))
+        val c1WorldPos = Vec3(120f, 131f, 26f)
+        val c1WorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 180f))
+        val r2WorldPos = Vec3(130f, 128f, 25f)
+        val r2WorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f))
+        val c2WorldPos = Vec3(132f, 130f, 27f)
+        val c2WorldRot = Quat.fromEulerDegrees(Vec3(15f, 0f, 90f))
+
+        assertTrue(backend.editObjectTransform(r1Id, position = r1WorldPos, rotation = r1WorldRot))
+        assertTrue(backend.editObjectTransform(c1Id, position = c1WorldPos, rotation = c1WorldRot))
+        assertTrue(backend.editObjectTransform(r2Id, position = r2WorldPos, rotation = r2WorldRot))
+        assertTrue(backend.editObjectTransform(c2Id, position = c2WorldPos, rotation = c2WorldRot))
+
+        // Build two independent linksets: R1 <- C1 and R2 <- C2.
+        assertTrue(backend.linkObjects(listOf(c1Id, r1Id)))
+        assertTrue(backend.linkObjects(listOf(c2Id, r2Id)))
+
+        val c1BeforeMerge = state.scene.get(c1Id)!!
+        val r1BeforeMerge = state.scene.get(r1Id)!!
+        val c2BeforeMerge = state.scene.get(c2Id)!!
+        val r2BeforeMerge = state.scene.get(r2Id)!!
+        assertEquals(r1Id, c1BeforeMerge.parentId)
+        assertEquals(r2Id, c2BeforeMerge.parentId)
+
+        // Merge linkset R1 into R2 (R2 is last selected -> becomes root).
+        assertTrue(backend.linkObjects(listOf(r1Id, r2Id)))
+
+        // Every non-root prim must be flattened directly to parentId = r2Id.
+        assertEquals(0L, state.scene.get(r2Id)!!.parentId)
+        assertEquals(r2Id, state.scene.get(r1Id)!!.parentId)
+        assertEquals(r2Id, state.scene.get(c1Id)!!.parentId)
+        assertEquals(r2Id, state.scene.get(c2Id)!!.parentId)
+
+        // Every prim's world position and rotation must remain exact.
+        assertWorldTransformApprox(state, r1Id, r1WorldPos, r1WorldRot)
+        assertWorldTransformApprox(state, c1Id, c1WorldPos, c1WorldRot)
+        assertWorldTransformApprox(state, r2Id, r2WorldPos, r2WorldRot)
+        assertWorldTransformApprox(state, c2Id, c2WorldPos, c2WorldRot)
+
+        // Single undo restores previous parentId, local position, and local rotation for all 4 prims.
+        assertNotNull(state.undo())
+        assertEquals(r1BeforeMerge.parentId, state.scene.get(r1Id)!!.parentId)
+        assertEquals(r1BeforeMerge.position, state.scene.get(r1Id)!!.position)
+        assertEquals(r1BeforeMerge.rotation, state.scene.get(r1Id)!!.rotation)
+        assertEquals(c1BeforeMerge.parentId, state.scene.get(c1Id)!!.parentId)
+        assertEquals(c1BeforeMerge.position, state.scene.get(c1Id)!!.position)
+        assertEquals(c1BeforeMerge.rotation, state.scene.get(c1Id)!!.rotation)
+        assertEquals(c2BeforeMerge.parentId, state.scene.get(c2Id)!!.parentId)
+        assertEquals(r2BeforeMerge.parentId, state.scene.get(r2Id)!!.parentId)
+
+        // Redo re-applies the flattened linkset cleanly.
+        assertNotNull(state.redo())
+        assertEquals(r2Id, state.scene.get(r1Id)!!.parentId)
+        assertEquals(r2Id, state.scene.get(c1Id)!!.parentId)
+        assertEquals(r2Id, state.scene.get(c2Id)!!.parentId)
+        assertWorldTransformApprox(state, c1Id, c1WorldPos, c1WorldRot)
+    }
+
+    @Test
+    fun deleteAndDelinkTraverseNestedGrandchildrenWithoutLeavingOrphans() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        // Simulate a legacy nested .pfs chain: R2 (0) <- R1 (R2) <- C1 (R1), plus unrelated prim U.
+        val r2Id = state.allocateLocalId()
+        val r1Id = state.allocateLocalId()
+        val c1Id = state.allocateLocalId()
+        val uId = state.allocateLocalId()
+        state.scene.putObject(
+            SimObject(localId = r2Id, fullId = UUID(0L, r2Id), parentId = 0L, position = Vec3(128f, 128f, 25f)),
+        )
+        state.scene.putObject(
+            SimObject(localId = r1Id, fullId = UUID(0L, r1Id), parentId = r2Id, position = Vec3(2f, 0f, 0f)),
+        )
+        state.scene.putObject(
+            SimObject(localId = c1Id, fullId = UUID(0L, c1Id), parentId = r1Id, position = Vec3(0f, 3f, 1f)),
+        )
+        state.scene.putObject(
+            SimObject(localId = uId, fullId = UUID(0L, uId), parentId = 0L, position = Vec3(140f, 128f, 25f)),
+        )
+
+        // Unlinking root R2 must detach BOTH R1 and nested grandchild C1 with preserved world transforms.
+        assertTrue(backend.delinkObjects(listOf(r2Id)))
+        val unlinkedR1 = state.scene.get(r1Id)!!
+        val unlinkedC1 = state.scene.get(c1Id)!!
+        assertEquals(0L, unlinkedR1.parentId)
+        assertEquals(0L, unlinkedC1.parentId)
+        assertEquals(130f, unlinkedR1.position.x, 1e-4f)
+        assertEquals(130f, unlinkedC1.position.x, 1e-4f)
+        assertEquals(131f, unlinkedC1.position.y, 1e-4f)
+        assertEquals(26f, unlinkedC1.position.z, 1e-4f)
+        assertTrue(state.scene.snapshot().none { it.parentId != 0L && state.scene.get(it.parentId) == null })
+
+        // Undo unlink restores the nested chain, then deleteObject(r2Id) removes R2, R1, and C1 leaving only U.
+        assertNotNull(state.undo())
+        assertEquals(r1Id, state.scene.get(c1Id)!!.parentId)
+
+        assertTrue(backend.deleteObject(r2Id))
+        val remainingIds = state.scene.snapshot().map { it.localId }.toSet()
+        assertEquals(setOf(uId), remainingIds)
+        assertTrue(state.scene.snapshot().none { it.parentId != 0L && state.scene.get(it.parentId) == null })
+    }
+
+    @Test
+    fun linkObjectsRejectsOver255PrimsAndOver54mSpanWithoutMutatingScene() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        // 1. Reject > 54 m span.
+        val rootId = state.allocateLocalId()
+        val farId = state.allocateLocalId()
+        state.scene.putObject(
+            SimObject(localId = rootId, fullId = UUID(0L, rootId), parentId = 0L, position = Vec3(100f, 128f, 25f)),
+        )
+        state.scene.putObject(
+            SimObject(localId = farId, fullId = UUID(0L, farId), parentId = 0L, position = Vec3(160f, 128f, 25f)),
+        )
+        var distanceError: String? = null
+        val linkedFar = backend.linkObjects(listOf(farId, rootId)) { distanceError = it }
+        assertFalse(linkedFar)
+        assertNotNull(distanceError)
+        assertTrue("Expected 54 m error message, got: $distanceError", distanceError!!.contains("54"))
+        assertEquals(0L, state.scene.get(farId)!!.parentId)
+        assertEquals(0L, state.scene.get(rootId)!!.parentId)
+
+        // 2. Reject > 255 combined prims when merging two existing linksets (150 + 106 = 256).
+        val limitState = OfflineBuildStudioState()
+        val limitBackend = OfflineSceneBuildBackend(limitState)
+        val rootA = limitState.allocateLocalId()
+        limitState.scene.putObject(
+            SimObject(localId = rootA, fullId = UUID(0L, rootA), parentId = 0L, position = Vec3(128f, 128f, 25f)),
+        )
+        repeat(149) {
+            val id = limitState.allocateLocalId()
+            limitState.scene.putObject(
+                SimObject(localId = id, fullId = UUID(0L, id), parentId = rootA, position = Vec3(1f, 0f, 0f)),
+            )
+        }
+        val rootB = limitState.allocateLocalId()
+        limitState.scene.putObject(
+            SimObject(localId = rootB, fullId = UUID(0L, rootB), parentId = 0L, position = Vec3(130f, 128f, 25f)),
+        )
+        repeat(105) {
+            val id = limitState.allocateLocalId()
+            limitState.scene.putObject(
+                SimObject(localId = id, fullId = UUID(0L, id), parentId = rootB, position = Vec3(1f, 0f, 0f)),
+            )
+        }
+        val beforeSnapshot = limitState.scene.snapshot().associateBy { it.localId }
+        var countError: String? = null
+        val linkedTooMany = limitBackend.linkObjects(listOf(rootA, rootB)) { countError = it }
+        assertFalse(linkedTooMany)
+        assertNotNull(countError)
+        assertTrue("Expected 255 prim limit error, got: $countError", countError!!.contains("255"))
+        assertEquals(beforeSnapshot, limitState.scene.snapshot().associateBy { it.localId })
+    }
+
+    private fun assertWorldTransformApprox(
+        state: OfflineBuildStudioState,
+        localId: Long,
+        expectedPos: Vec3,
+        expectedRot: Quat,
+    ) {
+        val obj = state.scene.get(localId)!!
+        val (worldPos, worldRot) = state.scene.worldTransform(obj)!!
+        assertEquals(expectedPos.x, worldPos.x, 1e-3f)
+        assertEquals(expectedPos.y, worldPos.y, 1e-3f)
+        assertEquals(expectedPos.z, worldPos.z, 1e-3f)
+        val dot = kotlin.math.abs(
+            expectedRot.x * worldRot.x +
+                expectedRot.y * worldRot.y +
+                expectedRot.z * worldRot.z +
+                expectedRot.w * worldRot.w,
+        )
+        assertTrue("Expected rotation $expectedRot, got $worldRot (dot=$dot)", dot > 0.999f)
+    }
+
+    @Test
+    fun linkedRotatedPrimsSyncViaLocalScenePrimMapperAndCoordinatorWithExactWorldTransformsAndZeroDrift() = runTest {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        assertTrue(backend.rezPrim(PrimPreset.CYLINDER))
+        val prims = state.primsSnapshot()
+        val childId = prims[0].localId
+        val rootId = prims[1].localId
+
+        val rootWorldPos = Vec3(128f, 128f, 25f)
+        val rootWorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 90f))
+        val childWorldPos = Vec3(128f, 132f, 27f)
+        val childWorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 135f))
+
+        assertTrue(backend.editObjectTransform(rootId, position = rootWorldPos, rotation = rootWorldRot))
+        assertTrue(backend.editObjectTransform(childId, position = childWorldPos, rotation = childWorldRot))
+        assertTrue(backend.linkObjects(listOf(childId, rootId)))
+
+        val offlineRoot = state.scene.get(rootId)!!
+        val offlineChild = state.scene.get(childId)!!
+        assertEquals(rootId, offlineChild.parentId)
+
+        val mappedPrims = listOf(offlineRoot, offlineChild).mapIndexed { idx, obj ->
+            LocalScenePrimMapper.toLocalScenePrim(obj = obj, linkOrder = idx)
+        }
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-offline-e2e", projectName = "Offline Linked Build"),
+            prims = mappedPrims,
+        )
+
+        val session = FakeEndToEndSyncSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_offline_e2e",
+        )
+
+        val anchor = Vec3(100f, 110f, 30f)
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = true,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.rezzedCount)
+
+        val manifest = coordinator.loadManifest(project)!!
+        val liveRoot = session.scene.get(manifest.prims[rootId]!!.lastGridLocalId!!)!!
+        val liveChild = session.scene.get(manifest.prims[childId]!!.lastGridLocalId!!)!!
+        assertEquals(liveRoot.localId, liveChild.parentId)
+
+        val (liveRootPos, liveRootRot) = session.scene.worldTransform(liveRoot)!!
+        val (liveChildPos, liveChildRot) = session.scene.worldTransform(liveChild)!!
+        val expectedChildPos = anchor + (childWorldPos - rootWorldPos)
+        assertEquals(anchor.x, liveRootPos.x, 1e-3f)
+        assertEquals(anchor.y, liveRootPos.y, 1e-3f)
+        assertEquals(anchor.z, liveRootPos.z, 1e-3f)
+        assertTrue(abs(rootWorldRot.normalized().dot(liveRootRot.normalized())) >= 1f - 1e-3f)
+        assertEquals(expectedChildPos.x, liveChildPos.x, 1e-3f)
+        assertEquals(expectedChildPos.y, liveChildPos.y, 1e-3f)
+        assertEquals(expectedChildPos.z, liveChildPos.z, 1e-3f)
+        assertTrue(abs(childWorldRot.normalized().dot(liveChildRot.normalized())) >= 1f - 1e-3f)
+
+        val replan = coordinator.planReconciliation(
+            project = project,
+            anchorOverride = anchor,
+            relativeToRoot = true,
+        )!!
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replan.items.map { it.kind },
+        )
+    }
+
+    private class FakeEndToEndSyncSession : StudioPlanRezSession {
+        private val ownerId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        override val state = MutableStateFlow(ConnectionState.CONNECTED)
+        override val parcel = MutableStateFlow<ParcelInfo?>(
+            ParcelInfo(
+                localId = 1,
+                name = "Sandbox",
+                description = "",
+                areaSqm = 1024,
+                ownerId = ownerId,
+                maxPrims = 200,
+                totalPrims = 10,
+                musicUrl = "",
+                mediaUrl = "",
+                parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            ),
+        )
+        override val region = MutableStateFlow<RegionInfo?>(
+            RegionInfo(name = "Sandbox", access = 0, handle = 987654L),
+        )
+        override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+        override val selfId: UUID = ownerId
+        override val activeGroupId = MutableStateFlow<UUID?>(null)
+        override val groups = MutableStateFlow<List<GroupInfo>>(emptyList())
+        override val rlvaAllowsRez: Boolean = true
+        override val localTextures = LocalTextureRegistry()
+        override val scene = SceneStore()
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
+
+        private var nextLocalId = 7001L
+
+        override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = throw UnsupportedOperationException("No texture uploads expected")
+
+        override suspend fun uploadTexture(
+            name: String,
+            imageBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = throw UnsupportedOperationException("No texture uploads expected")
+
+        override suspend fun requestMaterialUploadQuote(name: String, description: String): AssetUploadQuote = throw UnsupportedOperationException("No material uploads expected")
+
+        override suspend fun uploadMaterialAsset(
+            name: String,
+            gltfMaterialBytes: ByteArray,
+            description: String,
+            quote: AssetUploadQuote?,
+        ): UploadedAssetResult = throw UnsupportedOperationException("No material uploads expected")
+
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
+            val assigned = nextLocalId++
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
+            scene.putObject(
+                SimObject(
+                    localId = assigned,
+                    fullId = UUID(0x5555, assigned),
+                    parentId = 0L,
+                    position = target,
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.5f, 0.5f, 0.5f),
+                    updateFlags = addFlags,
+                    params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
+                ),
+            )
+            return target
+        }
+
+        override fun inspectObject(localId: Long) {}
+        override fun deselectObject(localId: Long) {}
+
+        override fun updateObjectShape(localId: Long, params: PrimParams) {
+            scene.updateObjectLocal(localId) { it.copy(params = params) }
+        }
+
+        override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            scene.updateObjectLocal(localId) { obj ->
+                obj.copy(
+                    position = position ?: obj.position,
+                    rotation = rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = scale ?: obj.scale,
+                )
+            }
+        }
+
+        override fun renameObject(localId: Long, name: String, description: String) {}
+
+        override fun updateObjectFlags(
+            localId: Long,
+            usePhysics: Boolean,
+            isTemporary: Boolean,
+            isPhantom: Boolean,
+            castShadows: Boolean,
+        ) {
+            scene.updateObjectLocal(localId) { obj ->
+                var flags = obj.updateFlags
+                flags = if (usePhysics) (flags or 0x00000001L) else (flags and 0x00000001L.inv())
+                flags = if (isTemporary) (flags or 0x00000010L) else (flags and 0x00000010L.inv())
+                flags = if (isPhantom) (flags or 0x00000400L) else (flags and 0x00000400L.inv())
+                flags = if (castShadows) (flags or 0x00800000L) else (flags and 0x00800000L.inv())
+                obj.copy(updateFlags = flags)
+            }
+        }
+
+        override fun updateObjectLight(localId: Long, params: LightParams?) {}
+        override fun updateObjectLightImage(localId: Long, params: LightImageParams?) {}
+        override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {}
+        override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {}
+        override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
+        override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {}
+        override fun updateObjectAnimesh(localId: Long, enabled: Boolean) {}
+        override fun updateObjectClickAction(localId: Long, clickAction: Int) {}
+        override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = false
+        override suspend fun flushMaterialUpdates(): Boolean = true
+
+        override fun linkObjects(localIds: List<Long>) {
+            if (localIds.size < 2) return
+            val rootId = localIds.first()
+            val root = scene.get(rootId) ?: return
+            val (rootPos, rootRot) = scene.worldTransform(root) ?: (root.position to root.rotation)
+            val rootRotInv = rootRot.normalized().inverse()
+            for (childId in localIds.drop(1)) {
+                val child = scene.get(childId) ?: continue
+                val (childPos, childRot) = scene.worldTransform(child) ?: (child.position to child.rotation)
+                val localPos = rootRotInv.rotate(childPos - rootPos)
+                val localRot = (rootRotInv * childRot.normalized()).normalized()
+                scene.updateObjectLocal(childId) {
+                    it.copy(parentId = rootId, position = localPos, rotation = localRot)
+                }
+            }
+        }
+
+        override fun delinkObjects(localIds: List<Long>) {}
+        override fun deleteObject(localId: Long) {}
     }
 }

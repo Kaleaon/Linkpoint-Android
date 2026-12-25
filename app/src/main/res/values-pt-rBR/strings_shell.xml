@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
     <string name="more_parcel_label">Land &amp; pacote admin</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
+    <string name="more_performance_deck_label">Mesa de performance</string>
+    <string name="more_performance_deck_subtitle">Anunciador DJ, pote de gorjetas, falas do host e stream do local</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>
@@ -594,10 +596,10 @@
     <string name="offline_grid_iar_limit_entries">O arquivo excede o limite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Uma entrada excede o limite de tamanho (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">O arquivo excede o limite de pastas (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidade do armazenamento local de recursos atingida (%1$s); recursos existentes preservados</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Limite de recursos locais atingido (%1$s); recursos existentes preservados</string>
+    <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
@@ -1652,6 +1654,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">muitas tentativas. Aguarde um momento ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">a solicitação expirou. Tente novamente ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_not_found">Nenhuma senha salva foi encontrada para esta conta. Digite sua senha manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Desbloqueio biométrico não cadastrado</string>
+    <string name="shell_login_biometric_readiness_off">Desbloqueio biométrico desativado</string>
+    <string name="shell_login_biometric_readiness_ready">Desbloqueio biométrico pronto</string>
+    <string name="shell_login_biometric_readiness_security_update">Atualização de segurança biométrica necessária</string>
+    <string name="shell_login_biometric_readiness_unavailable">Desbloqueio biométrico indisponível</string>
     <string name="shell_login_biometric_subtitle">Verifique sua identidade para preencher a senha salva de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear conta salva</string>
     <string name="shell_login_biometric_unavailable">O desbloqueio biométrico não está disponível. Digite sua senha manualmente.</string>
@@ -1697,6 +1704,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_home">Casa</string>
+    <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última localização.</string>
@@ -1745,6 +1753,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Remover</string>
     <string name="shell_login_reset_password">Reinicie a senha</string>
     <string name="shell_login_save_password_encrypted">Salvar senha (criptografada)</string>
+    <string name="shell_login_save_profile">Salvar perfil</string>
+    <string name="shell_login_save_profile_name_required">Digite um nome de residente antes de salvar um perfil.</string>
+    <string name="shell_login_save_profile_saved">Perfil salvo para %1$s em %2$s.</string>
     <string name="shell_login_saved_accounts">Contas salvas</string>
     <string name="shell_login_send_bug_report_cd">Enviar relatório de erro para o GitHub ou ver relatórios de falha salvos</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1858,6 +1869,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s por perto</item>
+        <item quantity="many">%1$s por perto</item>
+        <item quantity="other">%1$s por perto</item>
+    </plurals>
     <string name="shell_notification_badge_new">NOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
@@ -2055,6 +2071,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANÚN</string>
+    <string name="shell_subview_search_destinations_short">GUIA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">PESS</string>
     <string name="shell_subview_search_places_short">LUG</string>

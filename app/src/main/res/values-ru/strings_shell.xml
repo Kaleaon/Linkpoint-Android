@@ -432,6 +432,8 @@
     <string name="more_outfits_subtitle">Образы, аксессуары и фигура</string>
     <string name="more_parcel_label">Земля и управление участком</string>
     <string name="more_parcel_subtitle">Сведения об участке, медиа и права доступа</string>
+    <string name="more_performance_deck_label">Пульт выступления</string>
+    <string name="more_performance_deck_subtitle">Анонсы DJ, банка чаевых, реплики ведущего и поток площадки</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
     <string name="more_section_social_and_grid">Общение и грид</string>
@@ -613,10 +615,10 @@
     <string name="offline_grid_iar_limit_entries">Архив превышает лимит записей (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Запись архива превышает лимит размера (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Архив превышает лимит папок (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Достигнут предел объёма локального хранилища ресурсов (%1$s); существующие ресурсы сохранены</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Достигнут предел количества локальных ресурсов (%1$s); существующие ресурсы сохранены</string>
+    <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
@@ -1707,6 +1709,11 @@
     <string name="shell_login_biometric_failed_lockout">слишком много попыток. Подождите немного или введите пароль вручную.</string>
     <string name="shell_login_biometric_failed_timeout">время запроса истекло. Попробуйте снова или введите пароль вручную.</string>
     <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Биометрическая разблокировка не настроена</string>
+    <string name="shell_login_biometric_readiness_off">Биометрическая разблокировка отключена</string>
+    <string name="shell_login_biometric_readiness_ready">Биометрическая разблокировка готова</string>
+    <string name="shell_login_biometric_readiness_security_update">Требуется обновление безопасности биометрии</string>
+    <string name="shell_login_biometric_readiness_unavailable">Биометрическая разблокировка недоступна</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
     <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
@@ -1753,6 +1760,7 @@
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_home">Дом</string>
+    <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
     <string name="shell_login_language_cd">Язык: %1$s</string>
     <string name="shell_login_last_location">Последнее место</string>
@@ -1801,6 +1809,9 @@
     <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
+    <string name="shell_login_save_profile">Сохранить профиль</string>
+    <string name="shell_login_save_profile_name_required">Введите имя резидента перед сохранением профиля.</string>
+    <string name="shell_login_save_profile_saved">Профиль для %1$s на %2$s сохранён.</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
     <string name="shell_login_send_bug_report_cd">Отправить отчёт об ошибке на GitHub или открыть сохранённые отчёты о сбоях</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1917,6 +1928,12 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s рядом</item>
+        <item quantity="few">%1$s рядом</item>
+        <item quantity="many">%1$s рядом</item>
+        <item quantity="other">%1$s рядом</item>
+    </plurals>
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
@@ -2119,6 +2136,7 @@
     <string name="shell_subview_people_offline_short">ОФФ</string>
     <string name="shell_subview_people_online_short">СЕТЬ</string>
     <string name="shell_subview_search_classifieds_short">ОБЪЯ</string>
+    <string name="shell_subview_search_destinations_short">ГИД</string>
     <string name="shell_subview_search_events_short">СОБ</string>
     <string name="shell_subview_search_people_short">ЛЮДИ</string>
     <string name="shell_subview_search_places_short">МЕСТ</string>

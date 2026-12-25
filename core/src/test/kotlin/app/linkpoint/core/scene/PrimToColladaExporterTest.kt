@@ -1195,6 +1195,152 @@ class PrimToColladaExporterTest {
     }
 
     @Test
+    fun pbrFacesMapDiffuseBaseColorTextureEmissiveAndEmitLossyPbrWarnings() {
+        val baseColorTexId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val normalTexId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val pbrFace0 = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(0.2f, 0.7f, 0.4f, 0.5f),
+                metallicFactor = 0.8f,
+                roughnessFactor = 0.25f,
+                emissive = floatArrayOf(0.3f, 0.1f, 0.8f),
+                alphaMode = AlphaMode.BLEND,
+                textures = mapOf(TextureSlot.NORMAL to normalTexId),
+            ),
+            override = null,
+        )
+        val pbrFace1 = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+                metallicFactor = 0f,
+                roughnessFactor = 1f,
+                alphaMode = AlphaMode.MASK,
+                doubleSided = true,
+                textures = mapOf(TextureSlot.BASE_COLOR to baseColorTexId),
+            ),
+            override = null,
+        )
+        val pbrFace2Lossless = ResolvedPbr.resolve(
+            base = GltfMaterial(
+                baseColor = floatArrayOf(0.9f, 0.3f, 0.1f, 0.4f),
+                metallicFactor = 0f,
+                roughnessFactor = 1f,
+                emissive = floatArrayOf(0f, 0f, 0f),
+                alphaMode = AlphaMode.OPAQUE,
+            ),
+            override = null,
+        )
+
+        val node = PrimToColladaExporter.PrimExportNode(
+            id = "pbr_box",
+            name = "PbrBox",
+            params = PrimParams(),
+            pbrFaces = mapOf(
+                0 to pbrFace0,
+                1 to pbrFace1,
+                2 to pbrFace2Lossless,
+            ),
+        )
+
+        val preflightWarnings = PrimToColladaExporter.collectPbrWarnings(listOf(node))
+        assertEquals(2, preflightWarnings.size)
+        assertTrue(preflightWarnings[0].contains("face 0"))
+        assertTrue(preflightWarnings[0].contains("metallic/roughness"))
+        assertTrue(preflightWarnings[0].contains("normal map"))
+        assertTrue(preflightWarnings[1].contains("face 1"))
+        assertTrue(preflightWarnings[1].contains("MASK alpha mode"))
+        assertTrue(preflightWarnings[1].contains("double-sided rendering"))
+
+        val resolvedTextures = ArrayList<UUID>()
+        val result = PrimToColladaExporter.exportNodes(
+            nodes = listOf(node),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                textureFileResolver = { id ->
+                    val _ = resolvedTextures.add(id)
+                    if (id == baseColorTexId) "textures/$id.png" else null
+                },
+            ),
+        )
+        val xml = result.daeBytes.toString(Charsets.UTF_8)
+
+        assertEquals(listOf(baseColorTexId), resolvedTextures)
+        assertTrue(xml.contains("<init_from>textures/$baseColorTexId.png</init_from>"))
+        assertTrue(xml.contains("<diffuse><color sid=\"diffuse\">0.2 0.7 0.4 0.5</color></diffuse>"))
+        assertTrue(xml.contains("<emission><color sid=\"emission\">0.3 0.1 0.8 1</color></emission>"))
+        assertTrue(xml.contains("<diffuse><color sid=\"diffuse\">0.9 0.3 0.1 1</color></diffuse>"))
+        assertTrue(result.summary.warnings.any { it.contains("face 0") && it.contains("normal map") })
+        assertTrue(result.summary.warnings.any { it.contains("face 1") && it.contains("MASK alpha mode") })
+        assertFalse(result.summary.warnings.any { it.contains("face 2") })
+    }
+
+    @Test
+    fun exportLinksetLodPackageToDirectoryUsesCustomMeshResolverAndDecimatesWhenLowerLodMissing() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val highSphere = PrimVolume.build(sphereParams, detail = MeshLod.primDetailForTier(3))
+        val highSphereTris = highSphere.faces.sumOf { it.indices.size / 3 }
+        val boxPrim = SimObject(
+            localId = 9001L,
+            fullId = UUID(0L, 9001L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+        val boxTris = PrimVolume.build(boxPrim.params, detail = MeshLod.primDetailForTier(3))
+            .faces
+            .sumOf { it.indices.size / 3 }
+        assertTrue("Sphere should have far more triangles than box", highSphereTris > boxTris * 4)
+
+        // 1. Custom meshResolver returning the same high-LOD mesh for every detail (simulating missing lower LOD blocks)
+        val singleLodDir = Files.createTempDirectory("collada_custom_single_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(boxPrim),
+                outputDirectory = singleLodDir,
+                meshResolver = { _, _ -> highSphere },
+            )
+            assertEquals(highSphereTris, pkg.highLod.summary.triangleCount)
+            assertTrue(
+                "mediumLod (${pkg.mediumLod.summary.triangleCount}) should decimate from custom mesh (< $highSphereTris)",
+                pkg.mediumLod.summary.triangleCount < highSphereTris,
+            )
+            assertTrue(
+                "mediumLod (${pkg.mediumLod.summary.triangleCount}) should not revert to 12-tri box",
+                pkg.mediumLod.summary.triangleCount > boxTris,
+            )
+            assertTrue(pkg.lowLod.summary.triangleCount <= pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount <= pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.physicsConvex.summary.triangleCount >= 4)
+            assertTrue(requireNotNull(pkg.physicsConvex.summary.validation).diagnostics.isHealthy)
+        } finally {
+            val _ = singleLodDir.deleteRecursively()
+        }
+
+        // 2. Custom meshResolver returning distinct meshes per detail tier
+        val multiLodDir = Files.createTempDirectory("collada_custom_multi_lod_").toFile()
+        try {
+            val queriedDetails = ArrayList<Int>()
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(boxPrim),
+                outputDirectory = multiLodDir,
+                meshResolver = { _, detail ->
+                    val _ = queriedDetails.add(detail)
+                    PrimVolume.build(sphereParams, detail = detail)
+                },
+            )
+            assertEquals(highSphereTris, pkg.highLod.summary.triangleCount)
+            assertTrue(MeshLod.primDetailForTier(2) in queriedDetails)
+            assertTrue(MeshLod.primDetailForTier(1) in queriedDetails)
+            assertTrue(MeshLod.primDetailForTier(0) in queriedDetails)
+            assertTrue(pkg.mediumLod.summary.triangleCount < pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount < pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount < pkg.lowLod.summary.triangleCount)
+        } finally {
+            val _ = multiLodDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun scaledPrimPreservesBoundsAcrossColladaConverterGlbAndEncoder() {
         val mesh = PrimVolume.build(PrimParams(), detail = 24)
         val result = PrimToColladaExporter.exportPrimMesh(

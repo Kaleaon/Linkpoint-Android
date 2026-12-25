@@ -452,6 +452,8 @@
     <string name="more_outfits_subtitle">يبدو، شكل ملحقات</string>
     <string name="more_parcel_label">صالون الأرض</string>
     <string name="more_parcel_subtitle">معلومات موجزة، أدوات الوصول إلى وسائط الإعلام</string>
+    <string name="more_performance_deck_label">لوحة الأداء</string>
+    <string name="more_performance_deck_subtitle">مذيع الأغاني، صندوق الإكراميات، إشارات المضيف وبث المكان</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
     <string name="more_section_social_and_grid">التواصل الاجتماعي والشبكة</string>
@@ -651,10 +653,10 @@
     <string name="offline_grid_iar_limit_entries">يتجاوز الأرشيف حد الإدخالات (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">يتجاوز عنصر الأرشيف حد الحجم (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
@@ -1817,6 +1819,11 @@
     <string name="shell_login_biometric_failed_lockout">محاولات كثيرة جداً. انتظر قليلاً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_failed_timeout">انتهت مهلة المطالبة. حاول مجدداً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">الفتح البيومتري غير مسجل</string>
+    <string name="shell_login_biometric_readiness_off">الفتح البيومتري متوقف</string>
+    <string name="shell_login_biometric_readiness_ready">الفتح البيومتري جاهز</string>
+    <string name="shell_login_biometric_readiness_security_update">يلزم تحديث أمان للفتح البيومتري</string>
+    <string name="shell_login_biometric_readiness_unavailable">الفتح البيومتري غير متاح</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
     <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
@@ -1865,6 +1872,7 @@
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
+    <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
     <string name="shell_login_language_cd">اللغة: %1$s</string>
     <string name="shell_login_last_location">آخر موقع</string>
@@ -1913,6 +1921,9 @@
     <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
+    <string name="shell_login_save_profile">حفظ الملف الشخصي</string>
+    <string name="shell_login_save_profile_name_required">أدخل اسم المقيم قبل حفظ الملف الشخصي.</string>
+    <string name="shell_login_save_profile_saved">تم حفظ الملف الشخصي لـ %1$s على %2$s.</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>
     <string name="shell_login_send_bug_report_cd">إرسال تقرير خطأ إلى GitHub أو عرض تقارير الأعطال المحفوظة</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -2035,6 +2046,14 @@
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
     <string name="shell_more_where_region_slurl">أين (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="zero">%1$s قريب</item>
+        <item quantity="one">%1$s قريب</item>
+        <item quantity="two">%1$s قريبان</item>
+        <item quantity="few">%1$s قريبون</item>
+        <item quantity="many">%1$s قريبًا</item>
+        <item quantity="other">%1$s قريب</item>
+    </plurals>
     <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
@@ -2247,6 +2266,7 @@
     <string name="shell_subview_people_offline_short">غائب</string>
     <string name="shell_subview_people_online_short">متصل</string>
     <string name="shell_subview_search_classifieds_short">إعلان</string>
+    <string name="shell_subview_search_destinations_short">وجهات</string>
     <string name="shell_subview_search_events_short">حدث</string>
     <string name="shell_subview_search_people_short">أشخاص</string>
     <string name="shell_subview_search_places_short">أماكن</string>
