@@ -462,10 +462,7 @@ class FrameTimingBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.meshHits > 0,
                 )
-                if (workload == BenchmarkWorkload.DENSE_PBR ||
-                    workload == BenchmarkWorkload.CROWDED_AVATARS ||
-                    workload == BenchmarkWorkload.TELEPORT_CHURN
-                ) {
+                if (server.tierSpec.usesPbrMaterials) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
                             "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",

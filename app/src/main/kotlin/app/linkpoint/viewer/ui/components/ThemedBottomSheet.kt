@@ -631,6 +631,8 @@ fun ThemedBottomSheet(
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -657,6 +659,8 @@ fun ThemedBottomSheet(
         closeContentDescription = closeContentDescription,
         headerActions = headerActions,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        compactMinBodyHeight = compactMinBodyHeight,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -715,6 +719,8 @@ fun ThemedBottomSheet(
         closeContentDescription = null,
         headerActions = null,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = scrollableBody,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -754,6 +760,8 @@ private fun ThemedBottomSheetImpl(
     closeContentDescription: String?,
     headerActions: (@Composable () -> Unit)?,
     scrollableBody: Boolean,
+    compactHeightScrollAdaptive: Boolean,
+    compactMinBodyHeight: Dp,
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
@@ -838,6 +846,8 @@ private fun ThemedBottomSheetImpl(
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
     val currentHeaderActions by rememberUpdatedState(headerActions)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
+    val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
+    val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
     val currentPaneTitleText by rememberUpdatedState(paneTitleText)
     val currentPlayHeaderCloseSound by rememberUpdatedState(playHeaderCloseSound)
     val currentDelegateHeaderFocus by rememberUpdatedState(delegateHeaderFocus)
@@ -929,6 +939,8 @@ private fun ThemedBottomSheetImpl(
                                 headerActions = currentHeaderActions,
                                 headerFocusRequester = currentHeaderFocusRequester,
                                 scrollableBody = currentScrollableBody,
+                                compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
+                                compactMinBodyHeight = currentCompactMinBodyHeight,
                                 embeddedInSheet = true,
                                 applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier

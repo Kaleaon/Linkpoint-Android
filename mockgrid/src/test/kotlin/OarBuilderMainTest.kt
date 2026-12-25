@@ -1,3 +1,4 @@
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.ExtendedMeshFlags
@@ -402,5 +403,84 @@ class OarBuilderMainTest {
         assertEquals(2, configured.regionIndex)
         assertEquals(File("/tmp/churn-2.oar"), configured.out)
         assertFalse(OarWorkloadProfile.CANONICAL.contains(OarWorkloadProfile.DEFAULT))
+    }
+
+    @Test
+    fun allCanonicalProfilesMatchSharedCanonicalWorkloadsContractExactly() {
+        val tempDir = Files.createTempDirectory("linkpoint-oar-contract-parity-test").toFile()
+        try {
+            assertEquals(
+                "OarWorkloadProfile.CANONICAL ids must match CanonicalWorkloads.tierIds",
+                CanonicalWorkloads.tierIds,
+                OarWorkloadProfile.CANONICAL.map { it.cliName },
+            )
+            val otherPartsRx = Regex("<OtherParts>(.*?)</OtherParts>", RegexOption.DOT_MATCHES_ALL)
+            val partTagRx = Regex("<Part>")
+            val sculptTypeRx = Regex("<SculptType>(\\d+)</SculptType>")
+            val particleRx = Regex("<ParticleSystem>([^<]+)</ParticleSystem>")
+
+            val fingerprints = CanonicalWorkloads.tierFingerprints()
+            assertEquals(CanonicalWorkloads.tierIds.toSet(), fingerprints.keys)
+            assertEquals(64, CanonicalWorkloads.manifestSha256().length)
+            assertTrue(fingerprints.values.all { it.length == 64 })
+
+            for (tier in CanonicalWorkloads.tiers) {
+                val profile = OarWorkloadProfile.fromCliName(tier.id)
+                val outFile = File(tempDir, "${tier.id}-parity.oar")
+                val result = buildWorkloadOar(OarBuildConfig(out = outFile, profile = profile, seed = 1337L, regionIndex = 0))
+                val entries = readTarEntries(outFile)
+
+                assertEquals("${tier.id} rootPrimCount", tier.rootPrimCount, result.rootObjectCount)
+                assertEquals("${tier.id} totalPrimCount", tier.totalPrimCount, result.totalPrimCount)
+
+                var observedLinksets = 0
+                var observedMeshParts = 0
+                var observedSculptParts = 0
+                var observedParticles = 0
+                for ((name, bytes) in entries) {
+                    if (!name.startsWith("objects/") || !name.endsWith(".xml")) continue
+                    val xml = bytes.toString(Charsets.UTF_8)
+                    val otherPartsMatch = otherPartsRx.find(xml)
+                    if (otherPartsMatch != null && partTagRx.containsMatchIn(otherPartsMatch.groupValues[1])) {
+                        observedLinksets++
+                    }
+                    for (m in sculptTypeRx.findAll(xml)) {
+                        when (m.groupValues[1].toInt()) {
+                            5 -> observedMeshParts++
+                            1, 2, 3, 4 -> observedSculptParts++
+                        }
+                    }
+                    observedParticles += particleRx.findAll(xml).count { it.groupValues[1].isNotBlank() }
+                }
+
+                assertEquals("${tier.id} linksetCount", tier.linksetCount, observedLinksets)
+                assertEquals("${tier.id} meshCount", tier.meshCount, observedMeshParts)
+                assertEquals("${tier.id} sculptCount", tier.sculptCount, observedSculptParts)
+                assertEquals("${tier.id} animeshCount", tier.animeshCount, countAnimeshParts(entries))
+                assertEquals("${tier.id} particleEmitterCount", tier.particleEmitterCount, observedParticles)
+
+                val pbrMaterials = entries.keys.count { it.startsWith("assets/") && it.endsWith("_prmat.dat") }
+                assertEquals("${tier.id} pbrMaterialCount", tier.pbrMaterialCount, pbrMaterials)
+
+                val expectedTextureAssets = tier.textureBudgetPerRegion + if (tier.sculptCount > 0) 1 else 0
+                val actualTextureAssets = entries.keys.count { it.startsWith("assets/") && it.endsWith("_texture.jp2") }
+                assertEquals("${tier.id} texture asset count", expectedTextureAssets, actualTextureAssets)
+
+                val meshAssets = entries.keys.count { it.startsWith("assets/") && it.endsWith("_mesh.llmesh") }
+                assertEquals(
+                    "${tier.id} mesh asset variant count",
+                    tier.staticMeshVariantCount + tier.riggedMeshVariantCount,
+                    meshAssets,
+                )
+
+                val wearableAssets =
+                    entries.keys.count {
+                        it.startsWith("assets/") && (it.endsWith("_bodypart.txt") || it.endsWith("_clothing.txt"))
+                    }
+                assertEquals("${tier.id} bomWearableCount", tier.bomWearableCount, wearableAssets)
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }
