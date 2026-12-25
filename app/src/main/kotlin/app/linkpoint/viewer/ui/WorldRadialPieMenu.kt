@@ -1685,8 +1685,14 @@ internal fun resolveRadialPieSliceColors(
     val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
-        val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
-        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
+        val activeFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
+            effectiveHighContrast,
+        )
         val disabledFill = resolveFrutigerAeroGlossBase(
             stateTokens.hudDisabledContainerColor,
             glassEnabled,
@@ -1826,4 +1832,28 @@ internal fun resolveRadialPieSliceColors(
         disabledStroke = stateTokens.hudDisabledBorderColor,
         disabledText = stateTokens.hudDisabledContentColor,
     )
+}
+
+/**
+ * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
+ * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * Shift the fill away from whichever endpoint (black/white) already contrasts
+ * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
+ */
+private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+    if (!highContrast) return fill
+    val opaque = fill.copy(alpha = 1f)
+    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
+    val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid)
+        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

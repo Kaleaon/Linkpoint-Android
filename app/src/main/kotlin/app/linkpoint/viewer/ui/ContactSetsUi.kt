@@ -1784,7 +1784,7 @@ internal fun TeleportRallyDetailContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
+                .heightIn(min = 72.dp, max = 360.dp)
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {

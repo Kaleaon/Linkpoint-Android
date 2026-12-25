@@ -532,11 +532,12 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(1, viewportClicks)
 
-        // 2D HUD edit mode suppresses both canvases.
+        // 2D HUD edit mode keeps a live preview: resolveSoundRadarOverlaySuppressed
+        // deliberately does not suppress for hud2dEditLayoutMode.
         composeRule.runOnIdle { hud2dEditLayoutMode = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
 
         // AR passthrough suppresses both canvases.
         composeRule.runOnIdle {
