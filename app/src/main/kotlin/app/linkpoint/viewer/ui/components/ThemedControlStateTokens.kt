@@ -1588,7 +1588,7 @@ internal fun resolveThemedSurfacePolicy(
         glassEnabled = glassEnabled && allowSurfaceTreatment,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
-        callerBorder = effectiveBorder,
+        callerBorder = if (effectiveBorder != null) style.border else null,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,
