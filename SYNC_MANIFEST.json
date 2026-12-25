@@ -20,6 +20,7 @@
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -43,7 +44,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "9538c51bfb7751ac431892020126887a84db5c1b",
+  "source_sha": "0a5adade6bc65ceabb9890b820a2876cf222bdf6",
   "tests_only_file_count": 3301,
   "tests_only_total_files": 3302
 }
