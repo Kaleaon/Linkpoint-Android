@@ -258,6 +258,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RegionRestartCancelled(null))
             add(SessionNoticeReason.RegionRestartCancelled("Ahern"))
             add(SessionNoticeReason.StandUpBeforeFlying)
+            add(SessionNoticeReason.StandUpBeforeMoving)
             add(SessionNoticeReason.UnableToSitOnObject)
             add(SessionNoticeReason.ResidentNotInRegion)
             add(SessionNoticeReason.ResidentNotNearbyToFollow)

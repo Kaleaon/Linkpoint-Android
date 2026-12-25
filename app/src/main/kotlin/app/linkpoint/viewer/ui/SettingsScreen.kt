@@ -192,7 +192,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
         keywordsRes = R.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "alarm", "alarms", "exact", "reminders"),
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "bandwidth", "throttle", "cache", "alarm", "alarms", "exact", "reminders"),
         category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
@@ -237,7 +237,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator", "compact", "density"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
@@ -530,6 +530,7 @@ internal fun SettingsScreen(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -553,6 +554,7 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
@@ -585,6 +587,7 @@ internal fun SettingsScreen(
             vramBudgetMb,
             maxTextureDimension,
             maxArc,
+            avatarPhysicsDetail,
             antiAliasingMode,
             ssaoQuality,
             ssrEnabled,
@@ -603,6 +606,7 @@ internal fun SettingsScreen(
                 gpuSkinningEnabled = gpuSkinning,
                 vramBudgetMb = vramBudgetMb,
                 maxAvatarComplexity = maxArc,
+                avatarPhysicsDetail = avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
@@ -1002,6 +1006,9 @@ internal fun SettingsScreen(
                                 ConnectionSettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
+                                    onOpenCacheManager = {
+                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
+                                    },
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
@@ -1115,6 +1122,20 @@ internal fun SettingsScreen(
                                         gamepadRumbleEnabled = gamepadRumbleEnabled,
                                         worldHapticsIntensity = worldHapticsIntensity,
                                         worldHapticsQuietMode = worldHapticsQuietMode,
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_compact_density_title),
+                                        summary =
+                                        stringResource(
+                                            if (compactDensityEnabled) {
+                                                R.string.settings_compact_density_summary_on
+                                            } else {
+                                                R.string.settings_compact_density_summary_off
+                                            },
+                                        ),
+                                        checked = compactDensityEnabled,
+                                        onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_compact_density_toggle"),
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),

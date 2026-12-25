@@ -18,6 +18,12 @@ import kotlin.math.sqrt
 internal const val WORLD_AVATAR_SKIN_DISTANCE = 48f
 internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
 
+/**
+ * Resolves the live self avatar in [scene] by [selfId] via [SceneStore.findByFullId], returning
+ * `null` if [selfId] is absent or maps to a non-avatar object.
+ */
+internal fun resolveLiveSelfAvatar(scene: SceneStore, selfId: UUID?): SimObject? = selfId?.let { scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar } }
+
 internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
 
 internal fun buildSpotShadowOptions(

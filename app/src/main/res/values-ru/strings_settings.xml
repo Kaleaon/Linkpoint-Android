@@ -70,6 +70,9 @@
         <item quantity="many">%1$d приложений</item>
         <item quantity="other">%1$d приложений</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Прикреплено</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Назад к образам</string>
     <string name="bom_layer_cat_all">Все</string>
     <string name="bom_layer_cat_attachments">Приложения</string>
@@ -150,6 +153,11 @@
     <string name="bom_wardrobe_search_label">Поиск по имени, слоту или папке</string>
     <string name="bom_wardrobe_status_active">Активно</string>
     <string name="bom_wardrobe_status_synced_folders">Папки гардероба синхронизированы</string>
+    <string name="bom_wardrobe_type_body_part">Часть тела</string>
+    <string name="bom_wardrobe_type_clothing">Одежда</string>
+    <string name="bom_wardrobe_type_item">Предмет</string>
+    <string name="bom_wardrobe_type_mesh">Меш</string>
+    <string name="bom_wardrobe_type_object">Объект</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d папка гардероба ещё не загружена</item>
         <item quantity="few">%1$d папки гардероба ещё не загружены</item>
@@ -157,6 +165,7 @@
         <item quantity="other">%1$d папок гардероба ещё не загружены</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Загрузите «Одежду», «Части тела» и «Объекты», чтобы увидеть всё</string>
+    <string name="bom_wardrobe_unnamed_item">Безымянный предмет</string>
     <string name="bubble_chat_disconnected_banner">Отключено — откройте Linkpoint для переподключения</string>
     <string name="bubble_chat_open_in_app">Открыть в Linkpoint</string>
     <string name="bubble_chat_title_default">Чат Linkpoint</string>
@@ -410,11 +419,34 @@
     <string name="filament_api_opengl_es_subtitle">Принудительно использует бэкенд OpenGL ES 3.0+ для Filament</string>
     <string name="filament_api_section_title">Графический API Filament</string>
     <string name="filament_api_vulkan_subtitle">Явный бэкенд Vulkan с автоматическим откатом на OpenGL ES при сбое инициализации</string>
+    <string name="outfits_choose_starter_avatar">Выбрать стартовый аватар</string>
     <string name="outfits_open_docked_switcher">3D-переключатель</string>
     <string name="outfits_open_docked_switcher_cd">Открыть закреплённый каталог нарядов поверх 3D-сцены</string>
     <string name="outfits_save_thumbnail_preview_cd">Предпросмотр миниатюры наряда</string>
     <string name="outfits_save_thumbnail_toggle">Сохранить миниатюру сцены</string>
     <string name="outfits_save_thumbnail_unavailable">Снимок сцены недоступен</string>
+    <string name="outfits_starter_banner_body">Просматривайте готовые аватары из Библиотеки сетки и надевайте любой одним касанием.</string>
+    <string name="outfits_starter_banner_dismiss_cd">Скрыть баннер стартового аватара</string>
+    <string name="outfits_starter_banner_title">Выберите стартовый аватар</string>
+    <string name="outfits_starters_category_all">Все</string>
+    <string name="outfits_starters_category_classic">Классика</string>
+    <string name="outfits_starters_category_fantasy">Фэнтези</string>
+    <string name="outfits_starters_category_mesh">Меш</string>
+    <string name="outfits_starters_category_other">Другие</string>
+    <string name="outfits_starters_clear_filters">Сбросить фильтры</string>
+    <string name="outfits_starters_empty_disconnected">Подключитесь к сетке, чтобы просматривать стартовые аватары.</string>
+    <string name="outfits_starters_empty_filtered">Нет стартовых аватаров, соответствующих вашему запросу.</string>
+    <string name="outfits_starters_empty_library">В Библиотеке сетки не найдено стартовых аватаров.</string>
+    <string name="outfits_starters_equipping">Надевание…</string>
+    <string name="outfits_starters_helper_subtitle">Копирует предметы в «Мои наряды» и заменяет ваш текущий облик.</string>
+    <string name="outfits_starters_load_failed">Не удалось загрузить папки стартовых аватаров.</string>
+    <string name="outfits_starters_loading">Загрузка стартовых аватаров…</string>
+    <string name="outfits_starters_meta_category_items">%1$s · %2$s</string>
+    <string name="outfits_starters_search_clear_cd">Очистить поиск стартовых аватаров</string>
+    <string name="outfits_starters_search_placeholder">Поиск стартовых аватаров</string>
+    <string name="outfits_starters_section_title">Стартовые аватары (%1$d)</string>
+    <string name="outfits_starters_section_title_filtered">Стартовые аватары (%1$d/%2$d)</string>
+    <string name="outfits_starters_wear">Надеть</string>
     <string name="outfits_view_mode_grid">Сетка</string>
     <string name="outfits_view_mode_list">Список</string>
     <string name="outfits_view_mode_toggle_cd">Переключить отображение нарядов: сетка или список</string>
@@ -875,9 +907,14 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
+    <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
+    <string name="settings_compact_density_title">Компактная плотность</string>
     <string name="settings_connection_auto_reconnect_summary_off">Выкл. — при обрыве связи сессия завершится до ручного входа</string>
     <string name="settings_connection_auto_reconnect_summary_on">Вкл. — при обрыве связи или смене сети Linkpoint автоматически войдёт в последнюю локацию</string>
     <string name="settings_connection_auto_reconnect_title">Автопереподключение при смене сети</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s кбит/с</string>
+    <string name="settings_connection_disk_cache_title">Объем дискового кэша</string>
     <string name="settings_connection_handoff_enabled_summary_off">Выкл. — Linkpoint не будет передавать состояние текущей сессии ближайшим устройствам Android 17</string>
     <string name="settings_connection_handoff_enabled_summary_on">Вкл. — позволяет ближайшим устройствам Android 17 продолжить работу в вашем регионе и вкладке (или открыть веб-SLURL на ПК)</string>
     <string name="settings_connection_handoff_enabled_title">Handoff в Android 17 (Продолжить на другом устройстве)</string>
@@ -885,6 +922,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">Включено — кратковременно публикует одноразовый локальный Wi-Fi токен освобождения, чтобы это устройство корректно завершило сессию до входа на другом</string>
     <string name="settings_connection_handoff_local_release_title">Освобождение сессии в локальной сети</string>
     <string name="settings_connection_handoff_section_title">Передача сессии между устройствами (Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">Ограничивает UDP-трафик симулятора на переднем плане.</string>
+    <string name="settings_connection_max_bandwidth_title">Максимальная пропускная способность</string>
+    <string name="settings_connection_open_cache_manager">Открыть расширенный менеджер кэша</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Подключение и фон</string>
     <string name="settings_connection_subtitle_battery_optimized">Батарея оптимизирована</string>
@@ -1377,6 +1417,10 @@
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Небо, отражения и освещение IBL следуют суточному циклу EEP региона</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Выкл. — плоское небо и классическое фоновое освещение</string>
+    <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
+    <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Активно — автоматически снижается при энергосбережении или перегреве.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Светящийся 3D-контур с плавным проявлением снизу вверх после загрузки</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Проявление Френеля</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Показывать части аватара и вложения сразу по мере загрузки</string>
@@ -1639,6 +1683,8 @@
     <string name="settings_language_no_results">Нет языков по запросу \"%1$s\".</string>
     <string name="settings_language_search_placeholder">Поиск языков</string>
     <string name="settings_language_selected_cd">Выбрано</string>
+    <string name="settings_language_share_with_objects_summary">Игровые HUD и объекты со скриптами смогут определять ваш активный язык.</string>
+    <string name="settings_language_share_with_objects_title">Передавать язык объектам со скриптами</string>
     <string name="settings_language_system_default">Системный по умолчанию</string>
     <string name="settings_language_system_default_summary">Системный по умолчанию (%1$s)</string>
     <string name="settings_language_title">Язык</string>
@@ -2027,6 +2073,27 @@
     <string name="settings_outfits_appearance_no_inventory_textures">В инвентаре пока не загружены текстуры. Откройте папку «Текстуры» или вставьте UUID ниже.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Неизменяемый предмет — используйте «Сохранить как копию»</string>
     <string name="settings_outfits_appearance_outfits">Наряды</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Упругость живота</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Упругость груди</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Ложбинка и покачивание груди</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Упругость и покачивание ягодиц</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Свернуть %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Развернуть %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Ползунки физики сброшены по умолчанию</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Ползунки физики сброшены по умолчанию</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Нет ползунков физики по запросу «%1$s».</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Поиск среди %1$d ползунка физики…</item>
+        <item quantity="few">Поиск среди %1$d ползунков физики…</item>
+        <item quantity="many">Поиск среди %1$d ползунков физики…</item>
+        <item quantity="other">Поиск среди %1$d ползунков физики…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d ползунок</item>
+        <item quantity="few">%1$d ползунка</item>
+        <item quantity="many">%1$d ползунков</item>
+        <item quantity="other">%1$d ползунков</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Выбрать</string>
     <string name="settings_outfits_appearance_pick_texture_title">Выбрать %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (только чтение)</string>
@@ -2076,6 +2143,7 @@
     <string name="settings_outfits_appearance_showing_female_sliders">Показаны женские ползунки</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Показаны мужские ползунки</string>
     <string name="settings_outfits_appearance_slider_numeric_input_cd">Числовое значение: %1$s</string>
+    <string name="settings_outfits_appearance_starters">Стартовые</string>
     <string name="settings_outfits_appearance_sync_to_grid">Синхронизировать с сетью</string>
     <string name="settings_outfits_appearance_syncing_outfit_folders">Синхронизация папок нарядов…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">UUID текстуры</string>
@@ -2745,6 +2813,8 @@
     <string name="sound_notif_preview_cd">Прослушать %1$s</string>
     <string name="sound_notif_tone_default">Системный по умолчанию</string>
     <string name="sound_notif_tone_silent">Без звука</string>
+    <string name="sound_notif_tone_unreadable_body">Linkpoint не удалось прочитать выбранный аудиофайл. Сохранён предыдущий звук уведомлений.</string>
+    <string name="sound_notif_tone_unreadable_title">Не удалось использовать выбранный звук</string>
     <string name="sound_notif_vip_dnd_open_settings">Разрешить обход Не беспокоить</string>
     <string name="sound_notif_vip_dnd_status_off">Обход Не беспокоить: выкл. — включите в настройках канала Android</string>
     <string name="sound_notif_vip_dnd_status_on">Обход Не беспокоить: вкл.</string>

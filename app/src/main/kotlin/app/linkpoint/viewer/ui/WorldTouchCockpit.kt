@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -123,6 +124,7 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.ViewportTouchController
 import kotlin.math.abs
 
 /** Dedicated full-screen tools available on the primary display during Theater Mode. */
@@ -191,7 +193,8 @@ class TouchCockpitDriveInteractions(
     val down: MutableInteractionSource = MutableInteractionSource(),
 )
 
-internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
+internal const val TRACKPAD_PINCH_DEADZONE_PX = 6f
+internal const val TRACKPAD_MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
 internal const val TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX = 12f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
 internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
@@ -1025,11 +1028,14 @@ private fun CameraTrackpadPane(
                         if (!driveState.inputEnabled) return@pointerInput
                         awaitEachGesture {
                             val _ = awaitFirstDown(requireUnconsumed = false)
+                            val gestureStartedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                             var multiTouchSeen = currentEvent.changes.count { it.pressed } >= 2
                             var twoFingerPanAccumX = 0f
                             var twoFingerPanAccumY = 0f
                             var twoFingerPanEngaged = false
+                            var pinchSpreadAccumPx = 0f
                             var pinchSeen = false
+                            var mouselookExitAccumMeters = 0f
                             do {
                                 val event = awaitPointerEvent()
                                 val canceled = event.changes.any { it.isConsumed }
@@ -1038,19 +1044,55 @@ private fun CameraTrackpadPane(
                                 val pointerTopologyStable = event.changes.none { it.pressed != it.previousPressed }
                                 if (pressedCount >= 2) {
                                     multiTouchSeen = true
-                                    if (pointerTopologyStable) {
+                                    if (!pointerTopologyStable) {
+                                        mouselookExitAccumMeters = 0f
+                                        if (!pinchSeen) {
+                                            pinchSpreadAccumPx = 0f
+                                        }
+                                        if (!twoFingerPanEngaged) {
+                                            twoFingerPanAccumX = 0f
+                                            twoFingerPanAccumY = 0f
+                                        }
+                                    } else {
                                         val zoom = event.calculateZoom()
                                         val pan = event.calculatePan()
-                                        val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
-                                        if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
-                                            // A pinch wins over centroid drift until every finger lifts.
-                                            pinchSeen = true
-                                            val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
-                                            if (deltaMeters.isFinite()) {
-                                                cameraRig.zoom(deltaMeters)
+                                        val currentCentroidSize = event.calculateCentroidSize(useCurrent = true)
+                                        val previousCentroidSize = event.calculateCentroidSize(useCurrent = false)
+                                        if (!twoFingerPanEngaged) {
+                                            if (!pinchSeen && currentCentroidSize.isFinite() && previousCentroidSize.isFinite()) {
+                                                pinchSpreadAccumPx += currentCentroidSize - previousCentroidSize
+                                                if (abs(pinchSpreadAccumPx) > TRACKPAD_PINCH_DEADZONE_PX) {
+                                                    // A pinch wins over centroid drift until every finger lifts.
+                                                    pinchSeen = true
+                                                    twoFingerPanAccumX = 0f
+                                                    twoFingerPanAccumY = 0f
+                                                }
+                                            }
+                                            if (pinchSeen && zoom.isFinite() && zoom > 0f && abs(zoom - 1f) > 0.001f) {
+                                                val deltaMeters = ViewportTouchController.pinchRatioToDeltaMeters(
+                                                    currentDistance = cameraRig.distance,
+                                                    pinchRatio = zoom,
+                                                )
+                                                if (deltaMeters.isFinite()) {
+                                                    if (cameraRig.mode == CameraMode.MOUSELOOK) {
+                                                        if (deltaMeters > 0f) {
+                                                            mouselookExitAccumMeters += deltaMeters
+                                                            if (mouselookExitAccumMeters > TRACKPAD_MOUSELOOK_EXIT_THRESHOLD_METERS) {
+                                                                val exitDelta = mouselookExitAccumMeters
+                                                                mouselookExitAccumMeters = 0f
+                                                                cameraRig.zoom(exitDelta)
+                                                            }
+                                                        } else {
+                                                            mouselookExitAccumMeters = 0f
+                                                        }
+                                                    } else {
+                                                        mouselookExitAccumMeters = 0f
+                                                        cameraRig.zoom(deltaMeters)
+                                                    }
+                                                }
                                             }
                                         }
-                                        if (!pinchSeen && !startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                        if (!pinchSeen && !gestureStartedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
                                             if (
                                                 pan.x.isFinite() &&
                                                 pan.y.isFinite() &&
@@ -1067,6 +1109,7 @@ private fun CameraTrackpadPane(
                                                             TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX
                                                     if (distSq > deadzoneSq) {
                                                         twoFingerPanEngaged = true
+                                                        pinchSpreadAccumPx = 0f
                                                         cameraRig.handleTwoFingerPan(pan.x, pan.y)
                                                     }
                                                 } else {
@@ -1084,29 +1127,38 @@ private fun CameraTrackpadPane(
                                             change.consume()
                                         }
                                     }
-                                } else if (pressedCount == 1 && !multiTouchSeen) {
-                                    if (pointerTopologyStable) {
-                                        val pan = event.calculatePan()
-                                        if (
-                                            pan.x.isFinite() &&
-                                            pan.y.isFinite() &&
-                                            (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
-                                        ) {
-                                            cameraRig.handleTouchDrag(
-                                                deltaXPx = pan.x,
-                                                deltaYPx = pan.y,
-                                            )
-                                            event.changes.forEach { change ->
-                                                if (change.positionChanged()) {
-                                                    change.consume()
+                                } else {
+                                    mouselookExitAccumMeters = 0f
+                                    if (!pinchSeen) {
+                                        pinchSpreadAccumPx = 0f
+                                    }
+                                    twoFingerPanAccumX = 0f
+                                    twoFingerPanAccumY = 0f
+                                    twoFingerPanEngaged = false
+                                    if (pressedCount == 1 && !multiTouchSeen) {
+                                        if (pointerTopologyStable) {
+                                            val pan = event.calculatePan()
+                                            if (
+                                                pan.x.isFinite() &&
+                                                pan.y.isFinite() &&
+                                                (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                            ) {
+                                                cameraRig.handleTouchDrag(
+                                                    deltaXPx = pan.x,
+                                                    deltaYPx = pan.y,
+                                                )
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) {
+                                                        change.consume()
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                } else if (pressedCount == 1) {
-                                    event.changes.forEach { change ->
-                                        if (change.positionChanged()) {
-                                            change.consume()
+                                    } else if (pressedCount == 1) {
+                                        event.changes.forEach { change ->
+                                            if (change.positionChanged()) {
+                                                change.consume()
+                                            }
                                         }
                                     }
                                 }

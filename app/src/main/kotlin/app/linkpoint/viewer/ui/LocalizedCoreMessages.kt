@@ -378,10 +378,16 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         )
 
     is SessionNoticeReason.RlvaRemoveWearableRestricted ->
-        LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
+        LocalizedStringSpec(
+            R.string.core_notice_rlva_remove_wearable_restricted,
+            listOf(LocalizedStringSpec(wearableType.labelRes())),
+        )
 
     is SessionNoticeReason.RlvaReorderWearableRestricted ->
-        LocalizedStringSpec(R.string.core_notice_rlva_reorder_wearable_restricted, listOf(wearableType.label))
+        LocalizedStringSpec(
+            R.string.core_notice_rlva_reorder_wearable_restricted,
+            listOf(LocalizedStringSpec(wearableType.labelRes())),
+        )
 
     is SessionNoticeReason.RlvaAllClothingRestricted ->
         LocalizedPluralSpec(R.plurals.core_notice_rlva_all_clothing_restricted, lockedCount, listOf(lockedCount))
@@ -494,6 +500,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
 
     SessionNoticeReason.StandUpBeforeFlying ->
         LocalizedStringSpec(R.string.core_notice_stand_up_before_flying)
+
+    SessionNoticeReason.StandUpBeforeMoving ->
+        LocalizedStringSpec(R.string.core_notice_stand_up_before_moving)
 
     SessionNoticeReason.UnableToSitOnObject ->
         LocalizedStringSpec(R.string.core_notice_unable_to_sit)
@@ -811,7 +820,10 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.CannotRemoveRequiredBodyPart -> {
         val type = wearableType
         if (type != null) {
-            LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
+            LocalizedStringSpec(
+                R.string.core_notice_cannot_remove_required_body_part_named,
+                listOf(LocalizedStringSpec(type.labelRes())),
+            )
         } else {
             LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part)
         }

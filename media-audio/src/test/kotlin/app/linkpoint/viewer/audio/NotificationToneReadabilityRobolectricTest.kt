@@ -6,10 +6,12 @@ import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
@@ -44,15 +46,23 @@ class NotificationToneReadabilityRobolectricTest {
 
     private fun registerProvider(
         authority: String,
+        queryHandler: (Uri) -> Cursor? = { null },
+        typeHandler: (Uri) -> String? = { "audio/ogg" },
         openAssetHandler: (Uri) -> AssetFileDescriptor?,
     ) {
-        val provider = FakeToneContentProvider(openAssetHandler)
+        val provider = FakeToneContentProvider(openAssetHandler, queryHandler, typeHandler)
         provider.attachInfo(app, ProviderInfo().apply { this.authority = authority })
         ShadowContentResolver.registerProviderInternal(authority, provider)
     }
 
+    private fun titleCursor(title: String): Cursor = MatrixCursor(arrayOf(MediaStore.Audio.Media.TITLE)).apply {
+        addRow(arrayOf(title))
+    }
+
     private class FakeToneContentProvider(
         private val openAssetHandler: (Uri) -> AssetFileDescriptor?,
+        private val queryHandler: (Uri) -> Cursor? = { null },
+        private val typeHandler: (Uri) -> String? = { "audio/ogg" },
     ) : ContentProvider() {
         override fun onCreate(): Boolean = true
         override fun query(
@@ -61,9 +71,9 @@ class NotificationToneReadabilityRobolectricTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?,
-        ): Cursor? = null
+        ): Cursor? = queryHandler(uri)
 
-        override fun getType(uri: Uri): String = "audio/ogg"
+        override fun getType(uri: Uri): String? = typeHandler(uri)
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
@@ -186,5 +196,77 @@ class NotificationToneReadabilityRobolectricTest {
         } finally {
             val _ = file.delete()
         }
+    }
+
+    @Test
+    fun voiceCallResolversPreserveExternalMediaStoreUriOnSecurityExceptionAndRejectMissing() {
+        val externalUri = "content://media/external/audio/media/42".toUri()
+        val externalPrimaryUri = "content://media/external_primary/audio/media/77".toUri()
+        val deletedMediaStoreUri = "content://media/external/audio/media/404".toUri()
+        val missingMetadataUri = "content://media/external/audio/media/405".toUri()
+        val validUris = setOf(externalUri, externalPrimaryUri)
+
+        registerProvider(
+            authority = MediaStore.AUTHORITY,
+            queryHandler = { uri -> if (uri in validUris) titleCursor("Voice Ringtone") else null },
+            typeHandler = { uri -> if (uri in validUris) "audio/ogg" else null },
+        ) { uri ->
+            if (uri == deletedMediaStoreUri) {
+                throw FileNotFoundException("deleted ringtone")
+            } else {
+                throw SecurityException("Scoped Storage denies direct open")
+            }
+        }
+
+        val expectedIncomingDefault = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
+        val expectedMissedDefault = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+
+        assertEquals(
+            externalUri,
+            VoiceCallNotifications.resolveIncomingRingtoneSoundUri(app, externalUri.toString()),
+        )
+        assertEquals(
+            externalPrimaryUri,
+            VoiceCallNotifications.resolveMissedCallSoundUri(app, externalPrimaryUri.toString()),
+        )
+        assertEquals(
+            expectedIncomingDefault,
+            VoiceCallNotifications.resolveIncomingRingtoneSoundUri(app, deletedMediaStoreUri.toString()),
+        )
+        assertEquals(
+            expectedMissedDefault,
+            VoiceCallNotifications.resolveMissedCallSoundUri(app, missingMetadataUri.toString()),
+        )
+    }
+
+    @Test
+    fun createAndroidRingtoneHandlePassesValidatedExternalMediaStoreUriToRingtoneLookup() {
+        val externalUri = "content://media/external/audio/media/88".toUri()
+        registerProvider(
+            authority = MediaStore.AUTHORITY,
+            queryHandler = { uri -> if (uri == externalUri) titleCursor("External Preview Tone") else null },
+            typeHandler = { uri -> if (uri == externalUri) "audio/mpeg" else null },
+        ) {
+            throw SecurityException("Scoped Storage denies direct open without READ_MEDIA_AUDIO")
+        }
+
+        val queriedUris = ArrayList<Uri>()
+        val handle = ManagedAndroidRingtonePlayer.createAndroidRingtoneHandle(
+            appContext = app,
+            uriString = externalUri.toString(),
+            ringtoneType = RingtoneManager.TYPE_RINGTONE,
+            looping = false,
+            ringtoneLookup = { _, uri ->
+                val _ = queriedUris.add(uri)
+                Shadow.newInstanceOf(Ringtone::class.java)
+            },
+        )
+
+        assertNotNull("Expected RingtoneHandle for validated external MediaStore URI", handle)
+        assertEquals(listOf(externalUri), queriedUris)
     }
 }
