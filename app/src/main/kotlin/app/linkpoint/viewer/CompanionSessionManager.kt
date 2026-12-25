@@ -281,6 +281,11 @@ class CompanionSessionManager(
         companions[accountScope]?.session
     }
 
+    /** Returns the [SavedAccountProfile] for [accountScope], if currently managed. */
+    internal fun profileFor(accountScope: String): SavedAccountProfile? = synchronized(lock) {
+        companions[accountScope]?.profile
+    }
+
     /**
      * Starts a headless companion [ViewerSession] for [profile] without affecting the primary
      * 3D session. Passwords and MFA hashes are passed ephemerally from Keystore-backed
