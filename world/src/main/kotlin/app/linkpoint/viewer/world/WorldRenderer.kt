@@ -1440,6 +1440,20 @@ class WorldRenderer(
             projectedLabels.showComplexityXRay = value
         }
 
+    override var showObjectBudgetXRay: Boolean
+        get() = projectedLabels.showObjectBudgetXRay
+        set(value) {
+            projectedLabels.showObjectBudgetXRay = value
+        }
+
+    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = projectedLabels.objectBudgetBadges
+        set(value) {
+            projectedLabels.objectBudgetBadges = value
+        }
+
+    override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {

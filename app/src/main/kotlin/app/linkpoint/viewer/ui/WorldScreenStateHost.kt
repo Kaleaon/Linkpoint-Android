@@ -610,6 +610,8 @@ internal class WorldScreenState(
     var allowAvatarNames by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
     var complexityXRayEnabled by mutableStateOf(host.complexityXRayEnabled.value)
+    var objectBudgetXRayEnabled by mutableStateOf(host.objectBudgetXRayEnabled.value)
+    var objectBudgetMetric by mutableStateOf(host.objectBudgetMetric.value)
     var nearbyAvatarComplexity by mutableStateOf(host.nearbyAvatarComplexity.value)
     var showLookAtCrosshairs by mutableStateOf(false)
     var showLookAtLines by mutableStateOf(false)
@@ -1572,6 +1574,57 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val complexityXRayEnabled by host.complexityXRayEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, complexityXRayEnabled) { renderer.showComplexityXRay = complexityXRayEnabled }
+    val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
+    val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
+    val scopedParcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
+    val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
+    DisposableEffect(host, renderer) {
+        host.residentTextureBytesProvider = renderer::residentBytesForTexture
+        onDispose {
+            host.residentTextureBytesProvider = null
+        }
+    }
+    LaunchedEffect(renderer, objectBudgetXRayEnabled) {
+        renderer.showObjectBudgetXRay = objectBudgetXRayEnabled
+        if (!objectBudgetXRayEnabled) {
+            renderer.objectBudgetBadges = emptyMap()
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        objectBudgetXRayEnabled,
+        objectBudgetMetric,
+        scopedParcelLandResourcesReport,
+        currentParcelForBudget,
+    ) {
+        if (!objectBudgetXRayEnabled) {
+            renderer.objectBudgetBadges = emptyMap()
+            return@LaunchedEffect
+        }
+        var lastVersion = -1L
+        var lastScope: app.linkpoint.core.model.ParcelBudgetScope? = null
+        renderer.objectBudgetBadges = emptyMap()
+        while (true) {
+            val scope = host.session.currentParcelBudgetScope()
+            val currentVersion = host.session.scene.version
+            if (scope == null) {
+                renderer.objectBudgetBadges = emptyMap()
+            } else if (currentVersion != lastVersion || scope != lastScope) {
+                lastVersion = currentVersion
+                val snapshot = app.linkpoint.core.scene.ParcelBudgetAggregator.buildSnapshot(
+                    scene = host.session.scene,
+                    referencePos = host.session.agentPosition.value,
+                    landResourcesReport = scopedParcelLandResourcesReport?.takeIf { it.first == scope }?.second,
+                    residentTextureBytesLookup = renderer::residentBytesForTexture,
+                    sortMetric = objectBudgetMetric,
+                    includeRoot = scope::containsRoot,
+                )
+                renderer.objectBudgetBadges = buildObjectBudgetBadges(snapshot, objectBudgetMetric)
+            }
+            lastScope = scope
+            kotlinx.coroutines.delay(500L)
+        }
+    }
     val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
@@ -1781,6 +1834,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.activeBeacon = activeBeacon
     this.renderDebugFilter = renderDebugFilter
     this.complexityXRayEnabled = complexityXRayEnabled
+    this.objectBudgetXRayEnabled = objectBudgetXRayEnabled
+    this.objectBudgetMetric = objectBudgetMetric
     this.showLookAtCrosshairs = showLookAtCrosshairs
     this.showLookAtLines = showLookAtLines
     this.inputConfig = inputConfig

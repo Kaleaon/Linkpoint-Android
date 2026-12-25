@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
@@ -94,6 +95,8 @@ fun ProjectedWorldLabelOverlay(
     bottomHudClearance: Dp = 0.dp,
     complexityXRayEnabled: Boolean = false,
     onSelectXRayAvatar: ((ProjectedWorldLabel) -> Unit)? = null,
+    objectBudgetXRayEnabled: Boolean = false,
+    onSelectBudgetObject: ((ProjectedWorldLabel) -> Unit)? = null,
     showSpatialPins: Boolean = true,
     selectedSpatialPinId: UUID? = null,
     onSelectSpatialPin: ((UUID) -> Unit)? = null,
@@ -773,6 +776,94 @@ fun ProjectedWorldLabelOverlay(
                             ),
                         )
                     }
+                } else if (label.kind == ProjectedWorldLabelKind.OBJECT_BUDGET) {
+                    if (!objectBudgetXRayEnabled) continue
+                    val severity = label.budgetSeverity ?: ParcelBudgetSeverity.LOW
+                    val metricText = label.budgetMetricLabel ?: label.secondaryText ?: continue
+                    val badgeText = "$metricText · ${severity.shortLabel}"
+                    val titleLayout = if (label.text.isNotEmpty()) {
+                        textMeasurer.measure(
+                            text = AnnotatedString(label.text),
+                            style = nameplateSubStyle,
+                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 1,
+                            constraints = Constraints(maxWidth = maxTextWidthPx),
+                        )
+                    } else {
+                        null
+                    }
+                    val badgeLayout = textMeasurer.measure(
+                        text = AnnotatedString(badgeText),
+                        style = arcBadgeTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = (maxTextWidthPx - arcPadH * 2f).roundToInt().coerceAtLeast(16)),
+                    )
+                    val badgeW = badgeLayout.size.width.toFloat() + arcPadH * 2f
+                    val badgeH = badgeLayout.size.height.toFloat() + arcPadV * 2f
+                    val contentW = maxOf(titleLayout?.size?.width?.toFloat() ?: 0f, badgeW)
+                    val contentH = (titleLayout?.size?.height?.toFloat()?.plus(arcGap) ?: 0f) + badgeH
+                    val pillW = contentW + padH * 2f
+                    val pillH = contentH + padV * 2f
+                    val left = (label.screenX - pillW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+                    val top = (label.screenY - pillH)
+                        .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                    val severityColor = Color(severity.badgeArgb)
+                    val badgeContainer = severityColor.copy(alpha = 0.28f)
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+                        fillColor = nameplateFill,
+                        borderColor = severityColor,
+                        borderWidthPx = maxOf(xrayBorderWidth, labelBorderWidth),
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        glassEnabled = glassEnabled,
+                    )
+                    var cursorY = top + padV
+                    if (titleLayout != null) {
+                        drawText(
+                            textLayoutResult = titleLayout,
+                            color = nameplateTextColor,
+                            topLeft = Offset(
+                                x = left + (pillW - titleLayout.size.width) * 0.5f,
+                                y = cursorY,
+                            ),
+                        )
+                        cursorY += titleLayout.size.height.toFloat() + arcGap
+                    }
+                    val badgeLeft = left + (pillW - badgeW) * 0.5f
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = badgeLeft,
+                        top = cursorY,
+                        width = badgeW,
+                        height = badgeH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = badgeH * 0.5f,
+                        fillColor = badgeContainer,
+                        borderColor = severityColor,
+                        borderWidthPx = borderWidth,
+                        useAeroGloss = false,
+                        useFrostedGlass = false,
+                        glassEnabled = glassEnabled,
+                    )
+                    drawText(
+                        textLayoutResult = badgeLayout,
+                        color = nameplateTextColor,
+                        topLeft = Offset(
+                            x = badgeLeft + arcPadH,
+                            y = cursorY + arcPadV,
+                        ),
+                    )
                 } else {
                     val alphaByte = (label.textColorArgb ushr 24) and 0xFF
                     if (alphaByte == 0) continue
@@ -825,8 +916,9 @@ fun ProjectedWorldLabelOverlay(
     }
 
     val hasInteractiveXRay = complexityXRayEnabled && onSelectXRayAvatar != null
+    val hasInteractiveBudgetBadges = objectBudgetXRayEnabled && onSelectBudgetObject != null
     val hasInteractiveSpatialPins = showSpatialPins && onSelectSpatialPin != null
-    if (!hasInteractiveXRay && !hasInteractiveSpatialPins) {
+    if (!hasInteractiveXRay && !hasInteractiveBudgetBadges && !hasInteractiveSpatialPins) {
         canvasComposable(modifier)
     } else {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -870,6 +962,32 @@ fun ProjectedWorldLabelOverlay(
                             .semantics { contentDescription = badgeCd }
                             .audioClickable(role = Role.Button) { onSelectXRayAvatar(label) }
                             .testTag("world_xray_arc_badge_${label.avatarFullId ?: label.localId}"),
+                    )
+                }
+            }
+
+            if (hasInteractiveBudgetBadges) {
+                val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
+                for (label in labels) {
+                    if (label.kind != ProjectedWorldLabelKind.OBJECT_BUDGET) continue
+                    val severity = label.budgetSeverity ?: ParcelBudgetSeverity.LOW
+                    val metricText = label.budgetMetricLabel ?: label.secondaryText ?: continue
+                    val displayName = label.text.ifBlank { unnamedLabel }
+                    val budgetCd = stringResource(
+                        R.string.world_parcel_budget_badge_cd,
+                        displayName,
+                        metricText,
+                        severity.shortLabel,
+                    )
+                    val targetX = (label.screenX - halfTouchPx).coerceIn(minLeft, maxLeft)
+                    val targetY = (label.screenY - touchSizePx).coerceIn(minTop, maxTop)
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
+                            .size(48.dp)
+                            .semantics { contentDescription = budgetCd }
+                            .audioClickable(role = Role.Button) { onSelectBudgetObject(label) }
+                            .testTag("world_budget_badge_${label.localId}"),
                     )
                 }
             }
