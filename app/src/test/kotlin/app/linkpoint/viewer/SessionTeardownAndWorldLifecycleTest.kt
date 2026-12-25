@@ -12,7 +12,7 @@ import java.io.File
  * Unit and source-contract tests verifying:
  * - [ViewerHost.switchToSavedAccount] teardown parity with [ViewerHost.logout] via shared
  *   `clearSessionTransientState(userInitiated: Boolean)` helper.
- * - Unexpected `ConnectionState.DISCONNECTED` invokes `clearSessionTransientState(userInitiated = false)`
+ * - Unexpected `ConnectionState.DISCONNECTED` invokes `clearSessionTransientState(userInitiated = false, clearOutboundChat = false)`
  *   so incoming voice-call notifications are dismissed without clearing `lastDisconnectNotice`.
  * - `WorldScreen.kt` clears region-scoped overlays on region crossing (without clearing on initial
  *   null-to-first-region login emission), resets all transient overlays on disconnect/logout,
@@ -148,7 +148,7 @@ class SessionTeardownAndWorldLifecycleTest {
             "mcpApprovalNotifications.cancelForSessionReset()",
             "if (!willAutoReconnect) {",
             "backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds)",
-            "clearSessionTransientState(userInitiated = false)",
+            "clearSessionTransientState(userInitiated = false, clearOutboundChat = false)",
         )) {
             assertTrue(
                 "ConnectionState.DISCONNECTED handler must invoke `$requiredStatement`",

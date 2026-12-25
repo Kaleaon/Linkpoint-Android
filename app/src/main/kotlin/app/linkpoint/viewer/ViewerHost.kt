@@ -10650,7 +10650,16 @@ class ViewerHost(
         }
     }
 
-    private fun clearSessionTransientState(userInitiated: Boolean, clearOutboundChat: Boolean = true) {
+    private fun clearSessionTransientState(userInitiated: Boolean) {
+        clearSessionTransientState(userInitiated = userInitiated, clearOutboundChat = true)
+    }
+
+    /**
+     * The terminal-disconnect collector has already conditionally drained the old queue.
+     * Keep its later shared teardown from clearing chat queued by a newer reconnect.
+     * All other callers, and any explicit logout, must perform the full queue reset.
+     */
+    private fun clearSessionTransientState(userInitiated: Boolean, clearOutboundChat: Boolean) {
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
@@ -10667,7 +10676,7 @@ class ViewerHost(
             clearAuditLog = true,
         )
         mcpApprovalNotifications.cancelForSessionReset()
-        if (clearOutboundChat) outboundChatQueue.clear()
+        if (userInitiated || clearOutboundChat) outboundChatQueue.clear()
         activeBeacon.value = null
         focusCameraTarget.value = null
         clearDiagnosticOverlays()
