@@ -9,6 +9,7 @@ import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -2782,6 +2783,9 @@ class SessionFlightStateTest {
                             (flags and AgentControl.UP_POS) != 0L
                     }
                 }
+                sim.awaitCondition(what = "sprinting AutoPilot emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true)
+                }
 
                 val beforeLand = sim.agentUpdates.size
                 s.setFlying(false)
@@ -2791,6 +2795,10 @@ class SessionFlightStateTest {
                 assertEquals("AutoPilot forward must be cleared", 0, s.locomotion.value.forward)
                 assertEquals("AutoPilot strafe must be cleared", 0, s.locomotion.value.strafe)
                 assertEquals("AutoPilot up must be cleared", 0, s.locomotion.value.up)
+
+                sim.awaitCondition(what = "setFlying(false) syncs SetAlwaysRun(false) after sprinting AutoPilot") {
+                    alwaysRunFlags(sim) == listOf(true, false)
+                }
 
                 val landedFlags = sim.awaitState(what = "AgentUpdate after setFlying(false) cancelling AutoPilot") { f ->
                     if (f.agentUpdates.size > beforeLand) {
@@ -2808,6 +2816,73 @@ class SessionFlightStateTest {
                 s.stepAutoPilot()
                 assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                 assertFalse(s.isFlying.value)
+
+                // Persistent alwaysRun must remain enabled without emitting SetAlwaysRun(false) when setFlying(false) cancels sprinting AutoPilot.
+                s.setAlwaysRun(true)
+                sim.awaitCondition(what = "persistent alwaysRun emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true)
+                }
+                assertTrue(s.startAutoPilotTo(160f, 100f, 45f, label = "Sky Deck Persistent Run"))
+                assertTrue(s.isFlying.value)
+                val beforePersistentLand = sim.agentUpdates.size
+                s.setFlying(false)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse(s.isFlying.value)
+                assertTrue("persistent alwaysRun must stay enabled", s.alwaysRun.value)
+                val _ = sim.awaitState(what = "AgentUpdate after setFlying(false) with persistent alwaysRun") { f ->
+                    if (f.agentUpdates.size > beforePersistentLand) {
+                        controlFlagsOf(f.agentUpdates.last()).takeIf { (it and AgentControl.FLY) == 0L }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(
+                    "persistent alwaysRun must not emit SetAlwaysRun(false) on setFlying(false)",
+                    listOf(true, false, true),
+                    alwaysRunFlags(sim),
+                )
+                s.setAlwaysRun(false)
+                sim.awaitCondition(what = "disabling persistent alwaysRun emits SetAlwaysRun(false)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false)
+                }
+
+                // Walk-to-sit airborne AutoPilot: setFlying(false) must clear pendingSitRequest while awaiting arrival.
+                val sitTargetId = UUID(0x5170L, 1L)
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 101L,
+                        fullId = sitTargetId,
+                        parentId = 0L,
+                        pcode = PCode.PRIM,
+                        position = Vec3(160f, 100f, 45f),
+                        scale = Vec3(1f, 1f, 1f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                s.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = sitTargetId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                assertTrue("walk-to-sit response must set pendingSitRequest", s.hasPendingSitRequestForTest())
+                assertTrue("walk-to-sit response must start airborne AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertTrue("elevated walk-to-sit must enable flying", s.isFlying.value)
+                sim.awaitCondition(what = "walk-to-sit sprinting AutoPilot emits SetAlwaysRun(true)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false, true)
+                }
+                s.setFlying(false)
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertFalse("setFlying(false) must clear pendingSitRequest when awaitingAutoPilotArrival", s.hasPendingSitRequestForTest())
+                assertFalse(s.isFlying.value)
+                sim.awaitCondition(what = "setFlying(false) cancelling walk-to-sit emits SetAlwaysRun(false)") {
+                    alwaysRunFlags(sim) == listOf(true, false, true, false, true, false)
+                }
 
                 // Sanity check: while AutoPilot is Idle, setFlying(false) still preserves manual horizontal movement.
                 s.setMovement(forward = 1, strafe = 1, up = 1, fly = true)

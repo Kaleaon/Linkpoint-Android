@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -340,6 +343,21 @@ object VirtualJoystickAccessibility {
     )
 }
 
+internal fun resolveJoystickGestureExclusionRect(
+    inputEnabled: Boolean,
+    size: IntSize,
+): Rect {
+    if (!inputEnabled || size.width <= 0 || size.height <= 0) {
+        return Rect.Zero
+    }
+    return Rect(
+        left = 0f,
+        top = 0f,
+        right = size.width.toFloat(),
+        bottom = size.height.toFloat(),
+    )
+}
+
 /**
  * Theme-faithful on-screen virtual analog thumbstick for one-handed 3D avatar movement.
  * Uses only `MaterialTheme.colorScheme`, `LocalLinkpointLook`, and `LocalLinkpointLayout` tokens so
@@ -498,6 +516,18 @@ fun VirtualTouchJoystick(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(diameter)
+            .then(
+                if (inputEnabled) {
+                    Modifier.systemGestureExclusion { layoutCoordinates ->
+                        resolveJoystickGestureExclusionRect(
+                            inputEnabled = true,
+                            size = layoutCoordinates.size,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .onFocusChanged { focusState ->
                 if (!focusState.isFocused && (pressedDirections.isNotEmpty() || isPressed)) {
                     resetToNeutral()

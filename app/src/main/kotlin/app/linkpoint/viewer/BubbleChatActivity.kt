@@ -207,6 +207,7 @@ class BubbleChatActivity : ComponentActivity() {
                     )
                 }
                 val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+                val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
                 val uiAudioFeedback = remember(host, activePack.navChrome) {
                     { sound: UiInteractionSound ->
                         host.uiSounds.playInteraction(sound, activePack.navChrome)
@@ -226,6 +227,7 @@ class BubbleChatActivity : ComponentActivity() {
                         glassEffectsEnabled = uiEffects.glassEffectsEnabled,
                         decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
                         largeTypeEnabled = largeTypeEnabled,
+                        compactDensityEnabled = compactDensityEnabled,
                         uiEffectsState = uiEffects,
                     ) {
                         Surface(

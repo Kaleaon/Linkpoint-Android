@@ -1311,7 +1311,10 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
-    /** True while Build Studio selection is active (Quick-Touch off), keeping ClickAction.IGNORE prims selectable. */
+    /**
+     * True while Build Studio selection is active (Quick-Touch off), keeping `ClickAction.IGNORE`
+     * prims selectable and preserving raw attachment targeting.
+     */
     @Volatile override var buildModeSelectionActive: Boolean = false
 
     /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
@@ -2124,6 +2127,7 @@ class WorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        sharedMediaEnabledProvider = { sharedMediaEnabled },
         isBuildModeSelectionActive = { buildModeSelectionActive },
     )
     internal val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
@@ -2811,6 +2815,13 @@ class WorldRenderer(
                 field = clamped
                 forceSync = true
             }
+        }
+
+    /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
+    override var avatarPhysicsDetail: Float
+        get() = avatarRenderer.avatarPhysicsDetail
+        set(value) {
+            avatarRenderer.avatarPhysicsDetail = value
         }
 
     internal fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = sceneSyncDelegate.faceApp(o, f)

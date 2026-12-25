@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -183,7 +184,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         ),
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
-        scrollableBody = false,
+        scrollableBody = true,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -301,13 +302,14 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     target = selectedTarget,
                 )
             }
+            val maxLogHeight = if (LocalConfiguration.current.screenHeightDp < 480) 160.dp else 320.dp
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = maxLogHeight)
                     .testTag("contents_scripts_recompile_log"),
             ) {
                 Column(
