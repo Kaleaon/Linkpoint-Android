@@ -281,7 +281,8 @@ class ChatHistoryHydrationAndDividerTest {
         val bgNotif = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
         assertTrue(
             "BackgroundNotificationManager must exclude isHistorical entries from notifications",
-            bgNotif.contains("filterNot { it.isHistorical }"),
+            "entry.isHistorical" in bgNotif &&
+                "forEachNewLiveChatEntry" in bgNotif,
         )
 
         val chatScreen = listOf(

@@ -1081,10 +1081,11 @@ fun ThemedSegmentedSubViewBar(
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled &&
         !inFrostedHost
-    val options = CompositionLocalProvider(
+    var options: List<ThemedSegmentedOption<String>> = emptyList()
+    CompositionLocalProvider(
         LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
     ) {
-        entries.map { entry ->
+        options = entries.map { entry ->
             ThemedSegmentedOption(
                 value = entry.id,
                 label = labelProvider(entry),
