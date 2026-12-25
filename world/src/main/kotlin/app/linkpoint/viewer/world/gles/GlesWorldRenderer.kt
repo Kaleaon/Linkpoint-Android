@@ -680,6 +680,8 @@ class GlesWorldRenderer(
     @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var buildModeSelectionActive: Boolean = false
+
     @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
 
     @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
@@ -1200,6 +1202,7 @@ class GlesWorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        isBuildModeSelectionActive = { buildModeSelectionActive },
     )
 
     @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
