@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
@@ -1404,7 +1405,9 @@ internal fun SettingsScreen(
                                                                     )
                                                                 }
                                                             } else {
-                                                                ctx.getString(R.string.settings_lovense_discovery_failed, res.message)
+                                                                val reason = (res.error ?: LovenseError.CompanionUnreachable())
+                                                                    .formatLocalized(ctx)
+                                                                ctx.getString(R.string.settings_lovense_discovery_failed, reason)
                                                             }
                                                         } catch (e: CancellationException) {
                                                             throw e
@@ -1433,7 +1436,7 @@ internal fun SettingsScreen(
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
-                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.message)
+                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.error)
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
@@ -1454,12 +1457,14 @@ internal fun SettingsScreen(
                                                 Text(stringResource(R.string.settings_lovense_test_pulse))
                                             }
                                         }
-                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastErrorReason?.let { err ->
+                                            stringResource(R.string.settings_lovense_error_status, err.formatLocalized())
+                                        }
                                         if (!statusLine.isNullOrBlank()) {
                                             Text(
                                                 text = statusLine,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                                color = if (lovenseStatus.lastErrorReason != null) cs.error else cs.onSurfaceVariant,
                                                 modifier = Modifier.linkpointPoliteStatus(),
                                             )
                                         }
@@ -1963,9 +1968,10 @@ private fun formatLovenseError(
 private fun formatLovensePulseFeedback(
     ctx: android.content.Context,
     ok: Boolean,
-    message: String,
+    error: LovenseError?,
 ): String = if (ok) {
     ctx.getString(R.string.settings_lovense_test_pulse_sent)
 } else {
-    ctx.getString(R.string.settings_lovense_test_pulse_failed, message)
+    val reason = (error ?: LovenseError.TestPulseFailed()).formatLocalized(ctx)
+    ctx.getString(R.string.settings_lovense_test_pulse_failed, reason)
 }

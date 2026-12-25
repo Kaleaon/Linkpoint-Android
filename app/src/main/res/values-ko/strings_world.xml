@@ -570,7 +570,7 @@
     <string name="performance_deck_feedback_parcel_pushed">파셀에 스트림 적용됨: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s 님에게 감사 인사 전송</string>
     <string name="performance_deck_feedback_track_announced">채팅에 트랙을 알렸습니다.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">금액: L$ %1$s</string>
     <string name="performance_deck_location_hidden">위치 숨김</string>
     <string name="performance_deck_no_station">활성 방송국 없음</string>
     <string name="performance_deck_notif_summary_desc">포그라운드 알림에 라이브 세트 상태 표시</string>
@@ -586,7 +586,7 @@
     <string name="performance_deck_status_idle">대기</string>
     <string name="performance_deck_status_live">라이브</string>
     <string name="performance_deck_stream_switcher_title">공연장 스트림 전환기</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">금액: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">감사</string>
     <string name="performance_deck_thank_template_label">감사 템플릿 ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">감사함</string>
@@ -899,6 +899,8 @@
         <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
+    <string name="unpack_fallback_item">포장 해제된 항목</string>
+    <string name="unpack_fallback_object">포장 해제된 오브젝트</string>
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
@@ -1020,12 +1022,14 @@
     <string name="world_action_drop_desc">월드 지면에 내려놓기</string>
     <string name="world_action_error_request_failed">요청 실패</string>
     <string name="world_action_inspect_attachments">부착물 검사</string>
+    <string name="world_action_inspect_picked_attachment">부착물 검사</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
     <string name="world_action_owner_fallback">소유자</string>
     <string name="world_action_render_override_always_render">항상 렌더링</string>
     <string name="world_action_render_override_auto">자동</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">주민 작업</string>
     <string name="world_action_resident_blocked">주민을 차단했습니다</string>
     <string name="world_action_resident_unblocked">주민 차단을 해제했습니다</string>
     <string name="world_action_scan_sign">표지판 스캔</string>
@@ -1728,6 +1732,16 @@
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">마찰</string>
     <string name="world_build_studio_features_physics_gravity">중력 배수</string>
+    <string name="world_build_studio_features_physics_material">물리 재질</string>
+    <string name="world_build_studio_features_physics_material_current">현재 재질: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">생체</string>
+    <string name="world_build_studio_features_physics_material_glass">유리</string>
+    <string name="world_build_studio_features_physics_material_metal">금속</string>
+    <string name="world_build_studio_features_physics_material_plastic">플라스틱</string>
+    <string name="world_build_studio_features_physics_material_rubber">고무</string>
+    <string name="world_build_studio_features_physics_material_stone">돌</string>
+    <string name="world_build_studio_features_physics_material_updated">물리 재질이 업데이트되었습니다</string>
+    <string name="world_build_studio_features_physics_material_wood">나무</string>
     <string name="world_build_studio_features_physics_restitution">탄성</string>
     <string name="world_build_studio_features_physics_shape">물리 형태 유형</string>
     <string name="world_build_studio_features_physics_shape_convex">볼록 껍질</string>
@@ -3065,6 +3079,7 @@
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>
     <string name="world_map_friend_dismiss">닫기</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 그리드 %4$s, %5$s</string>
     <string name="world_map_friend_locating">지도에 %1$s 찾기 …</string>
     <string name="world_map_friend_refresh">지원하다</string>
     <string name="world_map_friend_teleport">%1$s에 텔레포트</string>
@@ -3991,8 +4006,10 @@
     <string name="world_radial_pie_cancel">취소</string>
     <string name="world_radial_pie_cancel_cd">%1$s 작업 취소</string>
     <string name="world_radial_pie_dismiss_scrim_cd">원형 메뉴 닫기</string>
+    <string name="world_radial_pie_inspect_attachment">부착물 검사</string>
     <string name="world_radial_pie_menu_cd">%1$s 오브젝트 작업</string>
     <string name="world_radial_pie_more_actions">추가 작업</string>
+    <string name="world_radial_pie_resident">주민</string>
     <string name="world_radial_pie_slice_inspect">검사</string>
     <string name="world_radial_pie_slice_mute">차단</string>
     <string name="world_radial_pie_slice_pay">지불</string>
@@ -4169,6 +4186,19 @@
     </plurals>
     <string name="world_sound_explorer_title">사운드 탐색기</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
+    <string name="world_sound_live_mixer_activity_high">높은 활동</string>
+    <string name="world_sound_live_mixer_activity_moderate">보통</string>
+    <string name="world_sound_live_mixer_activity_muted">음소거됨</string>
+    <string name="world_sound_live_mixer_activity_quiet">조용함</string>
+    <string name="world_sound_live_mixer_empty">주변에 활성 3D 음원이 없습니다.</string>
+    <string name="world_sound_live_mixer_loudness_label">실시간 음량</string>
+    <string name="world_sound_live_mixer_mute_session">세션 음소거</string>
+    <string name="world_sound_live_mixer_muted_badge">세션 음소거됨</string>
+    <string name="world_sound_live_mixer_reset_all">모두 초기화</string>
+    <string name="world_sound_live_mixer_session_note">현재 세션에만 적용됩니다. 영구 시뮬레이터 차단은 아래 사운드 탐색기에서 할 수 있습니다.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s 음량</string>
+    <string name="world_sound_live_mixer_title">실시간 공간 믹서</string>
+    <string name="world_sound_live_mixer_unmute_session">세션 음소거 해제</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">활성 채널 %1$d개 · 단음 및 30초 루프</item>
     </plurals>
@@ -4192,6 +4222,10 @@
     <string name="world_sound_parcel_video_stream_title">구획 비디오 스트림</string>
     <string name="world_sound_play_media">미디어 재생</string>
     <string name="world_sound_play_stream">스트림을 재생</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s 거리. 탭하여 빠른 음량 및 음소거 제어를 엽니다.</string>
+    <string name="world_sound_radar_open_mixer">믹서 열기</string>
+    <string name="world_sound_radar_popover_close_cd">빠른 사운드 제어 닫기</string>
+    <string name="world_sound_radar_popover_hint">세션 오디오 전용 · 바깥쪽을 탭하여 닫기</string>
     <string name="world_sound_recent_tracks_clear">기록 지우기</string>
     <string name="world_sound_recent_tracks_clear_message">이 기기에 저장된 모든 곡 기록이 삭제됩니다.</string>
     <string name="world_sound_recent_tracks_clear_title">최근 트랙을 지울까요?</string>

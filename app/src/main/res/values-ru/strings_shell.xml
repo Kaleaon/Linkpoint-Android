@@ -1928,6 +1928,12 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s рядом</item>
+        <item quantity="few">%1$s рядом</item>
+        <item quantity="many">%1$s рядом</item>
+        <item quantity="other">%1$s рядом</item>
+    </plurals>
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
@@ -2130,6 +2136,7 @@
     <string name="shell_subview_people_offline_short">ОФФ</string>
     <string name="shell_subview_people_online_short">СЕТЬ</string>
     <string name="shell_subview_search_classifieds_short">ОБЪЯ</string>
+    <string name="shell_subview_search_destinations_short">ГИД</string>
     <string name="shell_subview_search_events_short">СОБ</string>
     <string name="shell_subview_search_people_short">ЛЮДИ</string>
     <string name="shell_subview_search_places_short">МЕСТ</string>

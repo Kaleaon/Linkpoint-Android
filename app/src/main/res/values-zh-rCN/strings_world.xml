@@ -570,7 +570,7 @@
     <string name="performance_deck_feedback_parcel_pushed">已推送音频流到地块：%1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">已感谢 %1$s</string>
     <string name="performance_deck_feedback_track_announced">已在聊天中播报曲目。</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">金额：L$ %1$s</string>
     <string name="performance_deck_location_hidden">位置已隐藏</string>
     <string name="performance_deck_no_station">无活动电台</string>
     <string name="performance_deck_notif_summary_desc">在前台通知中显示实时演出状态</string>
@@ -586,7 +586,7 @@
     <string name="performance_deck_status_idle">待机</string>
     <string name="performance_deck_status_live">直播中</string>
     <string name="performance_deck_stream_switcher_title">场地音频流切换</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">金额：L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">感谢</string>
     <string name="performance_deck_thank_template_label">感谢模板 ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">已感谢</string>
@@ -899,6 +899,8 @@
         <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
+    <string name="unpack_fallback_item">已解包物品</string>
+    <string name="unpack_fallback_object">已解包对象</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
@@ -1020,12 +1022,14 @@
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_inspect_attachments">检查穿戴附件</string>
+    <string name="world_action_inspect_picked_attachment">检查附件</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
     <string name="world_action_render_override_always_render">始终渲染</string>
     <string name="world_action_render_override_auto">自动</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">居民操作</string>
     <string name="world_action_resident_blocked">已屏蔽该居民</string>
     <string name="world_action_resident_unblocked">已取消屏蔽该居民</string>
     <string name="world_action_scan_sign">扫描标牌</string>
@@ -1728,6 +1732,16 @@
     <string name="world_build_studio_features_physics_density">密度 (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">摩擦力</string>
     <string name="world_build_studio_features_physics_gravity">重力倍率</string>
+    <string name="world_build_studio_features_physics_material">物理材质</string>
+    <string name="world_build_studio_features_physics_material_current">当前材质：%1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">肉质</string>
+    <string name="world_build_studio_features_physics_material_glass">玻璃</string>
+    <string name="world_build_studio_features_physics_material_metal">金属</string>
+    <string name="world_build_studio_features_physics_material_plastic">塑料</string>
+    <string name="world_build_studio_features_physics_material_rubber">橡胶</string>
+    <string name="world_build_studio_features_physics_material_stone">石头</string>
+    <string name="world_build_studio_features_physics_material_updated">已更新物理材质</string>
+    <string name="world_build_studio_features_physics_material_wood">木材</string>
     <string name="world_build_studio_features_physics_restitution">弹性</string>
     <string name="world_build_studio_features_physics_shape">物理形状类型</string>
     <string name="world_build_studio_features_physics_shape_convex">凸包</string>
@@ -3065,6 +3079,7 @@
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
     <string name="world_map_friend_dismiss">开除</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
     <string name="world_map_friend_refresh">刷新( R)</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
@@ -3991,8 +4006,10 @@
     <string name="world_radial_pie_cancel">取消</string>
     <string name="world_radial_pie_cancel_cd">取消对 %1$s 的操作</string>
     <string name="world_radial_pie_dismiss_scrim_cd">关闭环形菜单</string>
+    <string name="world_radial_pie_inspect_attachment">检查附件</string>
     <string name="world_radial_pie_menu_cd">%1$s 的对象操作</string>
     <string name="world_radial_pie_more_actions">更多操作</string>
+    <string name="world_radial_pie_resident">居民</string>
     <string name="world_radial_pie_slice_inspect">检查</string>
     <string name="world_radial_pie_slice_mute">屏蔽</string>
     <string name="world_radial_pie_slice_pay">支付</string>
@@ -4169,6 +4186,19 @@
     </plurals>
     <string name="world_sound_explorer_title">声音浏览器</string>
     <string name="world_sound_head_tracked_spatial_audio">头部追踪空间音频</string>
+    <string name="world_sound_live_mixer_activity_high">高音量活动</string>
+    <string name="world_sound_live_mixer_activity_moderate">中等</string>
+    <string name="world_sound_live_mixer_activity_muted">已静音</string>
+    <string name="world_sound_live_mixer_activity_quiet">较低</string>
+    <string name="world_sound_live_mixer_empty">附近没有活跃的 3D 声源。</string>
+    <string name="world_sound_live_mixer_loudness_label">实时响度</string>
+    <string name="world_sound_live_mixer_mute_session">本次会话静音</string>
+    <string name="world_sound_live_mixer_muted_badge">会话已静音</string>
+    <string name="world_sound_live_mixer_reset_all">全部重置</string>
+    <string name="world_sound_live_mixer_session_note">仅在当前会话生效。永久模拟器屏蔽仍在下方声音浏览器中操作。</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s 的音量</string>
+    <string name="world_sound_live_mixer_title">实时空间混音器</string>
+    <string name="world_sound_live_mixer_unmute_session">取消会话静音</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">%1$d 个活跃声道 · 短音与 30 秒循环</item>
     </plurals>
@@ -4192,6 +4222,10 @@
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_play_stream">播放流</string>
+    <string name="world_sound_radar_blip_cd">%1$s，距离 %2$s。点按打开快速音量与静音控制。</string>
+    <string name="world_sound_radar_open_mixer">打开混音器</string>
+    <string name="world_sound_radar_popover_close_cd">关闭快速声音控制</string>
+    <string name="world_sound_radar_popover_hint">仅限当前会话音频 · 点按外部关闭</string>
     <string name="world_sound_recent_tracks_clear">清空历史</string>
     <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
     <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>

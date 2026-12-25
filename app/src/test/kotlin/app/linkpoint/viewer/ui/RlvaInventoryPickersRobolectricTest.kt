@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -420,7 +421,7 @@ class RlvaInventoryPickersRobolectricTest {
         setConnectionState(host, ConnectionState.CONNECTED)
 
         val recipientId = UUID.randomUUID()
-        var activeSheet by mutableStateOf(0)
+        var activeSheet by mutableIntStateOf(0)
         var dismissedCount = 0
 
         composeRule.setContent {
