@@ -237,6 +237,34 @@ internal fun resolvePipBoyRailChromeBudget(
     }
 }
 
+/** Relocate telemetry when all destinations fit alone but the rail chrome cannot fit them together. */
+internal fun shouldRelocatePipBoyRailTelemetry(
+    availableHeight: Dp,
+    baseGap: Dp,
+    dividerThickness: Dp,
+    fontScale: Float,
+): Boolean {
+    fun requiresScroll(dockTelemetry: Boolean): Boolean {
+        val budget = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = dockTelemetry,
+            dividerThickness = dividerThickness,
+            fontScale = fontScale,
+        )
+        return computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseHeaderHeight = budget.baseHeaderHeight,
+            minHeaderHeight = budget.minHeaderHeight,
+            baseGap = baseGap,
+            extraFixedHeight = budget.extraFixedHeight,
+        ).requiresScroll
+    }
+    return !requiresScroll(dockTelemetry = false) && requiresScroll(dockTelemetry = true)
+}
+
 /**
  * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
  * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
@@ -272,7 +300,6 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    val dockTelemetryInRail = compactPolicy.useStartRail
     val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -280,15 +307,31 @@ internal fun PipBoyConsoleShell(
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
             .testTag("shell_pipboy_root"),
     ) {
+        val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+        val railVerticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)
+        val railInsets = safeAreaChromeInsets()
+        val verticalInsets = with(density) {
+            (railInsets.getTop(this) + railInsets.getBottom(this)).toDp()
+        }
+        val availableRailHeight = (maxHeight - verticalInsets - railVerticalPadding * 2).coerceAtLeast(0.dp)
+        val relocateRailTelemetry = compactPolicy.useStartRail && !compactPolicy.mergeHeaderIntoRail &&
+            shouldRelocatePipBoyRailTelemetry(
+                availableHeight = availableRailHeight,
+                baseGap = railBaseGap,
+                dividerThickness = chromeRuleWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
+        val dockTelemetryInRail = compactPolicy.useStartRail && !relocateRailTelemetry
+        val useFloatingTelemetry = isCompactWorldMode ||
+            (relocateRailTelemetry && state.selectedDestination == NavDestination.WORLD)
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
-                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
                 val railBudget = resolvePipBoyRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
@@ -305,7 +348,7 @@ internal fun PipBoyConsoleShell(
                         .testTag("shell_pipboy_rail"),
                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                        vertical = railVerticalPadding,
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     baseGap = railBaseGap,
@@ -407,7 +450,7 @@ internal fun PipBoyConsoleShell(
                             overlayRule = collapseHeaderToSingleLine,
                             rule = {
                                 // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
-                                if (!compactPolicy.useStartRail && !collapseHeaderToSingleLine) {
+                                if (!dockTelemetryInRail && !useFloatingTelemetry && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
                                         presenceStatus = presence.status,
@@ -435,7 +478,7 @@ internal fun PipBoyConsoleShell(
                                 titleColor = cs.primary,
                                 titleFontWeight = FontWeight.Bold,
                                 trailingActions = {
-                                    if (isCompactWorldMode) {
+                                    if (useFloatingTelemetry) {
                                         PipBoyWorldTelemetryToggleButton(
                                             expanded = worldTelemetryExpanded,
                                             borderWidth = chromeRuleWidth,
@@ -647,7 +690,7 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 content = {
-                    if (isCompactWorldMode) {
+                    if (useFloatingTelemetry) {
                         val floatingTelemetryInsetDp = if (worldTelemetryExpanded) {
                             with(density) { floatingTelemetryHeightPx.toDp() }
                         } else {
