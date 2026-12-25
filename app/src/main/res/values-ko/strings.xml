@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">접힘</string>
     <string name="a11y_state_expanded">펼쳐짐</string>
     <string name="action_cancel">취소</string>
+    <string name="action_close">닫기</string>
     <string name="action_retry">다시 시도</string>
+    <string name="action_undo">실행 취소</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -341,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s은(는) 복사 금지 항목이므로 복사할 수 없습니다.</string>
     <string name="core_notice_no_modify_object">이 오브젝트를 수정할 권한이 없습니다.</string>
     <string name="core_notice_no_modify_script">이 스크립트를 수정할 권한이 없습니다.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s은(는) 양도 불가 항목이므로 소유하지 않은 오브젝트에 추가할 수 없습니다.</string>
     <string name="core_notice_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="core_notice_outfit_folder_load_failed">의상 폴더를 불러올 수 없습니다.</string>
     <string name="core_notice_outfit_op_in_progress">다른 의상 변경이 이미 진행 중입니다.</string>
@@ -408,6 +411,7 @@
     <string name="core_notice_save_shape_failed">체형을 저장할 수 없습니다.</string>
     <string name="core_notice_some_stale_outfit_links_failed">일부 오래된 의상 링크를 제거할 수 없습니다.</string>
     <string name="core_notice_stand_up_before_flying">비행하기 전에 일어서세요</string>
+    <string name="core_notice_stand_up_before_moving">이동하기 전에 일어서세요</string>
     <string name="core_notice_system_folder_cannot_empty">시스템 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_system_folder_protected">시스템 폴더 %1$s은(는) 수정할 수 없습니다.</string>
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
@@ -451,10 +455,12 @@
     <string name="desktop_taskbar_cam_hud">카메라</string>
     <string name="desktop_taskbar_cam_hud_cd">플로팅 카메라 컨트롤 HUD 전환</string>
     <string name="diagnostics_active_agents_label">활성 에이전트</string>
+    <string name="diagnostics_active_objects_label">활성 오브젝트 / IPS</string>
     <string name="diagnostics_active_scripts_label">활성 스크립트</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
     <string name="diagnostics_frame_time_label">프레임 시간</string>
+    <string name="diagnostics_http_asset_inbound_label">수신 HTTP 에셋</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
     <string name="diagnostics_network_panel_subtitle">UDP 대역폭 및 시뮬레이터 호스트</string>
     <string name="diagnostics_network_panel_title">네트워크 및 프로토콜 스택</string>
@@ -475,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">시뮬레이터 호스트</string>
+    <string name="diagnostics_sim_pps_label">시뮬레이터 PPS</string>
+    <string name="diagnostics_spare_time_label">여유 / 대기 시간</string>
     <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="diagnostics_telemetry_age_days">%1$d일 전</string>
     <string name="diagnostics_telemetry_age_hours">%1$d시간 전</string>
@@ -551,6 +559,28 @@
     <string name="enum_attachment_point_tail_base">꼬리 밑동</string>
     <string name="enum_attachment_point_tail_tip">꼬리 끝</string>
     <string name="enum_attachment_point_tongue">혀</string>
+    <string name="enum_bom_channel_aux1">보조 1</string>
+    <string name="enum_bom_channel_aux2">보조 2</string>
+    <string name="enum_bom_channel_aux3">보조 3</string>
+    <string name="enum_bom_channel_eyes">눈</string>
+    <string name="enum_bom_channel_hair">머리카락</string>
+    <string name="enum_bom_channel_head">머리</string>
+    <string name="enum_bom_channel_left_arm">왼팔</string>
+    <string name="enum_bom_channel_left_leg">왼다리</string>
+    <string name="enum_bom_channel_lower_body">하체</string>
+    <string name="enum_bom_channel_short_aux1">보조1</string>
+    <string name="enum_bom_channel_short_aux2">보조2</string>
+    <string name="enum_bom_channel_short_aux3">보조3</string>
+    <string name="enum_bom_channel_short_eyes">눈</string>
+    <string name="enum_bom_channel_short_hair">머리칼</string>
+    <string name="enum_bom_channel_short_head">머리</string>
+    <string name="enum_bom_channel_short_left_arm">왼팔</string>
+    <string name="enum_bom_channel_short_left_leg">왼다리</string>
+    <string name="enum_bom_channel_short_lower_body">하체</string>
+    <string name="enum_bom_channel_short_skirt">치마</string>
+    <string name="enum_bom_channel_short_upper_body">상체</string>
+    <string name="enum_bom_channel_skirt">치마</string>
+    <string name="enum_bom_channel_upper_body">상체</string>
     <string name="error_recovery_reconnecting">네트워크 차단. 자동 연결 …</string>
     <string name="error_recovery_reconnecting_attempt">(%2$d의 %1$d를 제외하고) 연결 …</string>
     <string name="error_recovery_retrying">Retrying 실패 요청 …</string>
@@ -834,13 +864,19 @@
     <string name="group_preferences_subtitle">이 그룹에 대한 알림 및 프로필 목록 관리</string>
     <string name="group_preferences_title">계정 설정</string>
     <string name="group_role_abilities_clear">지우기</string>
-    <string name="group_role_abilities_count">%2$d개 중 %1$d개 사용 중</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">%2$d개 중 %1$d개 사용 중</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">사용 중만</string>
     <string name="group_role_abilities_heading">권한</string>
     <string name="group_role_abilities_no_matches">필터와 일치하는 권한이 없습니다.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d개 더</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">+%1$d개 더</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
-    <string name="group_role_abilities_search_placeholder">%1$d개 권한 검색…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d개 권한 검색…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">모두 선택</string>
     <string name="group_role_action_delete">삭제</string>
     <string name="group_role_action_edit">편집</string>
@@ -1043,8 +1079,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
+    <string name="inventory_bulk_past_linked">링크됨</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
     <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
@@ -1110,8 +1148,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">%1$d 항목 공유</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">복사 중</string>
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
+    <string name="inventory_bulk_verb_linking">링크 생성 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
     <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>
@@ -1247,7 +1287,6 @@
     <string name="inventory_nav_back_cd">뒤로</string>
     <string name="inventory_nav_forward_cd">앞으로</string>
     <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
-    <string name="inventory_new_window_short">새 창</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
@@ -1396,6 +1435,7 @@
     <string name="inventory_undo_action_move">이동</string>
     <string name="inventory_undo_action_rename">이름 변경</string>
     <string name="inventory_undo_action_trash">휴지통으로 이동</string>
+    <string name="inventory_undo_action_triage">정리</string>
     <string name="inventory_undo_applied">%1$s 실행 취소됨</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패).</item>
@@ -1650,7 +1690,7 @@
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>
     <string name="offline_grid_active_resident_label">활성 주민: %1$s</string>
     <string name="offline_grid_asset_add_btn">추가</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 NewFileAgentInventory를 통해 L$%3$d가 부과됩니다.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">%1$s(%2$s)을(를) Second Life에 업로드하면 인벤토리 업로드 서비스를 통해 L$%3$d가 부과됩니다.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">%1$s(%2$s)의 Second Life 업로드는 이 그리드에서 무료입니다(L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second Life 업로드 확인</string>
     <string name="offline_grid_asset_quoting">Second Life 업로드 수수료 조회 중…</string>
@@ -1665,7 +1705,7 @@
     <string name="offline_grid_asset_type_sound">사운드</string>
     <string name="offline_grid_asset_type_texture">텍스처</string>
     <string name="offline_grid_asset_upload_btn">SL에 업로드</string>
-    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 NewFileAgentInventory 업로드 기능을 제공하지 않습니다.</string>
+    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 인벤토리 업로드 기능을 제공하지 않습니다.</string>
     <string name="offline_grid_asset_upload_center_subtitle">로컬 에셋을 준비하고 활성 Second Life 세션으로 업로드하세요</string>
     <string name="offline_grid_asset_upload_center_title">로컬 에셋 및 SL 업로드 센터</string>
     <string name="offline_grid_asset_upload_failed">에셋 업로드 실패: %1$s</string>
@@ -1795,6 +1835,22 @@
     <string name="outfits_arc_unlimited">무제한</string>
     <string name="outfits_arc_within_limit">한도 %1$s 이내</string>
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
+    <string name="outfits_color_dominant_dots_cd">의상의 주요 색상</string>
+    <string name="outfits_color_filter_empty">이 색상 견본과 일치하는 저장된 의상이 없습니다.</string>
+    <string name="outfits_color_manual_picker_subtitle">색상 견본을 선택하여 지각적 색상 유사도로 의상을 필터링합니다.</string>
+    <string name="outfits_color_manual_picker_title">색상 견본 선택</string>
+    <string name="outfits_color_manual_swatch_fallback">견본 수동 선택</string>
+    <string name="outfits_color_match_button">색상 맞추기</string>
+    <string name="outfits_color_match_button_cd">카메라로 실제 색상을 추출하여 어울리는 의상 찾기</string>
+    <string name="outfits_color_match_percent">일치율 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">차콜</string>
+    <string name="outfits_color_swatch_clear_cd">색상 필터 지우기</string>
+    <string name="outfits_color_swatch_cobalt">코발트</string>
+    <string name="outfits_color_swatch_crimson">진홍색</string>
+    <string name="outfits_color_swatch_emerald">진한 에메랄드</string>
+    <string name="outfits_color_swatch_gold">금색</string>
+    <string name="outfits_color_swatch_ivory">아이보리</string>
+    <string name="outfits_color_swatch_sampled">추출한 색상: %1$s</string>
     <string name="outfits_detach_all">모두 분리</string>
     <string name="outfits_detach_all_confirm_body">착용 중인 모든 신체 부착물을 한 번에 분리합니다. HUD와 RLVa로 잠긴 부착물은 유지됩니다.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">착용 중인 모든 신체 부착물과 HUD를 한 번에 분리합니다. RLVa로 잠긴 부착물은 유지됩니다.</string>
@@ -1807,6 +1863,60 @@
     <string name="outfits_diagnostics_section_title">외형 진단</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
+    <string name="outfits_hygiene_button">정리</string>
+    <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
+    <string name="outfits_hygiene_cancel">취소</string>
+    <string name="outfits_hygiene_clean_badge">문제 없음</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거했습니다</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s. 또한 %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">옷장 정리 중…</string>
+    <string name="outfits_hygiene_cleanup_failed">일부 옷장 정리 작업을 완료하지 못했습니다.</string>
+    <string name="outfits_hygiene_close_cd">옷장 정리 점검 닫기</string>
+    <string name="outfits_hygiene_confirm_action">지금 정리</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">내 의상에서 깨진 링크 %1$d개를 제거하시겠습니까? 현재 착용 중인 의상과 라이브러리 링크는 수정되지 않습니다.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s 그리고 %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">옷장 정리 확인</string>
+    <string name="outfits_hygiene_crawl_incomplete">인벤토리 동기화가 진행 중입니다. 잘못된 감지를 방지하기 위해 모든 폴더를 불러온 뒤 끊어진 링크를 검사합니다.</string>
+    <string name="outfits_hygiene_delete_empty_folders">빈 폴더 삭제</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">일치하는 항목 %1$d개</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">중복 (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">이 범주에서 문제가 발견되지 않았습니다.</string>
+    <string name="outfits_hygiene_empty_folders_row">빈 폴더 (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">문제 %1$d개</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">끊어진 링크나 빈 폴더를 정리하려면 그리드에 연결하세요.</string>
+    <string name="outfits_hygiene_remove_broken_links">끊어진 링크 제거</string>
+    <string name="outfits_hygiene_review_clean">검토 및 정리</string>
+    <string name="outfits_hygiene_title">옷장 정리</string>
+    <string name="outfits_hygiene_unworn_days">마지막 착용: %1$d일 전</string>
+    <string name="outfits_hygiene_unworn_never">착용한 적 없음</string>
+    <string name="outfits_hygiene_unworn_row">90일 이상 미착용 (%1$d)</string>
     <string name="outfits_item_added">%1$s 추가됨</string>
     <string name="outfits_item_badge_in_trash">휴지통에 있음</string>
     <string name="outfits_item_detached">%1$s 분리됨</string>
@@ -1966,6 +2076,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">구획 오디오 일시정지</string>
     <string name="pocket_mode_parcel_audio_play_cd">구획 오디오 재생</string>
     <string name="pocket_mode_parcel_audio_playing">스트림 재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_muted">음소거됨</string>
+    <string name="pocket_mode_parcel_audio_state_paused">일시정지됨</string>
+    <string name="pocket_mode_parcel_audio_state_playing">재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">음소거 해제됨</string>
     <string name="pocket_mode_parcel_audio_title">구획 오디오</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">구획 오디오 음소거 해제</string>
     <string name="pocket_mode_ptt_transmitting">전송 중…</string>
@@ -1979,6 +2093,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 꺼짐</string>
     <string name="pocket_mode_topbar_state_active">3D 렌더링 일시정지됨</string>
     <string name="pocket_mode_view_radar">레이더 보기</string>
+    <string name="pocket_mode_voice_mic_state_muted">마이크 음소거됨</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">마이크 켜짐</string>
     <string name="pocket_mode_voice_ready">음성 준비됨</string>
     <string name="pocket_mode_voice_route_bluetooth">블루투스</string>
     <string name="pocket_mode_voice_route_earpiece">수화기</string>
@@ -2137,6 +2253,7 @@
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID, 약관 동의 플래그 및 보안 제어 항목(생체 인증, 지출 한도, RLVa 및 Lovense 신뢰 설정, MCP, 버그 업로드 엔드포인트)은 기기에 로컬로 유지되며 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>
+    <string name="settings_cache_shared_group_notice_digest_label">그룹 공지 요약</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
@@ -2146,6 +2263,7 @@
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
     <string name="shell_more_back_cd">뒤로</string>
+    <string name="shortcut_fallback_favorite_landmark">즐겨찾기 랜드마크</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
@@ -2376,10 +2494,12 @@
     <string name="transactions_session_outflow">세션 유출</string>
     <string name="try_on_action_copy_and_try_on">복사 후 입어보기</string>
     <string name="try_on_action_keep">유지</string>
+    <string name="try_on_action_keep_and_file">유지 및 분류</string>
     <string name="try_on_action_remove_item_cd">%1$s 제거</string>
     <string name="try_on_action_restore_item_cd">%1$s 복원</string>
     <string name="try_on_action_revert">되돌리기</string>
     <string name="try_on_action_reverting">되돌리는 중…</string>
+    <string name="try_on_action_trash_demo_folders">데모 폴더 휴지통으로</string>
     <string name="try_on_action_try_on_folder">입어보기 (되돌리기 가능)</string>
     <string name="try_on_action_try_on_folder_desc">실시간 변경 비교와 원탭 복원이 가능한 샌드박스에서 착용</string>
     <string name="try_on_action_unpack_and_try_on">풀기 및 입어보기</string>
@@ -2406,15 +2526,63 @@
     <string name="try_on_diff_wearable_reordered">%1$s 레이어 %2$d → %3$d 이동</string>
     <string name="try_on_diff_wearable_replaced">%1$s이(가) %2$s을(를) 대체함</string>
     <string name="try_on_diff_wearables_section_title">의상 및 알파 레이어</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="other">폴더 %1$d개를 %2$s(으)로 분류했습니다.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="other">데모 폴더 %1$d개를 휴지통으로 이동했습니다.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">시착 폴더 분류</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">시착 변경 사항을 되돌리는 동안 현재 의상 폴더를 업데이트하지 못했습니다.</string>
     <string name="try_on_notice_revert_not_connected">Second Life에 연결되어 있지 않습니다. 시착 변경 사항을 되돌리려면 먼저 연결하세요.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa가 다음 슬롯의 되돌리기를 차단했습니다: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">누락된 기본 항목을 복원하지 못했습니다: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="other">제외한 데모 폴더 %1$d개를 휴지통으로 이동할까요?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s 되돌림 완료</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">%1$d개 슬롯 변경됨</item>
     </plurals>
+    <string name="unpack_triage_action_button">정리 및 분류</string>
+    <string name="unpack_triage_category_attachments">부착물</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">데모 및 다른 사이즈</string>
+    <string name="unpack_triage_category_huds">HUD 패널</string>
+    <string name="unpack_triage_category_landmarks">랜드마크</string>
+    <string name="unpack_triage_category_notecards">노트카드</string>
+    <string name="unpack_triage_category_other">기타 항목</string>
+    <string name="unpack_triage_category_scripts">스크립트</string>
+    <string name="unpack_triage_category_wearables">의상 및 신체 부위</string>
+    <string name="unpack_triage_choose_folder">폴더 선택…</string>
+    <string name="unpack_triage_confirm_default">적용</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="other">분류 및 %1$d개 삭제</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">폴더 분류</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="other">%1$d개 휴지통으로</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">옷장 이동 위치</string>
+    <string name="unpack_triage_done_filed">폴더를 옷장으로 분류했습니다.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="other">폴더를 분류하고 항목 %1$d개를 휴지통으로 이동했습니다.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="other">항목 %1$d개를 휴지통으로 이동했습니다.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">휴지통으로 보낼 항목 선택</string>
+    <string name="unpack_triage_keep_current_folder">현재 폴더에 유지</string>
+    <string name="unpack_triage_no_copy_badge">복사 불가</string>
+    <string name="unpack_triage_no_items">이 폴더에 항목이 없습니다.</string>
+    <string name="unpack_triage_picker_title">옷장 폴더 선택</string>
+    <string name="unpack_triage_selected_destination">폴더를 %1$s(으)로 이동</string>
+    <string name="unpack_triage_sheet_title">정리 및 분류</string>
+    <string name="unpack_triage_spent_box_section">개봉한 상자</string>
+    <string name="unpack_triage_trash_spent_box_hint">개봉한 상자를 휴지통으로 이동</string>
+    <string name="unpack_triage_undone">정리 변경 사항을 실행 취소했습니다.</string>
     <string name="upload_encoding_on_device">기기에서 %1$s 인코딩 중…</string>
     <string name="upload_failed_detail">에셋 업로드 실패: %1$s</string>
     <string name="upload_failed_generic">에셋 업로드에 실패했습니다</string>

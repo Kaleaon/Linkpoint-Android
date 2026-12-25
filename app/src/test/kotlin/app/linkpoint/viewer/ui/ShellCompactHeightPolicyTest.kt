@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.theme.NavChrome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -260,6 +261,60 @@ class ShellCompactHeightPolicyTest {
     }
 
     @Test
+    fun resolveShellCompactHeightPolicy_suppressesStartRailInTabletopPostureAcrossAllNavChromes() {
+        for (widthDp in listOf(720, 760, 840)) {
+            for (occlusion in listOf(
+                androidx.window.layout.FoldingFeature.OcclusionType.FULL,
+                androidx.window.layout.FoldingFeature.OcclusionType.NONE,
+            )) {
+                val tabletopPosture = WindowPostureState(
+                    kind = DevicePostureKind.TABLETOP,
+                    hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = widthDp, bottom = 410),
+                    isSeparating = true,
+                    occlusionType = occlusion,
+                    foldState = androidx.window.layout.FoldingFeature.State.HALF_OPENED,
+                )
+                val isWide = shouldUseWideNavChrome(availWidthDp = widthDp.toFloat(), posture = tabletopPosture)
+                assertTrue("Expected tabletop posture at ${widthDp}dp to report isWide=true", isWide)
+
+                for (isCompactHeight in listOf(false, true)) {
+                    val policy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = isCompactHeight,
+                        windowWidthDp = widthDp.dp,
+                        posture = tabletopPosture,
+                    )
+                    assertFalse(
+                        "Expected TABLETOP ($occlusion, compactHeight=$isCompactHeight) to suppress start rail at ${widthDp}dp",
+                        policy.useStartRail,
+                    )
+                    assertFalse(
+                        "Expected TABLETOP ($occlusion, compactHeight=$isCompactHeight) to keep bottom bar visible at ${widthDp}dp",
+                        policy.hideBottomBar,
+                    )
+                    assertFalse(
+                        "Expected TABLETOP ($occlusion, compactHeight=$isCompactHeight) to disable mergeHeaderIntoRail at ${widthDp}dp",
+                        policy.mergeHeaderIntoRail,
+                    )
+                    assertEquals(
+                        "Expected TABLETOP ($occlusion) collapseHeaderToSingleLine to match isCompactHeight at ${widthDp}dp",
+                        isCompactHeight,
+                        policy.collapseHeaderToSingleLine,
+                    )
+                    for (chrome in NavChrome.entries) {
+                        val expectedTelemetry = chrome == NavChrome.WINAMP_CLASSIC
+                        assertEquals(
+                            "Expected telemetry=$expectedTelemetry for $chrome in TABLETOP at ${widthDp}dp",
+                            expectedTelemetry,
+                            shouldCollectShellTelemetry(chrome, policy),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun shouldCollectShellTelemetry_handlesWideLandscapeTabletAndDesktopFloaters() {
         val wideLandscapePolicy = resolveShellCompactHeightPolicy(
             isWide = true,
@@ -402,6 +457,29 @@ class ShellCompactHeightPolicyTest {
         assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = bookPolicy.useStartRail, inSplitPane = true))
         assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = bookPolicy.useStartRail, inSplitPane = true))
 
+        // Tabletop-posture split pane (720dp, 760dp, 840dp): outer shell suppresses start rail so it clears the horizontal hinge.
+        for (tabletopWidthDp in listOf(720, 760, 840)) {
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = tabletopWidthDp, bottom = 410),
+                isSeparating = true,
+            )
+            val tabletopIsWide = shouldUseWideNavChrome(availWidthDp = tabletopWidthDp.toFloat(), posture = tabletopPosture)
+            assertTrue(tabletopIsWide)
+            val tabletopPolicy = resolveShellCompactHeightPolicy(
+                isWide = tabletopIsWide,
+                isCompactHeight = false,
+                windowWidthDp = tabletopWidthDp.dp,
+                posture = tabletopPosture,
+            )
+            assertFalse("Expected tabletop posture at ${tabletopWidthDp}dp to suppress start rail", tabletopPolicy.useStartRail)
+            assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = tabletopPolicy.useStartRail, inSplitPane = true))
+            assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = tabletopPolicy.useStartRail, inSplitPane = true))
+            assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = tabletopPolicy.useStartRail, inSplitPane = true))
+            assertFalse(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = tabletopPolicy.useStartRail, inSplitPane = true))
+            assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = tabletopPolicy.useStartRail, inSplitPane = true))
+        }
+
         // Tablet (1024x768dp): start rail active, bottom sub-view docking disabled.
         val tabletPolicy = resolveShellCompactHeightPolicy(
             isWide = true,
@@ -427,5 +505,121 @@ class ShellCompactHeightPolicyTest {
         assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = keypadPolicy.useStartRail))
         assertTrue(shouldDockPeopleHubParentTabsAtBottom(NavChrome.PIP_BOY, useStartRail = keypadPolicy.useStartRail))
         assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = keypadPolicy.useStartRail))
+    }
+
+    @Test
+    fun tabletopPosture_suppressesStartRailKeepsBottomBarAndCollapsesCompactHeader() {
+        for (occlusion in listOf(FoldingFeature.OcclusionType.NONE, FoldingFeature.OcclusionType.FULL)) {
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 840, bottom = 410),
+                isSeparating = true,
+                occlusionType = occlusion,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+
+            // Wide normal-height tabletop (both isWide=false from shouldUseWideNavChrome and defensive isWide=true).
+            for (width in listOf(720.dp, 840.dp, 1024.dp)) {
+                for (isWide in listOf(false, true)) {
+                    val policy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = false,
+                        windowWidthDp = width,
+                        posture = tabletopPosture,
+                    )
+                    assertEquals(
+                        "Wide tabletop ($occlusion, width=$width, isWide=$isWide)",
+                        ShellCompactHeightPolicy(
+                            isCompactHeight = false,
+                            useStartRail = false,
+                            hideBottomBar = false,
+                            collapseHeaderToSingleLine = false,
+                            mergeHeaderIntoRail = false,
+                        ),
+                        policy,
+                    )
+                    assertFalse(
+                        "Cyberpunk rail telemetry must stay off in wide tabletop ($occlusion)",
+                        shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
+                    )
+                }
+            }
+
+            // Compact-height tabletop (>= 560dp wide, < 560dp tall): suppresses rail, keeps bottom bar, collapses header.
+            for (width in listOf(SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH, 640.dp, 800.dp)) {
+                for (isWide in listOf(false, true)) {
+                    val policy = resolveShellCompactHeightPolicy(
+                        isWide = isWide,
+                        isCompactHeight = true,
+                        windowWidthDp = width,
+                        posture = tabletopPosture,
+                    )
+                    assertEquals(
+                        "Compact-height tabletop ($occlusion, width=$width, isWide=$isWide)",
+                        ShellCompactHeightPolicy(
+                            isCompactHeight = true,
+                            useStartRail = false,
+                            hideBottomBar = false,
+                            collapseHeaderToSingleLine = true,
+                            mergeHeaderIntoRail = false,
+                        ),
+                        policy,
+                    )
+                    assertFalse(
+                        "Cyberpunk rail telemetry must stay off in compact tabletop ($occlusion)",
+                        shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
+                    )
+                    assertTrue(
+                        "Pip-Boy top sub-view bar suppression must align with useStartRail=false in tabletop",
+                        shouldSuppressTopSubViewBar(
+                            NavChrome.PIP_BOY,
+                            app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_CHAT,
+                            useStartRail = policy.useStartRail,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Non-separating tabletop and BOOK postures keep existing start-rail behavior.
+        val nonSeparatingTabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 840, bottom = 410),
+            isSeparating = false,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+            foldState = FoldingFeature.State.FLAT,
+        )
+        assertTrue(
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = nonSeparatingTabletop,
+            ).useStartRail,
+        )
+        assertTrue(
+            resolveShellCompactHeightPolicy(
+                isWide = false,
+                isCompactHeight = true,
+                windowWidthDp = 640.dp,
+                posture = nonSeparatingTabletop,
+            ).useStartRail,
+        )
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        assertTrue(
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = bookPosture,
+            ).useStartRail,
+        )
     }
 }

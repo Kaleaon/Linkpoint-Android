@@ -29,6 +29,8 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
@@ -153,12 +155,19 @@ internal fun StylusHoverReticleOverlay(
             val maxRightEdgePx = maxWidthPx - safeRightPx - marginPx
             val maxBottomEdgePx = maxHeightPx - safeBottomPx - marginPx
 
+            val labelSurfaceColor = cs.hudOverlaySurface(look)
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.chipShape,
-                containerColor = cs.surfaceContainerHigh.copy(alpha = 0.94f),
+                containerColor = labelSurfaceColor,
                 contentColor = cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = reticleColor.copy(alpha = 0.85f)),
+                border = look.borderStroke(
+                    color = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = reticleColor,
+                        surfaceBackground = labelSurfaceColor,
+                    ),
+                ),
                 modifier = Modifier
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
@@ -42,14 +43,17 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.CommandPaletteCategory
 import app.linkpoint.core.mcp.CommandPaletteRegistry
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -61,6 +65,8 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -72,6 +78,8 @@ import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.SpeechRecognitionCallback
 import app.linkpoint.viewer.voice.SpeechRecognizerClient
 import app.linkpoint.viewer.voice.VoiceMicCoordinator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -194,7 +202,7 @@ class CommandPaletteComposeRobolectricTest {
                             userInitiated = true,
                         )
                     },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = { recordedRecent = it },
                     onResolveApproval = { id, choice -> val _ = policy.resolveApproval(id, choice) },
@@ -253,7 +261,7 @@ class CommandPaletteComposeRobolectricTest {
                             userInitiated = true,
                         )
                     },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { id, choice -> val _ = policy.resolveApproval(id, choice) },
@@ -305,7 +313,7 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "should not run", isError = true) },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },
@@ -343,7 +351,7 @@ class CommandPaletteComposeRobolectricTest {
                         dictationController = controller,
                         speechRecognitionAvailable = true,
                         onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                        onStartRoutine = {},
+                        onStartRoutine = { QuickRoutineStartResult.Started },
                         onDispatchShortcut = {},
                         onRecordRecent = {},
                         onResolveApproval = { _, _ -> },
@@ -432,7 +440,7 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },
@@ -477,7 +485,7 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },
@@ -525,7 +533,10 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                    onStartRoutine = { startedRoutineId = it.id },
+                    onStartRoutine = {
+                        startedRoutineId = it.id
+                        QuickRoutineStartResult.Started
+                    },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },
@@ -609,7 +620,7 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = true,
                     dictationController = null,
                     onExecuteTool = { _, _ -> nextResult },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> pendingApprovals = emptyList() },
@@ -718,7 +729,7 @@ class CommandPaletteComposeRobolectricTest {
                                     isError = false,
                                 )
                             },
-                            onStartRoutine = {},
+                            onStartRoutine = { QuickRoutineStartResult.Started },
                             onDispatchShortcut = {},
                             onRecordRecent = {},
                             onResolveApproval = { _, _ -> },
@@ -941,7 +952,7 @@ class CommandPaletteComposeRobolectricTest {
                         canUndo = false,
                         dictationController = null,
                         onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
-                        onStartRoutine = {},
+                        onStartRoutine = { QuickRoutineStartResult.Started },
                         onDispatchShortcut = {},
                         onRecordRecent = {},
                         onResolveApproval = { _, _ -> },
@@ -978,6 +989,80 @@ class CommandPaletteComposeRobolectricTest {
         assertEquals("light_rain", bridge.calls.single().second["preset"]?.jsonPrimitive?.content)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hardwareEnterAndNumPadEnterSubmitSearchAndSlotInputs() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args ->
+                        policy.authorizeAndExecuteTool(
+                            clientName = CommandPaletteRegistry.CLIENT_NAME,
+                            toolName = toolName,
+                            arguments = args,
+                            bridge = bridge,
+                            userInitiated = true,
+                        )
+                    },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { id, choice -> val _ = policy.resolveApproval(id, choice) },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val searchInput = composeRule.onNodeWithTag("command_palette_search_input")
+            .assertHeightIsAtLeast(48.dp)
+        searchInput.performTextInput("set weather rain")
+        composeRule.waitForIdle()
+
+        searchInput.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 1 }
+        assertEquals("set_weather", bridge.calls[0].first)
+
+        searchInput.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 2 }
+        assertEquals("set_weather", bridge.calls[1].first)
+
+        composeRule.onNodeWithTag("command_palette_clear_button").performClick()
+        composeRule.waitForIdle()
+        searchInput.performTextInput("search scene objects")
+        composeRule.waitForIdle()
+
+        val slotInput = composeRule.onNodeWithTag("command_palette_slot_input_tool:search_scene_objects_query")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        slotInput.performTextClearance()
+        slotInput.performTextInput("chair")
+        composeRule.waitForIdle()
+
+        slotInput.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 3 }
+        assertEquals("search_scene_objects", bridge.calls[2].first)
+        assertEquals("chair", bridge.calls[2].second["query"]?.jsonPrimitive?.content)
+
+        slotInput.performKeyInput { pressKey(Key.NumPadEnter) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.size == 4 }
+        assertEquals("search_scene_objects", bridge.calls[3].first)
+        assertEquals("chair", bridge.calls[3].second["query"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun commandPaletteSearchAndSlotInputsPassLayoutInvariantsWithZeroOverlapOrTouchTargetViolations() {
         val bridge = RecordingBridge()
@@ -993,7 +1078,7 @@ class CommandPaletteComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
-                    onStartRoutine = {},
+                    onStartRoutine = { QuickRoutineStartResult.Started },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },
@@ -1047,6 +1132,411 @@ class CommandPaletteComposeRobolectricTest {
             "Expected zero sibling overlap or slot input touch-target violations, got:\n" +
                 slotViolations.joinToString("\n") { it.detail },
             slotViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun categoryTabsAreGroupedInsideSelectableGroupWithTabSemantics() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hasSelectableGroupAncestor: (SemanticsNode) -> Boolean = { node ->
+            var current = node.parent
+            var found = false
+            while (current != null) {
+                if (SemanticsProperties.SelectableGroup in current.config) {
+                    found = true
+                    break
+                }
+                current = current.parent
+            }
+            found
+        }
+
+        for (category in CommandPaletteCategory.entries) {
+            val tag = "command_palette_category_${category.name.lowercase()}"
+            val node = composeRule.onNodeWithTag(tag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .fetchSemanticsNode()
+            assertTrue(
+                "Category tab $tag must expose Selected semantics",
+                SemanticsProperties.Selected in node.config,
+            )
+            assertTrue(
+                "Category tab $tag must be nested inside a selectableGroup()",
+                hasSelectableGroupAncestor(node),
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsNotSelected()
+    }
+
+    @Test
+    fun rejectedRoutineStartShowsErrorWithoutUndoOrRecentHistory() {
+        val policy = McpPolicyController()
+        val recordedRecents = mutableListOf<String>()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = true,
+                    dictationController = null,
+                    onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
+                    onStartRoutine = {
+                        QuickRoutineStartResult.AlreadyRunning(
+                            activeRoutineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                            activeRoutineName = BuiltInRoutines.PHOTO_STUDIO.name,
+                        )
+                    },
+                    onDispatchShortcut = {},
+                    onRecordRecent = { recordedRecents += it },
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("command_palette_row_routine:photo_studio")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Blocked routine must not be recorded in recent history", recordedRecents.isEmpty())
+        val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Photo Studio is already running", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Started routine", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("command_palette_undo_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun activeRoutineStatusDisplaysBannerAndDisablesConflictingRoutineActions() {
+        val policy = McpPolicyController()
+        var startAttempts = 0
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    quickRoutineStatus = QuickRoutineStatus.Running(
+                        routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                        routineName = BuiltInRoutines.PHOTO_STUDIO.name,
+                        stepIndex = 2,
+                        totalSteps = 4,
+                        stepLabel = "Portrait Look",
+                        stepToolName = "set_cinematic_look",
+                    ),
+                    onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
+                    onStartRoutine = {
+                        startAttempts++
+                        QuickRoutineStartResult.Started
+                    },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("command_palette_active_routine_banner")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("Photo Studio", substring = true)
+        val _ = composeRule.onNodeWithTag("command_palette_row_routine:photo_studio")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("privacy shield")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_run_routine:privacy_shield")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        assertEquals(0, startAttempts)
+    }
+
+    @Test
+    fun concurrentMcpToolTapInRecentOrMoreActionsIsBlockedWhileToolIsExecuting() {
+        val policy = McpPolicyController()
+        val gate = CompletableDeferred<McpExecutionResult>()
+        val invocations = mutableListOf<String>()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = listOf("tool:get_avatar_status", "tool:get_camera_and_weather"),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, _ ->
+                        invocations += toolName
+                        gate.await()
+                    },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        val firstRow = composeRule.onNodeWithTag("command_palette_row_tool:get_avatar_status")
+        val secondRow = composeRule.onNodeWithTag("command_palette_row_tool:get_camera_and_weather")
+        val _ = firstRow.assertIsDisplayed().assertIsEnabled().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) { invocations.size == 1 }
+        val _ = firstRow.assertIsNotEnabled()
+        val _ = secondRow.assertIsNotEnabled()
+        assertEquals(listOf("get_avatar_status"), invocations)
+
+        val _ = gate.complete(McpExecutionResult(text = "Status OK"))
+        composeRule.waitForIdle()
+        val _ = firstRow.assertIsEnabled()
+        val _ = secondRow.assertIsEnabled()
+        assertEquals(listOf("get_avatar_status"), invocations)
+    }
+
+    @Test
+    fun mcpToolExceptionAndCancellationResetExecutingStateAndReenableControls() {
+        val policy = McpPolicyController()
+        var attempt = 0
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = true,
+                    dictationController = null,
+                    onExecuteTool = { _, _ ->
+                        attempt++
+                        when (attempt) {
+                            1 -> throw IllegalStateException("bridge offline")
+                            2 -> throw CancellationException("cancelled during run")
+                            else -> McpExecutionResult(text = "Weather updated")
+                        }
+                    },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather")
+        composeRule.waitForIdle()
+
+        val runBtn = composeRule.onNodeWithTag("command_palette_run_tool:set_weather")
+        val _ = runBtn.assertIsEnabled().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { attempt == 1 }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("bridge offline", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("command_palette_undo_button").assertDoesNotExist()
+        val _ = runBtn.assertIsEnabled()
+
+        // Second attempt throws CancellationException: executing state must still clear so Run re-enables.
+        val _ = runBtn.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { attempt == 2 }
+        composeRule.waitForIdle()
+        val _ = runBtn.assertIsEnabled()
+
+        // Third attempt succeeds, confirming controls are fully usable after both exception and cancellation.
+        val _ = runBtn.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { attempt == 3 }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_feedback_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Weather updated", substring = true).assertIsDisplayed()
+        val _ = runBtn.assertIsEnabled()
+    }
+
+    @Test
+    fun migratedCommandPaletteControlsDispatchExpectedAudioCuesAndKeepVoiceStartSilent() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val recognizer = FakeSpeechRecognizerClient()
+        val mic = FakeVoiceMicCoordinator(sessionActive = false, muted = false)
+        val dictation = ChatVoiceDictationController(
+            clientFactory = { recognizer },
+            voiceMicCoordinator = mic,
+        )
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = perms,
+                        killSwitchEngaged = killed,
+                        pendingApprovals = pending,
+                        recentIds = listOf("tool:set_weather"),
+                        canUndo = false,
+                        dictationController = dictation,
+                        speechRecognitionAvailable = true,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = { QuickRoutineStartResult.Started },
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Category tabs: re-tapping selected tab stays silent; switching tab emits SELECTION_TICK.
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Re-tapping already selected category tab must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Switching category tab must emit SELECTION_TICK",
+            listOf(UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 2. Routine row and action row emit BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("command_palette_row_routine:photo_studio").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "CommandRoutineRow tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_row_tool:set_weather").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "CommandActionRow tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        // 3. Slot radio chips emit SELECTION_TICK on change and stay silent on re-tap.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather rain")
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Selecting an unselected slot chip must emit SELECTION_TICK",
+            listOf(UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Re-tapping an already selected slot chip must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        // 4. Clear button emits BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("command_palette_clear_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Clear button tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        // 5. Voice button: silent when starting capture, TOGGLE_OFF when stopping capture.
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected voice capture to start", recognizer.listening)
+        assertEquals(
+            "Starting voice capture must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Expected voice capture to stop", recognizer.listening)
+        assertEquals(
+            "Stopping voice capture must emit TOGGLE_OFF",
+            listOf(UiInteractionSound.TOGGLE_OFF),
+            capturedSounds,
         )
     }
 }

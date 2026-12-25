@@ -265,6 +265,24 @@ class OpenXrSessionManagerTest {
 
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(File(relativePath), File("app", relativePath))
-        return candidates.first { it.isFile }.readText()
+        val f = candidates.first { it.isFile }
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 }

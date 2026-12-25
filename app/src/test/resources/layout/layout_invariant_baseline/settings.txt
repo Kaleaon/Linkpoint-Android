@@ -1,0 +1,5 @@
+settings|layout_pack_landscape_640dp_liquid_glass|text_visual_overflow|text='3D World'
+settings|layout_pack_landscape_640dp_orbital|text_visual_overflow|text='3D WORLD'
+settings|layout_pack_tablet_1024dp_liquid_glass|text_visual_overflow|text='3D World'
+settings|layout_pack_tablet_1024dp_orbital|text_visual_overflow|text='3D WORLD'
+settings|layout_pack_tablet_1024dp_orbital|text_visual_overflow|text='OBJECTS'

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.InputDevice
@@ -69,6 +70,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
@@ -85,7 +87,9 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.GyroCameraController
@@ -611,9 +615,9 @@ class DesktopFloatersHostTest {
         assertTrue(resolvedActive.actionButtonUseBevel)
         assertNotEquals(resolvedActive.titleBarBackground, resolvedInactive.titleBarBackground)
 
-        // Titlebar renders at 32dp (not hardcoded 48dp).
+        // Titlebar preserves 48dp minimum touch-target height while keeping the 32dp chrome token.
         val friendsTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, friendsTitlebarBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), friendsTitlebarBounds.height.value, 1f)
 
         // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp horizontal hit target.
         for (action in listOf("geometry", "shade", "minimise", "close")) {
@@ -624,6 +628,7 @@ class DesktopFloatersHostTest {
             assertEquals(28f, chromeBounds.height.value, 1f)
             val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
             assertTrue("Caption button $action must preserve >= 48dp hit target width", hitBounds.width.value >= 47.5f)
+            assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
         // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
@@ -645,12 +650,12 @@ class DesktopFloatersHostTest {
         assertColorClose("Focused Win95 titlebar must transition to active background", resolvedActive.titleBarBackground, friendsFillAfter)
         assertColorClose("Unfocused Win95 titlebar must transition to inactive background", resolvedInactive.titleBarBackground, radarFillAfter)
 
-        // Shading collapses the floater height to the 32dp titleBarHeight.
+        // Shading collapses the floater height to the titlebar height (>= 48dp minimum touch target).
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, shadedBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
     }
 
     @Test
@@ -820,7 +825,7 @@ class DesktopFloatersHostTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(resolvedShaded.titleBarHeight.value, shadedBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedShaded.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
         assertEquals(360f, shadedBounds.width.value, 1f)
 
         // Unshading restores body and resize handle cleanly.
@@ -2349,5 +2354,645 @@ class DesktopFloatersHostTest {
         assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
         composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
+    }
+
+    @Test
+    fun shadedFloaterKeyboardAndAccessibilityMoveIntoLowerWorkspaceWhileResizeUsesFullHeight() {
+        val viewport = LpViewport(1280, 800)
+        val atUnshadedCeiling = LpRect(xDp = 40, yDp = 360, widthDp = 420, heightDp = 440)
+
+        // Arrow-key move while shaded advances past the unshaded ceiling (800 - 440 = 360).
+        var keyResult: LpRect? = null
+        val downEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN),
+        )
+        val handledMove = handleFloaterKeyEvent(
+            event = downEvent,
+            rect = atUnshadedCeiling,
+            viewport = viewport,
+            canClose = true,
+            isCaptured = true,
+            shaded = true,
+            headerHeightDp = 26,
+            onRectChange = { keyResult = it },
+            onClose = {},
+        )
+        assertTrue(handledMove)
+        assertEquals(LpRect(xDp = 40, yDp = 376, widthDp = 420, heightDp = 440), keyResult)
+
+        // Shift+Arrow resize ignores shaded state and clamps against full unshaded height.
+        val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
+        var resizeResult: LpRect? = null
+        val shiftDownEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0, KeyEvent.META_SHIFT_ON),
+        )
+        val handledResize = handleFloaterKeyEvent(
+            event = shiftDownEvent,
+            rect = lowerShaded,
+            viewport = viewport,
+            canClose = true,
+            isCaptured = true,
+            shaded = true,
+            headerHeightDp = 26,
+            onRectChange = { resizeResult = it },
+            onClose = {},
+        )
+        assertTrue(handledResize)
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 456, widthDp = 420, heightDp = 456), resizeResult)
+
+        // Accessibility step moves shaded floater into lower workspace, while resize clamps full height.
+        val steppedDown = stepDesktopFloaterRect(
+            rect = atUnshadedCeiling,
+            viewport = viewport,
+            deltaYDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 384, widthDp = 420, heightDp = 440), steppedDown)
+
+        val steppedTaller = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+
+        // TalkBack custom move actions honor shaded state.
+        var customActionRect: LpRect? = null
+        val moveActions = buildFloaterMoveCustomActions(
+            moveLeftLabel = "Left",
+            moveRightLabel = "Right",
+            moveUpLabel = "Up",
+            moveDownLabel = "Down",
+            currentRect = { atUnshadedCeiling },
+            currentViewport = { viewport },
+            currentShaded = { true },
+            currentHeaderHeightDp = { 26 },
+            onFocus = {},
+            onRectChange = { customActionRect = it },
+        )
+        assertTrue(moveActions.first { it.label == "Down" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 384, widthDp = 420, heightDp = 440), customActionRect)
+    }
+
+    @Test
+    fun shadedFloaterGeometryPopoverMovesIntoLowerWorkspaceAndUnshadeReclamps() {
+        host.floatLayoutPanel("inventory", LpRect(100, 360, 420, 440))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Shade inventory at the unshaded vertical ceiling (800 - 440 = 360).
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        // Move down twice via the accessible geometry popover into the lower workspace.
+        composeRule.onNodeWithTag("floater_geometry_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_move_down_inventory").performClick()
+        composeRule.onNodeWithTag("floater_move_down_inventory").performClick()
+        composeRule.waitForIdle()
+
+        val shadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue("Shaded floater should move past unshaded ceiling 360dp, got ${shadedRect.yDp}", shadedRect.yDp > 360)
+        assertEquals("Stored unshaded height must be preserved", 440, shadedRect.heightDp)
+
+        composeRule.onNodeWithTag("floater_geometry_done_inventory").performClick()
+        composeRule.waitForIdle()
+
+        // Unshading shifts the window upward so the full 440dp window fits inside the 800dp viewport.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        val unshadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals(360, unshadedRect.yDp)
+        assertEquals(440, unshadedRect.heightDp)
+    }
+
+    @Test
+    fun titlebarDragDefersPreferencePersistenceUntilGestureEndsOrCancels() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("titlebar_drag_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            val initialRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                down(Offset(left + 32f, centerY))
+                moveBy(Offset(36f, 0f))
+                advanceEventTime(16L)
+                moveBy(Offset(40f, 20f))
+                advanceEventTime(16L)
+                moveBy(Offset(40f, 20f))
+            }
+            composeRule.waitForIdle()
+
+            val midDragRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Titlebar drag should update live layoutState xDp mid-drag", midDragRect.xDp > initialRect.xDp)
+            assertTrue("Titlebar drag should update live layoutState yDp mid-drag", midDragRect.yDp > initialRect.yDp)
+            assertEquals("No layout override reads should occur during titlebar drag", 0, countingSp.readCount)
+            assertEquals("No layout override writes should occur during titlebar drag", 0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                up()
+            }
+            composeRule.waitForIdle()
+
+            val afterUpRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Completed titlebar drag should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                afterUpRect.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+            assertEquals(
+                afterUpRect.yDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatYdp"],
+            )
+
+            // Cancelled drag also defers writes mid-drag and flushes once on cancel.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                down(Offset(left + 32f, centerY))
+                moveBy(Offset(36f, 0f))
+                advanceEventTime(16L)
+                moveBy(Offset(36f, 16f))
+            }
+            composeRule.waitForIdle()
+            val midCancelRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Cancelled drag should still update live xDp mid-drag", midCancelRect.xDp > afterUpRect.xDp)
+            assertEquals(0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+                cancel()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Cancelled titlebar drag should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                midCancelRect.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
+    fun cornerResizeDefersPreferencePersistenceUntilGestureEndsOrCancels() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("corner_resize_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            val initialRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                down(center)
+                moveBy(Offset(32f, 24f))
+                advanceEventTime(16L)
+                moveBy(Offset(32f, 24f))
+            }
+            composeRule.waitForIdle()
+
+            val midResizeRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Corner resize should update live widthDp mid-drag", midResizeRect.widthDp > initialRect.widthDp)
+            assertTrue("Corner resize should update live heightDp mid-drag", midResizeRect.heightDp > initialRect.heightDp)
+            assertEquals("No layout override reads should occur during corner resize", 0, countingSp.readCount)
+            assertEquals("No layout override writes should occur during corner resize", 0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                up()
+            }
+            composeRule.waitForIdle()
+
+            val afterUpRect = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Completed corner resize should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                afterUpRect.widthDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatWidthDp"],
+            )
+            assertEquals(
+                afterUpRect.heightDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatHeightDp"],
+            )
+
+            // Cancelled resize also flushes once.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                down(center)
+                moveBy(Offset(28f, 20f))
+                advanceEventTime(16L)
+                moveBy(Offset(28f, 20f))
+            }
+            composeRule.waitForIdle()
+            val midCancelResize = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue(midCancelResize.widthDp > afterUpRect.widthDp)
+            assertEquals(0, countingSp.writeCount)
+
+            composeRule.onNodeWithTag("floater_resize_friends").performTouchInput {
+                cancel()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Cancelled corner resize should persist layout overrides once", 1, countingSp.writeCount)
+            assertEquals(
+                midCancelResize.widthDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatWidthDp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
+    fun disposingHostAndClosingViewerHostFlushPendingTransientLayoutState() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("dispose_flush_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        var hostMounted by mutableStateOf(true)
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    if (hostMounted) {
+                        DesktopFloatersHost(
+                            host = countingHost,
+                            mountWorldViewport = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+
+            // Unmounting DesktopFloatersHost flushes pending transient state via DisposableEffect.
+            composeRule.runOnIdle {
+                countingHost.floatLayoutPanel("friends", LpRect(180, 120, 360, 290), persist = false)
+            }
+            assertEquals(0, countingSp.writeCount)
+            composeRule.runOnIdle { hostMounted = false }
+            composeRule.waitForIdle()
+            assertEquals(1, countingSp.writeCount)
+            assertEquals(
+                "180",
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // ViewerHost.close() flushes pending transient state when host is closed directly.
+            countingSp.resetCounts()
+            countingHost.floatLayoutPanel("friends", LpRect(240, 160, 360, 290), persist = false)
+            assertEquals(0, countingSp.writeCount)
+            countingHost.close()
+            assertEquals(1, countingSp.writeCount)
+            assertEquals(
+                "240",
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun discreteFloaterGeometryActionsPersistImmediately() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val countingSp = CountingLayoutOverridesSharedPreferences(
+            app.getSharedPreferences("discrete_floater_persistence_test", android.content.Context.MODE_PRIVATE),
+        )
+        countingSp.edit().clear().apply()
+        val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
+        try {
+            val packKey = countingHost.layoutState.value.packKey
+            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.floatLayoutPanel("friends", LpRect(120, 120, 340, 280))
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = countingHost,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. Accessibility custom action persists immediately.
+            countingSp.resetCounts()
+            val titlebarActions = composeRule.onNodeWithTag("floater_titlebar_friends")
+                .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!
+            val moveRightAction = titlebarActions.first {
+                it.label == app.getString(R.string.desktop_floater_move_right_cd)
+            }
+            composeRule.runOnIdle { assertTrue(moveRightAction.action()) }
+            composeRule.waitForIdle()
+            val afterA11y = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("TalkBack move action must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterA11y.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // 2. Geometry popover move action persists immediately.
+            composeRule.onNodeWithTag("floater_geometry_friends").performClick()
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_move_right_friends").performClick()
+            composeRule.waitForIdle()
+            val afterPopoverMove = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Geometry popover move must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterPopoverMove.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+
+            // 3. Reset action persists immediately.
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_geometry_reset_friends").performClick()
+            composeRule.waitForIdle()
+            val afterReset = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertEquals("Geometry reset must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterReset.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+            composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+            composeRule.waitForIdle()
+
+            // 4. Keyboard move (D-pad capture on titlebar + ArrowRight) persists immediately.
+            composeRule.onNodeWithTag("floater_titlebar_friends").performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performKeyInput {
+                pressKey(Key.DirectionCenter)
+            }
+            composeRule.waitForIdle()
+            countingSp.resetCounts()
+            composeRule.onNodeWithTag("floater_titlebar_friends").performKeyInput {
+                pressKey(Key.DirectionRight)
+            }
+            composeRule.waitForIdle()
+            val afterKeyMove = countingHost.layoutState.value.panels["friends"]!!.floatRectDp!!
+            assertTrue("Keyboard arrow move should advance xDp", afterKeyMove.xDp > afterReset.xDp)
+            assertEquals("Keyboard move must persist immediately", 1, countingSp.writeCount)
+            assertEquals(
+                afterKeyMove.xDp.toString(),
+                Prefs(countingSp).layoutPackOverrides["layout.pack.$packKey.panel.friends.floatXdp"],
+            )
+        } finally {
+            countingHost.close()
+        }
+    }
+
+    @Test
+    fun secondaryInventoryFloaterMinimizesRestoresArbitratesFocusAndSyncsCoordinatorViaTaskbar() {
+        host.closeLayoutPanel("radar")
+        host.closeLayoutPanel("friends")
+        host.closeLayoutPanel("chat")
+        host.closeLayoutPanel("inventory")
+        host.floatLayoutPanel("chat", LpRect(40, 40, 340, 260))
+        host.floatLayoutPanel("inventory", LpRect(400, 40, 360, 280))
+        val secondaryId = host.openNewInventoryWindow()
+        assertEquals("inventory#2", secondaryId)
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory", "Inventory")
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val layoutState by host.layoutState.collectAsStateWithLifecycle()
+                val floaters = remember(layoutState) {
+                    buildDesktopFloatersFromLayout(layoutState = layoutState)
+                }
+                val chromeState = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 0",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = currentDestination,
+                    onSelectDestination = { currentDestination = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        floaters = floaters,
+                        onFloaterPillClick = { floaterId ->
+                            clickDesktopFloaterPillInWorkspace(
+                                floaterId = floaterId,
+                                host = host,
+                                isDesktopFloatersMode = true,
+                                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                                onSelectDestination = { currentDestination = it },
+                            )
+                        },
+                    ),
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            showMinimisedTray = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                    DesktopTaskbar(state = chromeState)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // inventory#2 was opened last, so it is focused and has a localized "Inventory #2" pill.
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active")
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").assertIsDisplayed()
+
+        // Clicking the underlying chat pill while inventory#2 is focused raises chat instead of minimizing it.
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["chat"]?.minimised == true)
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_unfocused").assertIsDisplayed()
+
+        // Clicking unfocused inventory#2 pill raises inventory#2 and marks it focused in inventoryPaneCoordinator.
+        val inv1OrderBefore = host.inventoryPaneCoordinator.paneState("inventory").lastFocusedOrder
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_unfocused").performClick()
+        composeRule.waitForIdle()
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        val inv2OrderAfterFocus = host.inventoryPaneCoordinator.paneState("inventory#2").lastFocusedOrder
+        assertTrue(inv2OrderAfterFocus > inv1OrderBefore)
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active").assertIsDisplayed()
+
+        // Minimizing inventory#2 hides the window and switches its taskbar pill to minimized (no tray fallback).
+        composeRule.onNodeWithTag("floater_minimise_inventory#2").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["inventory#2"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_minimised_tray").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_minimized")
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+
+        // Clicking the minimized taskbar pill restores inventory#2 in place without leaking an inventory slot.
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_minimized").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["inventory#2"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsDisplayed()
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(listOf("inventory", "inventory#2"), LpLayoutModel.openInventoryFloaterIds(host.layoutState.value))
+        assertTrue(host.inventoryPaneCoordinator.paneState("inventory#2").lastFocusedOrder > inv2OrderAfterFocus)
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active").assertIsDisplayed()
+
+        // Keyboard cycling from inventory#2 wraps to chat, then inventory, then back to inventory#2.
+        val nextAfterInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = false)
+        assertEquals("chat", nextAfterInv2)
+        val prevBeforeInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = true)
+        assertEquals("inventory", prevBeforeInv2)
+    }
+}
+
+private class CountingLayoutOverridesSharedPreferences(
+    private val delegate: SharedPreferences,
+) : SharedPreferences by delegate {
+    var readCount: Int = 0
+        private set
+    var writeCount: Int = 0
+        private set
+
+    fun resetCounts() {
+        readCount = 0
+        writeCount = 0
+    }
+
+    override fun getString(key: String?, defValue: String?): String? {
+        if (key == LAYOUT_OVERRIDES_KEY) {
+            readCount += 1
+        }
+        return delegate.getString(key, defValue)
+    }
+
+    override fun edit(): SharedPreferences.Editor {
+        val editor = delegate.edit()
+        return object : SharedPreferences.Editor by editor {
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                if (key == LAYOUT_OVERRIDES_KEY) {
+                    writeCount += 1
+                }
+                editor.putString(key, value)
+                return this
+            }
+        }
+    }
+
+    private companion object {
+        const val LAYOUT_OVERRIDES_KEY = "layout_pack_overrides_v1"
     }
 }

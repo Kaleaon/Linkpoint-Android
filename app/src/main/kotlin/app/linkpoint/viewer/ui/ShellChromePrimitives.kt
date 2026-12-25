@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -32,7 +34,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -162,6 +163,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -173,11 +175,11 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.usesShaderBackdrop
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -224,6 +226,13 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
  *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
+ * to the leading book pane, so horizontal split hosts (such as [RootSplitCockpitContent]) do not
+ * reserve bottom dock padding on the trailing pane.
+ */
+internal val LocalShellLeadingPaneBottomDock = compositionLocalOf { false }
 
 /**
  * Optional callback provided by [Main] so floating overlay shells can report their measured
@@ -442,21 +451,6 @@ internal fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp 
 }
 
 /**
- * Resolves the adaptive wide navigation rail width for [packGeometry], honoring both the pack's
- * geometry contract and font-scale / viewport caps via [rememberAdaptiveRailWidth].
- */
-@Composable
-internal fun rememberPackRailWidth(
-    packGeometry: LpPackGeometry,
-    maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
-    maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
-): Dp = rememberAdaptiveRailWidth(
-    baseWidth = resolvePackRailBaseWidth(packGeometry),
-    maxWidth = maxWidth,
-    maxViewportFraction = maxViewportFraction,
-)
-
-/**
  * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
  * and [glassEnabled].
  * Flat (`ShadowPolicy.NONE`), beveled (`ShadowPolicy.BEVEL`), and active shader-backed
@@ -531,7 +525,7 @@ internal fun AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -655,7 +649,7 @@ internal fun <T> AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -737,16 +731,16 @@ internal fun <T> AdaptiveCompactNavBar(
     }
 }
 
-private fun adaptiveNavBarFrostedFadeMaskModifier(
+private fun Modifier.adaptiveNavBarFrostedFadeMaskModifier(
     useFrostedMask: Boolean,
     showStart: Boolean,
     showEnd: Boolean,
     maskColor: Color,
     fadeWidth: Dp,
 ): Modifier {
-    if (!useFrostedMask || (!showStart && !showEnd)) return Modifier
+    if (!useFrostedMask || (!showStart && !showEnd)) return this
     val maskOpaqueColor = maskColor.copy(alpha = 1f)
-    return Modifier
+    return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -1154,16 +1148,21 @@ internal data class ShellCompactHeightPolicy(
  * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
  * - Keypad / flip-phone mode (`keypadActive = true`) always retains bottom-tab navigation and
  *   suppresses rail switching while still collapsing the top header in compact height.
+ * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
+ *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
     keypadActive: Boolean = false,
+    posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
-    val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
-    val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
+    val suppressStartRail = keypadActive || posture.isTabletop
+    val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
+    val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
     return ShellCompactHeightPolicy(
         isCompactHeight = isCompactHeight,
         useStartRail = useStartRail,
@@ -1252,11 +1251,13 @@ internal fun shouldHostMoreHeaderInShell(
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val posture = LocalWindowPosture.current
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
         keypadActive = keypadActive,
+        posture = posture,
     )
 }
 
@@ -1343,6 +1344,99 @@ internal fun formatCyberpunkRailTelemetry(
         regionLabel = regionLabel,
         isHealthy = isHealthy,
         isDegraded = isDegraded,
+    )
+}
+
+@StringRes
+private fun resolveCyberpunkRailTelemetryStatusRes(statusToken: String): Int? = when (statusToken) {
+    "SIM OK" -> R.string.shell_cyberpunk_telemetry_status_sim_ok
+    "SIM WARN" -> R.string.shell_cyberpunk_telemetry_status_sim_warn
+    "SIM LAG" -> R.string.shell_cyberpunk_telemetry_status_sim_lag
+    "ONLINE" -> R.string.shell_cyberpunk_telemetry_status_online
+    "SYNC" -> R.string.shell_cyberpunk_telemetry_status_sync
+    "RETRY" -> R.string.shell_cyberpunk_telemetry_status_retry
+    "OFFLINE" -> R.string.shell_cyberpunk_telemetry_status_offline
+    else -> null
+}
+
+private fun resolveCyberpunkRailTelemetryStatusToken(
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val explicitStatus = telemetry?.simStatus
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" }
+        ?.uppercase()
+    return explicitStatus ?: when (connectionState) {
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+        ConnectionState.CONNECTING -> "SYNC"
+        ConnectionState.RECONNECTING -> "RETRY"
+        ConnectionState.CONNECTED -> "ONLINE"
+    }
+}
+
+/**
+ * Formats an optional [ShellTelemetrySummary] into a localized plain-language accessibility summary
+ * for [CyberpunkRailTelemetryStrip] without raw em-dash placeholders or bare status tokens.
+ */
+internal fun formatCyberpunkRailTelemetryAccessibility(
+    resources: Resources,
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val unavailable = resources.getString(R.string.shell_cyberpunk_telemetry_unavailable)
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val spokenFps = if (fpsValue != null) {
+        resources.getString(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
+    } else {
+        unavailable
+    }
+    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
+    val spokenStatus = resolveCyberpunkRailTelemetryStatusRes(statusToken)
+        ?.let(resources::getString)
+        ?: statusToken
+    val spokenRegion = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
+        ?: unavailable
+    return resources.getString(
+        R.string.shell_cyberpunk_telemetry_summary_cd,
+        spokenFps,
+        spokenStatus,
+        spokenRegion,
+    )
+}
+
+/**
+ * Composable wrapper around [formatCyberpunkRailTelemetryAccessibility] using localized string
+ * resources so [CyberpunkRailTelemetryStrip] recomposes automatically on locale changes.
+ */
+@Composable
+internal fun formatCyberpunkRailTelemetryContentDescription(
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val unavailable = stringResource(R.string.shell_cyberpunk_telemetry_unavailable)
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val spokenFps = if (fpsValue != null) {
+        stringResource(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
+    } else {
+        unavailable
+    }
+    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
+    val statusRes = resolveCyberpunkRailTelemetryStatusRes(statusToken)
+    val spokenStatus = if (statusRes != null) stringResource(statusRes) else statusToken
+    val spokenRegion = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
+        ?: unavailable
+    return stringResource(
+        R.string.shell_cyberpunk_telemetry_summary_cd,
+        spokenFps,
+        spokenStatus,
+        spokenRegion,
     )
 }
 
@@ -1677,6 +1771,41 @@ internal fun Modifier.compactTabFullLabelSemantics(
 }
 
 /**
+ * Returns true when [destination]'s [NavDestination.railLabelRes] is an abbreviated or symbolic
+ * form of [NavDestination.labelRes] (such as `Inv`, `Muted`, or `L$`) that needs the full
+ * localized name attached for TalkBack, as opposed to longer or distinct rail labels such as
+ * `3D World` or `Friends`.
+ */
+internal fun hasAbbreviatedRailLabel(destination: NavDestination): Boolean = when (destination) {
+    NavDestination.INVENTORY,
+    NavDestination.MUTE_LIST,
+    NavDestination.TRANSACTIONS,
+    -> destination.railLabelRes != destination.labelRes
+
+    else -> false
+}
+
+/**
+ * Preserves the full localized destination name ([NavDestination.labelRes]) in TalkBack semantics
+ * whenever a navigation rail tab displays an abbreviated [NavDestination.railLabelRes], while
+ * leaving non-abbreviated rail labels (`3D World`, `Friends`) and child badge semantics intact.
+ */
+@Composable
+internal fun Modifier.railTabFullLabelSemantics(
+    destination: NavDestination,
+): Modifier {
+    if (!hasAbbreviatedRailLabel(destination)) {
+        return this
+    }
+    val railLabel = stringResource(destination.railLabelRes)
+    val fullLabel = stringResource(destination.labelRes)
+    if (railLabel.equals(fullLabel, ignoreCase = true)) {
+        return this
+    }
+    return semantics { contentDescription = fullLabel }
+}
+
+/**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
  *
  * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
@@ -1712,6 +1841,72 @@ internal fun localizedTabLabel(
     }
 }
 
+/** Resolved container and foreground colors for [ShellTabBadge]. */
+@Immutable
+internal data class ShellTabBadgeColors(
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * Resolves WCAG-compliant container and content colors for [ShellTabBadge].
+ *
+ * Inactive badges keep `primaryContainer` / `onPrimaryContainer`. Active badges keep
+ * `primary` / `onPrimary` when `primary` meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against
+ * [activeTabContainerColor] (defaulting to `primaryContainer`). Otherwise, the badge container is
+ * adjusted with [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed)
+ * and the badge text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.WCAG_AA_TEXT]
+ * (4.5:1).
+ */
+internal fun resolveShellTabBadgeColors(
+    colorScheme: ColorScheme,
+    active: Boolean,
+    activeTabContainerColor: Color = colorScheme.primaryContainer,
+): ShellTabBadgeColors {
+    if (!active) {
+        return ShellTabBadgeColors(
+            container = colorScheme.primaryContainer,
+            content = colorScheme.onPrimaryContainer,
+        )
+    }
+    val tabContainer = if (activeTabContainerColor.isSpecified && activeTabContainerColor.alpha > 0f) {
+        activeTabContainerColor
+    } else {
+        colorScheme.primaryContainer
+    }
+    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+        return ShellTabBadgeColors(
+            container = colorScheme.primary,
+            content = ColorContrast.bestOnColor(
+                container = colorScheme.primary,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onPrimaryContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            ),
+        )
+    }
+    val adjustedContainer = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = tabContainer,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+        adjustedContainer
+    } else {
+        colorScheme.onPrimaryContainer
+    }
+    val resolvedContent = ColorContrast.bestOnColor(
+        container = resolvedContainer,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.primaryContainer,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return ShellTabBadgeColors(
+        container = resolvedContainer,
+        content = resolvedContent,
+    )
+}
+
 /**
  * High-contrast unread count pill badge for primary navigation tabs across all 17 shells.
  * Uses [MaterialTheme.colorScheme] tokens exclusively and attaches localized unread count
@@ -1723,19 +1918,23 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    activeTabContainerColor: Color = Color.Unspecified,
     testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val unreadSemantics = pluralStringResource(R.plurals.shell_tab_unread_count, count, count)
-    val containerColor = if (active) cs.primary else cs.primaryContainer
-    val contentColor = if (active) cs.onPrimary else cs.onPrimaryContainer
+    val badgeColors = resolveShellTabBadgeColors(
+        colorScheme = cs,
+        active = active,
+        activeTabContainerColor = activeTabContainerColor,
+    )
 
     ThemedSurface(
         shape = look.badgeShape,
-        containerColor = containerColor,
-        contentColor = contentColor,
+        containerColor = badgeColors.container,
+        contentColor = badgeColors.content,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -1756,8 +1955,40 @@ internal fun ShellTabBadge(
     }
 }
 
+private val SHELL_TAB_BADGE_MIN_HEIGHT: Dp = 16.dp
+private val SHELL_TAB_BADGE_BASE_TOP_CLEARANCE: Dp = 5.dp
+private val SHELL_TAB_BADGE_END_CLEARANCE: Dp = 8.dp
+
+/**
+ * Reserved clearance inside [ShellBadgedTabIcon] so [ShellTabBadge] stays within the icon container
+ * and clipped [ShellTabSurface] boundaries without relying on unguarded negative offsets.
+ */
+@Immutable
+internal data class ShellTabBadgeClearance(
+    val top: Dp,
+    val end: Dp,
+)
+
+/**
+ * Computes reserved top and end clearance for [ShellTabBadge], scaling top clearance with effective
+ * [fontScale] as the badge grows taller than its `16.dp` minimum height.
+ */
+internal fun resolveShellTabBadgeClearance(
+    fontScale: Float = 1f,
+): ShellTabBadgeClearance {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val badgeHeightGrowth = (SHELL_TAB_BADGE_MIN_HEIGHT * (safeFontScale - 1f)).coerceAtLeast(0.dp)
+    return ShellTabBadgeClearance(
+        top = SHELL_TAB_BADGE_BASE_TOP_CLEARANCE + badgeHeightGrowth * 0.5f,
+        end = SHELL_TAB_BADGE_END_CLEARANCE,
+    )
+}
+
 /**
  * Renders a primary navigation tab icon with an optional top-end [ShellTabBadge] overlay.
+ *
+ * When [badgeCount] is positive, top and end clearance is reserved inside the container so the
+ * badge remains inside clipped [ShellTabSurface] boundaries across default and enlarged font scales.
  */
 @Composable
 internal fun ShellBadgedTabIcon(
@@ -1767,7 +1998,14 @@ internal fun ShellBadgedTabIcon(
     modifier: Modifier = Modifier,
     iconSize: Dp = 20.dp,
     active: Boolean = false,
+    activeTabContainerColor: Color = Color.Unspecified,
 ) {
+    val showBadge = badgeCount > 0
+    val clearance = if (showBadge) {
+        resolveShellTabBadgeClearance(currentEffectiveFontScale())
+    } else {
+        null
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -1776,16 +2014,23 @@ internal fun ShellBadgedTabIcon(
             imageVector = destination.icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier
+                .then(
+                    if (clearance != null) {
+                        Modifier.padding(top = clearance.top, end = clearance.end)
+                    } else {
+                        Modifier
+                    },
+                )
+                .size(iconSize),
         )
-        if (badgeCount > 0) {
+        if (showBadge) {
             ShellTabBadge(
                 count = badgeCount,
                 destination = destination,
                 active = active,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-5).dp),
+                activeTabContainerColor = activeTabContainerColor,
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
     }
@@ -1958,7 +2203,7 @@ private fun DecoratedChromeSurface(
         if (applySurfaceTreatment) {
             Modifier
                 .then(if (surfaceStyle.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = cs.primary,
                     colorScheme = cs,
@@ -1981,8 +2226,17 @@ private fun DecoratedChromeSurface(
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
-        content = content,
-    )
+    ) {
+        FrostedBackdropScope(
+            active = surfaceStyle.usesShaderBackdrop &&
+                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = 0.95f,
+            content = content,
+        )
+    }
 }
 
 /**
@@ -2272,6 +2526,7 @@ internal interface AdaptiveShellRailScope : ColumnScope {
         selected: Boolean,
         minHeight: Dp = itemHeight,
         applyMinHeight: Boolean = true,
+        destination: NavDestination? = null,
     ): Modifier
 }
 
@@ -2370,6 +2625,7 @@ private fun resolveRailScrollContentPadding(
 internal fun DecoratedScrollableShellRail(
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     railModifier: Modifier = Modifier,
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
@@ -2393,6 +2649,7 @@ internal fun DecoratedScrollableShellRail(
     baseHeaderHeight: Dp = 0.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2402,7 +2659,7 @@ internal fun DecoratedScrollableShellRail(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = border,
         tonalElevation = tonalElevation,
@@ -2427,6 +2684,7 @@ internal fun DecoratedScrollableShellRail(
             baseHeaderHeight = baseHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2630,6 +2888,7 @@ internal fun ScrollableShellRail(
                             selected: Boolean,
                             minHeight: Dp,
                             applyMinHeight: Boolean,
+                            destination: NavDestination?,
                         ): Modifier {
                             val bringIntoViewRequester = remember { BringIntoViewRequester() }
                             val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
@@ -2640,6 +2899,7 @@ internal fun ScrollableShellRail(
                             }
                             return this
                                 .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                 .bringIntoViewRequester(bringIntoViewRequester)
                                 .onFocusChanged { focusState ->
                                     if (focusState.hasFocus) {
@@ -2685,6 +2945,9 @@ internal fun AdaptiveM3NavigationRail(
     itemCount: Int = NavDestination.ALL_ITEMS.size,
     baseItemHeight: Dp = 68.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+    baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+    extraFixedHeight: Dp = 4.dp,
     overflowFadeColor: Color = containerColor,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
@@ -2740,9 +3003,11 @@ internal fun AdaptiveM3NavigationRail(
                 availableHeight = availableHeight,
                 itemCount = itemCount,
                 baseItemHeight = baseItemHeight,
+                baseHeaderHeight = baseHeaderHeight,
                 baseGap = baseGap,
                 primaryItemMinHeight = primaryItemMinHeight,
-                extraFixedHeight = 4.dp,
+                minHeaderHeight = minHeaderHeight,
+                extraFixedHeight = extraFixedHeight,
             )
             val isOverflowing = fitMetrics.requiresScroll || showTopOverflow || showBottomOverflow
             val overflowClearance = if (showTopOverflow || showBottomOverflow) {
@@ -2783,6 +3048,7 @@ internal fun AdaptiveM3NavigationRail(
                         selected: Boolean,
                         minHeight: Dp,
                         applyMinHeight: Boolean,
+                        destination: NavDestination?,
                     ): Modifier {
                         val bringIntoViewRequester = remember { BringIntoViewRequester() }
                         val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
@@ -2793,6 +3059,7 @@ internal fun AdaptiveM3NavigationRail(
                         }
                         return this
                             .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                            .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                             .bringIntoViewRequester(bringIntoViewRequester)
                             .onFocusChanged { focusState ->
                                 if (focusState.hasFocus) {
@@ -2842,6 +3109,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     icon: @Composable () -> Unit,
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    destination: NavDestination? = null,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -2859,7 +3127,11 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             colors = colors,
             interactionSource = interactionSource,
             playInteractionSound = false,
-            modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
+            modifier = modifier.railItemModifier(
+                selected = selected,
+                applyMinHeight = false,
+                destination = destination,
+            ),
         )
     } else {
         val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
@@ -2870,9 +3142,13 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             color = if (selected) indicatorColor else Color.Transparent,
             contentColor = resolvedContentColor,
             modifier = modifier
-                .railItemModifier(selected = selected, minHeight = itemHeight)
+                .railItemModifier(
+                    selected = selected,
+                    minHeight = itemHeight,
+                    destination = destination,
+                )
                 .heightIn(min = itemHeight)
-                .widthIn(min = 56.dp, max = 108.dp)
+                .widthIn(min = 56.dp)
                 .padding(horizontal = 4.dp),
         ) {
             Row(
@@ -2896,24 +3172,19 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
 internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
 
 /**
- * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
- * state.isCompactHeight`) where the top header bar is omitted and global header actions
- * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
- *
- * When [topContent] is provided, it renders centered above the overflow trigger inside a single
- * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
- * rail width while keeping the `48.dp` overflow touch target intact.
+ * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
+ * (Balance, Notifications, Theme & Layout, My Profile, Log Out) plus the logout confirmation dialog
+ * whenever a shell omits its top header bar (either merged into a start rail or collapsed into a
+ * compact bottom bar).
  */
 @Composable
-internal fun ShellCompactRailHeaderSection(
+internal fun ShellCompactHeaderOverflowMenu(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
-    headerTestTag: String = "shell_compact_rail_header",
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
-    leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    topContent: (@Composable ColumnScope.() -> Unit)? = null,
-    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    iconTint: Color = LocalContentColor.current,
+    triggerMinSize: Dp = 48.dp,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -2923,30 +3194,34 @@ internal fun ShellCompactRailHeaderSection(
     } else {
         stringResource(R.string.shell_notification_center_notifications)
     }
-    val railHeaderActions = listOf(
+    val headerActions = listOf(
         OverflowMenuAction(
             label = state.balance,
             icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = notificationsLabel,
             icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
@@ -2954,60 +3229,19 @@ internal fun ShellCompactRailHeaderSection(
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
+            playInteractionSound = false,
         ),
     )
 
-    if (topContent != null) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
-        ) {
-            topContent()
-            if (leadingContent != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    leadingContent()
-                    ThemedOverflowActionMenu(
-                        actions = railHeaderActions,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        triggerTestTag = triggerTestTag,
-                        menuTestTag = menuTestTag,
-                    )
-                }
-            } else {
-                ThemedOverflowActionMenu(
-                    actions = railHeaderActions,
-                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                    triggerTestTag = triggerTestTag,
-                    menuTestTag = menuTestTag,
-                )
-            }
-        }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            leadingContent?.invoke(this)
-            ThemedOverflowActionMenu(
-                actions = railHeaderActions,
-                contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                triggerTestTag = triggerTestTag,
-                menuTestTag = menuTestTag,
-            )
-        }
-    }
+    ThemedOverflowActionMenu(
+        actions = headerActions,
+        modifier = modifier,
+        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+        iconTint = iconTint,
+        triggerTestTag = triggerTestTag,
+        menuTestTag = menuTestTag,
+        triggerMinSize = triggerMinSize,
+    )
 
     if (showLogoutConfirm) {
         ConfirmDestructiveDialog(
@@ -3025,8 +3259,79 @@ internal fun ShellCompactRailHeaderSection(
 }
 
 /**
+ * Shared rail-header action section for viewports where the top header bar is omitted and global
+ * header actions (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start
+ * rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
+ */
+@Composable
+internal fun ShellCompactRailHeaderSection(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    headerTestTag: String = "shell_compact_rail_header",
+    triggerTestTag: String = "shell_rail_header_actions_button",
+    menuTestTag: String = "shell_rail_header_actions_menu",
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+) {
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ShellCompactHeaderOverflowMenu(
+                        state = state,
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ShellCompactHeaderOverflowMenu(
+                    state = state,
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ShellCompactHeaderOverflowMenu(
+                state = state,
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
+    }
+}
+
+/**
  * Preserves [ErrorRecoveryBanner] at the top of the shell body whenever the top bar is omitted
- * because header actions were merged into the start rail.
+ * (whether header actions were merged into the start rail or collapsed into the compact bottom
+ * bar).
  */
 @Composable
 internal fun ShellCompactMergedHeaderContent(
@@ -3391,6 +3696,7 @@ internal fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    playInteractionSound = false,
                 ),
             )
         }
@@ -3401,6 +3707,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3409,6 +3716,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3417,6 +3725,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3426,6 +3735,7 @@ internal fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    playInteractionSound = false,
                 ),
             )
         }

@@ -23,6 +23,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
@@ -35,6 +36,15 @@ import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberImeVisible
+
+/**
+ * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
+ * dialog card does not fall through to the backdrop dismiss scrim, without creating a focusable
+ * D-pad or keyboard stop.
+ */
+fun Modifier.consumeModalSurfaceTaps(): Modifier = pointerInput(Unit) {
+    detectTapGestures { /* consume taps inside modal surface */ }
+}
 
 /**
  * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,
@@ -127,13 +137,14 @@ fun AccessibleModalOverlayHost(
                 )
 
                 val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                val overlayView = LocalView.current
                 Box(
                     modifier = modifier
                         .fillMaxSize()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = overlayView) == true) {
                                 true
                             } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()

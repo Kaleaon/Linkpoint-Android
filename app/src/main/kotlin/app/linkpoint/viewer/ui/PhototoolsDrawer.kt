@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,9 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,7 +56,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.Sky
-import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
@@ -73,13 +68,8 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
-import app.linkpoint.core.scene.LiveSplitWipeAvailability
-import app.linkpoint.core.scene.PhotoLookFilter
-import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
-import app.linkpoint.core.scene.StudioLightState
-import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -96,7 +86,9 @@ import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -109,6 +101,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -116,12 +110,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.world.AntiAliasingMode
-import app.linkpoint.viewer.world.CameraPassthroughLens
-import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -130,7 +120,6 @@ import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
-import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
@@ -306,8 +295,12 @@ fun PhototoolsDrawer(
     onRecenterCameraPassthrough: () -> Unit = {},
     onToggleLiveLightMatch: () -> Unit = {},
     onResetArCoreAnchor: () -> Unit = {},
+    onOpenPoser: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
+    val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -437,11 +430,130 @@ fun PhototoolsDrawer(
             )
         },
         scrollableBody = false,
+        compactHeightScrollAdaptive = true,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 64.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        footer = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("phototools_pinned_capture_bar"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                if (captureMode != PhototoolsCaptureMode.VIDEO) {
+                    PhototoolsFreezeFrameAndHideHudRow(
+                        freezeFrameEnabled = freezeFrameEnabled,
+                        videoRecordingState = videoRecordingState,
+                        videoRecordingStateFlow = videoRecordingStateFlow,
+                        onToggleFreezeFrame = onToggleFreezeFrame,
+                        onHideHud = onHideHud,
+                    )
+                }
+                ThemedHudChip(
+                    label =
+                    if (stagedAvatarCount > 0) {
+                        stringResource(
+                            R.string.phototools_action_stage_avatars_count,
+                            stagedAvatarCount,
+                        )
+                    } else {
+                        stringResource(R.string.phototools_action_stage_avatars)
+                    },
+                    icon = LinkpointIcons.Avatar.NearbyGroup,
+                    checked = stagedAvatarCount > 0,
+                    accent = cs.secondary,
+                    onClick = onOpenPoser,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_stage_avatars"),
+                )
+                when (captureMode) {
+                    PhototoolsCaptureMode.PHOTO -> {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
+                        ) {
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
+                                ),
+                                icon = Icons.Filled.CameraAlt,
+                                active = true,
+                                onClick = { if (!capturing) onCapture2d() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_capture_2d"),
+                            )
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) {
+                                        R.string.phototools_action_stitching
+                                    } else {
+                                        R.string.phototools_action_360_pano
+                                    },
+                                ),
+                                icon = Icons.Filled.PanoramaPhotosphere,
+                                active = true,
+                                accent = cs.tertiary,
+                                onClick = { if (!capturing) onCapture360() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_capture_360"),
+                            )
+                            ThemedHudChip(
+                                label =
+                                stringResource(
+                                    if (capturing) {
+                                        R.string.snapshot_preview_capturing
+                                    } else {
+                                        R.string.phototools_action_upload_sl
+                                    },
+                                ),
+                                icon = Icons.Filled.CloudUpload,
+                                onClick = { if (!capturing) onUploadSnapshotToSl() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_upload_sl"),
+                            )
+                        }
+                    }
+
+                    PhototoolsCaptureMode.LENS -> {
+                        ThemedHudChip(
+                            label = stringResource(R.string.phototools_lens_capture),
+                            icon = Icons.Filled.DocumentScanner,
+                            active = true,
+                            accent = cs.primary,
+                            enabled = !capturing,
+                            onClick = { if (!capturing) onOpenVisualLens() },
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_lens_capture"),
+                        )
+                    }
+
+                    PhototoolsCaptureMode.VIDEO -> {
+                        PhototoolsVideoCaptureBarRow(
+                            videoRecordingSupported = videoRecordingSupported,
+                            videoRecordingState = videoRecordingState,
+                            videoRecordingStateFlow = videoRecordingStateFlow,
+                            onStartVideoRecording = onStartVideoRecording,
+                            onStopVideoRecording = onStopVideoRecording,
+                            onArmReplayBuffer = onArmReplayBuffer,
+                            onDisarmReplayBuffer = onDisarmReplayBuffer,
+                            onSaveReplayClip = onSaveReplayClip,
+                            onHideHud = onHideHud,
+                        )
+                    }
+                }
+            }
+        },
         modifier = modifier.testTag("phototools_drawer"),
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val tabEntries = availableTabs.mapIndexed { idx, tab ->
             val tabLabel = when (tab) {
                 PhototoolsTab.CAPTURE -> stringResource(R.string.world_phototools_tab_capture)
@@ -469,8 +581,15 @@ fun PhototoolsDrawer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(tabScrollState)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(tabScrollState)
+                    },
+                )
                 .testTag("phototools_tab_body"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -573,665 +692,6 @@ fun PhototoolsDrawer(
             }
             Spacer(Modifier.height(4.dp))
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("phototools_pinned_capture_bar"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedHorizontalDivider()
-            if (captureMode != PhototoolsCaptureMode.VIDEO) {
-                PhototoolsFreezeFrameAndHideHudRow(
-                    freezeFrameEnabled = freezeFrameEnabled,
-                    videoRecordingState = videoRecordingState,
-                    videoRecordingStateFlow = videoRecordingStateFlow,
-                    onToggleFreezeFrame = onToggleFreezeFrame,
-                    onHideHud = onHideHud,
-                )
-            }
-            when (captureMode) {
-                PhototoolsCaptureMode.PHOTO -> {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) R.string.phototools_action_saving else R.string.phototools_action_2d_photo,
-                            ),
-                            icon = Icons.Filled.CameraAlt,
-                            active = true,
-                            onClick = { if (!capturing) onCapture2d() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_2d"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.phototools_action_stitching
-                                } else {
-                                    R.string.phototools_action_360_pano
-                                },
-                            ),
-                            icon = Icons.Filled.PanoramaPhotosphere,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { if (!capturing) onCapture360() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_capture_360"),
-                        )
-                        ThemedHudChip(
-                            label =
-                            stringResource(
-                                if (capturing) {
-                                    R.string.snapshot_preview_capturing
-                                } else {
-                                    R.string.phototools_action_upload_sl
-                                },
-                            ),
-                            icon = Icons.Filled.CloudUpload,
-                            onClick = { if (!capturing) onUploadSnapshotToSl() },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_upload_sl"),
-                        )
-                    }
-                }
-
-                PhototoolsCaptureMode.LENS -> {
-                    ThemedHudChip(
-                        label = stringResource(R.string.phototools_lens_capture),
-                        icon = Icons.Filled.DocumentScanner,
-                        active = true,
-                        accent = cs.primary,
-                        enabled = !capturing,
-                        onClick = { if (!capturing) onOpenVisualLens() },
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("phototools_lens_capture"),
-                    )
-                }
-
-                PhototoolsCaptureMode.VIDEO -> {
-                    PhototoolsVideoCaptureBarRow(
-                        videoRecordingSupported = videoRecordingSupported,
-                        videoRecordingState = videoRecordingState,
-                        videoRecordingStateFlow = videoRecordingStateFlow,
-                        onStartVideoRecording = onStartVideoRecording,
-                        onStopVideoRecording = onStopVideoRecording,
-                        onArmReplayBuffer = onArmReplayBuffer,
-                        onDisarmReplayBuffer = onDisarmReplayBuffer,
-                        onSaveReplayClip = onSaveReplayClip,
-                        onHideHud = onHideHud,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhototoolsLookTabContent(
-    host: ViewerHost,
-    controlCap: GraphicsControlCapabilities,
-    backendCapability: PhototoolsBackendCapability,
-    offscreenPostEnabled: Boolean,
-    liveSplitAvailability: LiveSplitWipeAvailability,
-    lookPresetName: String,
-    onLookPresetNameChange: (String) -> Unit,
-    studioLightThermalCapActive: Boolean,
-    liveDofFocusDistanceMeters: Float?,
-    liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
-    cameraPassthroughState: CameraPassthroughState,
-    cameraPassthroughNotice: String?,
-    onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
-    onToggleCameraPassthroughLens: () -> Unit,
-    onRecenterCameraPassthrough: () -> Unit,
-    onToggleLiveLightMatch: () -> Unit,
-    onResetArCoreAnchor: () -> Unit,
-) {
-    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
-    val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
-    val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val backendCap = controlCap.backend
-    val cs = MaterialTheme.colorScheme
-    val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(
-                title = stringResource(R.string.world_phototools_cinematic_look_studio),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
-        }
-        PhototoolsLookCompareBarHost(
-            host = host,
-            backendCapability = backendCapability,
-            liveSplitAvailability = liveSplitAvailability,
-            currentFilterLabel = currentFilterLabel,
-        )
-    }
-    if (!offscreenPostEnabled) {
-        val disabledReason =
-            when (backendCapability.mode) {
-                PhototoolsCapabilityMode.BATTERY_SAVER -> {
-                    stringResource(R.string.phototools_offscreen_disabled_battery_saver)
-                }
-
-                PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
-                    stringResource(R.string.phototools_offscreen_disabled_thermal)
-                }
-
-                else -> {
-                    stringResource(R.string.phototools_offscreen_disabled_es2)
-                }
-            }
-        Text(
-            text = disabledReason,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("phototools_offscreen_disabled_note"),
-        )
-    }
-    Column(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .alpha(if (offscreenPostEnabled) 1f else 0.55f),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            for (filter in PhotoLookFilter.entries) {
-                ThemedChip(
-                    selected = cinematicLook.lookFilter == filter,
-                    enabled = offscreenPostEnabled,
-                    onClick = { host.updateCinematicLook(cinematicLook.copy(lookFilter = filter)) },
-                    label = { Text(stringResource(filter.labelRes())) },
-                    modifier = Modifier.testTag("phototools_look_${filter.name.lowercase()}"),
-                )
-            }
-        }
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            for (tm in ToneMapperCurve.entries) {
-                ThemedChip(
-                    selected = cinematicLook.toneMapper == tm,
-                    enabled = offscreenPostEnabled,
-                    onClick = { host.updateCinematicLook(cinematicLook.copy(toneMapper = tm)) },
-                    label = { Text(stringResource(R.string.world_phototools_tone, stringResource(tm.labelRes()))) },
-                    modifier = Modifier.testTag("phototools_tone_${tm.name.lowercase()}"),
-                )
-            }
-        }
-        val evUnitTemplate = stringResource(R.string.world_phototools_unit_ev)
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_exposure_label),
-            value = cinematicLook.exposureEv,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(exposureEv = it)) },
-            valueRange = -2.0f..2.0f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> LocaleFormatters.formatSignedDecimal(v, decimals = 2, template = evUnitTemplate) },
-            sliderModifier = Modifier.testTag("phototools_exposure"),
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_contrast_label),
-            value = cinematicLook.contrast,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(contrast = it)) },
-            valueRange = 0.5f..1.6f,
-            enabled = offscreenPostEnabled,
-            unit = SliderValueUnit.MULTIPLIER,
-            sliderModifier = Modifier.testTag("phototools_contrast"),
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_saturation_label),
-            value = cinematicLook.saturation,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(saturation = it)) },
-            valueRange = 0f..1.8f,
-            enabled = offscreenPostEnabled,
-            unit = SliderValueUnit.MULTIPLIER,
-            sliderModifier = Modifier.testTag("phototools_saturation"),
-        )
-        Text(
-            text = stringResource(R.string.world_phototools_white_balance),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_temperature),
-            value = cinematicLook.temperature,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(temperature = it)) },
-            valueRange = -1f..1f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> formatSignedPercent(v) },
-            sliderModifier = Modifier.testTag("phototools_temperature"),
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_tint),
-            value = cinematicLook.tint,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(tint = it)) },
-            valueRange = -1f..1f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> formatSignedPercent(v) },
-            sliderModifier = Modifier.testTag("phototools_tint"),
-        )
-        Text(
-            text = stringResource(R.string.world_phototools_three_way_color_grading),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_shadows),
-            value = cinematicLook.shadowsBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(shadowsBalance = it)) },
-            valueRange = -1f..1f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> formatSignedPercent(v) },
-            sliderModifier = Modifier.testTag("phototools_shadows"),
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_midtones),
-            value = cinematicLook.midtonesBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(midtonesBalance = it)) },
-            valueRange = -1f..1f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> formatSignedPercent(v) },
-            sliderModifier = Modifier.testTag("phototools_midtones"),
-        )
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_highlights),
-            value = cinematicLook.highlightsBalance,
-            onValueChange = { host.updateCinematicLook(cinematicLook.copy(highlightsBalance = it)) },
-            valueRange = -1f..1f,
-            enabled = offscreenPostEnabled,
-            valueFormatter = { v -> formatSignedPercent(v) },
-            sliderModifier = Modifier.testTag("phototools_highlights"),
-        )
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_phototools_dof_bokeh_title),
-            summary = stringResource(R.string.phototools_dof_summary),
-            checked = cinematicLook.dofEnabled,
-            enabled = offscreenPostEnabled,
-            onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(dofEnabled = it)) },
-            modifier = Modifier.testTag("phototools_dof_switch"),
-        )
-        if (cinematicLook.dofEnabled) {
-            PhototoolsDofControls(
-                cinematicLook = cinematicLook,
-                liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
-                liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
-                enabled = offscreenPostEnabled,
-                onUpdateLook = { host.updateCinematicLook(it) },
-            )
-        }
-        PhototoolsLensVignetteControls(cinematicLook, offscreenPostEnabled, host::updateCinematicLook)
-    }
-    ThemedHorizontalDivider()
-    Text(
-        text = stringResource(R.string.world_phototools_saved_looks),
-        style = MaterialTheme.typography.labelMedium,
-        color = cs.onSurfaceVariant,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedTextField(
-            value = lookPresetName,
-            onValueChange = { onLookPresetNameChange(it.take(SavedLookPreset.MAX_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_phototools_look_name)) },
-            singleLine = true,
-            modifier =
-            Modifier
-                .weight(1f)
-                .worldTextInputFocus(host.worldInput)
-                .testTag("phototools_look_name_input"),
-        )
-        ThemedButton(
-            onClick = {
-                host.saveCurrentLookPreset(lookPresetName)
-                onLookPresetNameChange("")
-            },
-            enabled = lookPresetName.isNotBlank(),
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_save_look_button"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.world_phototools_save_look))
-        }
-    }
-    for (preset in savedLookPresets) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            ThemedHudChip(
-                label = preset.name,
-                selected = cinematicLook == preset.settings,
-                onClick = { host.applySavedLookPreset(preset) },
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .testTag("phototools_saved_look_${preset.id}"),
-            )
-            ThemedEntityIconButton(
-                actionLabel = stringResource(R.string.world_phototools_delete_look),
-                entityName = preset.name,
-                icon = LinkpointIcons.Action.Trash,
-                iconSize = 18.dp,
-                onClick = { host.deleteSavedLookPreset(preset.id) },
-                modifier = Modifier.testTag("phototools_delete_look_${preset.id}"),
-            )
-        }
-    }
-    ThemedHorizontalDivider()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("phototools_studio_portrait_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedSectionTitle(stringResource(R.string.world_phototools_studio_portrait_backdrop))
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_phototools_isolate_self_title),
-            summary = stringResource(R.string.world_phototools_isolate_self_summary),
-            checked = cinematicLook.isolateSelfOnly,
-            onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(isolateSelfOnly = it)) },
-            modifier = Modifier.testTag("phototools_isolate_self"),
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            for (backdrop in StudioBackdropMode.entries) {
-                ThemedChip(
-                    selected = cinematicLook.studioBackdrop == backdrop,
-                    onClick = {
-                        if (onSelectStudioBackdrop != null) {
-                            onSelectStudioBackdrop(backdrop)
-                        } else {
-                            host.updateCinematicLook(
-                                CameraPassthroughPolicy.resolveBackdropSelection(
-                                    current = cinematicLook,
-                                    backdrop = backdrop,
-                                    hasExplicitObjectIsolation = host.renderDebugFilter.value.isolatedLocalId != null,
-                                ),
-                            )
-                        }
-                    },
-                    label = { Text(stringResource(backdrop.labelRes())) },
-                    modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
-                )
-            }
-        }
-        if (cameraPassthroughState.active) {
-            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                val lensLabelRes = if (cameraPassthroughState.lens == CameraPassthroughLens.FRONT) {
-                    R.string.world_phototools_passthrough_switch_camera_front
-                } else {
-                    R.string.world_phototools_passthrough_switch_camera_rear
-                }
-                ThemedHudChip(
-                    label = stringResource(lensLabelRes),
-                    onClick = onToggleCameraPassthroughLens,
-                    modifier = Modifier.testTag("phototools_passthrough_switch_camera"),
-                )
-                if (cameraPassthroughState.isArCoreActive) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_phototools_arcore_reset_anchor),
-                        onClick = onResetArCoreAnchor,
-                        modifier = Modifier.testTag("phototools_arcore_reset_anchor"),
-                    )
-                } else {
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_phototools_passthrough_recenter),
-                        onClick = onRecenterCameraPassthrough,
-                        modifier = Modifier.testTag("phototools_passthrough_recenter"),
-                    )
-                }
-            }
-            if (cameraPassthroughState.isArCoreActive) {
-                ThemedSwitchRow(
-                    title = stringResource(R.string.world_phototools_arcore_live_light_match),
-                    summary = stringResource(R.string.world_phototools_arcore_live_light_match_summary),
-                    checked = cameraPassthroughState.liveLightMatchEnabled,
-                    onCheckedChange = { onToggleLiveLightMatch() },
-                    modifier = Modifier.testTag("phototools_arcore_live_light_match"),
-                )
-            }
-            Text(
-                text = stringResource(
-                    if (cameraPassthroughState.isArCoreActive) {
-                        R.string.world_phototools_arcore_hint
-                    } else {
-                        R.string.world_phototools_passthrough_hint
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("phototools_passthrough_hint"),
-            )
-        }
-        if (!cameraPassthroughNotice.isNullOrBlank()) {
-            Text(
-                text = cameraPassthroughNotice,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.error,
-                modifier = Modifier.testTag("phototools_passthrough_notice"),
-            )
-        }
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_phototools_studio_light_title),
-            summary = stringResource(R.string.world_phototools_studio_light_summary),
-            checked = cinematicLook.studioLight.enabled,
-            onCheckedChange = {
-                host.updateCinematicLook(
-                    cinematicLook.copy(
-                        studioLight = cinematicLook.studioLight.copy(enabled = it),
-                    ),
-                )
-            },
-            modifier = Modifier.testTag("phototools_studio_light"),
-        )
-        if (cinematicLook.studioLight.enabled) {
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                for (placement in StudioLightPlacement.entries) {
-                    ThemedChip(
-                        selected = cinematicLook.studioLight.placement == placement,
-                        onClick = {
-                            host.updateCinematicLook(
-                                cinematicLook.copy(
-                                    studioLight = cinematicLook.studioLight.copy(
-                                        placement = placement,
-                                    ),
-                                ),
-                            )
-                        },
-                        label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
-                        modifier = Modifier.testTag(
-                            "phototools_studio_light_${placement.name.lowercase()}",
-                        ),
-                    )
-                }
-            }
-            val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
-            ThemedLabeledSlider(
-                label = stringResource(R.string.world_phototools_studio_light_intensity),
-                value = cinematicLook.studioLight.intensityCandela,
-                onValueChange = {
-                    host.updateCinematicLook(
-                        cinematicLook.copy(
-                            studioLight = cinematicLook.studioLight.copy(
-                                intensityCandela = it,
-                            ),
-                        ),
-                    )
-                },
-                valueRange = 0f..240f,
-                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
-                sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
-            )
-            if (
-                shouldShowStudioLightThermalCapNotice(
-                    studioLightEnabled = cinematicLook.studioLight.enabled,
-                    thermalCapActive = studioLightThermalCapActive,
-                )
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.world_phototools_studio_light_thermal_cap,
-                        StudioLightState.THERMAL_CAP_CANDELA.toInt(),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag(
-                        "phototools_studio_light_thermal_cap",
-                    ),
-                )
-            }
-            val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
-            ThemedLabeledSlider(
-                label = stringResource(
-                    R.string.world_phototools_studio_light_color_temperature,
-                ),
-                value = cinematicLook.studioLight.colorTemperatureKelvin,
-                onValueChange = {
-                    host.updateCinematicLook(
-                        cinematicLook.copy(
-                            studioLight = cinematicLook.studioLight.copy(
-                                colorTemperatureKelvin = it,
-                            ),
-                        ),
-                    )
-                },
-                valueRange = 2200f..7500f,
-                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
-                sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
-            )
-        }
-    }
-    ThemedHorizontalDivider()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedSectionTitle(stringResource(R.string.world_phototools_quality_overrides))
-        controlCap.ssaoBadgeKey?.let { badgeKey ->
-            BackendCapabilityBadge(badgeKey.localizedLabel())
-        }
-    }
-    controlCap.phototoolsQualityNoteKey?.let { noteKey ->
-        Text(
-            text = stringResource(
-                when (noteKey) {
-                    PhototoolsQualityNoteKey.GLES -> R.string.world_phototools_quality_gles_note
-                    PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
-                    PhototoolsQualityNoteKey.THERMAL_THROTTLING -> R.string.world_phototools_quality_thermal_note
-                    PhototoolsQualityNoteKey.CONSTRAINED_TIER -> R.string.settings_graphics_phototools_quality_constrained_note
-                },
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("phototools_quality_overrides_note"),
-        )
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (controlCap.filamentQualityEnabled) 1f else 0.55f),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = stringResource(R.string.world_phototools_quality_aa_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
-            for (mode in AntiAliasingMode.entries) {
-                ThemedChip(
-                    selected = effectiveAaMode == mode,
-                    enabled = controlCap.isAntiAliasingModeEnabled(mode),
-                    onClick = { host.setAntiAliasingMode(mode) },
-                    label = { Text(stringResource(mode.shortLabelRes)) },
-                    modifier = Modifier.testTag("phototools_aa_${mode.key}"),
-                )
-            }
-        }
-        Text(
-            text = stringResource(R.string.world_phototools_quality_ssao_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
-            for (quality in SsaoQuality.entries) {
-                ThemedChip(
-                    selected = effectiveSsao == quality,
-                    enabled = controlCap.ssaoEnabled,
-                    onClick = { host.setSsaoQuality(quality) },
-                    label = { Text(stringResource(quality.shortLabelRes)) },
-                    modifier = Modifier.testTag("phototools_ssao_${quality.key}"),
-                )
-            }
-        }
-        ThemedSwitchRow(
-            title = stringResource(R.string.world_phototools_quality_ssr_title),
-            summary = stringResource(
-                when (controlCap.ssrSummaryKey(ssrEnabled, dynamicSkyIbl)) {
-                    SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
-
-                    SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
-
-                    SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
-
-                    SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
-
-                    SsrSummaryKey.NEEDS_IBL -> R.string.world_phototools_quality_ssr_summary
-
-                    SsrSummaryKey.ENABLED,
-                    SsrSummaryKey.DISABLED,
-                    -> R.string.world_phototools_quality_ssr_summary
-                },
-            ),
-            checked = controlCap.effectiveSsrChecked(ssrEnabled, dynamicSkyIbl),
-            enabled = controlCap.isSsrEnabled(dynamicSkyIbl),
-            onCheckedChange = { host.setSsrEnabled(it) },
-            modifier = Modifier.testTag("phototools_ssr_switch"),
-        )
     }
 }
 
@@ -1530,7 +990,7 @@ private fun PhototoolsVideoSettingsSection(
         val blockReason = activeVideoState.lastBlockReason
         if (blockReason != null) {
             Text(
-                text = blockReason.statusMessage,
+                text = stringResource(blockReason.labelRes()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
                 modifier = Modifier
@@ -2157,7 +1617,7 @@ internal suspend fun runPhototools2dSnapshot(
 }
 
 /** Localized chip label for a studio light placement preset. */
-private fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int = when (placement) {
+internal fun studioLightPlacementLabelRes(placement: StudioLightPlacement): Int = when (placement) {
     StudioLightPlacement.KEY -> R.string.world_phototools_studio_light_placement_key
     StudioLightPlacement.FILL -> R.string.world_phototools_studio_light_placement_fill
     StudioLightPlacement.FRONT -> R.string.world_phototools_studio_light_placement_front
@@ -2171,7 +1631,7 @@ private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
 }
 
 @Composable
-private fun PhototoolsDofControls(
+internal fun PhototoolsDofControls(
     cinematicLook: CinematicLookSettings,
     liveDofFocusDistanceMeters: Float?,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
@@ -2197,86 +1657,46 @@ private fun PhototoolsDofControls(
                 .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
     }
 
+    val dofModeOptions = DofFocusMode.entries.map { mode ->
+        ThemedSegmentedOption(
+            value = mode,
+            label = stringResource(dofFocusModeLabelRes(mode)),
+            enabled = enabled,
+            testTag = "phototools_dof_mode_${mode.name.lowercase()}",
+        )
+    }
+    ThemedSegmentedSelector(
+        options = dofModeOptions,
+        selectedValue = cinematicLook.dofFocusMode,
+        onSelect = { mode ->
+            val next = when (mode) {
+                DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
+
+                DofFocusMode.LOCKED -> cinematicLook.copy(
+                    dofFocusMode = DofFocusMode.LOCKED,
+                    dofFocusDistanceMeters = resolvedDisplayDistance,
+                )
+
+                DofFocusMode.MANUAL -> cinematicLook.copy(
+                    dofFocusMode = DofFocusMode.MANUAL,
+                    dofFocusDistanceMeters = resolvedDisplayDistance,
+                )
+            }
+            onUpdateLook(next)
+        },
+        role = Role.RadioButton,
+        fillMaxWidth = true,
+        scrollable = false,
+        compact = true,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "phototools_dof_mode_selector",
+    )
+
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val isFrostedDofSurface = (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED) &&
         glassEnabled &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.segShape,
-        containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("phototools_dof_mode_selector"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (mode in DofFocusMode.entries) {
-                val selected = cinematicLook.dofFocusMode == mode
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.segShape,
-                    containerColor = when {
-                        selected -> look.segActiveContainer
-                        isFrostedDofSurface -> Color.Transparent
-                        else -> look.segInactiveContainer
-                    },
-                    useDefaultBorder = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(look.segShape)
-                        .audioSelectable(
-                            selected = selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = {
-                                val next = when (mode) {
-                                    DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
-
-                                    DofFocusMode.LOCKED -> cinematicLook.copy(
-                                        dofFocusMode = DofFocusMode.LOCKED,
-                                        dofFocusDistanceMeters = resolvedDisplayDistance,
-                                    )
-
-                                    DofFocusMode.MANUAL -> cinematicLook.copy(
-                                        dofFocusMode = DofFocusMode.MANUAL,
-                                        dofFocusDistanceMeters = resolvedDisplayDistance,
-                                    )
-                                }
-                                onUpdateLook(next)
-                            },
-                        )
-                        .testTag("phototools_dof_mode_${mode.name.lowercase()}"),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                    ) {
-                        Text(
-                            text = stringResource(dofFocusModeLabelRes(mode)),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) look.segActiveContent else look.segInactiveContent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     val isLocked = cinematicLook.dofFocusMode == DofFocusMode.LOCKED
     val statusLabelRes = when (cinematicLook.dofFocusMode) {
@@ -2710,7 +2130,7 @@ internal fun CustomSnapshotDimensionsRow(
 }
 
 @Composable
-private fun PhototoolsLensVignetteControls(
+internal fun PhototoolsLensVignetteControls(
     cinematicLook: CinematicLookSettings,
     offscreenPostEnabled: Boolean,
     onUpdateCinematicLook: (CinematicLookSettings) -> Unit,

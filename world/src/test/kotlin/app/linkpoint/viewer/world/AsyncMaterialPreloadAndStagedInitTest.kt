@@ -37,7 +37,24 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun sampleMatSource(name: String): String = """
@@ -55,9 +72,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 19 core and 12 optional materials without overlap`() {
+    fun `material catalog partitions 19 core and 17 optional materials without overlap`() {
         assertEquals(19, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(12, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(17, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertEquals(
@@ -82,7 +99,12 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
@@ -496,12 +518,12 @@ class AsyncMaterialPreloadAndStagedInitTest {
         // WorldRenderer defers stereo RefractionPass instances until stereo preview is active.
         assertTrue(
             "WorldRenderer must declare nullable stereo refraction passes",
-            worldRenderer.contains("private var refractionPassLeft: RefractionPass? = null") &&
-                worldRenderer.contains("private var refractionPassRight: RefractionPass? = null"),
+            worldRenderer.contains("internal var refractionPassLeft: RefractionPass? = null") &&
+                worldRenderer.contains("internal var refractionPassRight: RefractionPass? = null"),
         )
         assertTrue(
             "WorldRenderer must lazily create stereo refraction passes in ensureStereoRefractionPasses()",
-            worldRenderer.contains("private fun ensureStereoRefractionPasses()"),
+            worldRenderer.contains("internal fun ensureStereoRefractionPasses()"),
         )
 
         // GlesWorldRenderer compiles only core shaders in ensureGlInitialized().

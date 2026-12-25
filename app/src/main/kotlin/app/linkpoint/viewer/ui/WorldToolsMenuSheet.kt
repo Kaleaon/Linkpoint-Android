@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -120,7 +119,7 @@ private fun WorldToolGridChip(
     val cs = MaterialTheme.colorScheme
     val containerColor = if (selected) cs.primaryContainer else null
     val contentColor = if (selected) cs.onPrimaryContainer else null
-    val borderColor = if (selected) cs.primary.copy(alpha = 0.55f) else null
+    val borderColor = if (selected) cs.primary else null
     ThemedCard(
         onClick = onClick,
         containerColor = containerColor,
@@ -165,7 +164,7 @@ private fun WorldToolSafetyPill(
     val cs = MaterialTheme.colorScheme
     val containerColor = if (isDestructive) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isDestructive) cs.onErrorContainer else cs.onSecondaryContainer
-    val borderColor = if (isDestructive) cs.error.copy(alpha = 0.5f) else cs.secondary.copy(alpha = 0.4f)
+    val borderColor = if (isDestructive) cs.error else cs.secondary
     ThemedClickableSurface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -300,6 +299,7 @@ internal fun WorldToolsMenuSheetContent(
     onCaptureSnapshot: () -> Unit = {},
     onOpenCameraPresets: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onDropSpatialPin: () -> Unit = {},
     onToggleMiniMap: () -> Unit,
     onToggleQuickTouch: () -> Unit,
     onTogglePictureInPicture: () -> Unit,
@@ -476,6 +476,16 @@ internal fun WorldToolsMenuSheetContent(
                     selected = miniMapVisible,
                     onClick = onToggleMiniMap,
                     modifier = Modifier.testTag("world_minimap_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.spatial_pin_drop_chip),
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    selected = false,
+                    onClick = {
+                        onHapticChipTap()
+                        onDropSpatialPin()
+                    },
+                    modifier = Modifier.testTag("world_tools_drop_pin_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_quick_touch),

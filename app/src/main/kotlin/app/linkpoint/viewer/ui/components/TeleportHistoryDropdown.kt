@@ -53,6 +53,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 
 internal fun formatRecentTeleportAge(
@@ -125,12 +127,24 @@ fun SearchableTeleportHistoryDropdown(
                 label = "teleportHistoryChevron",
             )
             val expandedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            val collapsedSurfaceColor = cs.hudOverlaySurface(look)
             ThemedClickableSurface(
                 onClick = { setExpanded(!isExpanded) },
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
-                color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
+                color = if (isExpanded) expandedColors.container else collapsedSurfaceColor,
                 contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant),
+                border = look.borderStroke(
+                    color = if (isExpanded) {
+                        cs.hudOverlayBorderColor(
+                            look = look,
+                            baseColor = cs.primary,
+                            surfaceBackground = expandedColors.container,
+                        )
+                    } else {
+                        cs.outlineVariant
+                    },
+                ),
                 modifier = run {
                     val triggerCd = if (isExpanded) {
                         stringResource(R.string.world_teleport_history_collapse_cd)

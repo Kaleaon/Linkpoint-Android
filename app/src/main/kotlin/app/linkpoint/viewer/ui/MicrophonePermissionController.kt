@@ -66,8 +66,6 @@ internal enum class RuntimePermissionAction {
     SHOW_SETTINGS_RECOVERY,
 }
 
-internal typealias MicrophonePermissionAction = RuntimePermissionAction
-
 private data class PendingPermissionRequest(
     val onGranted: () -> Unit,
     val onDenied: () -> Unit,
@@ -154,32 +152,6 @@ internal fun isRuntimePermissionPermanentlyDenied(
     alreadyRequested = alreadyRequested,
     shouldShowRationale = shouldShowRationale,
 ) == RuntimePermissionAction.SHOW_SETTINGS_RECOVERY
-
-/**
- * Backward-compatible alias for [resolveRuntimePermissionAction].
- */
-internal fun resolveMicrophonePermissionAction(
-    isGranted: Boolean,
-    alreadyRequested: Boolean,
-    shouldShowRationale: Boolean,
-): MicrophonePermissionAction = resolveRuntimePermissionAction(
-    isGranted = isGranted,
-    alreadyRequested = alreadyRequested,
-    shouldShowRationale = shouldShowRationale,
-)
-
-/**
- * Backward-compatible alias for [isRuntimePermissionPermanentlyDenied].
- */
-internal fun isMicrophonePermissionPermanentlyDenied(
-    isGranted: Boolean,
-    alreadyRequested: Boolean,
-    shouldShowRationale: Boolean,
-): Boolean = isRuntimePermissionPermanentlyDenied(
-    isGranted = isGranted,
-    alreadyRequested = alreadyRequested,
-    shouldShowRationale = shouldShowRationale,
-)
 
 internal fun hasRuntimePermission(
     context: Context,
@@ -549,18 +521,5 @@ internal fun RuntimePermissionRecoveryDialog(
             }
         },
         modifier = Modifier.testTag(config.dialogTag),
-    )
-}
-
-@Composable
-internal fun MicrophonePermissionRecoveryDialog(
-    reason: MicrophonePermissionReason,
-    onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    RuntimePermissionRecoveryDialog(
-        config = microphoneRecoveryConfig(reason),
-        onOpenSettings = onOpenSettings,
-        onDismiss = onDismiss,
     )
 }

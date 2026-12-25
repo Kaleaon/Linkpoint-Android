@@ -1,3 +1,0 @@
-world|foldable_tabletop_600dp|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp|sibling_overlap|tag='chat_chrome_more_button' <-> tag='transcript_jump_to_bottom_pill'
-world|foldable_tabletop_600dp|sibling_overlap|tag='chat_message_row_actions_3' <-> tag='transcript_jump_to_bottom_pill'
