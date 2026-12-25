@@ -4758,4 +4758,211 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
         assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
     }
+
+    private val onContainerCopyCallStartRegex = Regex(
+        """\bon(?:Primary|Secondary|Tertiary|Error)Container\.copy\s*\(""",
+    )
+    private val alphaParamStartRegex = Regex("""\balpha\s*=\s*""")
+    private val floatNumericLiteralRegex = Regex("""(?<![A-Za-z0-9_.])([0-9]+(?:\.[0-9]+)?)[fF]?\b""")
+
+    private fun extractBalancedParenContent(text: String, openParenIndex: Int): String? {
+        if (openParenIndex < 0 || openParenIndex >= text.length || text[openParenIndex] != '(') {
+            return null
+        }
+        var depth = 0
+        for (i in openParenIndex until text.length) {
+            when (text[i]) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth == 0) {
+                        return text.substring(openParenIndex + 1, i)
+                    }
+                }
+            }
+        }
+        return text.substring(openParenIndex + 1)
+    }
+
+    private fun hasLowAlphaOnContainerCopy(line: String): Boolean {
+        for (match in onContainerCopyCallStartRegex.findAll(line)) {
+            val openParenIdx = match.range.last
+            val args = extractBalancedParenContent(line, openParenIdx) ?: continue
+            val alphaMatch = alphaParamStartRegex.find(args)
+            val alphaExpr = if (alphaMatch != null) {
+                args.substring(alphaMatch.range.last + 1)
+            } else {
+                args
+            }
+            val hasLowLiteral = floatNumericLiteralRegex.findAll(alphaExpr).any { numMatch ->
+                val value = numMatch.groupValues[1].toFloatOrNull()
+                value != null && value < 1.0f
+            }
+            if (hasLowLiteral) return true
+        }
+        return false
+    }
+
+    private fun findThemedButtonOnContainerLowAlphaTextViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var idx = 0
+        while (idx < lines.size) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                idx++
+                continue
+            }
+            val buttonMatch = themedButtonCallRegex.find(lines[idx])
+            if (buttonMatch == null) {
+                idx++
+                continue
+            }
+
+            // Walk past the balanced (...) argument list of ThemedButton(...)
+            var parenDepth = 0
+            var sawOpenParen = false
+            var lineIdx = idx
+            var col = buttonMatch.range.first
+            var closedParenLine = -1
+            var closedParenCol = -1
+            parenLoop@ while (lineIdx < lines.size) {
+                val cur = lines[lineIdx]
+                while (col < cur.length) {
+                    val ch = cur[col]
+                    if (ch == '(') {
+                        parenDepth++
+                        sawOpenParen = true
+                    } else if (ch == ')') {
+                        parenDepth--
+                        if (sawOpenParen && parenDepth == 0) {
+                            closedParenLine = lineIdx
+                            closedParenCol = col
+                            break@parenLoop
+                        }
+                    }
+                    col++
+                }
+                lineIdx++
+                col = 0
+            }
+
+            if (closedParenLine < 0) {
+                idx++
+                continue
+            }
+
+            // Check inside the trailing content lambda { ... } if present
+            var braceLine = closedParenLine
+            var braceCol = closedParenCol + 1
+            var foundLambdaStart = false
+            lambdaSearch@ while (braceLine < lines.size && braceLine <= closedParenLine + 2) {
+                val cur = lines[braceLine]
+                while (braceCol < cur.length) {
+                    val ch = cur[braceCol]
+                    if (ch == '{') {
+                        foundLambdaStart = true
+                        break@lambdaSearch
+                    } else if (!ch.isWhitespace()) {
+                        break@lambdaSearch
+                    }
+                    braceCol++
+                }
+                braceLine++
+                braceCol = 0
+            }
+
+            if (foundLambdaStart) {
+                var braceDepth = 0
+                var scanLine = braceLine
+                var scanCol = braceCol
+                var lambdaEndLine = braceLine
+                braceLoop@ while (scanLine < lines.size) {
+                    val cur = lines[scanLine]
+                    while (scanCol < cur.length) {
+                        val ch = cur[scanCol]
+                        if (ch == '{') {
+                            braceDepth++
+                        } else if (ch == '}') {
+                            braceDepth--
+                            if (braceDepth == 0) {
+                                lambdaEndLine = scanLine
+                                break@braceLoop
+                            }
+                        }
+                        scanCol++
+                    }
+                    scanLine++
+                    scanCol = 0
+                }
+                for (bodyIdx in braceLine..lambdaEndLine.coerceAtMost(lines.lastIndex)) {
+                    val bodyLine = lines[bodyIdx]
+                    val bodyTrimmed = bodyLine.trim()
+                    if (bodyTrimmed.startsWith("//") || bodyTrimmed.startsWith("*")) continue
+                    if (hasLowAlphaOnContainerCopy(bodyLine)) {
+                        violations += "$relPath:${bodyIdx + 1}: raw < 1.0f alpha override on on*Container inside ThemedButton ($bodyTrimmed)"
+                    }
+                }
+                idx = lambdaEndLine + 1
+            } else {
+                idx = closedParenLine + 1
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noThemedButtonAppliesLowAlphaOverrideToOnContainerText() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val lines = readSourceLines(file)
+            violations += findThemedButtonOnContainerLowAlphaTextViolations(relPath, lines)
+        }
+        assertTrue(
+            "Found raw < 1.0f alpha override on on*Container text inside ThemedButton under viewer/ui/. " +
+                "Let ThemedButton inherit calibrated container contrast from ThemedSurface (and disabled " +
+                "dimming from ThemedControlStateTokens) instead:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themedButtonOnContainerLowAlphaTextGuardrailFlagsRawOpacityOverrides() {
+        val sampleLines = listOf(
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Retry\", color = cs.onErrorContainer.copy(alpha = if (canMutate) 1f else 0.5f))",
+            "}",
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Undo\", color = cs.onSecondaryContainer.copy(alpha = 0.8f))",
+            "}",
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Allow\", color = cs.onPrimaryContainer.copy(alpha = 0.75f))",
+            "}",
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Deny\", color = cs.onTertiaryContainer.copy(alpha = 0.65f))",
+            "}",
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Full\", color = cs.onErrorContainer.copy(alpha = 1f))",
+            "}",
+            "ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {",
+            "    Text(\"Inherited\")",
+            "}",
+            "val decorativeStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)",
+        )
+        val violations = findThemedButtonOnContainerLowAlphaTextViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected lines 2, 5, 8, and 11 inside ThemedButton to be flagged, got: $violations",
+            listOf(
+                "SampleScreen.kt:2: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Retry\", color = cs.onErrorContainer.copy(alpha = if (canMutate) 1f else 0.5f)))",
+                "SampleScreen.kt:5: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Undo\", color = cs.onSecondaryContainer.copy(alpha = 0.8f)))",
+                "SampleScreen.kt:8: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Allow\", color = cs.onPrimaryContainer.copy(alpha = 0.75f)))",
+                "SampleScreen.kt:11: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Deny\", color = cs.onTertiaryContainer.copy(alpha = 0.65f)))",
+            ),
+            violations,
+        )
+    }
 }
