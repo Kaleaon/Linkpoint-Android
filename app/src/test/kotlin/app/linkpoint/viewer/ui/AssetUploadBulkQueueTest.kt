@@ -1055,7 +1055,6 @@ class AssetUploadBulkQueueTest {
         }.exceptionOrNull()
         assertTrue(failure is ArithmeticException)
     }
-=======
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
@@ -1267,5 +1266,31 @@ class AssetUploadBulkQueueTest {
         } finally {
             scope.cancel()
         }
+
+    @Test
+    fun localReceiptFailureDoesNotReclassifyPaidUploadAsRetryable() = runTest {
+        val items = listOf(sampleItem(id = 1), sampleItem(id = 2))
+        val quotes = items.associate { it.id to sampleQuote(it.assetName) }
+        val status = mutableListOf<Pair<Int, BulkUploadItemStatus>>()
+        val attempts = AtomicInteger()
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = quotes,
+            requestFreshQuote = { error("No expiration") },
+            maxConcurrency = 2,
+            confirmUpload = { quote, _ ->
+                val _ = attempts.incrementAndGet()
+                AssetUploadResult(UUID.randomUUID(), UUID.randomUUID(), quote.folderId, quote.uploadPrice)
+            },
+            onItemUpdated = { id, state, _, _, _ -> val _ = status.add(id to state) },
+            onItemUploaded = { item, _ ->
+                if (item.id == 1) throw IllegalStateException("Local receipt failed")
+            },
+        )
+        assertEquals(2, attempts.get())
+        assertEquals(listOf(1, 2), result.succeededItemIds)
+        assertTrue(result.failedItemErrors.isEmpty())
+        assertTrue(status.contains(1 to BulkUploadItemStatus.UPLOADED))
+        assertFalse(status.any { it.second == BulkUploadItemStatus.FAILED })
     }
 }
