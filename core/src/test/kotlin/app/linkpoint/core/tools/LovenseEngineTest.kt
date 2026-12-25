@@ -15,12 +15,15 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -862,15 +865,19 @@ class LovenseEngineTest {
 
     @Test
     fun typedLovenseErrorsArePopulatedAcrossApiAndEngineFailurePaths(): Unit = runBlocking {
-        val effects = CopyOnWriteArrayList<LovenseEffect>()
+        val replySignal = CompletableDeferred<LovenseEffect.ReplyOnChannel>()
         var nextAction: () -> HttpResponse = { HttpResponse(200, """{"code":200,"type":"ok"}""".toByteArray()) }
         val http = FakeLovenseHttp { nextAction() }
-        val scope = testScope()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
         try {
             val engine = LovenseEngine(
                 client = LovenseStandardApiClient(http),
                 scope = scope,
-                onEffect = { effects += it },
+                onEffect = { effect ->
+                    if (effect is LovenseEffect.ReplyOnChannel && effect.channel == 777) {
+                        replySignal.complete(effect)
+                    }
+                },
             )
 
             // 1. Disabled engine returns LovenseError.Disabled without network traffic.
@@ -922,13 +929,7 @@ class LovenseEngineTest {
                 rawMessage = "@lovense GetToys channel=777",
             )
             assertTrue(handled)
-            val reply = (1..40).firstNotNullOfOrNull {
-                effects.filterIsInstance<LovenseEffect.ReplyOnChannel>().lastOrNull { it.channel == 777 }
-                    ?: run {
-                        delay(25)
-                        null
-                    }
-            }
+            val reply = withTimeoutOrNull(1_000) { replySignal.await() }
             assertNotNull("Expected LSL channel reply on channel 777", reply)
             val replyJson = Json.parseToJsonElement(reply!!.message).jsonObject
             assertEquals("error", replyJson["status"]?.jsonPrimitive?.contentOrNull)
