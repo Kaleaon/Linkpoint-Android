@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">%1$dm fa</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d mancia</item>
+        <item quantity="many">%1$d mance</item>
         <item quantity="other">%1$d mance</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Avvia un set per tracciare qui le mance in arrivo.</string>
@@ -1059,12 +1060,14 @@
     <string name="world_action_drop_desc">Lascia sul terreno nel mondo</string>
     <string name="world_action_error_request_failed">Richiesta non riuscita</string>
     <string name="world_action_inspect_attachments">Ispeziona allegati</string>
+    <string name="world_action_inspect_picked_attachment">Ispeziona allegato</string>
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
     <string name="world_action_owner_fallback">Proprietario</string>
     <string name="world_action_render_override_always_render">Renderizza sempre</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Azioni residente</string>
     <string name="world_action_resident_blocked">Residente bloccato</string>
     <string name="world_action_resident_unblocked">Residente sbloccato</string>
     <string name="world_action_scan_sign">Scansiona cartello</string>
@@ -1893,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densità (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Attrito</string>
     <string name="world_build_studio_features_physics_gravity">Moltiplicatore gravità</string>
+    <string name="world_build_studio_features_physics_material">Materiale fisico</string>
+    <string name="world_build_studio_features_physics_material_current">Materiale attuale: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vetro</string>
+    <string name="world_build_studio_features_physics_material_metal">Metallo</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastica</string>
+    <string name="world_build_studio_features_physics_material_rubber">Gomma</string>
+    <string name="world_build_studio_features_physics_material_stone">Pietra</string>
+    <string name="world_build_studio_features_physics_material_updated">Materiale fisico aggiornato</string>
+    <string name="world_build_studio_features_physics_material_wood">Legno</string>
     <string name="world_build_studio_features_physics_restitution">Restituzione</string>
     <string name="world_build_studio_features_physics_shape">Tipo forma fisica</string>
     <string name="world_build_studio_features_physics_shape_convex">Involucro convesso</string>
@@ -4291,8 +4304,10 @@
     <string name="world_radial_pie_cancel">ANNULLA</string>
     <string name="world_radial_pie_cancel_cd">Annulla azioni per %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Chiudi menu radiale</string>
+    <string name="world_radial_pie_inspect_attachment">Ispeziona allegato</string>
     <string name="world_radial_pie_menu_cd">Azioni oggetto per %1$s</string>
     <string name="world_radial_pie_more_actions">Altre azioni</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">ISPEZIONA</string>
     <string name="world_radial_pie_slice_mute">SILENZIA</string>
     <string name="world_radial_pie_slice_pay">PAGA</string>
