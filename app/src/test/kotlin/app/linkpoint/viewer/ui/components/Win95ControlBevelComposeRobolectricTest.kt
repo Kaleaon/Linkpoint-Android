@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -781,7 +783,7 @@ class Win95ControlBevelComposeRobolectricTest {
     @Test
     fun themedLinearProgressIndicatorRendersWin95SegmentedBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
-        var progressValue by mutableStateOf(0.4f)
+        var progressValue by mutableFloatStateOf(0.4f)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -908,7 +910,7 @@ class Win95ControlBevelComposeRobolectricTest {
     fun themedLinearProgressIndicatorRendersCleanlyInRtlForWin95AndWinampThemes() {
         var activePackKey by mutableStateOf("win95")
         var activePaletteKey by mutableStateOf("win95_classic")
-        var progressValue by mutableStateOf(0.35f)
+        var progressValue by mutableFloatStateOf(0.35f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -964,7 +966,7 @@ class Win95ControlBevelComposeRobolectricTest {
     @Test
     fun themedCircularProgressIndicatorRendersWin95CircularBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
-        var progressValue by mutableStateOf(0.5f)
+        var progressValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -2089,5 +2091,147 @@ class Win95ControlBevelComposeRobolectricTest {
         activePackKey = "default"
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(RETRO_TEXT_FIELD_WELL_TAG, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun resolveWin95NativeBevelUsesEnabledLookTokensAndFallsBackToWin95Pack() {
+        val palette = Palettes.byKey("win95_classic")
+
+        val win95Pack = LayoutPacks.WIN95
+        val win95Look = LookResolver.resolve(
+            win95Pack,
+            buildLinkpointColorScheme(palette, win95Pack),
+            buildLinkpointExtraColors(palette, win95Pack),
+        )
+        val resolvedWin95 = resolveWin95NativeBevel(win95Look)
+        assertTrue("WIN95 resolved bevel must be enabled", resolvedWin95.enabled)
+        assertEquals("WIN95 resolved bevel thickness must be 2dp", 2.dp, resolvedWin95.thickness)
+        assertTrue("WIN95 resolved bevel must use doubleBevel", resolvedWin95.doubleBevel)
+
+        val customTokens = RetroControlBevelTokens(
+            enabled = true,
+            thickness = 3.dp,
+            doubleBevel = false,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
+        val customLook = win95Look.copy(retroControlBevel = customTokens)
+        assertEquals(
+            "Enabled custom retroControlBevel must be returned directly",
+            customTokens,
+            resolveWin95NativeBevel(customLook),
+        )
+
+        val nonRetroPack = LayoutPacks.byKey("liquid_glass")
+        val nonRetroLook = LookResolver.resolve(
+            nonRetroPack,
+            buildLinkpointColorScheme(palette, nonRetroPack),
+            buildLinkpointExtraColors(palette, nonRetroPack),
+        )
+        assertFalse("liquid_glass must have retroControlBevel disabled", nonRetroLook.retroControlBevel.enabled)
+        val fallbackTokens = resolveWin95NativeBevel(nonRetroLook)
+        assertEquals(
+            "Disabled retroControlBevel must fall back to canonical LayoutPacks.WIN95 tokens",
+            LookResolver.retroControlBevelFor(LayoutPacks.WIN95),
+            fallbackTokens,
+        )
+    }
+
+    @Test
+    fun win95NativeSwitchCheckboxAndSliderConsumeRetroControlBevelTokensAcrossStates() {
+        var checked by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+        var sliderValue by mutableFloatStateOf(0.5f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    SkinSwitchIndicator(checked = checked, enabled = enabled)
+                    SkinCheckboxIndicator(checked = checked, enabled = enabled)
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth().testTag("win95_native_slider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Switch unchecked + enabled: raised 2dp double bevel
+        val switchUncheckedBevels = composeRule.onNodeWithTag("skin_switch_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("WIN95 switch must apply exactly one Bevel3DFrameElement", 1, switchUncheckedBevels.size)
+        assertFalse("Unchecked WIN95 switch bevel must be raised", switchUncheckedBevels.single().sunken)
+        assertEquals("WIN95 switch bevel thickness must be 2dp", 2.dp, switchUncheckedBevels.single().strokeWidth)
+        assertTrue("WIN95 switch must use doubleBevel", switchUncheckedBevels.single().doubleBevel)
+
+        // Checkbox unchecked + enabled: 18dp sunken 2dp single bevel
+        val checkboxNode = composeRule.onNodeWithTag("skin_checkbox_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val checkboxBounds = checkboxNode.getUnclippedBoundsInRoot()
+        assertEquals("WIN95 checkbox width must be 18dp", 18.dp, checkboxBounds.width)
+        assertEquals("WIN95 checkbox height must be 18dp", 18.dp, checkboxBounds.height)
+        val checkboxBevels = checkboxNode.fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("WIN95 checkbox must apply exactly one Bevel3DFrameElement", 1, checkboxBevels.size)
+        assertTrue("WIN95 checkbox bevel must be sunken", checkboxBevels.single().sunken)
+        assertEquals("WIN95 checkbox bevel thickness must be 2dp", 2.dp, checkboxBevels.single().strokeWidth)
+        assertFalse("WIN95 18dp checkbox must keep single bevel so 13dp checkmark stays clear", checkboxBevels.single().doubleBevel)
+
+        // Slider enabled
+        val _ = composeRule.onNodeWithTag("win95_native_slider")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+
+        // Checked + enabled: switch bevel inverts to sunken while keeping 2dp double bevel
+        checked = true
+        composeRule.waitForIdle()
+        val switchCheckedBevels = composeRule.onNodeWithTag("skin_switch_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Checked WIN95 switch must apply exactly one Bevel3DFrameElement", 1, switchCheckedBevels.size)
+        assertTrue("Checked WIN95 switch bevel must invert to sunken", switchCheckedBevels.single().sunken)
+        assertEquals("Checked WIN95 switch bevel thickness must be 2dp", 2.dp, switchCheckedBevels.single().strokeWidth)
+        assertTrue("Checked WIN95 switch must use doubleBevel", switchCheckedBevels.single().doubleBevel)
+        val _ = composeRule.onNodeWithTag("skin_checkbox_win95", useUnmergedTree = true).assertIsDisplayed()
+
+        // Disabled state across switch, checkbox, and slider
+        enabled = false
+        composeRule.waitForIdle()
+        val switchDisabledBevels = composeRule.onNodeWithTag("skin_switch_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Disabled WIN95 switch bevel thickness must remain 2dp", 2.dp, switchDisabledBevels.single().strokeWidth)
+        val checkboxDisabledBevels = composeRule.onNodeWithTag("skin_checkbox_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Disabled WIN95 checkbox bevel thickness must remain 2dp", 2.dp, checkboxDisabledBevels.single().strokeWidth)
+        val _ = composeRule.onNodeWithTag("win95_native_slider")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 }
