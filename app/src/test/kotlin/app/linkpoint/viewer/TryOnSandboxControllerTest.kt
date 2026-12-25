@@ -660,16 +660,17 @@ class TryOnSandboxControllerTest {
         assertNotNull("KeepAndFile handoff must stay open on error", keepHandoff)
         assertEquals(error, keepHandoff!!.errorMessage)
 
+        val command = app.linkpoint.viewer.ui.InventoryUndoCommand.Rename(folderA, true, "Old", "New")
         controller.showHandoffResult(
             demoName = "Cyber Jacket Demo",
             folderIds = listOf(folderA),
             summary = UiText.DynamicString("Moved 1 folder"),
-            canUndo = true,
+            undoCommand = command,
             errorMessage = error,
         )
         val completed = controller.handoff.value as? TryOnPostSessionHandoff.ActionCompleted
         assertNotNull(completed)
-        assertTrue(completed!!.canUndo)
+        assertTrue(completed!!.undoCommand === command)
         assertEquals(error, completed.errorMessage)
     }
 }

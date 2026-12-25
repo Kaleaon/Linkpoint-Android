@@ -417,6 +417,7 @@ import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
 import app.linkpoint.viewer.ui.InventoryNavigationController
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
+import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
@@ -1687,6 +1688,32 @@ class ViewerHost(
         return pruned.activeRuleFor(groupId, nowMs)
     }
 
+    private var companionSessionManagerRef: CompanionSessionManager? = null
+
+    /**
+     * Shared per-account filter policy resolving live companion DND/mute state, cached per-account
+     * VIP friends, and grid-scoped group mutes without leaking primary account filters.
+     */
+    internal val companionAlertFilterPolicy = CompanionAlertFilterPolicy(
+        sessionProvider = { accountScope -> companionSessionManagerRef?.sessionFor(accountScope) },
+        vipFriendIdsLoader = { accountScope ->
+            val profile = companionSessionManagerRef?.profileFor(accountScope)
+            if (profile != null) {
+                prefs.loadVipFriendIds(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+            } else {
+                emptySet()
+            }
+        },
+        gridScopeForAccount = { accountScope ->
+            companionSessionManagerRef?.profileFor(accountScope)?.gridKey?.let { prefs.resolveGridScope(it) }
+        },
+        primaryGridScopeProvider = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        primaryIsGroupMuted = { groupId, nowMs -> isGroupMuted(groupId, nowMs) },
+        groupMuteRulesLoader = { gridScope, nowMs ->
+            prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+        },
+    )
+
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
     val studioLocalAssetStore: StudioLocalAssetStore = ViewerHostLocalTextureController.createStudioLocalAssetStore(
         filesDir = app.filesDir,
@@ -2224,6 +2251,7 @@ class ViewerHost(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         allowWhenBubbleOnly: Boolean = false,
+        accountScope: String? = null,
     ) {
         dispatchUiSound(
             effect = effect,
@@ -2233,6 +2261,7 @@ class ViewerHost(
             channel = channel,
             cooldownBucket = cooldownBucket,
             allowWhenBubbleOnly = allowWhenBubbleOnly,
+            accountScope = accountScope,
             play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
                 uiSounds.play(
                     effect = resolvedEffect,
@@ -2268,6 +2297,7 @@ class ViewerHost(
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
         allowWhenBubbleOnly: Boolean = false,
+        accountScope: String? = null,
         play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
         if (!allowWhenBubbleOnly && !appInForeground.value) {
@@ -2277,13 +2307,23 @@ class ViewerHost(
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
         }
+        val effectiveDoNotDisturb = if (accountScope != null) {
+            companionAlertFilterPolicy.isDoNotDisturb(accountScope)
+        } else {
+            session.doNotDisturb.value
+        }
+        val effectiveMutedIds = if (accountScope != null) {
+            companionAlertFilterPolicy.mutedIds(accountScope)
+        } else {
+            session.mutedIds.value
+        }
         if (uiSoundPolicy.canPlay(
                 effect = effect,
                 settings = audioSettings.value,
-                doNotDisturb = session.doNotDisturb.value,
+                doNotDisturb = effectiveDoNotDisturb,
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
-                mutedIds = session.mutedIds.value,
+                mutedIds = effectiveMutedIds,
                 cooldownBucket = cooldownBucket,
             )
         ) {
@@ -2352,6 +2392,8 @@ class ViewerHost(
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         isDoNotDisturb = { session.doNotDisturb.value },
         mutedIdsProvider = { session.mutedIds.value },
+        isDoNotDisturbForAccount = { companionAlertFilterPolicy.isDoNotDisturb(it) },
+        mutedIdsForAccount = { companionAlertFilterPolicy.mutedIds(it) },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         isHeadsetConnected = {
             AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)
@@ -2418,6 +2460,19 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
         isVipFriend = { it in vipFriendIds.value },
+        playCompanionSound = { accountScope, effect, senderId, respectDoNotDisturb, bypassSystemDnd, channel, cooldownBucket ->
+            playUiSound(
+                effect = effect,
+                senderId = senderId,
+                respectDoNotDisturb = respectDoNotDisturb,
+                bypassSystemDnd = bypassSystemDnd,
+                channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
+                allowWhenBubbleOnly = true,
+                accountScope = accountScope,
+            )
+        },
+        companionFilterPolicy = companionAlertFilterPolicy,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -3218,7 +3273,7 @@ class ViewerHost(
     val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
 
     /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
-    val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
+    internal val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
 
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
@@ -4193,6 +4248,7 @@ class ViewerHost(
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
         notifyVipFriendIm = notifyVipFriendIm,
         isVipFriend = { it in vipFriendIds.value },
+        companionFilterPolicy = companionAlertFilterPolicy,
     )
 
     /** Syncs Android OS Do Not Disturb state to Second Life Busy presence when opted in. */
@@ -4309,7 +4365,12 @@ class ViewerHost(
                 endpointPolicy = gridPolicy,
                 networkMonitor = networkMonitor,
                 monotonicClock = SystemClock::elapsedRealtime,
-                isGroupMuted = { isGroupMuted(it) },
+                isGroupMuted = { groupId ->
+                    companionAlertFilterPolicy.isGroupMutedForGrid(
+                        gridScope = prefs.resolveGridScope(grid.key),
+                        groupId = groupId,
+                    )
+                },
             )
         },
         loginAction = { grid, profile, password, mfaHash, gridPolicy ->
@@ -4333,6 +4394,7 @@ class ViewerHost(
         },
         listener = object : CompanionEventListener {
             override fun onCompanionSessionDetached(accountScope: String) {
+                companionAlertFilterPolicy.evictAccount(accountScope)
                 backgroundNotifications.clearCompanionNotifications(accountScope)
                 if (selectedCompanionAccountScope.value == accountScope) {
                     selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
@@ -4412,7 +4474,7 @@ class ViewerHost(
         },
         maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(deviceTier).maxCompanionSessions },
         deviceTierProvider = { deviceTier },
-    )
+    ).also { companionSessionManagerRef = it }
 
     /** Observable list of active or connecting headless companion alts. */
     val companionAlts: StateFlow<List<CompanionAltState>> = companionSessionManager.companionAlts
@@ -5108,9 +5170,8 @@ class ViewerHost(
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
     val softKeyHost = SoftKeyHost(
-        isInterceptBlocked = {
-            worldInput.textInputFocused || worldInput.captureListener != null
-        },
+        isInterceptBlocked = { worldInput.captureListener != null },
+        isExternalTextInputFocused = { worldInput.textInputFocused },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */
@@ -17446,6 +17507,7 @@ class ViewerHost(
         val loaded = prefs.loadVipFriendIds(activeAccountKey())
         vipFriendIds.value = loaded
         session.setVipFriendIds(loaded)
+        companionAlertFilterPolicy.invalidateVipFriends()
     }
 
     fun setVipFriend(friendId: UUID, isVip: Boolean) {
@@ -17455,6 +17517,7 @@ class ViewerHost(
         vipFriendIds.value = updated
         prefs.saveVipFriendIds(activeAccountKey(), updated)
         session.setVipFriendIds(updated)
+        companionAlertFilterPolicy.invalidateVipFriends()
     }
 
     fun toggleVipFriend(friendId: UUID) {
@@ -18285,6 +18348,7 @@ class ViewerHost(
             }
             _groupChatSilence.value = next
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
         backgroundNotifications.clearGroupChat(groupId)
         session.refreshChatUnreadState()
     }
@@ -18303,6 +18367,7 @@ class ViewerHost(
                 untilRelog = pruned.untilRelog - groupId,
             )
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(activeGridCacheKey.value))
         session.refreshChatUnreadState()
     }
 
@@ -18334,6 +18399,7 @@ class ViewerHost(
                 untilRelog = currentUntilRelog,
             )
         }
+        companionAlertFilterPolicy.invalidateGroupMuteRules(prefs.resolveGridScope(gridScope))
         session.refreshChatUnreadState()
     }
 
@@ -19097,6 +19163,7 @@ class ViewerHost(
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
         cachedFavoritesRevision.value += 1L
         lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
             chatLogStore.clear(removedScope, legacyAccountKey)
@@ -19764,18 +19831,18 @@ class ViewerHost(
     }
 
     /** Surface a reversible completion notice after filing or trashing try-on folders. */
-    fun reportTryOnHandoffResult(
+    internal fun reportTryOnHandoffResult(
         demoName: String,
         folderIds: List<UUID>,
         summary: UiText,
-        canUndo: Boolean = true,
+        undoCommand: InventoryUndoCommand?,
         errorMessage: UiText? = null,
     ) {
         tryOnSandboxController.showHandoffResult(
             demoName = demoName,
             folderIds = folderIds,
             summary = summary,
-            canUndo = canUndo,
+            undoCommand = undoCommand,
             errorMessage = errorMessage,
         )
     }

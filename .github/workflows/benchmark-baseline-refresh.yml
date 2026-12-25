@@ -437,7 +437,8 @@ jobs:
                 rm -rf "${sample_dir}"
                 if python3 tools/opensim/live.py \
                   --profile "${profile}" \
-                  --report-dir "${sample_dir}"; then
+                  --report-dir "${sample_dir}" \
+                  --strict-budgets; then
                   sample_ok=1
                   break
                 fi
