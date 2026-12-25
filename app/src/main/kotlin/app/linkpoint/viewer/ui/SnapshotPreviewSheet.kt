@@ -600,6 +600,7 @@ fun SnapshotPreviewSheet(
         modifier = modifier,
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",

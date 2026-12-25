@@ -1254,6 +1254,7 @@ fun FriendsScreen(
                         paneTitleText = friendPaneTitle,
                         sheetState = sheetState,
                         delegateHeaderFocus = true,
+                        compactHeightScrollAdaptive = false,
                         archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     ) {
                         friendDetailContent(

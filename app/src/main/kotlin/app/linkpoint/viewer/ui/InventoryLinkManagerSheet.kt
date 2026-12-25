@@ -399,6 +399,7 @@ internal fun InventoryLinkManagerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
@@ -2106,6 +2107,7 @@ internal fun LinkManagerItemPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
