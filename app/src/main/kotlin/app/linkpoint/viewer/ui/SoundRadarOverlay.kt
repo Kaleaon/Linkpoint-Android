@@ -243,11 +243,12 @@ internal fun resolveSoundRadarContrastColors(
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
 ): SoundRadarContrastColors {
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     fun resolveHalo(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     ).copy(alpha = SOUND_RADAR_HALO_ALPHA)
 
     val guideBase = colorScheme.onSurface.copy(alpha = 1f)
@@ -263,27 +264,27 @@ internal fun resolveSoundRadarContrastColors(
     val stargatePrimaryBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val stargateSecondaryBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkPerimeterBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkCardinalTickBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val cyberpunkDiagonalTickBase = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = guideHalo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val artDecoMetallic = resolveArtDecoMetallicStyle(
         metallic = extra.metallic,
@@ -297,7 +298,7 @@ internal fun resolveSoundRadarContrastColors(
         fg = tint,
         bg1 = guideHaloOverBlack,
         bg2 = guideHaloOverWhite,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val artDecoHighlightBase = if (artDecoMetallic.useGradient && artDecoMetallic.gradientStops.size >= 3) {
         artDecoMetallic.gradientStops[2]
