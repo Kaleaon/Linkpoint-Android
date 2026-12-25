@@ -28,9 +28,15 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SettingsBackupDocument
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -274,5 +280,230 @@ class AgentLanguageSettingsComposeRobolectricTest {
             host.session.logout()
             sim.close()
         }
+    }
+
+    @Test
+    fun connectedSettingsRestoreResetAndRollbackReloadLanguagePrivacyAndSyncSession() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val seedUrl = "https://sim.test/seed_lang_restore"
+        val capUrl = "https://sim.test/update_agent_language_restore"
+        val postedPayloads = Channel<Map<String, Any?>>(Channel.UNLIMITED)
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == capUrl) {
+                    val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)).asLlsdMap().orEmpty()
+                    postedPayloads.send(parsed)
+                    return HttpResponse(200, ByteArray(0))
+                }
+                return when (url) {
+                    seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("UpdateAgentLanguage" to capUrl)).toByteArray(),
+                    )
+
+                    else -> HttpResponse(200, ByteArray(0))
+                }
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val prefs = Prefs(app)
+        prefs.shareLanguageWithObjects = true
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = true),
+        )
+        val sim = MinimalUdpHandshakeSim()
+        try {
+            host.setAppLanguage("ja")
+            host.setShareLanguageWithObjects(true)
+
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 78,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = seedUrl,
+                firstName = "Restore",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            host.session.connect(login, grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
+
+            val initialPayload = withTimeout(5_000L) { postedPayloads.receive() }
+            assertEquals("ja", initialPayload["language"])
+            assertEquals(true, initialPayload["language_is_public"])
+
+            // Backup import changing only the privacy flag must reload state and sync session.
+            val privacyOnlyBackup = SettingsBackupDocument(
+                schemaVersion = 1,
+                exportedAtUtc = "2026-12-24T00:00:00Z",
+                appVersion = "test",
+                categories = mapOf(
+                    SettingsCategory.APPEARANCE_UI to mapOf(
+                        Prefs.KEY_APP_LANGUAGE_TAG to TypedPrefValue.StringVal("ja"),
+                        Prefs.KEY_SHARE_LANGUAGE_WITH_OBJECTS to TypedPrefValue.BooleanVal(false),
+                    ),
+                ),
+            )
+            val privacyImportResult = host.importSettingsBackup(
+                document = privacyOnlyBackup,
+                selectedCategories = setOf(SettingsCategory.APPEARANCE_UI),
+            )
+            assertTrue(SettingsCategory.APPEARANCE_UI in privacyImportResult.appliedCategories)
+            assertEquals("ja", host.appLanguageTag.value)
+            assertFalse(host.shareLanguageWithObjects.value)
+
+            val privacyImportPayload = withTimeout(5_000L) { postedPayloads.receive() }
+            assertEquals("ja", privacyImportPayload["language"])
+            assertEquals(false, privacyImportPayload["language_is_public"])
+
+            // Backup import changing language must also sync session with current privacy flag.
+            val languageBackup = SettingsBackupDocument(
+                schemaVersion = 1,
+                exportedAtUtc = "2026-12-24T00:00:00Z",
+                appVersion = "test",
+                categories = mapOf(
+                    SettingsCategory.APPEARANCE_UI to mapOf(
+                        Prefs.KEY_APP_LANGUAGE_TAG to TypedPrefValue.StringVal("fr"),
+                        Prefs.KEY_SHARE_LANGUAGE_WITH_OBJECTS to TypedPrefValue.BooleanVal(false),
+                    ),
+                ),
+            )
+            val languageImportResult = host.importSettingsBackup(
+                document = languageBackup,
+                selectedCategories = setOf(SettingsCategory.APPEARANCE_UI),
+            )
+            assertTrue(SettingsCategory.APPEARANCE_UI in languageImportResult.appliedCategories)
+            assertEquals("fr", host.appLanguageTag.value)
+            assertFalse(host.shareLanguageWithObjects.value)
+
+            val languageImportPayload = withTimeout(5_000L) { postedPayloads.receive() }
+            assertEquals("fr", languageImportPayload["language"])
+            assertEquals(false, languageImportPayload["language_is_public"])
+
+            // Scoped reset of APPEARANCE_UI restores default shareLanguageWithObjects=true and syncs.
+            val rollback = host.resetSettingsCategories(setOf(SettingsCategory.APPEARANCE_UI))
+            assertEquals("", host.appLanguageTag.value)
+            assertTrue(host.shareLanguageWithObjects.value)
+
+            val expectedDefaultLanguage = AppLanguages.toSecondLifeLanguageCode(
+                selectedTag = "",
+                systemLocale = AppLocaleController.resolveSystemLocale(app),
+            )
+            val resetPayload = withTimeout(5_000L) { postedPayloads.receive() }
+            assertEquals(expectedDefaultLanguage, resetPayload["language"])
+            assertEquals(true, resetPayload["language_is_public"])
+
+            // Rollback restores prior language and privacy flag and syncs session.
+            host.restoreSettingsRollback(rollback)
+            assertEquals("fr", host.appLanguageTag.value)
+            assertFalse(host.shareLanguageWithObjects.value)
+
+            val rollbackPayload = withTimeout(5_000L) { postedPayloads.receive() }
+            assertEquals("fr", rollbackPayload["language"])
+            assertEquals(false, rollbackPayload["language_is_public"])
+        } finally {
+            host.session.logout()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun disconnectedSettingsRestoreResetAndRollbackUpdatePrivacyWithoutPosting() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val recordedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)).asLlsdMap().orEmpty()
+                recordedPayloads += parsed
+                return HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val prefs = Prefs(app)
+        prefs.shareLanguageWithObjects = true
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            httpOverride = http,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            networkMonitorOverride = BasicNetworkMonitor(initialOnline = true),
+        )
+
+        host.setAppLanguage("ja")
+        host.setShareLanguageWithObjects(true)
+        assertTrue(host.shareLanguageWithObjects.value)
+        assertTrue(recordedPayloads.isEmpty())
+
+        val backup = SettingsBackupDocument(
+            schemaVersion = 1,
+            exportedAtUtc = "2026-12-24T00:00:00Z",
+            appVersion = "test",
+            categories = mapOf(
+                SettingsCategory.APPEARANCE_UI to mapOf(
+                    Prefs.KEY_APP_LANGUAGE_TAG to TypedPrefValue.StringVal("de"),
+                    Prefs.KEY_SHARE_LANGUAGE_WITH_OBJECTS to TypedPrefValue.BooleanVal(false),
+                ),
+            ),
+        )
+        val importResult = host.importSettingsBackup(
+            document = backup,
+            selectedCategories = setOf(SettingsCategory.APPEARANCE_UI),
+        )
+        assertTrue(SettingsCategory.APPEARANCE_UI in importResult.appliedCategories)
+        assertEquals("de", host.appLanguageTag.value)
+        assertFalse(host.shareLanguageWithObjects.value)
+        assertTrue(recordedPayloads.isEmpty())
+
+        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.APPEARANCE_UI))
+        assertEquals("", host.appLanguageTag.value)
+        assertTrue(host.shareLanguageWithObjects.value)
+        assertTrue(recordedPayloads.isEmpty())
+
+        host.restoreSettingsRollback(rollback)
+        assertEquals("de", host.appLanguageTag.value)
+        assertFalse(host.shareLanguageWithObjects.value)
+        assertTrue(recordedPayloads.isEmpty())
     }
 }

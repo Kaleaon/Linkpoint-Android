@@ -428,6 +428,7 @@
     <string name="core_notice_save_shape_failed">Could not save shape.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Some old outfit links could not be removed.</string>
     <string name="core_notice_stand_up_before_flying">Stand up before flying</string>
+    <string name="core_notice_stand_up_before_moving">Stand up before moving</string>
     <string name="core_notice_system_folder_cannot_empty">Cannot empty system folder %1$s.</string>
     <string name="core_notice_system_folder_protected">System folder %1$s cannot be modified.</string>
     <string name="core_notice_teleport_failed">Teleport failed</string>

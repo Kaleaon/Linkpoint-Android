@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,10 +56,13 @@ class OfflineBuildStudioViewportRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val attachedSurfaces = ArrayList<SurfaceView>()
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) = Unit
+        override fun attach(surfaceView: SurfaceView) {
+            val _ = attachedSurfaces.add(surfaceView)
+        }
 
         override fun setPaused(paused: Boolean) = Unit
 
@@ -334,6 +338,11 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(1, createdRenderers.size)
         assertEquals(FilamentBackendApi.VULKAN, createdRenderers[0].first)
         assertFalse(createdRenderers[0].second.destroyCount > 0)
+        assertTrue(
+            "Initial Build Studio renderer must attach to a SurfaceView",
+            createdRenderers[0].second.attachedSurfaces.isNotEmpty(),
+        )
+        val firstSurface = createdRenderers[0].second.attachedSurfaces.last()
 
         composeRule.runOnUiThread {
             apiPreference = FilamentGraphicsApi.OPENGL_ES
@@ -343,6 +352,16 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(2, createdRenderers.size)
         assertEquals(1, createdRenderers[0].second.destroyCount)
         assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
+        assertTrue(
+            "Recreated Build Studio renderer must attach to a SurfaceView",
+            createdRenderers[1].second.attachedSurfaces.isNotEmpty(),
+        )
+        val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
+        assertNotSame(
+            "Toggling filamentApiPreference must attach recreated renderer to a distinct SurfaceView",
+            firstSurface,
+            secondSurface,
+        )
 
         composeRule.runOnUiThread {
             requestedBackend = RenderEngineBackend.OPENGL_ES
