@@ -1894,9 +1894,44 @@ class ViewerSession(
     /** Live simulator and UDP circuit telemetry, throttled to at most 1 Hz to protect 3D frame pacing. */
     val simTelemetry: StateFlow<SimTelemetry> = _simTelemetry
 
+    private val simTelemetryLock = Any()
     @Volatile internal var lastSimTelemetryEmitAtMs: Long = 0L
 
-    internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean = mediaVoiceHandler.onSimStats(stats, nowMs)
+    internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean = synchronized(simTelemetryLock) {
+        mediaVoiceHandler.onSimStats(stats, nowMs)
+    }
+
+    internal fun clearSimTelemetry() {
+        synchronized(simTelemetryLock) {
+            lastSimTelemetryEmitAtMs = 0L
+            _simTelemetry.value = SimTelemetry()
+        }
+    }
+
+    /** Change the root simulator and reset its stats atomically with respect to SimStats delivery. */
+    internal fun replaceCircuitAndResetTelemetry(replacement: Circuit?) {
+        synchronized(simTelemetryLock) {
+            circuit = replacement
+            clearSimTelemetry()
+        }
+    }
+
+    internal fun clearCircuitAndTelemetryIfCurrent(expected: Circuit) {
+        synchronized(simTelemetryLock) {
+            if (circuit === expected) replaceCircuitAndResetTelemetry(null)
+        }
+    }
+
+    /** Only SimStats needs this fence; all other packets retain their existing dispatch behavior. */
+    internal fun dispatchRootCircuitMessage(source: Circuit, rx: Received) {
+        if (rx.id == Msg.SimStats) {
+            synchronized(simTelemetryLock) {
+                if (circuit === source) onMessage(rx)
+            }
+        } else {
+            onMessage(rx)
+        }
+    }
 
     internal val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -4389,7 +4424,14 @@ class ViewerSession(
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload)
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
+        quote = quote,
+        payload = payload,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
+    )
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,

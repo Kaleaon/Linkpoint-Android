@@ -1158,10 +1158,7 @@ internal class ViewerSessionTeleportHandler(
             activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
                 ?: promoted?.regionSizeY
                 ?: RegionInfo.DEFAULT_SIZE_METERS
-            circuit = fresh
-            // SimStats and its throttle belong to the previous simulator, not the new region.
-            lastSimTelemetryEmitAtMs = 0L
-            _simTelemetry.value = SimTelemetry()
+            replaceCircuitAndResetTelemetry(fresh)
             currentCircuitCode = code
             lastRebindStartedAt = 0L
             seedCapabilityConsumed = false
@@ -1181,7 +1178,7 @@ internal class ViewerSessionTeleportHandler(
                             syncAgentPauseOnConnected()
                             syncSimulatorAlwaysRun()
                         }
-                        if (rx.id != Msg.SimStats || circuit === fresh) onMessage(rx)
+                        dispatchRootCircuitMessage(fresh, rx)
                     }
                 },
             )
@@ -1315,7 +1312,7 @@ internal class ViewerSessionTeleportHandler(
                         )
                     } else {
                         previous?.close(sendCloseCircuit = true)
-                        if (circuit === fresh) circuit = null
+                        clearCircuitAndTelemetryIfCurrent(fresh)
                     }
                 }
                 throw ce
@@ -1463,9 +1460,7 @@ internal class ViewerSessionTeleportHandler(
         previousSeedCapabilityConsumed: Boolean,
     ) {
         with(session) {
-            circuit = previous
-            lastSimTelemetryEmitAtMs = 0L
-            _simTelemetry.value = SimTelemetry()
+            replaceCircuitAndResetTelemetry(previous)
             lastSentAlwaysRun = previousLastSentAlwaysRun
             currentCircuitCode = previousCircuitCode
             seedCapabilityConsumed = previousSeedCapabilityConsumed
@@ -1483,7 +1478,7 @@ internal class ViewerSessionTeleportHandler(
                                 syncAgentPauseOnConnected()
                                 syncSimulatorAlwaysRun()
                             }
-                            if (rx.id != Msg.SimStats || circuit === previous) onMessage(rx)
+                            dispatchRootCircuitMessage(previous, rx)
                         }
                     },
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
