@@ -4,7 +4,9 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
 import app.linkpoint.core.model.WearableType
@@ -2054,6 +2056,64 @@ class BuildAndTaskInventoryTest {
                         it.first == Msg.RemoveTaskInventory
                 },
             )
+
+            val knownLocalId = 889L
+            val knownObjectId = UUID.randomUUID()
+            session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = knownLocalId, fullId = knownObjectId))
+            val _ = session.objectPropertiesBacking.put(
+                knownObjectId,
+                ObjectInspectInfo(objectId = knownObjectId, ownerId = sim.agent, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+            )
+            val knownItem = TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = knownObjectId,
+                assetId = UUID.randomUUID(),
+                name = "Known permissions item",
+                description = "",
+                assetType = 6,
+                invType = 6,
+                ownerId = sim.agent,
+                creatorId = sim.agent,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                baseMask = ObjectPermissionsLogic.PERM_ALL,
+                nextOwnerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+            )
+            session.putTaskInventoryState(knownObjectId, TaskInventoryLoadState.Loaded(listOf(knownItem)))
+            val requestedMask = ObjectPermissionsLogic.PERM_COPY
+
+            // Local IDs are reused. An authorized UUID cannot authorize a different local handle.
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.updateTaskInventoryItemPermissions(noModLocalId, knownObjectId, knownItem, requestedMask)
+            }
+            // Preserve every non-permission field: stale UI metadata must not be written back.
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.updateTaskInventoryItemPermissions(knownLocalId, knownObjectId, knownItem.copy(salePrice = 999), requestedMask)
+            }
+            session.putTaskInventoryState(knownObjectId, TaskInventoryLoadState.Loading)
+            val _ = assertThrows(IllegalArgumentException::class.java) {
+                session.updateTaskInventoryItemPermissions(knownLocalId, knownObjectId, knownItem, requestedMask)
+            }
+            assertTrue(sim.packets.none { it.first == Msg.UpdateTaskInventory })
+
+            session.putTaskInventoryState(knownObjectId, TaskInventoryLoadState.Loaded(listOf(knownItem)))
+            session.updateTaskInventoryItemPermissions(knownLocalId, knownObjectId, knownItem, requestedMask)
+            val updateBody = sim.awaitPacket(Msg.UpdateTaskInventory)
+            val wire = WireReader(updateBody)
+            assertEquals(sim.agent, wire.uuid())
+            assertEquals(UUID.fromString(login.sessionId), wire.uuid())
+            assertEquals(knownLocalId, wire.u32())
+            assertEquals(0, wire.u8())
+            assertEquals(knownItem.itemId, wire.uuid())
+            assertEquals(knownObjectId, wire.uuid())
+            assertEquals(sim.agent, wire.uuid())
+            assertEquals(sim.agent, wire.uuid())
+            assertEquals(Messages.NULL_UUID, wire.uuid())
+            assertEquals(knownItem.baseMask, wire.u32())
+            assertEquals(knownItem.ownerMask, wire.u32())
+            assertEquals(knownItem.groupMask, wire.u32())
+            assertEquals(knownItem.everyoneMask, wire.u32())
+            assertEquals(requestedMask, wire.u32())
+            assertEquals(1, sim.packets.count { it.first == Msg.UpdateTaskInventory })
         } finally {
             session.logout()
             scope.cancel()
