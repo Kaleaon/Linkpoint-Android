@@ -253,7 +253,10 @@ jobs:
 
             # The success-filtered discovery query may hide a newer failure or
             # active run on this same commit. Revalidate the exact candidate.
-            CANDIDATE_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${candidate_sha}&per_page=100")"
+            if ! CANDIDATE_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${candidate_sha}&per_page=100" 2>/dev/null)"; then
+              echo "Could not revalidate candidate green commit ${candidate_sha}; skipping."
+              continue
+            fi
             LATEST_CANDIDATE_RUN="$(printf '%s' "$CANDIDATE_RUNS_JSON" | jq -c --arg sha "$candidate_sha" '
               (.workflow_runs // [])
               | map(select(
