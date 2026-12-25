@@ -385,6 +385,11 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             dst = self.root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+        # Scope tests exercise first activation, independent of checked-in ratchet state.
+        (self.root / "tools/ci/device_baseline_ratchet.json").write_text(json.dumps({
+            "emulatorMacrobenchmarkFailOnNew": False,
+            "physicalMacrobenchmarkFailOnNew": False,
+        }), encoding="utf-8")
 
     def tearDown(self) -> None:
         self._tmpdir.cleanup()
@@ -1187,13 +1192,11 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         ratchet_config = json.loads(
             (REPO_ROOT / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(
-            ratchet_config,
-            {
-                "emulatorMacrobenchmarkFailOnNew": False,
-                "physicalMacrobenchmarkFailOnNew": False,
-            },
-        )
+        self.assertEqual(set(ratchet_config), {
+            "emulatorMacrobenchmarkFailOnNew",
+            "physicalMacrobenchmarkFailOnNew",
+        })
+        self.assertTrue(all(type(value) is bool for value in ratchet_config.values()))
 
         reusable = (REPO_ROOT / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
         self.assertIn('tools/ci/device_baseline_ratchet.json', reusable)

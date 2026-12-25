@@ -1771,7 +1771,9 @@ jobs:
         run: |
           set -euo pipefail
           FAIL_ON_NEW_ARGS=()
-          if python3 -c 'import json, sys; r = json.load(open("tools/ci/device_baseline_ratchet.json", encoding="utf-8")); d = json.load(open("tools/ci/macrobenchmark_baseline.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (r.get("emulatorMacrobenchmarkFailOnNew") is True or c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+          # Resolve the explicit ratchet or benchmark provenance (benchmarksSha256).
+          RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline.json emulatorMacrobenchmarkFailOnNew)"
+          if [ "$RATCHET_ENABLED" = "1" ]; then
             FAIL_ON_NEW_ARGS+=(--fail-on-new)
           fi
           python3 tools/ci/report_benchmarks.py \
