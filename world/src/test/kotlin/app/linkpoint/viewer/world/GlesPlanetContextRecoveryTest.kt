@@ -12,6 +12,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
