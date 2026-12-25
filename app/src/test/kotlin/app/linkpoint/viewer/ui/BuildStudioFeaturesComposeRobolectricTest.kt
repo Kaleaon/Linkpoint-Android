@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,7 +24,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -106,6 +110,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("features_light_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_projector_pick").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_flexible_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_physics_material_wood").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_apply").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_current_shape")
             .assertTextContains(BuildStudioFeaturesLogic.UNKNOWN_VALUE, substring = true)
@@ -148,6 +153,8 @@ class BuildStudioFeaturesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("features_light_toggle").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_projector_pick").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_flexible_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_physics_material_stone").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("features_physics_material_metal").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_shape_convex").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("features_physics_apply").assertIsNotEnabled()
     }
@@ -269,6 +276,141 @@ class BuildStudioFeaturesComposeRobolectricTest {
         nearClipNode.performTextReplacement("0.5")
         composeRule.waitForIdle()
         val _ = nearClipNode.assert(hasNoError)
+    }
+
+    @Test
+    fun physicalMaterialChipsSelectUpdateBackendRecordSnapshotAndReplayUndo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val offlineState = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(offlineState)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = offlineState.primarySelectedPrim()!!
+        val recordedEdits = mutableListOf<Pair<BuildFeaturesSnapshot, BuildFeaturesSnapshot>>()
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BuildStudioFeaturesTab(
+                        backend = backend,
+                        selectedObject = prim,
+                        inspectInfo = offlineState.inspectInfoFor(prim.localId),
+                        inventoryState = InventoryState(),
+                        capabilities = emptyMap(),
+                        isConnected = true,
+                        host = app.host,
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onStatus = { msg, err -> statuses += msg to err },
+                        onRecordFeatureEdit = { before, after -> recordedEdits += before to after },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("features_physics_material_wood").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("features_physics_current_material")
+            .assertTextContains(app.getString(R.string.world_build_studio_features_physics_material_wood), substring = true)
+
+        val metalChip = composeRule.onNodeWithTag("features_physics_material_metal")
+        val _ = metalChip.performScrollTo()
+        val _ = metalChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(PhysicalMaterial.METAL, offlineState.scene.get(prim.localId)?.physicalMaterial)
+        val _ = metalChip.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("features_physics_material_wood").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("features_physics_current_material")
+            .assertTextContains(app.getString(R.string.world_build_studio_features_physics_material_metal), substring = true)
+        assertEquals(1, recordedEdits.size)
+        assertEquals(PhysicalMaterial.WOOD, recordedEdits.single().first.physicalMaterial)
+        assertEquals(PhysicalMaterial.METAL, recordedEdits.single().second.physicalMaterial)
+        assertTrue(statuses.any { !it.second && it.first == app.getString(R.string.world_build_studio_features_physics_material_updated) })
+
+        val baseSnapshot = BuildObjectSnapshot(
+            position = prim.position,
+            rotationEulerDeg = prim.rotation.toEulerDegrees(),
+            scale = prim.scale,
+            params = prim.params,
+            texture = BuildTextureSnapshot.from(prim.textures),
+            features = recordedEdits.single().second,
+            flags = BuildObjectFlagsSnapshot.fromUpdateFlags(prim.updateFlags),
+            sale = BuildSaleSnapshot(0, 0),
+            kind = BuildEditKind.FEATURES,
+        )
+        val undoTarget = baseSnapshot.copy(features = recordedEdits.single().first)
+        assertTrue(
+            replayBuildSnapshotToSimulator(
+                backend = backend,
+                localId = prim.localId,
+                replayKind = BuildEditKind.FEATURES,
+                from = baseSnapshot,
+                target = undoTarget,
+                onDisconnected = {},
+            ),
+        )
+        assertEquals(PhysicalMaterial.WOOD, offlineState.scene.get(prim.localId)?.physicalMaterial)
+    }
+
+    @Test
+    fun unknownLegacyPhysicalMaterialShowsFallbackWithNoChipSelected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objId = UUID.randomUUID()
+        val selected = SimObject(
+            localId = 91L,
+            fullId = objId,
+            physicalMaterial = 7, // Legacy LL_MCODE_LIGHT
+        )
+        val modifiableInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = UUID.randomUUID(),
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+            everyoneMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BuildStudioFeaturesTab(
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
+                        selectedObject = selected,
+                        inspectInfo = modifiableInfo,
+                        inventoryState = InventoryState(),
+                        capabilities = emptyMap(),
+                        isConnected = true,
+                        host = app.host,
+                        onOpenAssetPicker = { _, _, _ -> },
+                        onStatus = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("features_physics_current_material")
+            .assertTextContains(BuildStudioFeaturesLogic.UNKNOWN_VALUE, substring = true)
+        for (tag in listOf(
+            "features_physics_material_stone",
+            "features_physics_material_metal",
+            "features_physics_material_glass",
+            "features_physics_material_wood",
+            "features_physics_material_flesh",
+            "features_physics_material_plastic",
+            "features_physics_material_rubber",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsNotSelected()
+        }
     }
 
     @Test

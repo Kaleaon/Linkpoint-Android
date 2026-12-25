@@ -519,7 +519,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {
-                        cs.primary.copy(alpha = 0.65f)
+                        cs.primary
                     } else {
                         cs.outlineVariant
                     },

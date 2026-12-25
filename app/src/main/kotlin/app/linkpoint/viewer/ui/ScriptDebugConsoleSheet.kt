@@ -294,7 +294,7 @@ fun ScriptDebugConsoleSheet(
                         variant = ThemedButtonVariant.TONAL,
                         shape = look.buttonShape,
                         border = LocalLinkpointLook.current.borderStroke(
-                            color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f),
+                            color = if (inScene) lp.warn else cs.outlineVariant.copy(alpha = 0.35f),
                             enforceContrast = inScene,
                         ),
                         modifier = Modifier
