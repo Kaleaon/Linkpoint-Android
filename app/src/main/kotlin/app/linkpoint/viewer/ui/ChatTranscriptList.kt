@@ -69,7 +69,7 @@ internal fun TranscriptList(
     onCopiedMessage: ((String) -> Unit)? = null,
     selfId: UUID? = null,
     mutedIds: Set<UUID> = emptySet(),
-    pendingLures: List<PendingOffer.Lure> = emptyList(),
+    lures: List<TranscriptLureItem> = emptyList(),
     onAcceptLure: ((PendingOffer.Lure) -> Unit)? = null,
     onDeclineLure: ((PendingOffer.Lure) -> Unit)? = null,
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
@@ -124,11 +124,11 @@ internal fun TranscriptList(
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
 
-    val scrollItems = remember(messages, queuedMessages, pendingLures) {
-        buildList(messages.size + queuedMessages.size + pendingLures.size) {
+    val scrollItems = remember(messages, queuedMessages, lures) {
+        buildList(messages.size + queuedMessages.size + lures.size) {
             messages.forEach { add(TranscriptScrollItem(id = "msg_${it.id}", isOutgoing = it.outgoing)) }
             queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
-            pendingLures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
+            lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
         }
     }
     val autoScroll = rememberTranscriptAutoScrollState(
@@ -164,7 +164,7 @@ internal fun TranscriptList(
         }
     }
 
-    val isEmptyTranscript = messages.isEmpty() && queuedMessages.isEmpty() && pendingLures.isEmpty()
+    val isEmptyTranscript = messages.isEmpty() && queuedMessages.isEmpty() && lures.isEmpty()
     if (isEmptyTranscript && headerContent == null && footerContent == null) {
         Box(modifier) {
             LinkpointStateBlock(
@@ -520,11 +520,13 @@ internal fun TranscriptList(
                     onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
                 )
             }
-            items(pendingLures, key = { "lure_${it.id}" }) { lure ->
+            items(lures, key = { "lure_${it.id}" }) { item ->
                 LureCard(
-                    lure = lure,
-                    onAccept = { onAcceptLure?.invoke(lure) },
-                    onDecline = { onDeclineLure?.invoke(lure) },
+                    lure = item.lure,
+                    status = item.status,
+                    isConnected = isConnected,
+                    onAccept = { onAcceptLure?.invoke(item.lure) },
+                    onDecline = { onDeclineLure?.invoke(item.lure) },
                 )
             }
             footerContent?.invoke(this)

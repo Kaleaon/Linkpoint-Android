@@ -55,6 +55,7 @@ import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -105,6 +106,7 @@ internal fun WorldLagMeterOverlay(
     circuitPacketLossRatio: Float? = null,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -230,6 +232,7 @@ internal fun WorldLagMeterOverlay(
                 onToggleExpanded = { expanded = !expanded },
                 onClose = onDisableOverlay,
                 scale = clampedScale,
+                telemetryVerbosity = telemetryVerbosity,
             )
             if (expanded) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -286,6 +289,7 @@ private fun LagMeterHeaderRow(
     onToggleExpanded: () -> Unit,
     onClose: () -> Unit,
     scale: Float,
+    telemetryVerbosity: TelemetryVerbosity,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -297,16 +301,41 @@ private fun LagMeterHeaderRow(
     val networkColor = lagSeverityColor(assessment.network.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val serverColor = lagSeverityColor(assessment.server.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
 
-    val clientMetric = if (worldStats.fps > 0) {
-        stringResource(R.string.world_lag_meter_fps_value, "${worldStats.fps}")
-    } else {
-        "—"
-    }
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val isLive = assessment.freshness == SimStatsFreshness.LIVE
-    val pingMetric = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
-    val simFpsMetric = simTelemetry.simFps?.let {
-        stringResource(R.string.world_lag_meter_fps_value, LocaleFormatters.formatDecimal(it, decimals = 1))
-    } ?: "—"
+    val clientChipText = if (isSimple) {
+        stringResource(
+            R.string.world_lag_meter_client_chip_simple,
+            localizedSimpleHealthLabel(assessment.client.severity),
+        )
+    } else {
+        val clientMetric = if (worldStats.fps > 0) {
+            stringResource(R.string.world_lag_meter_fps_value, "${worldStats.fps}")
+        } else {
+            "—"
+        }
+        stringResource(R.string.world_lag_meter_client_chip, clientMetric)
+    }
+    val networkChipText = if (isSimple) {
+        stringResource(
+            R.string.world_lag_meter_network_chip_simple,
+            localizedSimpleHealthLabel(assessment.network.severity),
+        )
+    } else {
+        val pingMetric = assessment.effectivePingRttMs?.takeIf { it >= 0L }?.let { "$it ms" } ?: "—"
+        stringResource(R.string.world_lag_meter_network_chip, pingMetric)
+    }
+    val serverChipText = if (isSimple) {
+        stringResource(
+            R.string.world_lag_meter_server_chip_simple,
+            localizedSimpleHealthLabel(assessment.server.severity),
+        )
+    } else {
+        val simFpsMetric = simTelemetry.simFps?.let {
+            stringResource(R.string.world_lag_meter_fps_value, LocaleFormatters.formatDecimal(it, decimals = 1))
+        } ?: "—"
+        stringResource(R.string.world_lag_meter_server_chip, simFpsMetric)
+    }
 
     val expandCd = if (expanded) {
         stringResource(R.string.world_lag_meter_collapse_cd)
@@ -343,7 +372,7 @@ private fun LagMeterHeaderRow(
             verticalArrangement = Arrangement.spacedBy((2f * scale).dp, Alignment.CenterVertically),
         ) {
             LagStatusIndicator(
-                text = stringResource(R.string.world_lag_meter_client_chip, clientMetric),
+                text = clientChipText,
                 lampColor = clientColor,
                 textColor = if (assessment.client.severity == LagSeverity.WARNING || assessment.client.severity == LagSeverity.CRITICAL) {
                     clientColor
@@ -356,7 +385,7 @@ private fun LagMeterHeaderRow(
                 scale = scale,
             )
             LagStatusIndicator(
-                text = stringResource(R.string.world_lag_meter_network_chip, pingMetric),
+                text = networkChipText,
                 lampColor = networkColor,
                 textColor = if (isLive && (assessment.network.severity == LagSeverity.WARNING || assessment.network.severity == LagSeverity.CRITICAL)) {
                     networkColor
@@ -371,7 +400,7 @@ private fun LagMeterHeaderRow(
                 scale = scale,
             )
             LagStatusIndicator(
-                text = stringResource(R.string.world_lag_meter_server_chip, simFpsMetric),
+                text = serverChipText,
                 lampColor = serverColor,
                 textColor = if (isLive && (assessment.server.severity == LagSeverity.WARNING || assessment.server.severity == LagSeverity.CRITICAL)) {
                     serverColor
@@ -1038,6 +1067,14 @@ internal fun resolveStargateLagChevronActiveIndex(
         LagSeverity.CRITICAL -> 1
         LagSeverity.UNKNOWN -> 0
     }
+}
+
+@Composable
+private fun localizedSimpleHealthLabel(severity: LagSeverity): String = when (severity) {
+    LagSeverity.NORMAL -> stringResource(R.string.world_telemetry_health_smooth)
+    LagSeverity.WARNING -> stringResource(R.string.world_telemetry_health_moderate)
+    LagSeverity.CRITICAL -> stringResource(R.string.world_telemetry_health_heavy)
+    LagSeverity.UNKNOWN -> "—"
 }
 
 @Composable
