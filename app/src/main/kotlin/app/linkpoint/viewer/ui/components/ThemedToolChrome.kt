@@ -3787,6 +3787,8 @@ fun ThemedHudIconButton(
         ),
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        active = active,
+        drawBevelRim = !tokens.drawExplicitBorder,
         content = content,
     )
 }

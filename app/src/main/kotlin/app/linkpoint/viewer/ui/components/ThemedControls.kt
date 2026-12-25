@@ -4448,6 +4448,8 @@ fun ThemedFilledTonalIconButton(
     colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    active: Boolean = false,
+    drawBevelRim: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4621,8 +4623,9 @@ fun ThemedFilledTonalIconButton(
                     .clip(shape)
                     .roundedTactileBevel(
                         cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isPressed,
-                        drawRim = true,
+                        raised = !active && !isPressed,
+                        drawRim = drawBevelRim,
+                        enabled = enabled,
                     )
             } else {
                 Modifier
