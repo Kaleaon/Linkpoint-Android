@@ -1201,7 +1201,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
+        previewLook.borderStroke(colorScheme.primary, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.MAC_AQUA_PINSTRIPE -> previewLook.borderStroke(previewLook.controlBorder, width = 1.dp)
 
@@ -1931,7 +1931,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1970,7 +1970,7 @@ private fun AppearanceLayoutPackSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {

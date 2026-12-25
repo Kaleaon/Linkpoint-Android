@@ -882,7 +882,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                                 modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
                             ) {
                                 Text(
@@ -1040,7 +1040,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),

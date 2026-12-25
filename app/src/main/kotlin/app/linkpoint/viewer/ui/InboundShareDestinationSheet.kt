@@ -293,7 +293,7 @@ internal fun InboundShareDestinationSheetContent(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
                     badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    badgeBorder = cs.primary.copy(alpha = 0.4f),
+                    badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
                             imageVector = Icons.Filled.ChatBubbleOutline,
@@ -323,9 +323,9 @@ internal fun InboundShareDestinationSheetContent(
                             cs.subtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
-                            cs.primary.copy(alpha = 0.45f)
+                            cs.primary
                         } else {
-                            cs.secondary.copy(alpha = 0.45f)
+                            cs.secondary
                         }
                         val badgeTextColor = if (isGroup) cs.primary else cs.secondary
                         val subtitle = if (isGroup) {

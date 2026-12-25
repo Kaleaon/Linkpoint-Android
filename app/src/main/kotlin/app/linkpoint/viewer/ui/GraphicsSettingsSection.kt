@@ -1362,7 +1362,7 @@ private fun RenderEngineStatusCard(
             cs.onSurfaceVariant
         },
         borderColor = if (hasRendererExplanation) {
-            cs.tertiary.copy(alpha = 0.45f)
+            cs.tertiary
         } else {
             cs.outlineVariant
         },
