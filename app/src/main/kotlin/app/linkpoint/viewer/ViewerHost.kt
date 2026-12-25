@@ -16188,6 +16188,8 @@ class ViewerHost(
                                 gridCacheKey = oldCacheKey,
                                 legacyGridKey = null,
                             )
+                            // Invalidate sweeps taken while the old grid was being purged.
+                            val _ = advanceCacheTopologyEpoch()
                             publishCacheOverview(caches.overview())
                         }
                     }
@@ -16418,6 +16420,9 @@ class ViewerHost(
                                     clearDiskCache = { caches.clearGrid(removedCacheKey) },
                                 )
                             }
+                            // Even after a grid switch, a sweep may have sampled the deleted
+                            // grid's preserved stores during cleanup. Reject that late publication.
+                            val _ = advanceCacheTopologyEpoch()
                             publishCacheOverview(caches.overview())
                         }
                     }
