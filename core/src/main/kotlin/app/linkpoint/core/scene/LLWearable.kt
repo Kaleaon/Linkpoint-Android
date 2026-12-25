@@ -38,11 +38,13 @@ data class WearablePermissions(
         fun forNewOwnedCopy(
             ownerId: UUID = NULL_UUID,
             nextOwnerMask: Long = PERM_DEFAULT_NEXT_OWNER,
+            groupMask: Long = 0L,
+            everyoneMask: Long = 0L,
         ): WearablePermissions = WearablePermissions(
             baseMask = PERM_ALL,
             ownerMask = PERM_ALL,
-            groupMask = 0L,
-            everyoneMask = 0L,
+            groupMask = groupMask and 0xFFFFFFFFL,
+            everyoneMask = everyoneMask and 0xFFFFFFFFL,
             nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
             creatorId = ownerId,
             ownerId = ownerId,

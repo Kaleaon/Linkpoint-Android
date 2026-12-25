@@ -1505,7 +1505,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
         if (renderer is WorldRenderer) {
             val missing = renderer.missingMaterialsForTier(deviceTier)
             if (missing.isNotEmpty()) {
-                val activeTargetApi = renderer.activeFilamentApi.toMaterialTargetApi()
+                val activeTargetApi = renderer.activeFilamentApi
                 val _ = StagedMaterialPreloader.stageMissingMaterials(
                     engine = renderer,
                     missingNames = missing,
