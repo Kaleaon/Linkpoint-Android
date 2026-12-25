@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -290,16 +291,18 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
-    fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
+    fun animSettingsAndSoundFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val sound = SoundFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val sentinels = listOf(
                 FaceAppearance.BLANK_ID,
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -313,6 +316,12 @@ class CapabilityAssetCacheTest {
                 assertNull(settings.peek(id))
                 assertNull(settings.failure(id))
                 assertTrue(runCatching { settings.fetch(id) }.isFailure)
+                sound.request(id)
+                assertNull(sound.peek(id))
+                assertNull(sound.failure(id))
+                assertTrue("sentinel $id must not be a ready sound", !sound.isReady(id))
+                assertTrue(sound.fetch(id).isFailure)
+                assertTrue("sentinel $id must not name a text asset", isSentinelTextAssetId(id))
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -491,6 +500,7 @@ class CapabilityAssetCacheTest {
             val sentinels = listOf(
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -501,6 +511,43 @@ class CapabilityAssetCacheTest {
                 assertNull("sentinel $id must not record a failure", fetcher.failure(id))
             }
             assertTrue("snapshot must not serve a sentinel sculpt", fetcher.loadedSculpts().isEmpty())
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun textureFetcherRefusesNullAndBoMSentinelIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
+            // The null UUID and Bakes on Mesh sentinels name no texture asset.
+            // Blank/invisible/default-avatar stay fetchable real textures, so
+            // they are deliberately absent here (covered by the sculpt,
+            // material, anim, settings, and sound sentinel tests instead).
+            val sentinels = listOf(
+                FaceAppearance.NULL_ID,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertFalse("sentinel $id must not start a download", fetcher.request(id))
+                assertFalse(fetcher.requestForDistance(id, targetMaxDimension = 256))
+                assertFalse(fetcher.requestAvatarProgressive(id))
+                assertFalse(fetcher.requestMip(id))
+                assertFalse(fetcher.observeFullAsync(id, onReady = {}))
+                assertFalse(fetcher.observeMipAsync(id, onReady = {}))
+                assertNull("sentinel $id must not peek a texture", fetcher.peek(id))
+                assertNull(fetcher.peekMip(id))
+                assertNull(fetcher.peekBest(id))
+                assertFalse(fetcher.hasAny(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+                assertNull(fetcher.requestedTargetDimension(id))
+                assertNull(fetcher.awaitTexture(id))
+            }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
@@ -2245,7 +2292,7 @@ class CapabilityAssetCacheTest {
         assertEquals(250_000L, decayed.httpBytesIn)
         assertEquals(0f, decayed.httpInKbps, 1e-4f)
 
-        // Raw RAM/disk hits stay separate from decoded ramHits/diskHits and do not affect overallCacheHitRate.
+        // Raw RAM/disk hits stay separate from decoded ramHits/diskHits and count toward overallCacheHitRate.
         counters.recordMiss()
         counters.recordRawRamHit()
         counters.recordRawDiskHit()
@@ -2255,7 +2302,9 @@ class CapabilityAssetCacheTest {
         assertEquals(0L, rawSnap.diskHits)
         assertEquals(1L, rawSnap.rawRamHits)
         assertEquals(1L, rawSnap.rawDiskHits)
-        assertEquals(0f, rawSnap.overallCacheHitRate!!, 1e-4f)
+        assertEquals(2L, counters.totalCacheHits)
+        assertEquals(2f / 3f, counters.overallCacheHitRate!!, 1e-4f)
+        assertEquals(2f / 3f, rawSnap.overallCacheHitRate!!, 1e-4f)
 
         // reset() clears all HTTP bandwidth and raw cache hit counters.
         counters.reset()
@@ -2323,8 +2372,8 @@ class CapabilityAssetCacheTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             // 1) In-memory raw promotion path (diskCache = null):
-            //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) misses
-            //    decoded fullCache (misses=2) and hits rawMemLru (rawRamHits=1) without inflating ramHits/diskHits or issuing a second HTTP fetch.
+            //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) hits
+            //    rawMemLru (rawRamHits=1) without incrementing misses, inflating ramHits/diskHits, or issuing a second HTTP fetch.
             val memFetcher = TextureFetcher(
                 http = http,
                 scope = scope,
@@ -2348,16 +2397,18 @@ class CapabilityAssetCacheTest {
                 .awaitObserved(memFetcher, memTexId, "raw-ram-promotion")
             assertEquals("Raw RAM hit must not issue a second HTTP request", 1, httpCalls.get())
             val rawRamSnap = memFetcher.telemetrySnapshot()
-            assertEquals(2L, rawRamSnap.misses)
+            assertEquals(1L, rawRamSnap.misses)
             assertEquals(0L, rawRamSnap.ramHits)
             assertEquals(0L, rawRamSnap.diskHits)
             assertEquals(1L, rawRamSnap.rawRamHits)
             assertEquals(0L, rawRamSnap.rawDiskHits)
-            assertEquals(0f, rawRamSnap.overallCacheHitRate!!, 1e-4f)
+            assertEquals(1L, memFetcher.cacheHitCount)
+            assertEquals(0.5f, memFetcher.cacheHitRate!!, 1e-4f)
+            assertEquals(0.5f, rawRamSnap.overallCacheHitRate!!, 1e-4f)
 
             // 2) Disk raw byte cache path (shared DiskByteCache):
-            //    first fetcher populates disk; second fetcher misses decoded cache (misses=1)
-            //    and hits rawDiskHits=1 without inflating ramHits/diskHits or issuing HTTP.
+            //    first fetcher populates disk; second fetcher hits rawDiskHits=1 without incrementing misses,
+            //    inflating ramHits/diskHits, or issuing HTTP.
             val disk = DiskByteCache(tempDir, 4L * 1024L * 1024L)
             val diskSeedFetcher = TextureFetcher(
                 http = http,
@@ -2381,12 +2432,14 @@ class CapabilityAssetCacheTest {
                 .awaitObserved(warmDiskFetcher, diskTexId, "raw-disk-redecode")
             assertEquals("Raw disk hit must not issue an HTTP request", 2, httpCalls.get())
             val rawDiskSnap = warmDiskFetcher.telemetrySnapshot()
-            assertEquals(1L, rawDiskSnap.misses)
+            assertEquals(0L, rawDiskSnap.misses)
             assertEquals(0L, rawDiskSnap.ramHits)
             assertEquals(0L, rawDiskSnap.diskHits)
             assertEquals(0L, rawDiskSnap.rawRamHits)
             assertEquals(1L, rawDiskSnap.rawDiskHits)
-            assertEquals(0f, rawDiskSnap.overallCacheHitRate!!, 1e-4f)
+            assertEquals(1L, warmDiskFetcher.cacheHitCount)
+            assertEquals(1f, warmDiskFetcher.cacheHitRate!!, 1e-4f)
+            assertEquals(1f, rawDiskSnap.overallCacheHitRate!!, 1e-4f)
         } finally {
             scope.cancel()
             tempDir.deleteRecursively()

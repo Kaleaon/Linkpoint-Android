@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.app.ActivityManager
-import android.content.Context
 import android.content.pm.ConfigurationInfo
 import android.os.Looper
 import android.view.KeyEvent
@@ -186,7 +185,7 @@ class PlanetScreenTest {
     @Test
     fun gles2DeviceFallsBackToGlesPlanetRendererWithoutInitializingFilament() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val activityManager = app.getSystemService(ActivityManager::class.java)!!
         val gles2Config = ConfigurationInfo().apply {
             reqGlEsVersion = 0x00020000
         }

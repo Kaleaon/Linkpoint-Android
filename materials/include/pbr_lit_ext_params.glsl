@@ -68,14 +68,33 @@
         { type : float,  name : uKhrSheenRotation },
         // Sampler 8/9: KHR_materials_sheen map
         { type : sampler2d, name : uSheenMap },
-        // KHR_materials_anisotropy (scalar + linear RG direction / B strength map)
+        // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+//!ifndef PBR_LIT_EXT_LOCAL_PROBE
         { type : float,  name : uUseAnisotropyMap },
         { type : float4, name : uKhrAnisotropyXform },
         { type : float,  name : uKhrAnisotropyRotation },
         // Sampler 9/9: KHR_materials_anisotropy map (stays within Filament FL1 9-sampler cap)
         { type : sampler2d, name : uAnisotropyMap },
+//!endif
+//!ifdef PBR_LIT_EXT_LOCAL_PROBE
+        // Oriented box reflection probe parallax (replaces uAnisotropyMap to stay within 9 FL1 samplers):
+        { type : float,  name : uLocalProbeWeight },
+        { type : float3, name : uLocalProbeCenter },
+        { type : float3, name : uLocalProbeAxisX },
+        { type : float3, name : uLocalProbeAxisY },
+        { type : float3, name : uLocalProbeAxisZ },
+        { type : float3, name : uLocalProbeHalfExtents },
+        { type : float4, name : uLocalProbeParams },
+        // Sampler 9/9: local box-probe cubemap (stays within Filament FL1 9-sampler cap)
+        { type : samplerCubemap, name : uLocalProbeMap },
+        // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11)
+        { type : float3, name : uIblDiffuseSh0 },
+        { type : float3, name : uIblDiffuseSh1 },
+        { type : float3, name : uIblDiffuseSh2 },
+        { type : float3, name : uIblDiffuseSh3 },
+//!endif
         // Analytic amblit term (zero extra samplers)
         { type : float,  name : uAmblitGrey },
         { type : float3, name : uAmblitLightDir },

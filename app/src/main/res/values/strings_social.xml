@@ -3,6 +3,8 @@
     <string name="alt_monitor_close_cd">Close Alt Monitor</string>
     <string name="alt_monitor_decline">Decline</string>
     <string name="alt_monitor_disconnect">Disconnect</string>
+    <string name="alt_monitor_disconnect_confirm_body">Log out %1$s from background monitoring? You can reconnect this alt anytime from Manage Alts.</string>
+    <string name="alt_monitor_disconnect_confirm_title">Disconnect companion alt?</string>
     <string name="alt_monitor_empty_alts">No companion alts are connected. Tap Manage Alts to monitor up to 2 alts in the background.</string>
     <string name="alt_monitor_empty_inbox">No recent IMs, payments, notices, or offers for %1$s yet.</string>
     <string name="alt_monitor_group_notice">Group Notice</string>
@@ -10,12 +12,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s offered “%2$s”</string>
     <string name="alt_monitor_just_now">Just now</string>
     <string name="alt_monitor_manage_alts">Manage Alts</string>
+    <string name="alt_monitor_offer_accept_failed">Could not accept inventory offer. Make sure this alt is connected and try again.</string>
+    <string name="alt_monitor_offer_decline_failed">Could not decline inventory offer. Make sure this alt is connected and try again.</string>
     <string name="alt_monitor_payment_received">Payment Received</string>
     <string name="alt_monitor_payment_sent">Payment Sent</string>
     <string name="alt_monitor_promote_to_3d">Promote to 3D</string>
+    <string name="alt_monitor_reconnect_failed">Could not reconnect this alt right now. Open Manage Alts to check its status.</string>
+    <string name="alt_monitor_reconnect_matches_primary">This alt is already signed in as your primary 3D account.</string>
+    <string name="alt_monitor_reconnect_missing_password">Saved password was removed. Open Manage Alts to save credentials and reconnect.</string>
+    <string name="alt_monitor_reply_failed">Message could not be sent. Make sure this alt is connected and try again.</string>
     <string name="alt_monitor_reply_no_thread">Tap an IM to reply as %1$s</string>
     <string name="alt_monitor_reply_placeholder">Reply as %1$s…</string>
     <string name="alt_monitor_reply_to_hint">Replying to %1$s</string>
+    <string name="alt_monitor_retry_connect">Retry connection</string>
     <string name="alt_monitor_send_cd">Send message</string>
     <string name="alt_monitor_status_connecting">Connecting…</string>
     <string name="alt_monitor_status_offline">Offline</string>
@@ -160,11 +169,32 @@
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_group_tap_to_join_preview">Tap to join group chat on demand</string>
     <string name="chat_im_close_thread_cd">Close conversation with %1$s</string>
+    <string name="chat_im_compose_action_add">ADD</string>
+    <string name="chat_im_compose_action_add_cd">Send friend request to %1$s</string>
+    <string name="chat_im_compose_action_friend">FRIEND</string>
+    <string name="chat_im_compose_action_im_cd">Start instant message with %1$s</string>
+    <string name="chat_im_compose_action_offered">OFFERED</string>
+    <string name="chat_im_compose_action_pending">…</string>
+    <string name="chat_im_compose_action_pending_cd">Sending friend request to %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Clear resident search</string>
-    <string name="chat_im_compose_empty">No matching residents found. Try another name or paste a resident UUID.</string>
-    <string name="chat_im_compose_empty_initial">No friends or nearby residents yet. Type a name to search the directory or paste a resident UUID.</string>
-    <string name="chat_im_compose_search_placeholder">Search friends, nearby, directory, or UUID</string>
-    <string name="chat_im_compose_subtitle">Choose a friend, nearby resident, or search the grid directory</string>
+    <string name="chat_im_compose_disconnected_add_friend">Connect to the grid to send a friend request.</string>
+    <string name="chat_im_compose_empty_friends">No friends yet. Switch to Search or Nearby to message a resident.</string>
+    <string name="chat_im_compose_empty_friends_filtered">No matching friends found.</string>
+    <string name="chat_im_compose_empty_nearby">Nobody nearby right now.</string>
+    <string name="chat_im_compose_empty_nearby_filtered">No matching nearby residents found.</string>
+    <string name="chat_im_compose_empty_search_no_results">No matching residents found in the grid directory.</string>
+    <string name="chat_im_compose_empty_search_prompt">Type at least 2 characters to search the grid directory, or paste a resident UUID.</string>
+    <string name="chat_im_compose_filter_placeholder">Filter by name</string>
+    <string name="chat_im_compose_meta_friend_nearby">Friend · nearby</string>
+    <string name="chat_im_compose_meta_friend_offline">Friend · Offline</string>
+    <string name="chat_im_compose_meta_friend_online">Friend · Online</string>
+    <string name="chat_im_compose_meta_nearby_resident">Nearby resident</string>
+    <string name="chat_im_compose_search_people_placeholder">Resident name (min 2 chars)</string>
+    <string name="chat_im_compose_searching">Searching grid directory…</string>
+    <string name="chat_im_compose_subtitle">Friends, nearby residents, or grid search</string>
+    <string name="chat_im_compose_tab_friends">FRIENDS</string>
+    <string name="chat_im_compose_tab_nearby">NEARBY</string>
+    <string name="chat_im_compose_tab_search">SEARCH</string>
     <string name="chat_im_compose_title">New message</string>
     <string name="chat_im_compose_uuid_source">Direct UUID</string>
     <string name="chat_im_empty_message">No messages yet. Start a new conversation with a friend, nearby resident, or directory resident.</string>
@@ -272,9 +302,26 @@
     <string name="group_notice_hide">Hide</string>
     <string name="group_notice_loading">Loading notice…</string>
     <string name="group_notice_no_subject">(No Subject)</string>
+    <string name="group_notices_digest_banner_action">Open Notices</string>
+    <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d notice · %2$d unread · %3$d with attachments</item>
+        <item quantity="other">%1$d notices · %2$d unread · %3$d with attachments</item>
+    </plurals>
+    <string name="group_notices_digest_banner_title">Group Notice Digest</string>
+    <string name="group_notices_digest_cached_status">Showing cached notices</string>
+    <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Refreshing %1$d of %2$d group…</item>
+        <item quantity="other">Refreshing %1$d of %2$d groups…</item>
+    </plurals>
+    <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
+    <string name="group_notices_digest_unread_badge">Unread</string>
+    <string name="group_notices_digest_updated_at">Updated %1$s</string>
     <string name="group_notices_empty_filter">No notices match the current filter.</string>
     <string name="group_notices_filter_attachments">Attachments</string>
     <string name="group_notices_filter_reset">Clear filters</string>
+    <string name="group_notices_filter_unread">Unread</string>
     <string name="group_notices_refresh_cd">Refresh group notices</string>
     <string name="group_notices_search_clear_cd">Clear notice search</string>
     <string name="group_notices_search_placeholder">Search notices…</string>
@@ -291,8 +338,14 @@
     <string name="inventory_create_menu_title">Create in %1$s</string>
     <string name="inventory_create_new_body_parts">New Body Parts</string>
     <string name="inventory_create_new_clothes">New Clothes</string>
+    <string name="inventory_create_new_day_cycle">New Day Cycle</string>
+    <string name="inventory_create_new_gesture">New Gesture</string>
     <string name="inventory_create_new_notecard">New Notecard</string>
     <string name="inventory_create_new_script">New Script</string>
+    <string name="inventory_create_new_settings">New Settings</string>
+    <string name="inventory_create_new_sky">New Sky</string>
+    <string name="inventory_create_new_water">New Water</string>
+    <string name="inventory_create_settings_notice">Created \"%1$s\".</string>
     <string name="inventory_create_upload_local_asset">Upload Local Asset</string>
     <string name="inventory_create_wearable_notice">Created \"%1$s\".</string>
     <string name="inventory_demo_filter_chip">Demos</string>
@@ -728,6 +781,9 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <string name="social_chat_lure_offline_hint">Connect to respond to this teleport offer</string>
+    <string name="social_chat_lure_status_accepted">Accepted</string>
+    <string name="social_chat_lure_status_declined">Declined</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s and %2$d other are typing…</item>
         <item quantity="other">%1$s and %2$d others are typing…</item>
@@ -968,7 +1024,6 @@
     <string name="social_info_new_name">New name</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
-    <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_notice_added_item">Added %1$s.</string>
     <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>
@@ -1079,12 +1134,18 @@
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <string name="social_logs_export_open_failed">Unable to open destination file.</string>
+    <string name="social_logs_ic_only_summary">Hide OOC lines wrapped in (( )) or [[ ]] from preview and export</string>
+    <string name="social_logs_ic_only_title">In-Character (IC) only</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Load older entries (%1$d more)</item>
         <item quantity="other">Load older entries (%1$d more)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">No log entries match your current filter.</string>
     <string name="social_logs_no_saved_transcripts">No saved chat transcripts yet for this account.</string>
+    <string name="social_logs_range_1h">Last 1h</string>
+    <string name="social_logs_range_24h">Last 24h</string>
+    <string name="social_logs_range_3h">Last 3h</string>
+    <string name="social_logs_range_all">All time</string>
     <string name="social_logs_record_summary">Saved privately on this device per resident account</string>
     <string name="social_logs_record_title">Record Local Chat, IMs &amp; Group Chat</string>
     <string name="social_logs_save_text_cd">Save logs as text file</string>
@@ -1631,10 +1692,8 @@
     <string name="social_voice_captions_copied">Transcript copied</string>
     <string name="social_voice_captions_copy_action">Copy Transcript</string>
     <string name="social_voice_captions_copy_cd">Copy voice transcript</string>
-    <string name="social_voice_captions_cycle_position_cd">Move live captions position</string>
     <string name="social_voice_captions_display_bilingual">Bilingual</string>
     <string name="social_voice_captions_display_translated_only">Translated Only</string>
-    <string name="social_voice_captions_drag_cd">Drag live captions overlay</string>
     <string name="social_voice_captions_error_audio_interrupted">Voice caption audio stream interrupted.</string>
     <string name="social_voice_captions_error_language_unavailable">On-device speech language pack unavailable.</string>
     <string name="social_voice_captions_error_recognizer_busy">On-device speech recognizer is busy.</string>
@@ -1650,13 +1709,13 @@
     <string name="social_voice_captions_model_download_low_storage">Not enough free storage to download this offline language pack.</string>
     <string name="social_voice_captions_model_download_metered">Wi-Fi-only downloads are enabled on a metered connection.</string>
     <string name="social_voice_captions_model_download_title">Offline language pack needed (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">Move captions down</string>
-    <string name="social_voice_captions_move_up">Move captions up</string>
-    <string name="social_voice_captions_position_bottom">Bottom position</string>
-    <string name="social_voice_captions_position_default">Default position</string>
-    <string name="social_voice_captions_position_middle">Middle position</string>
-    <string name="social_voice_captions_position_top">Top position</string>
-    <string name="social_voice_captions_reset_position">Reset captions position</string>
+    <string name="social_voice_captions_move_down" tools:ignore="UnusedResources">Move captions down</string>
+    <string name="social_voice_captions_move_up" tools:ignore="UnusedResources">Move captions up</string>
+    <string name="social_voice_captions_position_bottom" tools:ignore="UnusedResources">Bottom position</string>
+    <string name="social_voice_captions_position_default" tools:ignore="UnusedResources">Default position</string>
+    <string name="social_voice_captions_position_middle" tools:ignore="UnusedResources">Middle position</string>
+    <string name="social_voice_captions_position_top" tools:ignore="UnusedResources">Top position</string>
+    <string name="social_voice_captions_reset_position" tools:ignore="UnusedResources">Reset captions position</string>
     <string name="social_voice_captions_save_action">Save Transcript</string>
     <string name="social_voice_captions_save_cd">Save voice transcript</string>
     <string name="social_voice_captions_save_failed">Could not save transcript</string>

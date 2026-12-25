@@ -37,6 +37,8 @@ sealed class UnpackProgressState {
         val destFolderId: UUID? = null,
         val unpackedItemCount: Int = 0,
         val sourceBoxItemId: UUID? = null,
+        val movedItemCount: Int = 0,
+        val skippedItemCount: Int = 0,
     ) : UnpackProgressState()
     data class Unconfirmed(
         val itemName: String,
@@ -110,6 +112,9 @@ internal data class BoxUnpackMessages(
     val wearFailed: (boxName: String) -> UiText = { boxName ->
         UiText.StringResource(R.string.world_build_studio_copy_wear_failed, boxName)
     },
+    val unpackedItemFallback: () -> String = { "Unpacked Item" },
+    val unpackedObjectFallback: () -> String = { "Unpacked Object" },
+    val itemFallback: () -> String = { "Item" },
 )
 
 /**
@@ -169,7 +174,7 @@ internal class BoxUnpackCoordinator(
         item: InventoryItem,
         alsoTryOn: Boolean = false,
     ) {
-        val boxName = item.name.ifBlank { "Unpacked Item" }
+        val boxName = item.name.ifBlank { messages.unpackedItemFallback() }
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_rezzing_box),
@@ -193,7 +198,7 @@ internal class BoxUnpackCoordinator(
         val objId = obj.fullId
         val boxName = displayName?.takeIf { it.isNotBlank() }
             ?: objId?.let { gateway.objectProperties()[it]?.name }?.takeIf { it.isNotBlank() }
-            ?: "Unpacked Object"
+            ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_reading_named_box_contents, boxName),
@@ -213,7 +218,7 @@ internal class BoxUnpackCoordinator(
         destFolderId: UUID,
     ): TaskItemCopyResult {
         check(gateway.isConnected()) { "Not connected to simulator" }
-        val itemName = item.name.ifBlank { "Item" }
+        val itemName = item.name.ifBlank { messages.itemFallback() }
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
@@ -463,6 +468,8 @@ internal class BoxUnpackCoordinator(
 
             val eligibleContents = eligibility.eligibleItems
             val expectedCount = eligibleContents.size
+            val movedItemCount = eligibility.movableCount
+            val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
                 UiText.PluralResource(R.plurals.unpack_creating_folder_and_copying, expectedCount, expectedCount),
@@ -524,28 +531,19 @@ internal class BoxUnpackCoordinator(
                             val worn = tryOnResult.itemCount
                             _unpackProgress.value = UnpackProgressState.Done(
                                 itemName = boxName,
-                                summary = if (worn > 0) {
-                                    UiText.StringResource(
-                                        R.string.unpack_copied_and_wearing,
-                                        UiText.PluralResource(
-                                            R.plurals.unpack_item_count,
-                                            verification.verifiedCount,
-                                            verification.verifiedCount,
-                                        ),
-                                        boxName,
-                                        UiText.PluralResource(R.plurals.unpack_item_count, worn, worn),
-                                    )
-                                } else {
-                                    UiText.PluralResource(
-                                        R.plurals.unpack_copied_and_returned,
-                                        verification.verifiedCount,
-                                        verification.verifiedCount,
-                                        boxName,
-                                    )
-                                },
+                                summary = formatUnpackDoneSummary(
+                                    verifiedCount = verification.verifiedCount,
+                                    movedCount = movedItemCount,
+                                    skippedCount = skippedItemCount,
+                                    boxName = boxName,
+                                    boxReturned = true,
+                                    wornCount = worn,
+                                ),
                                 destFolderId = destFolderId,
                                 unpackedItemCount = verification.verifiedCount,
                                 sourceBoxItemId = item.id,
+                                movedItemCount = movedItemCount,
+                                skippedItemCount = skippedItemCount,
                             )
                         }
 
@@ -566,15 +564,19 @@ internal class BoxUnpackCoordinator(
                 } else {
                     _unpackProgress.value = UnpackProgressState.Done(
                         itemName = boxName,
-                        summary = UiText.PluralResource(
-                            R.plurals.unpack_copied_and_returned,
-                            verification.verifiedCount,
-                            verification.verifiedCount,
-                            boxName,
+                        summary = formatUnpackDoneSummary(
+                            verifiedCount = verification.verifiedCount,
+                            movedCount = movedItemCount,
+                            skippedCount = skippedItemCount,
+                            boxName = boxName,
+                            boxReturned = true,
+                            wornCount = 0,
                         ),
                         destFolderId = destFolderId,
                         unpackedItemCount = verification.verifiedCount,
                         sourceBoxItemId = item.id,
+                        movedItemCount = movedItemCount,
+                        skippedItemCount = skippedItemCount,
                     )
                 }
                 onUnpackSucceeded()
@@ -689,6 +691,8 @@ internal class BoxUnpackCoordinator(
 
         val eligibleContents = eligibility.eligibleItems
         val expectedCount = eligibleContents.size
+        val movedItemCount = eligibility.movableCount
+        val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
             UiText.PluralResource(R.plurals.unpack_copying_to_inventory, expectedCount, expectedCount),
@@ -741,6 +745,10 @@ internal class BoxUnpackCoordinator(
             return
         }
 
+        if (movedItemCount > 0) {
+            gateway.requestTaskInventory(obj.localId)
+        }
+
         if (verification.verifiedCount < expectedCount) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
@@ -776,28 +784,19 @@ internal class BoxUnpackCoordinator(
                     val worn = wearResult.itemCount
                     _unpackProgress.value = UnpackProgressState.Done(
                         itemName = boxName,
-                        summary = if (worn > 0) {
-                            UiText.StringResource(
-                                R.string.unpack_copied_and_wearing,
-                                UiText.PluralResource(
-                                    R.plurals.unpack_item_count,
-                                    verification.verifiedCount,
-                                    verification.verifiedCount,
-                                ),
-                                boxName,
-                                UiText.PluralResource(R.plurals.unpack_item_count, worn, worn),
-                            )
-                        } else {
-                            UiText.PluralResource(
-                                R.plurals.unpack_copied_into_folder,
-                                verification.verifiedCount,
-                                verification.verifiedCount,
-                                boxName,
-                            )
-                        },
+                        summary = formatUnpackDoneSummary(
+                            verifiedCount = verification.verifiedCount,
+                            movedCount = movedItemCount,
+                            skippedCount = skippedItemCount,
+                            boxName = boxName,
+                            boxReturned = false,
+                            wornCount = worn,
+                        ),
                         destFolderId = destFolderId,
                         unpackedItemCount = verification.verifiedCount,
                         sourceBoxItemId = null,
+                        movedItemCount = movedItemCount,
+                        skippedItemCount = skippedItemCount,
                     )
                 }
 
@@ -818,15 +817,19 @@ internal class BoxUnpackCoordinator(
         } else {
             _unpackProgress.value = UnpackProgressState.Done(
                 itemName = boxName,
-                summary = UiText.PluralResource(
-                    R.plurals.unpack_copied_into_folder,
-                    verification.verifiedCount,
-                    verification.verifiedCount,
-                    boxName,
+                summary = formatUnpackDoneSummary(
+                    verifiedCount = verification.verifiedCount,
+                    movedCount = movedItemCount,
+                    skippedCount = skippedItemCount,
+                    boxName = boxName,
+                    boxReturned = false,
+                    wornCount = 0,
                 ),
                 destFolderId = destFolderId,
                 unpackedItemCount = verification.verifiedCount,
                 sourceBoxItemId = null,
+                movedItemCount = movedItemCount,
+                skippedItemCount = skippedItemCount,
             )
         }
         onUnpackSucceeded()
@@ -964,6 +967,102 @@ internal class BoxUnpackCoordinator(
             )
         } finally {
             deliveryWatcher.cancel()
+        }
+    }
+
+    private fun formatUnpackDoneSummary(
+        verifiedCount: Int,
+        movedCount: Int,
+        skippedCount: Int,
+        boxName: String,
+        boxReturned: Boolean,
+        wornCount: Int,
+    ): UiText {
+        val actualMoved = movedCount.coerceAtMost(verifiedCount).coerceAtLeast(0)
+        val copiedCount = (verifiedCount - actualMoved).coerceAtLeast(0)
+        val baseSummary: UiText = when {
+            actualMoved == 0 -> when {
+                wornCount > 0 -> UiText.StringResource(
+                    R.string.unpack_copied_and_wearing,
+                    UiText.PluralResource(R.plurals.unpack_item_count, verifiedCount, verifiedCount),
+                    boxName,
+                    UiText.PluralResource(R.plurals.unpack_item_count, wornCount, wornCount),
+                )
+
+                boxReturned -> UiText.PluralResource(
+                    R.plurals.unpack_copied_and_returned,
+                    verifiedCount,
+                    verifiedCount,
+                    boxName,
+                )
+
+                else -> UiText.PluralResource(
+                    R.plurals.unpack_copied_into_folder,
+                    verifiedCount,
+                    verifiedCount,
+                    boxName,
+                )
+            }
+
+            copiedCount == 0 -> when {
+                wornCount > 0 -> UiText.StringResource(
+                    R.string.unpack_moved_and_wearing,
+                    UiText.PluralResource(R.plurals.unpack_item_count, actualMoved, actualMoved),
+                    boxName,
+                    UiText.PluralResource(R.plurals.unpack_item_count, wornCount, wornCount),
+                )
+
+                boxReturned -> UiText.PluralResource(
+                    R.plurals.unpack_moved_and_returned,
+                    actualMoved,
+                    actualMoved,
+                    boxName,
+                )
+
+                else -> UiText.PluralResource(
+                    R.plurals.unpack_moved_into_folder,
+                    actualMoved,
+                    actualMoved,
+                    boxName,
+                )
+            }
+
+            else -> {
+                val copiedPart = UiText.PluralResource(R.plurals.unpack_item_count, copiedCount, copiedCount)
+                val movedPart = UiText.PluralResource(R.plurals.unpack_item_count, actualMoved, actualMoved)
+                when {
+                    wornCount > 0 -> UiText.StringResource(
+                        R.string.unpack_copied_and_moved_wearing,
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                        UiText.PluralResource(R.plurals.unpack_item_count, wornCount, wornCount),
+                    )
+
+                    boxReturned -> UiText.StringResource(
+                        R.string.unpack_copied_and_moved_returned,
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                    )
+
+                    else -> UiText.StringResource(
+                        R.string.unpack_copied_and_moved_into_folder,
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                    )
+                }
+            }
+        }
+        return if (skippedCount > 0) {
+            UiText.StringResource(
+                R.string.unpack_summary_with_skipped,
+                baseSummary,
+                UiText.PluralResource(R.plurals.unpack_skipped_item_count, skippedCount, skippedCount),
+            )
+        } else {
+            baseSummary
         }
     }
 

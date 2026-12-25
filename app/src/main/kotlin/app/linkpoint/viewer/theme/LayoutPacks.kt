@@ -307,7 +307,7 @@ data class DesktopAdaptation(
                 elbowWidth = 30.dp,
                 titleCapRadius = 10.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
-                showElbowBar = true,
+                showElbowBar = false,
             ),
         )
     }
@@ -479,7 +479,59 @@ data class LayoutPack(
 object LayoutPacks {
     // Build-time generated canonical layout packs from linkpoint-design (21)
     val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
-    val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL
+    private val ORBITAL_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.GLASS,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 26.dp,
+            controlRadius = 999.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 28.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 32.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 20.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 10.dp,
+                blurRadius = 24.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 999.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 999.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 20.dp,
+            buttonRadius = 999.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
+    )
+
+    val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL.copy(
+        desktopAdaptation = ORBITAL_DESKTOP_ADAPTATION,
+    )
     val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT
     private val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         windowChrome = DesktopWindowChromeTokens(
@@ -535,11 +587,11 @@ object LayoutPacks {
             controlRadius = 0.dp,
             borderWidth = 1.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 6.dp,
-                blurRadius = 16.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         menuBar = DesktopMenuBarTokens(
@@ -549,11 +601,11 @@ object LayoutPacks {
             textTransform = DesktopTextTransform.NONE,
             dropdownRadius = 0.dp,
             dropdownShadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 8.dp,
-                blurRadius = 20.dp,
-                color = Color(0x26000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         taskbar = DesktopTaskbarTokens(
@@ -566,11 +618,11 @@ object LayoutPacks {
             panelRadius = 0.dp,
             buttonRadius = 0.dp,
             shadow = DesktopShadowSpec(
-                enabled = true,
+                enabled = false,
                 offsetX = 0.dp,
-                offsetY = 4.dp,
-                blurRadius = 12.dp,
-                color = Color(0x1F000000),
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
             ),
         ),
         sweep = DesktopSweepTokens(
@@ -806,7 +858,7 @@ object LayoutPacks {
                 color = Color(0x33003C78),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
@@ -976,7 +1028,7 @@ object LayoutPacks {
                 color = Color(0x26000000),
             ),
         ),
-        sweep = DesktopAdaptation.DEFAULT.sweep,
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
     )
 
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
@@ -1063,6 +1115,7 @@ object LayoutPacks {
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
+            ORBITAL.key -> ORBITAL
             STARGATE.key -> STARGATE
             SWISS.key -> SWISS
             BRUTALIST.key -> BRUTALIST

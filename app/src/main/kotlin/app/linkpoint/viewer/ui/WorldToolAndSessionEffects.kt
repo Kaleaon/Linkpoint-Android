@@ -94,9 +94,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     val buildGridSettings = host.buildGridSettings.collectAsStateWithLifecycle().value
     val quickTouchEnabled = host.quickTouchEnabled.collectAsStateWithLifecycle().value
     LaunchedEffect(renderer, activeTool, buildEditLinkedMode, buildGridSettings, quickTouchEnabled) {
+        val buildSelectionActive = activeTool == ActiveWorldTool.BUILD_STUDIO && !quickTouchEnabled
+        renderer.buildModeSelectionActive = buildSelectionActive
         renderer.buildPickCandidateFilter = if (
-            activeTool == ActiveWorldTool.BUILD_STUDIO &&
-            !quickTouchEnabled &&
+            buildSelectionActive &&
             buildGridSettings.hasActiveSelectionFilters
         ) {
             { candidate, rayOrigin ->

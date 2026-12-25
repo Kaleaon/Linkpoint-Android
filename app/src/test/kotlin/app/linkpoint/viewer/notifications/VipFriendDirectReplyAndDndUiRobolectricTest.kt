@@ -215,7 +215,12 @@ class VipFriendDirectReplyAndDndUiRobolectricTest {
         val openSettingsButton = composeRule.onNodeWithTag("sound_notif_vip_dnd_settings_button")
         val _ = statusNode.performScrollTo()
         val _ = statusNode.assertIsDisplayed()
-        val _ = statusNode.assertTextContains("Off", substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = statusNode.assertTextContains("Off", substring = true)
+                true
+            }.getOrDefault(false)
+        }
         val _ = openSettingsButton.performScrollTo()
         val _ = openSettingsButton.assertIsDisplayed()
         assertTrue(openSettingsButton.getUnclippedBoundsInRoot().height >= 48.dp)

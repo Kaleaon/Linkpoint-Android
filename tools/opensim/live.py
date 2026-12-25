@@ -165,12 +165,52 @@ PROBE_LIVE_TESTS = [
 ]
 WORKLOAD_BENCHMARK_TEST = "app.linkpoint.core.OpenSimWorkloadBenchmarkTest"
 DEFAULT_WORKLOAD_SEED = 1337
-CANONICAL_WORKLOAD_PROFILES = (
-    "sparse-baseline",
-    "dense-pbr",
-    "crowded-avatars",
-    "teleport-churn",
+CANONICAL_WORKLOADS_PATH = os.path.join(ROOT, "tools", "ci", "canonical_workloads.json")
+CANONICAL_WORKLOADS_SCHEMA_VERSION = 1
+
+_CANONICAL_REGION_TEMPLATES = (
+    (REGION, "11111111-2222-3333-4444-aaaaaaaaaaaa"),
+    (NEIGHBOUR, "11111111-2222-3333-4444-bbbbbbbbbbbb"),
+    ("Churn Isle", "11111111-2222-3333-4444-cccccccccccc"),
 )
+
+
+def load_canonical_workloads(path=None):
+    manifest_path = CANONICAL_WORKLOADS_PATH if path is None else path
+    with open(manifest_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict) or data.get("schemaVersion") != CANONICAL_WORKLOADS_SCHEMA_VERSION:
+        raise ValueError(
+            f"invalid canonical workloads manifest {manifest_path!r}: "
+            f"expected schemaVersion={CANONICAL_WORKLOADS_SCHEMA_VERSION}"
+        )
+    tiers = data.get("tiers")
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(f"canonical workloads manifest {manifest_path!r} must define a non-empty 'tiers' list")
+    return data
+
+
+def compute_tier_fingerprints(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    fingerprints = {}
+    for tier in data["tiers"]:
+        canonical = json.dumps(tier, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        fingerprints[tier["id"]] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return fingerprints
+
+
+def compute_manifest_sha256(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _canonical_tiers_by_id(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    return {tier["id"]: tier for tier in data["tiers"]}
+
+
+CANONICAL_WORKLOAD_PROFILES = tuple(tier["id"] for tier in load_canonical_workloads()["tiers"])
 
 def default_regions(udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
     return [
@@ -196,51 +236,55 @@ def default_accounts():
         (USER2, PASSWORD2, "friend@example.com"),
     ]
 
-def resolve_profile_spec(profile_name, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
-    if profile_name not in CANONICAL_WORKLOAD_PROFILES:
+
+def _build_profile_regions(region_count, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
+    if region_count < 1:
+        raise ValueError(f"region_count must be >= 1 (got {region_count!r})")
+    base_regions = default_regions(udp_port, neighbour_udp)
+    regions = []
+    next_extra_udp = max(udp_port, neighbour_udp) + 1
+    for idx in range(region_count):
+        if idx < len(base_regions):
+            regions.append(dict(base_regions[idx]))
+        else:
+            if idx < len(_CANONICAL_REGION_TEMPLATES):
+                name, region_uuid = _CANONICAL_REGION_TEMPLATES[idx]
+            else:
+                name = f"Workload Isle {idx}"
+                region_uuid = f"11111111-2222-3333-4444-{idx + 1:012x}"
+            regions.append({
+                "name": name,
+                "uuid": region_uuid,
+                "location": f"{1000 + idx},1000",
+                "udp_port": next_extra_udp,
+                "region_index": idx,
+            })
+            next_extra_udp += 1
+    return regions
+
+
+def _build_profile_accounts(account_count):
+    if account_count < 1:
+        raise ValueError(f"account_count must be >= 1 (got {account_count!r})")
+    accounts = list(default_accounts())[:account_count]
+    for crowd_idx in range(1, max(0, account_count - len(accounts)) + 1):
+        pass_idx = len(accounts) + 1
+        accounts.append((f"Linky Crowd{crowd_idx}", f"testpass{pass_idx}", f"crowd{crowd_idx}@example.com"))
+    return accounts
+
+
+def resolve_profile_spec(profile_name, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP, manifest=None):
+    tiers = _canonical_tiers_by_id(manifest)
+    if profile_name not in tiers:
         sys.exit(
-            f"unknown workload profile {profile_name!r}; expected one of: {', '.join(CANONICAL_WORKLOAD_PROFILES)}"
+            f"unknown workload profile {profile_name!r}; expected one of: {', '.join(tiers.keys())}"
         )
-    if profile_name == "sparse-baseline":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": default_accounts(),
-        }
-    if profile_name == "dense-pbr":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": default_accounts(),
-        }
-    if profile_name == "crowded-avatars":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": [
-                (USER, PASSWORD, "linky@example.com"),
-                (USER2, PASSWORD2, "friend@example.com"),
-                ("Linky Crowd1", "testpass3", "crowd1@example.com"),
-                ("Linky Crowd2", "testpass4", "crowd2@example.com"),
-                ("Linky Crowd3", "testpass5", "crowd3@example.com"),
-                ("Linky Crowd4", "testpass6", "crowd4@example.com"),
-            ],
-        }
-    # teleport-churn: three adjacent regions with distinct texture sets
-    third_udp = max(udp_port, neighbour_udp) + 1
+    tier = tiers[profile_name]
     return {
         "name": profile_name,
-        "regions": [
-            *default_regions(udp_port, neighbour_udp),
-            {
-                "name": "Churn Isle",
-                "uuid": "11111111-2222-3333-4444-cccccccccccc",
-                "location": "1002,1000",
-                "udp_port": third_udp,
-                "region_index": 2,
-            },
-        ],
-        "accounts": default_accounts(),
+        "regions": _build_profile_regions(int(tier["regionCount"]), udp_port=udp_port, neighbour_udp=neighbour_udp),
+        "accounts": _build_profile_accounts(int(tier["opensimAccountCount"])),
+        "tier": dict(tier),
     }
 
 def log(*a): print("[live]", *a, flush=True)

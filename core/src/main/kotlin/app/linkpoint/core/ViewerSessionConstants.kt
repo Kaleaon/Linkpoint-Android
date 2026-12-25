@@ -77,16 +77,6 @@ internal const val MAP_STATE_FLUSH_WINDOW_MS = OBJECT_METADATA_FLUSH_WINDOW_MS
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
-internal const val MAX_OBJECT_PROPERTIES_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP
-internal const val MAX_OBJECT_OWNERS_ENTRIES = DeviceTierDefaults.DEFAULT_OBJECT_OWNERS_CACHE_CAP
-internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_OWNED_OBJECTS_CACHE_CAP
-internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_OBJECT_PROPS_CACHE_CAP
-internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = DeviceTierDefaults.DEFAULT_LANDMARK_ASSET_CACHE_CAP
-internal const val MAX_KNOWN_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_KNOWN_NAMES_CACHE_CAP
-internal const val MAX_REQUESTED_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_NAMES_CACHE_CAP
-internal const val MAX_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_GROUP_NAMES_CACHE_CAP
-internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = DeviceTierDefaults.DEFAULT_REQUESTED_GROUP_NAMES_CACHE_CAP
-
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -564,7 +554,7 @@ internal data class PendingObjectSitTransition(
     val staged: Boolean,
 )
 
-// The null UUID and the blank/invisible/BoM texture sentinels can never
+// The null UUID and the blank/invisible/default-avatar/BoM texture sentinels can never
 // name a notecard, landmark, or LSL text asset: a slot carrying one
 // (corrupt or hand-edited data) has no asset to fetch, so never serve a
 // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
@@ -573,4 +563,5 @@ internal data class PendingObjectSitTransition(
 internal fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
     assetId == FaceAppearance.BLANK_ID ||
     AvatarTextureSlots.isInvisibleTexture(assetId) ||
+    assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
     AvatarTextureSlots.isBomSentinel(assetId)
