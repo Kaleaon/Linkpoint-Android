@@ -1,18 +1,11 @@
 name: Branch Hygiene
 
-# Scheduled (every 4 hours) and manual remote branch reconciliation using tools/ci/prune_merged_branches.py:
-# - Reconciles git-merged, squash-merged, proven closed-PR no-op, post-merge no-op, orphan
-#   `follow-up/pr-*`, expired conflicting post-merge, expired clean post-merge (after
-#   grace window or recorded follow-up draft PR recovery), while preserving unique closed-unmerged
-#   branches regardless of age or drift across all non-protected prefixes (`--prefix ""`),
-#   requiring an idempotent recovery comment with the 40-character SHA, compare link,
-#   and cherry-pick command before expiring orphaned branches.
-# - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
-#   least `min_commits_behind` commits behind `origin/main` (default: 250) or older than
-#   7 days for PR-less `stitch/*` branches, using fail-closed GitHub PR-state verification.
-# - Always protects `main`, `master`, `HEAD`, `stitch/pr-assets`, `import-build`,
-#   `tests-only`, and all open pull request branches, and writes candidate counts,
-#   full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
+# Scheduled and manual branch reconciliation:
+# - Delete only current Git ancestry or verified merge-tree no-op branches.
+# - Report unique/unproven closed, PR-less, orphan follow-up and post-merge
+#   branches irrespective of age, drift, recovery comments or archive settings.
+# - Protect open PR heads and bases; re-check base/head identity before any
+#   proven no-op/merged deletion. Preserve every other branch for review.
 
 on:
   schedule:
@@ -24,7 +17,7 @@ on:
         type: boolean
         default: true
       prune_stale:
-        description: 'Also prune stale unmerged PR-less branches behind origin/main'
+        description: 'Also report stale unmerged PR-less branches (preserve refs)'
         type: boolean
         default: true
       min_commits_behind:
@@ -291,7 +284,7 @@ jobs:
                   f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
                   f"`archive_ref_prefix=`{archive_summary}"
               ),
-              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge; closed-unmerged unique branches preserved)",
+              f"- **Report stale PR-less branches (no deletion):** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge; closed-unmerged unique branches preserved)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

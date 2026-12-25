@@ -8,8 +8,8 @@ name: PR Branch Cleanup & Post-Merge Guard
 #    checks (with bounded API calls) whether the branch has no open pull request
 #    and matches an already-merged pull request. Evaluates tree equivalence against
 #    `origin/main`: skips noisy warnings on no-ops, opens/links an idempotent draft
-#    follow-up PR for clean non-empty diffs (rolling back newly pushed recovery
-#    refs on HTTP 403), and warns on conflicting diffs.
+#    follow-up PR for clean non-empty diffs (preserves recovery refs on HTTP 403
+#    for manual PR creation), and warns on conflicting diffs.
 
 on:
   pull_request:
