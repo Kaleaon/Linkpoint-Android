@@ -110,6 +110,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -146,6 +147,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
@@ -1543,6 +1545,7 @@ fun WorldChatBar(
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val highContrast = rememberHighContrastEnabled()
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
@@ -1752,6 +1755,8 @@ fun WorldChatBar(
         glassEnabled = glassEnabled,
         colorScheme = cs,
         recessed = recessed,
+        extra = lp,
+        highContrast = highContrast,
     )
     val chatBarContentColors = resolveWorldChatBarContentColors(
         colorScheme = cs,
@@ -1759,6 +1764,7 @@ fun WorldChatBar(
         extra = lp,
         glassEnabled = glassEnabled,
         recessed = recessed,
+        highContrast = highContrast,
     )
 
     val scope = rememberCoroutineScope()
@@ -3254,11 +3260,13 @@ private fun NearbyChatOverlayStrip(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = rememberHighContrastEnabled()
     val toastColors = resolveNearbyChatToastColors(
         colorScheme = cs,
         look = look,
         extra = lp,
         glassEnabled = glassEnabled,
+        highContrast = highContrast,
     )
     val chatAnnounceLabels = chatAnnouncementLabels()
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
@@ -3302,7 +3310,17 @@ private fun NearbyChatOverlayStrip(
                 look = look,
                 ageFromNewest = ageFromNewest,
             )
-            val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
+            val basePillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
+            val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS && highContrast) {
+                resolveWorldChatBarGlossSurfaceColor(
+                    base = basePillContainerColor,
+                    colorScheme = cs,
+                    extra = lp,
+                    highContrast = true,
+                )
+            } else {
+                basePillContainerColor
+            }
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
                 look = look,

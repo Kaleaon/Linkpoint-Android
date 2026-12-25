@@ -1034,15 +1034,17 @@ internal fun resolveFrutigerAeroGlossBase(
 
 /**
  * Resolves the single 1dp outer rim color for [drawFrutigerAeroGloss], clamped to meet
- * WCAG 2.2 AA non-text UI contrast (`>= 3.0:1`) against the opaque surface [base].
+ * at least [minRatio] contrast (defaulting to WCAG 2.2 AA non-text UI contrast `>= 3.0:1`)
+ * against the opaque surface [base].
  */
 internal fun resolveFrutigerAeroOuterRimColor(
     base: Color,
     accent: Color,
+    minRatio: Double = ColorContrast.WCAG_AA_CHROME,
 ): Color = ColorContrast.ensureMinContrast(
     fg = accent,
     bg = base.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = minRatio,
 )
 
 /**
