@@ -77,16 +77,16 @@ class DefaultCreationPermissionsProtocolTest {
 
         val port: Int get() = socket.localPort
 
-        fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> =
+        fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> {
+            var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
             packetLock.withLock {
-                var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-                var matches = packets.filter { it.first == messageId }.map { it.second }
-                while (matches.size < minCount && remainingNanos > 0L) {
+                while (true) {
+                    val matches = packets.filter { it.first == messageId }.map { it.second }
+                    if (matches.size >= minCount || remainingNanos <= 0L) return matches
                     remainingNanos = packetArrived.awaitNanos(remainingNanos)
-                    matches = packets.filter { it.first == messageId }.map { it.second }
                 }
-                matches
             }
+        }
 
         override fun close() {
             running = false
@@ -191,7 +191,7 @@ class DefaultCreationPermissionsProtocolTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = fakeHttp,
             scope = scope,
             defaultCreationPermissions = { customPerms },
@@ -254,7 +254,7 @@ class DefaultCreationPermissionsProtocolTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = StubHttp(),
             scope = scope,
             defaultCreationPermissions = { customPerms },
@@ -349,7 +349,7 @@ class DefaultCreationPermissionsProtocolTest {
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = StubHttp(),
             scope = scope,
             monotonicClock = { clockMs.get() },
