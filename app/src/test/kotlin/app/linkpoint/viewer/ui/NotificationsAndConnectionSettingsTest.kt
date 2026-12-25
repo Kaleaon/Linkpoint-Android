@@ -47,48 +47,48 @@ class NotificationsAndConnectionSettingsTest {
             "settings_battery_optimization_row",
         )
         for (tag in requiredTags) {
-            assertTrue("Expected testTag '$tag' in NotificationsAndConnectionSettingsSection.kt", src.contains(tag))
+            assertTrue("Expected testTag '$tag' in NotificationsAndConnectionSettingsSection.kt", tag in src)
         }
-        assertTrue(src.contains("BackgroundNotificationChannel.entries"))
-        assertTrue(src.contains("VoiceCallNotifications.ensureChannels"))
-        assertTrue(src.contains("VoiceCallNotifications.buildIncomingChannelSettingsIntent"))
-        assertTrue(src.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
-        assertTrue(src.contains("ThemedToolPanel"))
-        assertTrue(src.contains("ThemedSwitchRow"))
-        assertTrue(src.contains("ThemedButton"))
-        assertTrue(src.contains("SettingsSectionRole.NOTIFICATIONS"))
-        assertTrue(src.contains("SettingsSectionRole.CONNECTIVITY"))
-        assertFalse("Must not hardcode Color(0x literals", src.contains("Color(0x"))
+        assertTrue("BackgroundNotificationChannel.entries" in src)
+        assertTrue("VoiceCallNotifications.ensureChannels" in src)
+        assertTrue("VoiceCallNotifications.buildIncomingChannelSettingsIntent" in src)
+        assertTrue("SOUND_NOTIFICATIONS_PANEL_KEY" in src)
+        assertTrue("ThemedToolPanel" in src)
+        assertTrue("ThemedSwitchRow" in src)
+        assertTrue("ThemedButton" in src)
+        assertTrue("SettingsSectionRole.NOTIFICATIONS" in src)
+        assertTrue("SettingsSectionRole.CONNECTIVITY" in src)
+        assertFalse("Must not hardcode Color(0x literals", "Color(0x" in src)
 
         val voiceUiSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt")
-        assertTrue(voiceUiSrc.contains("voice_incoming_silence_button"))
-        assertTrue(voiceUiSrc.contains("social_voice_call_silence"))
-        assertTrue(voiceUiSrc.contains("isRinging"))
-        assertTrue(voiceUiSrc.contains("onSilence"))
+        assertTrue("voice_incoming_silence_button" in voiceUiSrc)
+        assertTrue("social_voice_call_silence" in voiceUiSrc)
+        assertTrue("isRinging" in voiceUiSrc)
+        assertTrue("onSilence" in voiceUiSrc)
     }
 
     @Test
     fun soundScreenExposesUnifiedFiveChannelNotificationAlertsAndTonesPanel() {
         val soundSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt")
-        assertTrue(soundSrc.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
-        assertTrue(soundSrc.contains("NotificationAlertsAndTonesPanel"))
-        assertTrue(soundSrc.contains("RingtoneManager.ACTION_RINGTONE_PICKER"))
-        assertTrue(soundSrc.contains("BackgroundNotificationManager.buildChannelSettingsIntent"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.PRIVATE_IM"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.GROUP_CHAT"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.INVENTORY_OFFERS"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.WORLD_ALERTS"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.LOCAL_CHAT"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.RADAR_ALERTS"))
-        assertTrue(soundSrc.contains("BackgroundNotificationChannel.KEYWORD_ALERTS"))
-        assertTrue(soundSrc.contains("sound_notif_\${channelId}_switch"))
-        assertTrue(soundSrc.contains("sound_notif_\${channelId}_choose_tone"))
-        assertTrue(soundSrc.contains("sound_notif_\${channelId}_preview"))
-        assertTrue(soundSrc.contains("sound_notif_\${channelId}_os_settings"))
-        assertTrue(soundSrc.contains("putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)"))
-        assertTrue(soundSrc.contains("R.string.sound_notif_tone_silent"))
-        assertTrue(soundSrc.contains("previewEnabled = enabled && !isSilent"))
-        assertFalse("Must not hardcode Color(0x literals", soundSrc.contains("Color(0x"))
+        assertTrue("SOUND_NOTIFICATIONS_PANEL_KEY" in soundSrc)
+        assertTrue("NotificationAlertsAndTonesPanel" in soundSrc)
+        assertTrue("RingtoneManager.ACTION_RINGTONE_PICKER" in soundSrc)
+        assertTrue("BackgroundNotificationManager.buildChannelSettingsIntent" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.PRIVATE_IM" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.GROUP_CHAT" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.INVENTORY_OFFERS" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.WORLD_ALERTS" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.LOCAL_CHAT" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.RADAR_ALERTS" in soundSrc)
+        assertTrue("BackgroundNotificationChannel.KEYWORD_ALERTS" in soundSrc)
+        assertTrue("sound_notif_\${channelId}_switch" in soundSrc)
+        assertTrue("sound_notif_\${channelId}_choose_tone" in soundSrc)
+        assertTrue("sound_notif_\${channelId}_preview" in soundSrc)
+        assertTrue("sound_notif_\${channelId}_os_settings" in soundSrc)
+        assertTrue("putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)" in soundSrc)
+        assertTrue("R.string.sound_notif_tone_silent" in soundSrc)
+        assertTrue("previewEnabled = enabled && !isSilent" in soundSrc)
+        assertFalse("Must not hardcode Color(0x literals", "Color(0x" in soundSrc)
     }
 
     @Test
@@ -131,36 +131,36 @@ class NotificationsAndConnectionSettingsTest {
         for (token in forbiddenTokens) {
             assertFalse(
                 "GraphicsSettingsSection.kt must not contain '$token'",
-                graphicsSrc.contains(token),
+                token in graphicsSrc,
             )
         }
         assertTrue(
             "GraphicsSettingsSection.kt must keep Keep 3D World Ready in Background",
-            graphicsSrc.contains("settings_keep_world_background_toggle"),
+            "settings_keep_world_background_toggle" in graphicsSrc,
         )
     }
 
     @Test
     fun notificationCenterDrawerAndNavigationWireShortcutToNotificationsPanel() {
         val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
-        assertTrue(drawerSrc.contains("onOpenNotificationSettings"))
-        assertTrue(drawerSrc.contains("notification_drawer_settings"))
-        assertTrue(drawerSrc.contains("LinkpointIcons.Nav.Settings"))
+        assertTrue("onOpenNotificationSettings" in drawerSrc)
+        assertTrue("notification_drawer_settings" in drawerSrc)
+        assertTrue("LinkpointIcons.Nav.Settings" in drawerSrc)
 
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        assertTrue(rootSrc.contains("onOpenNotificationSettings = onOpenSettings"))
-        assertTrue(rootSrc.contains("onOpenSettings = {"))
-        assertTrue(rootSrc.contains("host.closeNotificationDrawer()"))
-        assertTrue(rootSrc.contains("host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY"))
-        assertTrue(rootSrc.contains("host.openSettingsRequested.value = true"))
+        assertTrue("onOpenNotificationSettings = onOpenSettings" in rootSrc)
+        assertTrue("onOpenSettings = {" in rootSrc)
+        assertTrue("host.closeNotificationDrawer()" in rootSrc)
+        assertTrue("host.openSettingsTargetKey.value = SETTINGS_NOTIFICATIONS_PANEL_KEY" in rootSrc)
+        assertTrue("host.openSettingsRequested.value = true" in rootSrc)
 
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
-        assertTrue(moreSrc.contains("item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY)"))
-        assertTrue(moreSrc.contains("NotificationsSettingsPanel("))
-        assertTrue(moreSrc.contains("item(key = SETTINGS_CONNECTION_PANEL_KEY)"))
-        assertTrue(moreSrc.contains("ConnectionSettingsPanel("))
-        assertTrue(moreSrc.contains("rememberLazyListState()"))
-        assertTrue(moreSrc.contains("host.openSettingsTargetKey.collectAsStateWithLifecycle()"))
-        assertTrue(moreSrc.contains("animateScrollToItem"))
+        assertTrue("item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY)" in moreSrc)
+        assertTrue("NotificationsSettingsPanel(" in moreSrc)
+        assertTrue("item(key = SETTINGS_CONNECTION_PANEL_KEY)" in moreSrc)
+        assertTrue("ConnectionSettingsPanel(" in moreSrc)
+        assertTrue("rememberLazyListState()" in moreSrc)
+        assertTrue("host.openSettingsTargetKey.collectAsStateWithLifecycle()" in moreSrc)
+        assertTrue("animateScrollToItem" in moreSrc)
     }
 }
