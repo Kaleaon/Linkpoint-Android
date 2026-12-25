@@ -131,7 +131,8 @@ fun PoseStandControlCard(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(cs.primary),
+                                        .background(cs.primary)
+                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
                                 )
                             }
                             Text(

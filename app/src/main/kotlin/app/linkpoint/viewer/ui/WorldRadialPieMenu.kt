@@ -1834,7 +1834,6 @@ internal fun resolveRadialPieSliceColors(
     )
 }
 
-
 /**
  * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
  * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
