@@ -167,9 +167,8 @@ class BoxUnpackCoordinatorTest {
             val account = selfUuid ?: return null
             val expectedCircuit = circuitMarker
             val fence = object : app.linkpoint.core.ViewerSession.TaskInventoryTransferFence {
-                override fun isCurrent(): Boolean =
-                    connected && selfUuid == account && circuitMarker === expectedCircuit &&
-                        sceneObjects.any { it.localId == localId && it.fullId == objectId }
+                override fun isCurrent(): Boolean = connected && selfUuid == account && circuitMarker === expectedCircuit &&
+                    sceneObjects.any { it.localId == localId && it.fullId == objectId }
 
                 override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
                     if (!isCurrent()) return false
@@ -2480,16 +2479,21 @@ class BoxUnpackCoordinatorTest {
             gateway.onRequestTaskInventory = {
                 when (change) {
                     "missing" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loading
+
                     "cached" -> Unit
+
                     "owner" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
                         listOf(contents[0].copy(ownerId = UUID.randomUUID()), contents[1]),
                     )
+
                     "permission" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
                         listOf(contents[0], contents[1].copy(ownerMask = 0L)),
                     )
+
                     "item" -> gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(
                         listOf(contents[0], contents[1].copy(itemId = UUID.randomUUID())),
                     )
+
                     "object owner" -> {
                         gateway.sceneObjects[0] = obj.copy(ownerId = UUID.randomUUID())
                         gateway.taskStates[objectId] = TaskInventoryLoadState.Loaded(contents)

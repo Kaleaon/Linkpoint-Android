@@ -1037,7 +1037,9 @@ internal class BoxUnpackCoordinator(
                 if (moveFence != null) {
                     if (approvedObject == null || !isApprovedItemCurrent(approvedObject, approvedProperties, entry) ||
                         !moveFence.copyToFolder(destFolderId, entry.itemId)
-                    ) return@coroutineScope interrupted()
+                    ) {
+                        return@coroutineScope interrupted()
+                    }
                 } else {
                     gateway.copyTaskInventoryToFolder(boxLocalId, destFolderId, entry.itemId)
                 }
@@ -1103,8 +1105,7 @@ internal class BoxUnpackCoordinator(
         }
     }
 
-    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean =
-        fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
+    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean = fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
 
     private suspend fun approveBulkMove(
         boxName: String,
@@ -1126,7 +1127,9 @@ internal class BoxUnpackCoordinator(
         )
         if (!confirmation.awaitApproval() || !gateway.isConnected() || gateway.selfId() != account ||
             !moveFence.isCurrent() || !isCurrentUnpackTarget(obj.localId, fullId)
-        ) return false
+        ) {
+            return false
+        }
 
         // Consent applies to the exact loaded batch. Ask the simulator for contents
         // again without transferring anything; reject unchanged cached state, altered

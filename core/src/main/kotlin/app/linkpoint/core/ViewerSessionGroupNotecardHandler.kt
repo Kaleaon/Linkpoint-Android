@@ -2691,12 +2691,11 @@ internal class ViewerSessionGroupNotecardHandler(
         val expectedSession = sessionIdBacking ?: return null
         if (expectedAgent == Messages.NULL_UUID || objectId == Messages.NULL_UUID) return null
         val fence = object : ViewerSession.TaskInventoryTransferFence {
-            override fun isCurrent(): Boolean =
-                _state.value == ConnectionState.CONNECTED &&
-                    circuit === expectedCircuit &&
-                    agentIdBacking == expectedAgent &&
-                    sessionIdBacking == expectedSession &&
-                    scene.findByFullId(objectId)?.localId == localId
+            override fun isCurrent(): Boolean = _state.value == ConnectionState.CONNECTED &&
+                circuit === expectedCircuit &&
+                agentIdBacking == expectedAgent &&
+                sessionIdBacking == expectedSession &&
+                scene.findByFullId(objectId)?.localId == localId
 
             override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
                 if (!isCurrent()) return false

@@ -4185,14 +4185,14 @@ class ViewerSession(
         recordOptimisticCofAdds = recordOptimisticCofAdds,
         attachmentPointByItemId = attachmentPointByItemId,
     )
+
     /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
     interface TaskInventoryTransferFence {
         fun isCurrent(): Boolean
         fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
     }
 
-    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? =
-        groupNotecardHandler.captureTaskInventoryTransferFence(localId, objectId)
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? = groupNotecardHandler.captureTaskInventoryTransferFence(localId, objectId)
 
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
