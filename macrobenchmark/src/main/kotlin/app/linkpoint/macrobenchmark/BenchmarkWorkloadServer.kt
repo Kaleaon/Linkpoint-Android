@@ -117,6 +117,14 @@ internal class BenchmarkWorkloadServer(
     val sessionId: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode: Int = 424242
 
+    // A benchmark case has its own local server but the viewer's disk cache persists
+    // across process restarts. Never alias another case's synthetic asset UUIDs.
+    private val assetNamespace = UUID.randomUUID()
+
+    private fun assetId(prefix: Long, regionIndex: Int, slot: Int): UUID = UUID.nameUUIDFromBytes(
+        "$assetNamespace:${regionUuid(prefix, regionIndex, slot)}".toByteArray(Charsets.UTF_8),
+    )
+
     val regions: List<WorkloadRegion> = List(tierSpec.regionCount) { idx ->
         WorkloadRegion(
             index = idx,
@@ -124,25 +132,25 @@ internal class BenchmarkWorkloadServer(
             gridX = 1000 + idx,
             gridY = 1001,
             primTextureIds = List(tierSpec.textureBudgetPerRegion) { slot ->
-                regionUuid(0xB0B0B0B0L, idx, slot + 1)
+                assetId(0xB0B0B0B0L, idx, slot + 1)
             },
             terrainTextureIds = List(4) { slot ->
-                regionUuid(0xB0B0B0B1L, idx, slot + 1)
+                assetId(0xB0B0B0B1L, idx, slot + 1)
             },
             staticMeshAssetIds = List(maxOf(1, tierSpec.staticMeshVariantCount)) { slot ->
-                regionUuid(0xB1B1B1B1L, idx, slot + 1)
+                assetId(0xB1B1B1B1L, idx, slot + 1)
             },
             riggedMeshAssetIds = List(maxOf(1, tierSpec.riggedMeshVariantCount)) { slot ->
-                regionUuid(0xB1B1B1B2L, idx, slot + 1)
+                assetId(0xB1B1B1B2L, idx, slot + 1)
             },
             pbrMaterialIds = List(tierSpec.pbrMaterialCount) { slot ->
-                regionUuid(0xB2B2B2B2L, idx, slot + 1)
+                assetId(0xB2B2B2B2L, idx, slot + 1)
             },
             legacyMaterialIds = List(4) { slot ->
-                regionUuid(0xB3B3B3B3L, idx, slot + 1)
+                assetId(0xB3B3B3B3L, idx, slot + 1)
             },
             sculptTextureId = if (tierSpec.sculptCount > 0) {
-                regionUuid(0xB4B4B4B4L, idx, 1)
+                assetId(0xB4B4B4B4L, idx, 1)
             } else {
                 null
             },

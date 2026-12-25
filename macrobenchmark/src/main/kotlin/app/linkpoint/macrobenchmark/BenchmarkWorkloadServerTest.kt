@@ -2,6 +2,7 @@ package app.linkpoint.macrobenchmark
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.llsd.Llsd
@@ -29,6 +30,7 @@ import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -51,6 +53,53 @@ import java.util.UUID
  */
 @RunWith(AndroidJUnit4::class)
 class BenchmarkWorkloadServerTest {
+
+    @Test
+    fun separateWorkloadServersDoNotAliasPersistentAssetCacheKeys() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { first ->
+            BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { second ->
+                fun ids(server: BenchmarkWorkloadServer): Set<UUID> = server.regions.flatMap { region ->
+                    region.primTextureIds + region.terrainTextureIds + region.staticMeshAssetIds +
+                        region.riggedMeshAssetIds + region.pbrMaterialIds + region.legacyMaterialIds +
+                        listOfNotNull(region.sculptTextureId)
+                }.toSet()
+                assertEquals(ids(first).size, ids(second).size)
+                assertTrue(ids(first).intersect(ids(second)).isEmpty())
+                assertFalse(FaceAppearance.NULL_ID in ids(first))
+                assertFalse(FaceAppearance.NULL_ID in ids(second))
+                assertEquals(first.agentId, second.agentId)
+                assertEquals(first.sessionId, second.sessionId)
+                assertEquals(first.regions.map { it.name to it.regionHandle }, second.regions.map { it.name to it.regionHandle })
+                val a = first.regions.first()
+                val b = second.regions.first()
+                val firstMesh = httpGet("${first.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}")
+                assertEquals(200, firstMesh.first)
+                val cacheDir = kotlin.io.path.createTempDirectory("benchmark-mesh-cache").toFile()
+                try {
+                    val disk = DiskByteCache(cacheDir, 4L * 1024L * 1024L)
+                    // The actual MeshSliceDownloader legacy disk key is mesh_<uuid>.
+                    disk.put("mesh_${a.staticMeshAssetIds.first()}", firstMesh.second)
+                    assertTrue(firstMesh.second.contentEquals(disk.get("mesh_${a.staticMeshAssetIds.first()}")))
+                    assertNull(disk.get("mesh_${b.staticMeshAssetIds.first()}"))
+                } finally {
+                    val _ = cacheDir.deleteRecursively()
+                }
+                val secondMesh = httpGet("${second.baseUrl}/mesh?mesh_id=${b.staticMeshAssetIds.first()}")
+                assertEquals(200, secondMesh.first)
+                assertTrue(firstMesh.second.contentEquals(secondMesh.second))
+                val firstTexture = httpGet("${first.baseUrl}/tex?texture_id=${a.primTextureIds.first()}")
+                val secondTexture = httpGet("${second.baseUrl}/tex?texture_id=${b.primTextureIds.first()}")
+                assertEquals(200, firstTexture.first)
+                assertEquals(200, secondTexture.first)
+                assertTrue(firstTexture.second.contentEquals(secondTexture.second))
+                assertEquals(404, httpGet("${second.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}").first)
+                assertEquals(404, httpGet("${second.baseUrl}/tex?texture_id=${a.primTextureIds.first()}").first)
+                assertEquals(1, second.meshHits)
+                assertEquals(1, second.textureHits)
+                assertEquals(2, second.notFoundResponseCount)
+            }
+        }
+    }
 
     @Test
     fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
