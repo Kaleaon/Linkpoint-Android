@@ -455,6 +455,7 @@ internal fun GroupRosterStateCollector(
         if (isSpatialVoice) emptyMap() else rawVoiceParticipants
     }
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.social_people_resident_fallback)
     val rosterParticipants = remember(
         lines,
         friends,
@@ -467,6 +468,7 @@ internal fun GroupRosterStateCollector(
         groupMembers,
         voiceParticipants,
         defaultLocale,
+        residentFallback,
     ) {
         buildGroupRosterParticipants(
             lines = lines,
@@ -480,6 +482,7 @@ internal fun GroupRosterStateCollector(
             locale = defaultLocale,
             groupMembers = groupMembers,
             voiceParticipants = voiceParticipants,
+            residentFallback = residentFallback,
         )
     }
     content(rosterParticipants)

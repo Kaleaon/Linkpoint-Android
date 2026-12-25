@@ -1740,7 +1740,7 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         var viewportWidth by mutableStateOf(720.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
@@ -1814,7 +1814,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun desktopMenuBars_expandFluidlyAt15xAnd20xFontScalesAcrossDefaultWinampAndWin95() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var activeChrome by mutableStateOf(NavChrome.BOTTOM_DOCK)
 
         composeRule.setContent {
@@ -1935,7 +1935,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
 
         composeRule.setContent {
@@ -2006,7 +2006,7 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun desktopCameraHud_expandsWidthAtHighFontScalesSoOrbAndLookNeverClip() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var camMode by mutableStateOf(CameraMode.ORBIT)
 
         composeRule.setContent {

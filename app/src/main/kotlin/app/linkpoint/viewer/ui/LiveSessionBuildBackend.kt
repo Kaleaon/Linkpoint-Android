@@ -524,6 +524,18 @@ class LiveSessionBuildBackend(
         session.updateObjectClickAction(localId, clickAction)
     }
 
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedSessionAction(
+        session = session,
+        disconnectedMessage = disconnectedMessage,
+        onDisconnected = onError,
+    ) {
+        session.updateObjectMaterial(localId, material)
+    }
+
     override fun updateObjectSale(
         localId: Long,
         saleType: Int,

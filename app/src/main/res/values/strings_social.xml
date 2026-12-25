@@ -307,11 +307,17 @@
     <string name="group_notice_no_subject">(No Subject)</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
-    <string name="group_notices_digest_banner_summary" tools:ignore="PluralsCandidate">%1$d notices · %2$d unread · %3$d with attachments</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d notice · %2$d unread · %3$d with attachments</item>
+        <item quantity="other">%1$d notices · %2$d unread · %3$d with attachments</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Group Notice Digest</string>
     <string name="group_notices_digest_cached_status">Showing cached notices</string>
     <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
-    <string name="group_notices_digest_refresh_progress" tools:ignore="PluralsCandidate">Refreshing %1$d of %2$d groups…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Refreshing %1$d of %2$d group…</item>
+        <item quantity="other">Refreshing %1$d of %2$d groups…</item>
+    </plurals>
     <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Unread</string>
     <string name="group_notices_digest_updated_at">Updated %1$s</string>
