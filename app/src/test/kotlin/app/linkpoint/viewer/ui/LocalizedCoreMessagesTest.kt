@@ -315,6 +315,7 @@ class LocalizedCoreMessagesTest {
             TrashBlockedAction.entries.forEach { add(SessionNoticeReason.ItemInTrashBeforeAction("Item", it)) }
             add(SessionNoticeReason.CannotCopyInventoryLink("My Link"))
             add(SessionNoticeReason.NoCopyPermission("Rare Coat"))
+            add(SessionNoticeReason.NoTransferPermissionForObjectDrop("Personal HUD"))
             InventoryMutationOp.entries.forEach { add(SessionNoticeReason.InventoryMutationFailed(it)) }
             add(SessionNoticeReason.PersonalInventoryNotReady)
             add(SessionNoticeReason.InventoryRootUnavailable)

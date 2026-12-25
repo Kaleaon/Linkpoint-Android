@@ -92,6 +92,7 @@ object LayoutInvariantChecker {
         "minimap",
         "dpad",
         "joystick",
+        "world_radial_cancel_hub",
         "map_tile_",
         "pip_",
         "tooltip",

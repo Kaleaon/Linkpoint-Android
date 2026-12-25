@@ -261,6 +261,19 @@ class OutfitsSearchSaveAndQuickStripTest {
                     }
                 }
 
+                method == "PATCH" && url.startsWith("https://sim.test/ais/category/") -> {
+                    val categoryId = url.substringAfterLast('/')
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "category_id" to categoryId,
+                                "_categories_state" to mapOf(categoryId to 2),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
                 method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
                     val itemId = url.substringAfterLast('/')
                     HttpResponse(
@@ -628,9 +641,106 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 session.fetchInventoryFolders(listOf(cofId))
                 assertNull(session.activeBaseOutfitFolderId())
+                assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertNull(session.outfitsInventorySnapshot.value.activeOutfitTitle)
                 // resolveLinkedFolderId must remain Trash-inclusive for Inventory link inspection.
                 assertEquals(trashedOutfitId, session.inventory.value.resolveLinkedFolderId(directTrashedLink))
                 assertEquals(nestedTrashedOutfitId, session.inventory.value.resolveLinkedFolderId(nestedTrashedLink))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitsInventorySnapshotSkipsTrashedBaseOutfitLinkInFavorOfActiveFolder(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+                val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-00000000000f")
+                val trashedLink = testItem(
+                    parentId = cofId,
+                    name = "Trashed Outfit",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = trashedOutfitId,
+                )
+                val activeLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+                val login = testLogin(sim)
+                val customLogin = login.copy(
+                    inventorySkeleton = login.inventorySkeleton + listOf(
+                        InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                        InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1),
+                    ),
+                )
+                val session = ViewerSession(
+                    testHttp(calls, folderItems = mapOf(cofId to listOf(trashedLink, activeLink))),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(customLogin)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(activeOutfitId, session.activeBaseOutfitFolderId())
+                assertEquals(activeOutfitId, session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertEquals("Formal Evening", session.outfitsInventorySnapshot.value.activeOutfitTitle)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitsInventorySnapshotClearsActiveBaseOutfitWhenFolderMovesToTrash(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+                val activeLink = testItem(
+                    parentId = cofId,
+                    name = "Formal Evening",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = activeOutfitId,
+                )
+                val login = testLogin(sim)
+                val customLogin = login.copy(
+                    inventorySkeleton = login.inventorySkeleton + listOf(
+                        InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                    ),
+                )
+                val session = ViewerSession(
+                    testHttp(calls, folderItems = mapOf(cofId to listOf(activeLink))),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(customLogin)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(activeOutfitId, session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertEquals("Formal Evening", session.outfitsInventorySnapshot.value.activeOutfitTitle)
+
+                val affectedIds = session.moveInventoryFolderInternal(
+                    folderId = activeOutfitId,
+                    newParentId = trashId,
+                    allowTrash = true,
+                    reconcileCofLinks = false,
+                )
+                assertEquals(setOf(activeOutfitId), affectedIds)
+                assertNull(session.activeBaseOutfitFolderId())
+                assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                assertNull(session.outfitsInventorySnapshot.value.activeOutfitTitle)
             } finally {
                 scope.cancel()
             }
