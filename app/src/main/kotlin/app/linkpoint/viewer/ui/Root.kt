@@ -6818,7 +6818,7 @@ private fun OrbitalHudShell(
                         inactiveColor = inactivePillBorderColor,
                         shape = navShape,
                     ).background(
-                        if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                        if (active) cs.primaryContainer else cs.surfaceContainerHigh,
                     ).shellTabSelectable(
                         selected = active,
                         shape = navShape,

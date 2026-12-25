@@ -764,7 +764,6 @@ internal fun LureCard(
             if (lure.text.isNotBlank()) {
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerHigh.copy(alpha = 0.75f),
                     border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
