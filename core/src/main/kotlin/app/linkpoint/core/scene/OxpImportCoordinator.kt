@@ -117,6 +117,8 @@ interface OxpImportSession : PrimRezSession {
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
     val inventory: StateFlow<InventoryState>
+    val supportsLegacyMaterials: Boolean
+        get() = false
 
     suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote
     suspend fun requestMaterialUploadQuote(name: String, description: String): AssetUploadQuote
@@ -143,6 +145,11 @@ interface OxpImportSession : PrimRezSession {
     fun updateObjectFlexible(localId: Long, params: FlexibleParams?)
     fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData)
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry)
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+    ): Boolean = false
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     suspend fun flushMaterialUpdates(): Boolean
     fun copyInventoryToTask(localId: Long, item: InventoryItem)
@@ -167,6 +174,8 @@ class ViewerSessionOxpImportAdapter(
     override val scene: SceneStore get() = session.scene
     override val inventory: StateFlow<InventoryState> get() = session.inventory
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
+    override val supportsLegacyMaterials: Boolean
+        get() = !session.capabilities.value["RenderMaterials"].isNullOrBlank()
 
     override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = session.requestTextureUploadQuote(name = name, description = description)
 
@@ -256,6 +265,16 @@ class ViewerSessionOxpImportAdapter(
 
     override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = session.updateObjectTextureEntry(localId, textureEntry)
 
+    override suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+    ): Boolean = session.commitLegacyFaceMaterials(
+        localId = localId,
+        faceIndices = faceIndices,
+        material = material,
+    )
+
     override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
 
     override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
@@ -322,7 +341,12 @@ class OxpImportCoordinator(
                 quotedAssetsCount = 0,
             )
         }
-        val candidates = selectAssetsForUpload(archive, restoreScriptsAndNotecards)
+        val selection = selectAssetsForUpload(
+            archive = archive,
+            restoreScriptsAndNotecards = restoreScriptsAndNotecards,
+            supportsLegacyMaterials = session.supportsLegacyMaterials,
+        )
+        val candidates = selection.uploadQueue
         val description = "Imported from ${archive.name}"
 
         val quotedPairs = mapBoundedParallel(
@@ -362,7 +386,7 @@ class OxpImportCoordinator(
 
         val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
         var totalPrice = 0
-        var skipped = 0
+        var skipped = selection.skippedLegacyOnlyTextures.size
         for ((assetId, quote) in quotedPairs) {
             if (quote != null) {
                 quotes[assetId] = quote
@@ -398,11 +422,17 @@ class OxpImportCoordinator(
             return OxpImportOutcome.Blocked(preflight)
         }
 
-        val uploadQueue = if (uploadBundledAssets) {
-            selectAssetsForUpload(archive, restoreScriptsAndNotecards)
+        val supportsLegacyMaterials = session.supportsLegacyMaterials
+        val selection = if (uploadBundledAssets) {
+            selectAssetsForUpload(
+                archive = archive,
+                restoreScriptsAndNotecards = restoreScriptsAndNotecards,
+                supportsLegacyMaterials = supportsLegacyMaterials,
+            )
         } else {
-            emptyList()
+            AssetUploadSelection(uploadQueue = emptyList(), skippedLegacyOnlyTextures = emptyList())
         }
+        val uploadQueue = selection.uploadQueue
         val missingQuoteAsset = uploadQueue.firstOrNull { asset ->
             isSupportedUploadAsset(asset) && asset.assetId !in prequotedUploads
         }
@@ -430,8 +460,15 @@ class OxpImportCoordinator(
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
         var skippedItemsCount = 0
-        var skippedUnsupportedAssetsCount = 0
+        var skippedUnsupportedAssetsCount = selection.skippedLegacyOnlyTextures.size
         val warnings = ArrayList<String>()
+        if (!supportsLegacyMaterials && archive.legacyMaterials.isNotEmpty()) {
+            warnings += if (selection.skippedLegacyOnlyTextures.isNotEmpty()) {
+                "Skipped ${selection.skippedLegacyOnlyTextures.size} legacy material texture upload(s) and legacy Blinn-Phong material settings because this region does not advertise the RenderMaterials capability."
+            } else {
+                "Skipped legacy Blinn-Phong material settings because this region does not advertise the RenderMaterials capability."
+            }
+        }
         val uploadedByOriginalId = LinkedHashMap<UUID, UploadedAssetResult>()
         val remappedAssetIds = LinkedHashMap<UUID, UUID>()
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
@@ -708,6 +745,24 @@ class OxpImportCoordinator(
                 prim.physics?.let { session.updateObjectPhysics(assignedLocalId, it) }
                 prim.textures?.let { te ->
                     session.updateObjectTextureEntry(assignedLocalId, remapTextureEntry(te, remappedAssetIds))
+                    if (supportsLegacyMaterials && archive.legacyMaterials.isNotEmpty()) {
+                        val facesByMaterial = resolveLegacyFaceMaterials(prim, te, archive.legacyMaterials, remappedAssetIds)
+                        var legacyCommitFailed = false
+                        for ((remappedMat, faces) in facesByMaterial) {
+                            currentCoroutineContext().ensureActive()
+                            val committed = session.commitLegacyFaceMaterials(
+                                localId = assignedLocalId,
+                                faceIndices = faces,
+                                material = remappedMat,
+                            )
+                            if (!committed) {
+                                legacyCommitFailed = true
+                            }
+                        }
+                        if (legacyCommitFailed) {
+                            warnings += "Failed to apply legacy materials to prim '${prim.name}'."
+                        }
+                    }
                 }
 
                 // Apply remapped PBR glTF material asset UUIDs per face via ModifyMaterialParams.
@@ -932,11 +987,28 @@ class OxpImportCoordinator(
         else -> false
     }
 
+    private data class AssetUploadSelection(
+        val uploadQueue: List<OxpBundledAsset>,
+        val skippedLegacyOnlyTextures: List<OxpBundledAsset>,
+    )
+
+    private fun isTextureAssetType(assetType: Int): Boolean = when (assetType) {
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+        -> true
+
+        else -> false
+    }
+
     private fun selectAssetsForUpload(
         archive: OxpArchive,
         restoreScriptsAndNotecards: Boolean,
-    ): List<OxpBundledAsset> = archive.assets.values
-        .filter { asset ->
+        supportsLegacyMaterials: Boolean,
+    ): AssetUploadSelection {
+        val eligible = archive.assets.values.filter { asset ->
             asset.bytes.isNotEmpty() &&
                 (
                     restoreScriptsAndNotecards ||
@@ -946,12 +1018,146 @@ class OxpImportCoordinator(
                             )
                     )
         }
-        .sortedWith(
-            compareBy<OxpBundledAsset>(
-                { uploadOrderTier(it.assetType) },
-                { it.assetId.toString() },
-            ),
+        val comparator = compareBy<OxpBundledAsset>(
+            { uploadOrderTier(it.assetType) },
+            { it.assetId.toString() },
         )
+        if (supportsLegacyMaterials || archive.legacyMaterials.isEmpty()) {
+            return AssetUploadSelection(
+                uploadQueue = eligible.sortedWith(comparator),
+                skippedLegacyOnlyTextures = emptyList(),
+            )
+        }
+        val legacyOnlyTextureIds = collectLegacyOnlyTextureIds(archive)
+        if (legacyOnlyTextureIds.isEmpty()) {
+            return AssetUploadSelection(
+                uploadQueue = eligible.sortedWith(comparator),
+                skippedLegacyOnlyTextures = emptyList(),
+            )
+        }
+        val uploadable = ArrayList<OxpBundledAsset>(eligible.size)
+        val skippedLegacyOnly = ArrayList<OxpBundledAsset>()
+        for (asset in eligible) {
+            if (isTextureAssetType(asset.assetType) && asset.assetId in legacyOnlyTextureIds) {
+                skippedLegacyOnly += asset
+            } else {
+                uploadable += asset
+            }
+        }
+        uploadable.sortWith(comparator)
+        skippedLegacyOnly.sortWith(comparator)
+        return AssetUploadSelection(
+            uploadQueue = uploadable,
+            skippedLegacyOnlyTextures = skippedLegacyOnly,
+        )
+    }
+
+    private fun collectLegacyOnlyTextureIds(archive: OxpArchive): Set<UUID> {
+        if (archive.legacyMaterials.isEmpty()) return emptySet()
+        val legacyTextureIds = LinkedHashSet<UUID>()
+        for (legacyMat in archive.legacyMaterials.values) {
+            legacyMat.normMap?.takeIf { it != Llsd.NIL_UUID }?.let { legacyTextureIds += it }
+            legacyMat.specMap?.takeIf { it != Llsd.NIL_UUID }?.let { legacyTextureIds += it }
+        }
+        if (legacyTextureIds.isEmpty()) return emptySet()
+
+        val nonLegacyTextureIds = LinkedHashSet<UUID>()
+        for (prim in archive.linkset) {
+            prim.textures?.let { te ->
+                if (te.default.textureId != Llsd.NIL_UUID) {
+                    nonLegacyTextureIds += te.default.textureId
+                }
+                for (faceIdx in te.explicitFaces) {
+                    val texId = te.face(faceIdx).textureId
+                    if (texId != Llsd.NIL_UUID) {
+                        nonLegacyTextureIds += texId
+                    }
+                }
+            }
+            prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT && it.assetId != Llsd.NIL_UUID }?.let {
+                nonLegacyTextureIds += it.assetId
+            }
+            prim.lightImage?.texture?.takeIf { it != Llsd.NIL_UUID }?.let {
+                nonLegacyTextureIds += it
+            }
+            for (contentItem in prim.contents) {
+                contentItem.assetId?.takeIf { it != Llsd.NIL_UUID }?.let { nonLegacyTextureIds += it }
+                if (contentItem.itemId != Llsd.NIL_UUID) {
+                    nonLegacyTextureIds += contentItem.itemId
+                }
+            }
+        }
+        for (asset in archive.assets.values) {
+            if (asset.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL && asset.bytes.isNotEmpty()) {
+                nonLegacyTextureIds += collectMaterialAssetTextureUuids(asset.bytes)
+            }
+        }
+
+        val legacyOnly = LinkedHashSet<UUID>(legacyTextureIds.size)
+        for (texId in legacyTextureIds) {
+            if (texId !in nonLegacyTextureIds) {
+                legacyOnly += texId
+            }
+        }
+        return legacyOnly
+    }
+
+    private fun resolvePrimFaceCount(prim: OxpPrim): Int {
+        if (prim.pcode == PCode.TREE) return FoliageMeshGenerator.TREE_FACE_COUNT
+        if (prim.pcode == PCode.GRASS) return FoliageMeshGenerator.GRASS_FACE_COUNT
+        return when (prim.sculpt?.kind) {
+            SculptKind.SCULPT -> 1
+
+            SculptKind.MESH -> {
+                val explicitMax = prim.textures?.explicitFaces?.maxOrNull()?.plus(1) ?: 0
+                val inferred = maxOf(prim.pbrMaterialIds.size, explicitMax)
+                if (inferred > 0) inferred else SimObject.DEFAULT_MAX_FACES
+            }
+
+            else -> PrimVolume.build(prim.params, detail = 4).faces.size.coerceAtLeast(1)
+        }
+    }
+
+    private fun resolveLegacyFaceMaterials(
+        prim: OxpPrim,
+        textureEntry: TextureEntry,
+        legacyMaterials: Map<UUID, LegacyMaterial>,
+        remappedAssetIds: Map<UUID, UUID>,
+    ): Map<LegacyMaterial, List<Int>> {
+        val faceCount = resolvePrimFaceCount(prim)
+        val faceIndices = LinkedHashSet<Int>(faceCount + textureEntry.explicitFaces.size)
+        for (faceIdx in 0 until faceCount) {
+            faceIndices += faceIdx
+        }
+        for (faceIdx in textureEntry.explicitFaces.sorted()) {
+            if (faceIdx >= 0) {
+                faceIndices += faceIdx
+            }
+        }
+        val facesByMaterial = LinkedHashMap<LegacyMaterial, MutableList<Int>>()
+        for (faceIdx in faceIndices) {
+            val matId = textureEntry.face(faceIdx).materialId
+            if (matId == FaceAppearance.NULL_ID) continue
+            val legacyMat = legacyMaterials[matId] ?: continue
+            val remappedMat = remapLegacyMaterial(legacyMat, remappedAssetIds)
+            facesByMaterial.getOrPut(remappedMat) { ArrayList() } += faceIdx
+        }
+        return facesByMaterial
+    }
+
+    private fun remapLegacyMaterial(
+        material: LegacyMaterial,
+        remapped: Map<UUID, UUID>,
+    ): LegacyMaterial {
+        if (remapped.isEmpty()) return material
+        val nextNorm = material.normMap?.let { remapped[it] ?: it }
+        val nextSpec = material.specMap?.let { remapped[it] ?: it }
+        return if (nextNorm != material.normMap || nextSpec != material.specMap) {
+            material.copy(normMap = nextNorm, specMap = nextSpec)
+        } else {
+            material
+        }
+    }
 
     private fun uploadOrderTier(assetType: Int): Int = when (assetType) {
         OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -1149,6 +1355,33 @@ private fun rewriteGltfJsonTextureUuids(
     }
     if (!changed) return gltfJson
     return JsonObject(root.toMutableMap().apply { put("images", JsonArray(rewrittenImages)) }).toString()
+}
+
+private fun collectMaterialAssetTextureUuids(bytes: ByteArray): Set<UUID> {
+    if (bytes.isEmpty()) return emptySet()
+    val envelope = runCatching { LlsdBinary.parse(bytes).value as? Map<*, *> }.getOrNull()
+    val version = envelope?.get("version") as? String
+    val type = envelope?.get("type") as? String
+    val data = envelope?.get("data") as? String
+    val gltfJson = if (version in GltfMaterial.ACCEPTED_ASSET_VERSIONS && type == GltfMaterial.ASSET_TYPE && data != null) {
+        data
+    } else {
+        bytes.toString(Charsets.UTF_8)
+    }
+    val root = runCatching { Json.parseToJsonElement(gltfJson) as? JsonObject }.getOrNull() ?: return emptySet()
+    val images = root["images"] as? JsonArray ?: return emptySet()
+    if (images.isEmpty()) return emptySet()
+    val out = LinkedHashSet<UUID>(images.size)
+    for (element in images) {
+        val obj = element as? JsonObject ?: continue
+        val uriPrimitive = obj["uri"] as? JsonPrimitive ?: continue
+        if (!uriPrimitive.isString) continue
+        val parsedUuid = runCatching { UUID.fromString(uriPrimitive.content) }.getOrNull() ?: continue
+        if (parsedUuid != Llsd.NIL_UUID) {
+            out += parsedUuid
+        }
+    }
+    return out
 }
 
 /** Pure-Kotlin parcel preflight evaluator for Firestorm `.oxp` v2 linkset imports. */
