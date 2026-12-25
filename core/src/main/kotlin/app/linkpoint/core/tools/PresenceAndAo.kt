@@ -614,6 +614,7 @@ data class AoRuntimeState(
     val mouselookSuppressed: Boolean = false,
     val yieldedToFurnitureSit: Boolean = false,
     val furnitureSitSourceName: String? = null,
+    val nextReconciliationAtMs: Long? = null,
 ) {
     val smartSitYielded: Boolean get() = yieldedToFurnitureSit
 }
@@ -854,6 +855,7 @@ class ClientAoController(
             explicitAssetId = explicitTargetId,
         )
         val updates = ArrayList<Pair<UUID, Boolean>>(2)
+        var retryDeadlineMs: Long? = null
         if (desired == null) {
             clearRetryTracking()
             updates += stopCurrent()
@@ -869,11 +871,13 @@ class ClientAoController(
                     currentBackoffMs > 0L &&
                     (nowMs - lastExternalStopMs).coerceAtLeast(0L) < currentBackoffMs
                 if (retryPaused || retryInBackoff) {
+                    if (retryInBackoff) retryDeadlineMs = lastExternalStopMs + currentBackoffMs
                     if (simulatorActiveAnimations != null && desired.assetId in simulatorActiveAnimations) {
                         playingAssetId = desired.assetId
                         playingName = desired.name
                         playbackConfirmed = true
                         startEmittedAtMs = nowMs
+                        retryDeadlineMs = null
                     }
                 } else {
                     if (!matchingRetry) {
@@ -902,6 +906,13 @@ class ClientAoController(
             yieldedToHudAo = false,
             yieldedToFurnitureSit = false,
             furnitureSitSourceName = null,
+            nextReconciliationAtMs = if (simulatorActiveAnimations == null) {
+                null
+            } else if (playingAssetId != null && !playbackConfirmed) {
+                startEmittedAtMs + startGraceWindowMs
+            } else {
+                retryDeadlineMs
+            },
         )
     }
 
