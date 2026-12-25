@@ -1900,6 +1900,7 @@ internal class ViewerSessionAutopilotMovementHandler(
         identity: SessionIdentity,
         snapshot: AgentCameraSnapshot,
         flags: Long,
+        state: Int = session.agentStateFlags,
     ): Outgoing = with(session) {
         Messages.agentUpdate(
             agentId = identity.agentId,
@@ -1914,6 +1915,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             atAxis = snapshot.atAxis,
             leftAxis = snapshot.leftAxis,
             upAxis = snapshot.upAxis,
+            state = state,
         )
     }
 

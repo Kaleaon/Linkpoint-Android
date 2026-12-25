@@ -6,6 +6,7 @@ import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.net.AgentState
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -201,6 +202,67 @@ class AgentUpdateCoordinatorTest {
         assertVec3Equals(Vec3(-1f, 0f, 0f), decoded.leftAxis, 1e-4f)
         assertVec3Equals(Vec3(0f, 0f, 1f), decoded.upAxis, 1e-4f)
         assertEquals(128f, decoded.farMeters, 1e-4f)
+        assertEquals(0, decoded.state)
+    }
+
+    @Test
+    fun messagesAgentUpdateEncodesAgentStateBitmasksAtStateByteOffset() {
+        assertEquals(0x04, AgentState.TYPING)
+        assertEquals(0x10, AgentState.EDITING)
+
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val stateByteOffset = 16 + 16 + 12 + 12 // AgentID + SessionID + BodyRotation + HeadRotation
+
+        val defaultPacket = Messages.agentUpdate(agentId = agentId, sessionId = sessionId)
+        assertEquals(0, defaultPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(0, decodeAgentUpdate(defaultPacket.body).state)
+
+        val typingPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = AgentState.TYPING,
+            )
+        assertEquals(AgentState.TYPING, typingPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.TYPING, decodeAgentUpdate(typingPacket.body).state)
+
+        val editingPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = AgentState.EDITING,
+            )
+        assertEquals(AgentState.EDITING, editingPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.EDITING, decodeAgentUpdate(editingPacket.body).state)
+
+        val combined = AgentState.TYPING or AgentState.EDITING
+        val combinedPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                cameraX = 128f,
+                cameraY = 64f,
+                cameraZ = 22f,
+                farMeters = 192f,
+                controlFlags = AgentControl.AT_POS,
+                state = combined,
+            )
+        assertEquals(combined, combinedPacket.body[stateByteOffset].toInt() and 0xFF)
+        val decodedCombined = decodeAgentUpdate(combinedPacket.body)
+        assertEquals(combined, decodedCombined.state)
+        assertVec3Equals(Vec3(128f, 64f, 22f), decodedCombined.cameraCenter, 1e-4f)
+        assertEquals(192f, decodedCombined.farMeters, 1e-4f)
+        assertEquals(AgentControl.AT_POS, decodedCombined.controlFlags)
+
+        val maskedPacket =
+            Messages.agentUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                state = 0x300 or AgentState.TYPING,
+            )
+        assertEquals(AgentState.TYPING, maskedPacket.body[stateByteOffset].toInt() and 0xFF)
+        assertEquals(AgentState.TYPING, decodeAgentUpdate(maskedPacket.body).state)
     }
 
     // ---- AgentUpdateCoordinator unit tests ------------------------------------------------------
@@ -1104,6 +1166,120 @@ class AgentUpdateCoordinatorTest {
             assertVec3Equals(Vec3(0f, 0f, 1f), privateUpdate.upAxis, 1e-3f)
 
             s.logout()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerSessionPropagatesTypingStateInAgentUpdateAndClearsOnSettingsRlvaAndDisconnect() = runBlocking {
+        FakeSim("TypingSim1", 1000, 1001).use { sim ->
+            val caps = ScriptedCaps()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val s = createTestViewerSession(caps.http(), scope)
+            s.connect(loginResult(sim, caps.seed("typing1")))
+            val _ = s.region.awaitStateValue(what = "TypingSim1 region") { it?.takeIf { r -> r.name == "TypingSim1" } }
+
+            // Initial AgentUpdate has state == 0.
+            val initialUpdate =
+                sim.awaitState(what = "initial AgentUpdate with state 0") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, initialUpdate.state)
+
+            // 1. setLocalChatTyping(true) sets AgentState.TYPING; false clears it.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val typingStartUpdate =
+                sim.awaitState(what = "AgentUpdate with AgentState.TYPING") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
+                }
+            assertEquals(AgentState.TYPING, typingStartUpdate.state)
+
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(false)
+            val typingStopUpdate =
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, typingStopUpdate.state)
+
+            // 2. Disabling sendLocalTypingIndicators mid-typing clears AgentState.TYPING.
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before settings toggle") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
+                }
+            sim.agentUpdates.clear()
+            s.updateTypingSettings(sendLocalTypingIndicators = false)
+            val settingsClearedUpdate =
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING on settings change") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, settingsClearedUpdate.state)
+
+            // 3. Re-enable indicators, start typing, then block channel 0 via RLVa -> typing bit clears.
+            s.updateTypingSettings(sendLocalTypingIndicators = true)
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before RLVa block") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
+                }
+            s.setRlvaEnabled(true)
+            sim.inject(
+                Outgoing(
+                    Msg.ChatFromSimulator,
+                    WireWriter()
+                        .str1("RLV Relay")
+                        .uuid(UUID.randomUUID())
+                        .uuid(sim.agent)
+                        .u8(2) // object
+                        .u8(8) // owner say
+                        .u8(1)
+                        .vec3(0f, 0f, 0f)
+                        .str2("@sendchat=n")
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val _ = s.rlvaRestrictions.awaitState(what = "RLVa @sendchat=n") { !s.rlva.canSendChat(0) }
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val rlvaClearedUpdate =
+                sim.awaitState(what = "AgentUpdate clearing AgentState.TYPING under RLVa block") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull { it.state == 0 }
+                }
+            assertEquals(0, rlvaClearedUpdate.state)
+
+            // 4. Disable RLVa, start typing, then disconnect and reconnect -> state resets to 0.
+            s.setRlvaEnabled(false)
+            sim.agentUpdates.clear()
+            s.setLocalChatTyping(true)
+            val _ =
+                sim.awaitState(what = "AgentUpdate setting AgentState.TYPING before disconnect") {
+                    sim.agentUpdates.map(::decodeAgentUpdate).lastOrNull {
+                        (it.state and AgentState.TYPING) != 0
+                    }
+                }
+            s.logout()
+
+            FakeSim("TypingSim2", 1001, 1001).use { sim2 ->
+                s.connect(loginResult(sim2, caps.seed("typing2")))
+                val _ = s.region.awaitStateValue(what = "TypingSim2 region") { it?.takeIf { r -> r.name == "TypingSim2" } }
+                val reconnectUpdate =
+                    sim2.awaitState(what = "AgentUpdate after reconnect") {
+                        sim2.agentUpdates.map(::decodeAgentUpdate).firstOrNull()
+                    }
+                assertEquals(0, reconnectUpdate.state)
+                s.logout()
+            }
             scope.cancel()
         }
     }
