@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +33,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -75,6 +81,13 @@ class PressChatReadingMeasureComposeRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
         field.isAccessible = true
         field.set(session, selfId)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceState(voice: VoiceController, state: VoiceSessionState) {
+        val field = VoiceController::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(voice) as MutableStateFlow<VoiceSessionState>).value = state
     }
 
     private fun assertHorizontallyCenteredWithinMeasure(
@@ -734,5 +747,224 @@ class PressChatReadingMeasureComposeRobolectricTest {
             "Expected non-Press group notice width (${noticeBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
             noticeBounds.width.value > 520f && noticeBounds.width.value <= 760f + 1f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackCentersChatTopChromeBarAndVoiceBarWithin760dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.groupTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                    ChatScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertWithinCenteredColumn(presenceBounds, rootBounds, "non-Press presence status chip", measureDp = 760f)
+            assertWithinCenteredColumn(searchBounds, rootBounds, "non-Press search header button", measureDp = 760f)
+            assertWithinCenteredColumn(moreBounds, rootBounds, "non-Press overflow action button", measureDp = 760f)
+            val chromeSpan = moreBounds.right.value - presenceBounds.left.value
+            assertTrue(
+                "Expected non-Press topChromeBar controls span ($chromeSpan dp) to exceed 520 dp and stay <= 760 dp",
+                chromeSpan > 520f && chromeSpan <= 760f + 1f,
+            )
+
+            val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected non-Press ChatVoiceBar width (${voiceBarBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+                voiceBarBounds.width.value > 520f && voiceBarBounds.width.value <= 760f + 1f,
+            )
+            assertHorizontallyCenteredWithinMeasure(
+                bounds = voiceBarBounds,
+                rootBounds = rootBounds,
+                label = "non-Press ChatVoiceBar",
+                maxMeasureDp = 760f,
+            )
+        } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersChatTopChromeBarAndVoiceBarWithin520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.groupTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    ChatScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertWithinCenteredColumn(presenceBounds, rootBounds, "Press presence status chip", measureDp = 520f)
+            assertWithinCenteredColumn(searchBounds, rootBounds, "Press search header button", measureDp = 520f)
+            assertWithinCenteredColumn(moreBounds, rootBounds, "Press overflow action button", measureDp = 520f)
+
+            val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertHorizontallyCenteredWithinMeasure(
+                bounds = voiceBarBounds,
+                rootBounds = rootBounds,
+                label = "Press ChatVoiceBar",
+                maxMeasureDp = 520f,
+            )
+        } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Test
+    fun chatTopChromeBarAndVoiceBarFillNarrowPhoneViewportCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.groupTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                    ChatScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected presence chip left (${presenceBounds.left.value} dp) near viewport start on narrow phone",
+                presenceBounds.left.value >= 0f && presenceBounds.left.value <= 24f,
+            )
+            assertTrue(
+                "Expected overflow button right (${moreBounds.right.value} dp) near viewport end (${rootBounds.right.value} dp)",
+                moreBounds.right.value <= rootBounds.right.value + 1f &&
+                    moreBounds.right.value >= rootBounds.right.value - 24f,
+            )
+
+            val voiceBarBounds = composeRule.onNodeWithTag("chat_voice_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected ChatVoiceBar (${voiceBarBounds.width.value} dp) to fill narrow phone width (${rootBounds.width.value} dp) minus padding",
+                voiceBarBounds.width.value >= rootBounds.width.value - 48f &&
+                    voiceBarBounds.width.value <= rootBounds.width.value + 1f,
+            )
+        } finally {
+            setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compactHeightFoldedTopChromeBarStaysAlignedWithinReadingMeasureWithoutDoubleClamping() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 501L,
+                    kind = ChatKind.LOCAL,
+                    fromId = peerId,
+                    fromName = "Elena Vance",
+                    text = "Compact height folded chrome test line.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.groupTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val presenceBounds = composeRule.onNodeWithTag("presence_status_chip", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("local_chat_search_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("chat_chrome_more_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertWithinCenteredColumn(presenceBounds, rootBounds, "folded Press presence status chip", measureDp = 520f)
+        assertWithinCenteredColumn(searchBounds, rootBounds, "folded Press search header button", measureDp = 520f)
+        assertWithinCenteredColumn(moreBounds, rootBounds, "folded Press overflow action button", measureDp = 520f)
     }
 }
