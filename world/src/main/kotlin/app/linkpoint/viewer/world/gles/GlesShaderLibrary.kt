@@ -65,6 +65,7 @@ object GlesShaderCatalog {
     /** ES 3.0 shader programs whose generated GLSL varies between [GlesShaderProfile.STANDARD] and [GlesShaderProfile.CONSTRAINED]. */
     val PROFILE_SENSITIVE_PROGRAM_IDS: Set<GlesShaderProgramId> =
         setOf(
+            GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.RIGGED_MESH,
@@ -4144,8 +4145,9 @@ class GlesShaderLibrary(
 
     /**
      * Switch the active ES 3.0 [shaderProfile] to [nextProfile], destroying and evicting any
-     * compiled profile-sensitive programs (`PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`, `PARTICLE`,
-     * and their instanced variants) so subsequent draws or warmups compile the new profile cleanly.
+     * compiled profile-sensitive programs (`TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`,
+     * `PARTICLE`, and their instanced variants) so subsequent draws or warmups compile the new
+     * profile cleanly.
      */
     fun updateShaderProfile(nextProfile: GlesShaderProfile): Boolean {
         if (nextProfile == shaderProfile) return false
@@ -4221,7 +4223,7 @@ class GlesShaderLibrary(
     }
 
     /** True when [id] should compile its GLSL ES 3.0 variant rather than the lightweight ES 2.0 variant. */
-    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || useEs3TerrainShader)
+    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || (useEs3TerrainShader && shaderProfile != GlesShaderProfile.CONSTRAINED))
 
     /** Non-compiling lookup for capability checks or diagnostics. */
     fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
