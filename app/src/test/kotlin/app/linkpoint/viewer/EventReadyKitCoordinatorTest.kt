@@ -727,5 +727,4 @@ class EventReadyKitCoordinatorTest {
         assertTrue(job?.isCompleted == true)
         assertEquals(listOf("equip"), effects)
     }
-
 }
