@@ -4726,7 +4726,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 super().update_branch(pr_number, expected_head_sha)
 
         prs = (
-            make_pr(number=2701, author_login="octocat", behind_by=50, head_ref_oid="1" * 40, check_contexts=self._failing_checks()),
+            make_pr(number=2701, author_login="octocat", behind_by=50, head_ref_oid="1" * 40, check_contexts=make_passing_checks()),
             make_pr(number=2702, author_login="alice", behind_by=60, head_ref_oid="2" * 40, check_contexts=make_passing_checks()),
             make_pr(number=2703, author_login="dependabot[bot]", behind_by=70, head_ref_oid="3" * 40, check_contexts=self._failing_checks()),
             make_pr(number=2704, author_login="bob", behind_by=80, head_ref_oid="4" * 40, check_contexts=make_passing_checks()),
@@ -4746,13 +4746,13 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 branch_update_client=branch_client,
             )
         # #2701 failed with 409 (non-fatal, does not consume cap, no branch-update marker written).
-        # #2702 and #2703 consume cap of 2; #2704 is capped.
-        self.assertEqual([r["branch_updated"] for r in results], [False, True, True, False])
-        self.assertEqual([r["dependabot_rebase"] for r in results], [False, False, True, False])
+        # Passing PRs #2702 and #2704 consume cap of 2 ahead of failing PR #2703.
+        self.assertEqual([r["branch_updated"] for r in results], [False, True, False, True])
+        self.assertEqual([r["dependabot_rebase"] for r in results], [False, False, False, False])
         self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
         self.assertEqual(
             [c for c in branch_client.calls if c[0] == "update_branch"],
-            [("update_branch", 2702, "2" * 40), ("update_branch", 2703, "3" * 40)],
+            [("update_branch", 2702, "2" * 40), ("update_branch", 2704, "4" * 40)],
         )
         pr2701_comments = [
             c[2] for c in client.calls if c[0] == "create_comment" and c[1] == 2701
@@ -5578,11 +5578,25 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             workflow_text,
         )
         self.assertIn(
-            "BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}",
+            "APP_BRANCH_UPDATE_TOKEN: ${{ steps.app-token.outputs.token }}",
             workflow_text,
         )
-        self.assertIn("--max-branch-updates 2", workflow_text)
-        self.assertIn("--branch-update-cooldown-hours 6", workflow_text)
+        self.assertIn(
+            "SECRET_BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}",
+            workflow_text,
+        )
+        self.assertIn(
+            "SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}",
+            workflow_text,
+        )
+        self.assertIn("vars.PR_AUDIT_MAX_BRANCH_UPDATES || '10'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_BRANCH_UPDATE_COOLDOWN_HOURS || '2'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_MAX || '3'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_AUTO_RECOVER_STALLED_GRACE_MINUTES || '15'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_UNKNOWN_MERGEABLE_RECHECK_MAX || '15'", workflow_text)
+        self.assertIn("vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN || 'false'", workflow_text)
+        self.assertIn("--max-branch-updates \"${MAX_BRANCH_UPDATES}\"", workflow_text)
+        self.assertIn("--branch-update-cooldown-hours \"${BRANCH_UPDATE_COOLDOWN_HOURS}\"", workflow_text)
         self.assertIn("update-branch", workflow_text)
 
     def test_main_warns_in_stderr_and_step_summary_when_branch_update_token_unset(self) -> None:
@@ -6960,6 +6974,506 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertIn("duplicate-pr", str(first_sensitive_step.get("if") or ""))
         self.assertIn("exit 1", str(first_sensitive_step.get("run") or ""))
         self.assertTrue(str(sensitive_job["steps"][1].get("uses") or "").startswith("actions/checkout@"))
+
+
+class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
+    @staticmethod
+    def _failing_checks() -> tuple[dict[str, Any], ...]:
+        return (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:01:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:05:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-24T10:00:00Z",
+                "completedAt": "2026-12-24T10:02:00Z",
+            },
+        )
+
+    def test_readiness_tier_ordering_prioritizes_passing_stalled_failing_excluded(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        sensitive_policy = {"ci": [".github/workflows/**"]}
+
+        # Deliberately assign lower PR numbers to lower-priority tiers to prove
+        # ascending PR number does NOT starve higher-priority newer PRs.
+        excluded_pr = make_pr(
+            number=101,
+            behind_by=40,
+            head_ref_oid="1" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:02:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-24T10:00:00Z",
+                    "completedAt": "2026-12-24T10:02:00Z",
+                },
+            ),
+        )
+        failing_pr = make_pr(
+            number=102,
+            behind_by=40,
+            head_ref_oid="2" * 40,
+            check_contexts=self._failing_checks(),
+        )
+        stalled_pr = make_pr(
+            number=103,
+            behind_by=40,
+            head_ref_oid="3" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:00:00Z",
+        )
+        passing_pr = make_pr(
+            number=104,
+            behind_by=40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        prs = (excluded_pr, failing_pr, stalled_pr, passing_pr)
+        expected_order = [104, 103, 102, 101]
+
+        for cap in (1, 2, 3, 4):
+            with self.subTest(cap=cap):
+                client = RecordingClient()
+                branch_client = RecordingClient()
+                stats: dict[str, int] = {}
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=prs,
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy=sensitive_policy,
+                    max_branch_updates=cap,
+                    now=now,
+                    branch_update_client=branch_client,
+                    auto_recover_stalled_max=3,
+                    auto_recover_stalled_grace_minutes=15.0,
+                    audit_stats=stats,
+                )
+                updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+                self.assertEqual(updated_order, expected_order[:cap])
+                # Results remain sorted deterministically by ascending PR number.
+                self.assertEqual([r["number"] for r in results], [101, 102, 103, 104])
+                self.assertEqual(stats["branch_updates_triggered"], cap)
+                self.assertEqual(stats["stale_skipped_cap"], 4 - cap)
+
+    def test_recency_fair_scheduling_within_equal_tier_avoids_starvation(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        # All three are Tier 0 (passing non-excluded) and past the 2-hour cooldown.
+        # #201 refreshed 3h ago, #202 refreshed 8h ago, #203 never refreshed.
+        pr_recent = make_pr(
+            number=201,
+            behind_by=30,
+            head_ref_oid="a" * 40,
+            check_contexts=make_passing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=1,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T09:00:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+        pr_older_refresh = make_pr(
+            number=202,
+            behind_by=30,
+            head_ref_oid="b" * 40,
+            check_contexts=make_passing_checks(),
+            comments=(
+                audit.ExistingComment(
+                    database_id=2,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T04:00:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 4, 0, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+        pr_never_refreshed = make_pr(
+            number=203,
+            behind_by=30,
+            head_ref_oid="c" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_recent, pr_older_refresh, pr_never_refreshed),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=2,
+            branch_update_cooldown_hours=2.0,
+            now=now,
+            branch_update_client=branch_client,
+        )
+        updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+        self.assertEqual(updated_order, [203, 202])
+
+    def test_bounded_unknown_mergeability_recheck_resolves_and_prioritizes(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        class RecheckClient(RecordingClient):
+            def __init__(self, responses: dict[int, tuple[str, str]]) -> None:
+                super().__init__()
+                self.responses = responses
+                self.rechecked: list[int] = []
+
+            def fetch_pull_request_mergeability(
+                self, pr_number: int, *, expected_head_oid: str = ""
+            ) -> tuple[str, str] | None:
+                self.rechecked.append(pr_number)
+                return self.responses.get(pr_number)
+
+        # #301 is failing UNKNOWN, #302 is passing UNKNOWN (resolves MERGEABLE),
+        # #303 is passing UNKNOWN (resolves CONFLICTING).
+        # With max_unknown_mergeable_rechecks=2, passing PRs #302 and #303 are rechecked
+        # ahead of failing PR #301.
+        pr_failing_unknown = make_pr(
+            number=301,
+            behind_by=30,
+            head_ref_oid="1" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=self._failing_checks(),
+        )
+        pr_passing_becomes_mergeable = make_pr(
+            number=302,
+            behind_by=30,
+            head_ref_oid="2" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+        pr_passing_becomes_conflicting = make_pr(
+            number=303,
+            behind_by=30,
+            head_ref_oid="3" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecheckClient(
+            {
+                301: ("MERGEABLE", "BEHIND"),
+                302: ("MERGEABLE", "BEHIND"),
+                303: ("CONFLICTING", "DIRTY"),
+            }
+        )
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(
+                pr_failing_unknown,
+                pr_passing_becomes_mergeable,
+                pr_passing_becomes_conflicting,
+            ),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=5,
+            max_unknown_mergeable_rechecks=2,
+            now=now,
+            branch_update_client=branch_client,
+            audit_stats=stats,
+        )
+        self.assertEqual(client.rechecked, [302, 303])
+        self.assertEqual(stats["unknown_mergeable_rechecked"], 2)
+        self.assertEqual(
+            [c[1] for c in branch_client.calls if c[0] == "update_branch"],
+            [302],
+        )
+        by_num = {r["number"]: r for r in results}
+        self.assertTrue(by_num[302]["branch_updated"])
+        self.assertFalse(by_num[303]["branch_updated"])
+        self.assertEqual(by_num[303]["classification"], "conflicting")
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[303]["desired_labels"])
+        self.assertFalse(by_num[301]["branch_updated"])
+
+    def test_automatic_zero_check_stall_recovery_grace_window_cap_and_cooldown(self) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        # #401: zero checks, committed 5m ago (within 15m grace window -> skip)
+        pr_too_fresh = make_pr(
+            number=401,
+            behind_by=25,
+            head_ref_oid="1" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:55:00Z",
+        )
+        # #402: zero checks, committed 40m ago (past grace window -> eligible)
+        pr_stalled_a = make_pr(
+            number=402,
+            behind_by=25,
+            head_ref_oid="2" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:20:00Z",
+        )
+        # #403: zero checks, committed 45m ago (past grace window -> eligible, but capped at 1)
+        pr_stalled_b = make_pr(
+            number=403,
+            behind_by=25,
+            head_ref_oid="3" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:15:00Z",
+        )
+        # #404: zero checks, committed 45m ago, refreshed 30m ago (suppressed by 2h cooldown)
+        pr_stalled_on_cooldown = make_pr(
+            number=404,
+            behind_by=25,
+            head_ref_oid="4" * 40,
+            check_contexts=(),
+            head_commit_committed_at="2026-12-24T11:15:00Z",
+            comments=(
+                audit.ExistingComment(
+                    database_id=4,
+                    author_login="github-actions[bot]",
+                    created_at="2026-12-24T11:30:00Z",
+                    body=(
+                        f"{audit.COMMENT_MARKER}\n"
+                        f"{audit.format_branch_update_marker('0' * 40, datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))}"
+                    ),
+                ),
+            ),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_too_fresh, pr_stalled_a, pr_stalled_b, pr_stalled_on_cooldown),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=5,
+            branch_update_cooldown_hours=2.0,
+            auto_recover_stalled_max=1,
+            auto_recover_stalled_grace_minutes=15.0,
+            now=now,
+            branch_update_client=branch_client,
+            audit_stats=stats,
+        )
+        self.assertEqual(
+            [c[1] for c in branch_client.calls if c[0] == "update_branch"],
+            [402],
+        )
+        self.assertEqual(stats["auto_stalled_recovered"], 1)
+        self.assertEqual(stats["stale_skipped_cap"], 1)
+
+    def test_token_resolution_fallback_fail_closed_and_strict_enforcement(self) -> None:
+        # 1. Explicit source (e.g. GitHub App) preserved when BRANCH_UPDATE_TOKEN set.
+        tok, src = audit.resolve_branch_update_token(
+            {"BRANCH_UPDATE_TOKEN": "app-tok"},
+            gh_token="gh-tok",
+            explicit_source="github-app",
+        )
+        self.assertEqual((tok, src), ("app-tok", "github-app"))
+
+        # 2. Fallback to PR_AUTOMATION_TOKEN when BRANCH_UPDATE_TOKEN unset.
+        tok, src = audit.resolve_branch_update_token(
+            {"PR_AUTOMATION_TOKEN": "pat-tok"},
+            gh_token="gh-tok",
+        )
+        self.assertEqual((tok, src), ("pat-tok", "PR_AUTOMATION_TOKEN"))
+
+        # 3. Fail closed if candidate token matches GH_TOKEN.
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            tok, src = audit.resolve_branch_update_token(
+                {"BRANCH_UPDATE_TOKEN": "same-tok", "PR_AUTOMATION_TOKEN": "same-tok"},
+                gh_token="same-tok",
+            )
+        self.assertEqual((tok, src), ("", "unset"))
+        self.assertIn("fail-closed", stderr_buf.getvalue())
+
+        # 4. --require-branch-update-token exits 1 after auditing & writing step summary.
+        stale_pr = make_pr(
+            number=501,
+            behind_by=35,
+            head_ref_oid="5" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        class StubClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return [stale_pr]
+
+            def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
+                pass
+
+            def create_comment(self, pr_number: int, body: str) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "summary.md"
+            err = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(summary_file)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", StubClient),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(err),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(RULESET_PATH),
+                        "--sensitive-paths",
+                        str(SENSITIVE_PATHS_FILE),
+                        "--max-branch-updates",
+                        "10",
+                        "--require-branch-update-token",
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("`unset`", summary_text)
+            self.assertIn("**0 / 10**", summary_text)
+            self.assertIn("Stale PRs skipped (missing refresh credentials)**: **1**", summary_text)
+            self.assertIn("--require-branch-update-token", err.getvalue())
+
+    def test_format_step_summary_reports_token_source_budget_and_skips(self) -> None:
+        summary = audit.format_step_summary(
+            [
+                {
+                    "number": 601,
+                    "classification": "waiting",
+                    "behind_by": 25,
+                    "auto_merge_action": "none",
+                    "desired_labels": ["stale-branch"],
+                    "actions": ["update branch via update-branch API (head=111111111111)"],
+                    "branch_updated": True,
+                }
+            ],
+            dry_run=False,
+            branch_update_token_configured=True,
+            branch_update_token_source="github-app",
+            max_branch_updates=10,
+            stale_skipped_missing_token=0,
+            stale_skipped_cap=3,
+            unknown_mergeable_rechecked=4,
+        )
+        self.assertIn("`GitHub App installation token`", summary)
+        self.assertIn("**1 / 10**", summary)
+        self.assertIn("Stale PRs skipped (per-run refresh cap)**: **3**", summary)
+        self.assertIn("`UNKNOWN` mergeability re-checked**: **4**", summary)
+
+    def test_pr_audit_workflow_guardrail_compliance_and_pinned_app_token(self) -> None:
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(PR_AUDIT_WORKFLOW_PATH),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        triggers = wf.get("on", wf.get("true"))
+        self.assertNotIn("pull_request_target", triggers)
+        self.assertNotIn("workflow_run", triggers)
+        self.assertIn("schedule", triggers)
+        self.assertIn("pull_request_review", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+
+        job = wf["jobs"]["audit-open-prs"]
+        steps = job["steps"]
+        checkout_steps = [s for s in steps if str(s.get("uses") or "").startswith("actions/checkout@")]
+        self.assertEqual(len(checkout_steps), 1)
+        self.assertEqual(
+            checkout_steps[0]["with"]["ref"],
+            "${{ github.event.repository.default_branch }}",
+        )
+        self.assertFalse(checkout_steps[0]["with"]["persist-credentials"])
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_uses = str(app_token_steps[0]["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(
+            app_uses,
+            r"^actions/create-github-app-token@[0-9a-f]{40}$",
+        )
+        self.assertEqual(app_token_steps[0]["with"]["permission-contents"], "write")
+        self.assertEqual(app_token_steps[0]["with"]["permission-pull-requests"], "write")
+
+        audit_step = steps[-1]
+        run_script = str(audit_step.get("run") or "")
+        # Verify strict precedence order: App -> BRANCH_UPDATE_TOKEN -> PR_AUTOMATION_TOKEN.
+        idx_app = run_script.index("APP_BRANCH_UPDATE_TOKEN")
+        idx_branch = run_script.index("SECRET_BRANCH_UPDATE_TOKEN")
+        idx_automation = run_script.index("SECRET_PR_AUTOMATION_TOKEN")
+        self.assertLess(idx_app, idx_branch)
+        self.assertLess(idx_branch, idx_automation)
+        # Never fall back to GH_TOKEN / GITHUB_TOKEN for BRANCH_UPDATE_TOKEN.
+        self.assertNotIn('BRANCH_UPDATE_TOKEN="${GH_TOKEN', run_script)
+        self.assertNotIn('BRANCH_UPDATE_TOKEN="${GITHUB_TOKEN', run_script)
 
 
 if __name__ == "__main__":

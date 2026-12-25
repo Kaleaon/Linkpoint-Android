@@ -435,7 +435,7 @@ internal fun InventoryActionSheetWornBadge(layerLabel: String) {
         role = ThemedSurfaceRole.BADGE,
         shape = LocalLinkpointLook.current.badgeShape,
         containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        borderColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .padding(top = 6.dp)
             .testTag("inventory_sheet_worn_badge"),
