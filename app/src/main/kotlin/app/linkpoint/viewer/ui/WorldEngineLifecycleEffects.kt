@@ -71,8 +71,8 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             theaterCockpitTab = TouchCockpitTab.TRACKPAD
         }
     }
-    LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
-        if (shouldRestoreViewportFocusAfterOverlayClose(
+    LaunchedEffect(isActive, anyOverlayOpen, desktopFloaterFocused, surfaceViewRef, hudTouchRestoreNonce) {
+        if (!desktopFloaterFocused && shouldRestoreViewportFocusAfterOverlayClose(
                 isActive = isActive,
                 isTouchMode = inputModeManager.inputMode == InputMode.Touch,
                 anyOverlayOpen = anyOverlayOpen,
@@ -83,7 +83,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         }
     }
     LaunchedEffect(isActive, imeVisible) {
-        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen) {
+        if (wasImeVisible && !imeVisible && isActive && !anyOverlayOpen && !desktopFloaterFocused) {
             requestViewportFocus(clearComposeFocus = true)
         }
         wasImeVisible = imeVisible
@@ -92,7 +92,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         host.worldInput.viewportFocused = isActive && viewportHoldsFocus
     }
     LaunchedEffect(viewportFocusReturnNonce) {
-        if (viewportFocusReturnNonce > 0 && isActive && !anyOverlayOpen && !host.worldInput.textInputFocused && !imeVisible) {
+        if (viewportFocusReturnNonce > 0 && isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
             requestViewportFocus(clearComposeFocus = true)
         }
     }

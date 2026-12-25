@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -316,7 +314,7 @@ internal fun OfflineTravelJournalTab(
                                                 .testTag("offline_hub_field_notes_export_${group.regionName}"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Share,
+                                                imageVector = LinkpointIcons.Action.Share,
                                                 contentDescription = stringResource(R.string.spatial_pin_export_pack),
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -610,7 +608,7 @@ private fun OfflineSpatialPinCard(
                         .testTag("offline_hub_field_note_edit_${pin.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = stringResource(R.string.spatial_pin_edit_cd),
                         modifier = Modifier.size(18.dp),
                     )
@@ -622,7 +620,7 @@ private fun OfflineSpatialPinCard(
                         .testTag("offline_hub_field_note_delete_${pin.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.spatial_pin_delete_cd),
                         tint = cs.error,
                         modifier = Modifier.size(18.dp),
@@ -672,7 +670,7 @@ private fun OfflineSpatialPinCard(
                             .testTag("offline_hub_field_note_share_${pin.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Share,
+                            imageVector = LinkpointIcons.Action.Share,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

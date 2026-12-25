@@ -63,8 +63,8 @@ class OpenSimLiveSessionTest {
         val scope: CoroutineScope,
         val s: ViewerSession,
         val notices: MutableList<ViewerNotice>,
-        val loginMs: Long,
-        val regionHandshakeMs: Long,
+        val loginNanos: Long,
+        val regionHandshakeNanos: Long,
     )
 
     private suspend fun connected(): Live {
@@ -75,11 +75,11 @@ class OpenSimLiveSessionTest {
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
         val loginStartNs = System.nanoTime()
         s.connect(loginPatiently(http))
-        val loginMs = (System.nanoTime() - loginStartNs) / 1_000_000L
+        val loginNanos = System.nanoTime() - loginStartNs
         val handshakeStartNs = System.nanoTime()
         val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        val regionHandshakeMs = (System.nanoTime() - handshakeStartNs) / 1_000_000L
-        return Live(http, scope, s, notices, loginMs = loginMs, regionHandshakeMs = regionHandshakeMs)
+        val regionHandshakeNanos = System.nanoTime() - handshakeStartNs
+        return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
     }
 
     /** Runs [body] on a connected session with structured latency/packet-loss telemetry and budget enforcement. */
@@ -92,8 +92,7 @@ class OpenSimLiveSessionTest {
         preCheck()
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = testName)
         val l = connected()
-        recorder.recordOperation("login", l.loginMs, recorder.budgets.loginMs)
-        recorder.recordOperation("region_handshake", l.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
+        recorder.recordSessionConnection(l.loginNanos, l.regionHandshakeNanos)
         try {
             body(l, recorder)
             recorder.recordCircuit(l.s.currentCircuit)
@@ -275,14 +274,12 @@ class OpenSimLiveSessionTest {
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "canLogOutAndInAgain")
         try {
             val first = connected()
-            recorder.recordOperation("login", first.loginMs, recorder.budgets.loginMs)
-            recorder.recordOperation("region_handshake", first.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
+            recorder.recordSessionConnection(first.loginNanos, first.regionHandshakeNanos)
             recorder.recordCircuit(first.s.currentCircuit)
             first.finish()
             assertEquals(ConnectionState.DISCONNECTED, first.s.state.value)
             val again = connected() // retries while OpenSim still holds the old presence
-            recorder.recordOperation("relogin", again.loginMs, recorder.budgets.loginMs)
-            recorder.recordOperation("relogin_region_handshake", again.regionHandshakeMs, recorder.budgets.regionHandshakeMs)
+            recorder.recordSessionConnection(again.loginNanos, again.regionHandshakeNanos, relogin = true)
             try {
                 assertEquals(ConnectionState.CONNECTED, again.s.state.value)
                 recorder.recordCircuit(again.s.currentCircuit)

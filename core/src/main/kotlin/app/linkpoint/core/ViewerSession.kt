@@ -67,7 +67,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
-import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
@@ -128,6 +127,7 @@ class ViewerSession(
     internal val tentativeAutoPlay: () -> Boolean = { true },
     internal val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     internal val gesturesEnabled: () -> Boolean = { true },
+    internal val defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     internal val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     internal val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -339,6 +339,10 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    internal val _maxBandwidthKbps = MutableStateFlow(Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
+    val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
     internal val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -1076,6 +1080,26 @@ class ViewerSession(
     internal fun clearParcelOverlayState() = mediaVoiceHandler.clearParcelOverlayState()
     internal val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
+    internal val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
+
+    /** Bounded session-scoped history of accepted and declined teleport lures for IM transcripts. */
+    val resolvedLures: StateFlow<List<ResolvedLure>> = _resolvedLures
+
+    internal fun recordResolvedLure(lure: PendingOffer.Lure, status: LureResponseStatus) {
+        val entry = ResolvedLure(
+            lure = lure,
+            status = status,
+            resolvedAtMs = clock(),
+        )
+        _resolvedLures.update { existing ->
+            val updated = existing.filterNot { it.id == lure.id } + entry
+            if (updated.size > MAX_RESOLVED_LURES) {
+                updated.takeLast(MAX_RESOLVED_LURES)
+            } else {
+                updated
+            }
+        }
+    }
     internal val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
 
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
@@ -1097,11 +1121,6 @@ class ViewerSession(
         maxAgeMs: Long = OverheadChatBuffer.DEFAULT_FADE_DURATION_MS,
         includeObjects: Boolean = false,
     ): Map<UUID, List<OverheadChatUtterance>> = mediaVoiceHandler.activeOverheadChatUtterances(nowMs, maxAgeMs, includeObjects)
-
-    /** Clears all buffered overhead chat bubble utterances for the current session. */
-    fun clearOverheadChatBuffer() {
-        overheadChatBuffer.clear()
-    }
 
     /** Marks all script debug entries (or entries for [objectId]) as read. */
     fun markScriptDebugRead(objectId: UUID? = null) {
@@ -1332,33 +1351,6 @@ class ViewerSession(
         folderId: UUID? = null,
         block: suspend () -> T,
     ): T = mediaVoiceHandler.withOutfitMutationLock(folderId, block)
-    internal inline fun <T> tryWithOutfitMutationLock(
-        folderId: UUID? = null,
-        onBusy: () -> T,
-        block: () -> T,
-    ): T {
-        if (!outfitMutationMutex.tryLock()) {
-            val _ = emitOutfitMutationBusyError()
-            return onBusy()
-        }
-        val generation = synchronized(outfitMutationStateLock) {
-            outfitMutationGeneration += 1
-            _isOutfitMutationBusy.value = true
-            _activeOutfitOperationFolderId.value = folderId
-            outfitMutationGeneration
-        }
-        try {
-            return block()
-        } finally {
-            outfitMutationMutex.unlock()
-            synchronized(outfitMutationStateLock) {
-                if (outfitMutationGeneration == generation) {
-                    _activeOutfitOperationFolderId.value = null
-                    _isOutfitMutationBusy.value = false
-                }
-            }
-        }
-    }
 
     /**
      * True when wearing [item] only needs its unloaded link target prefetched:
@@ -1374,7 +1366,6 @@ class ViewerSession(
     internal fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() &&
         wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
-    internal fun emitOutfitMutationBusyError(): OutfitActionResult.Failed = mediaVoiceHandler.emitOutfitMutationBusyError()
     internal fun outfitMutationBusyResult(): OutfitActionResult.Failed? = mediaVoiceHandler.outfitMutationBusyResult()
     internal val nextXferId = AtomicLong(0x4D555445_00000001L)
 
@@ -1907,8 +1898,6 @@ class ViewerSession(
 
     internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean = mediaVoiceHandler.onSimStats(stats, nowMs)
 
-    /** The simulator's space-time counter now, dead-reckoned from the last message; null before the first message. */
-    fun spaceTimeUsecNow(): Long? = _viewerTime.value?.spaceTimeUsecAt(clock())
     internal val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
@@ -2055,11 +2044,6 @@ class ViewerSession(
     suspend fun declineVoiceCallResult(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
     ): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.declineVoiceCallResult(call)
-
-    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
-    suspend fun declineVoiceCall(
-        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean = declineVoiceCallResult(call).isSuccess
 
     suspend fun switchToSpatialVoiceResult(): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.switchToSpatialVoiceResult()
 
@@ -2342,7 +2326,6 @@ class ViewerSession(
     internal val childCircuitCount: Int get() = children.size
     internal val pendingChildCount: Int get() = pendingChildren.size
     internal fun hasChildCircuit(ip: String, port: Int): Boolean = children.containsKey("$ip:$port")
-    internal fun hasPendingChild(ip: String, port: Int): Boolean = pendingChildren.containsKey("$ip:$port")
 
     internal data class PendingInventoryCreation(
         val callbackId: Long,
@@ -3305,7 +3288,7 @@ class ViewerSession(
         wearableType: Int = 0,
         name: String,
         description: String,
-        nextOwnerMask: Long = 0x0008E000L,
+        nextOwnerMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
@@ -3441,6 +3424,11 @@ class ViewerSession(
         objectName: String = "",
         objectId: UUID? = null,
     ): BuyObjectResult = inventoryRlvaHandler.buyObjectAsync(localId, saleType, salePrice, objectName, objectId)
+
+    @Deprecated(
+        message = "Use buyObjectAsync so Contents subfolder creation runs asynchronously without blocking.",
+        replaceWith = ReplaceWith("buyObjectAsync(localId, saleType, salePrice, objectName, objectId)"),
+    )
     fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult = inventoryRlvaHandler.buyObject(localId, saleType, salePrice, objectName, objectId)
     fun renameObject(localId: Long, name: String, description: String) = inventoryRlvaHandler.renameObject(localId, name, description)
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
@@ -3895,8 +3883,10 @@ class ViewerSession(
         name: String,
         description: String,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
-    ): Triple<InventoryItem, UUID, LLWearable> = shapeAppearanceHandler.persistWearableCopyViaUdp(wearableType, wearableTypeCode, isBodyPart, wearable, name, description, targetFolderId, nextOwnerMask)
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
+    ): Triple<InventoryItem, UUID, LLWearable> = shapeAppearanceHandler.persistWearableCopyViaUdp(wearableType, wearableTypeCode, isBodyPart, wearable, name, description, targetFolderId, nextOwnerMask, groupMask, everyoneMask)
     suspend fun saveAndSyncShape(
         visualParams: ByteArray,
         saveAsNew: Boolean = false,
@@ -3946,9 +3936,6 @@ class ViewerSession(
     fun activateGroup(groupId: UUID?) = groupNotecardHandler.activateGroup(groupId)
     fun requestGroupProfile(groupId: UUID) = groupNotecardHandler.requestGroupProfile(groupId)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = groupNotecardHandler.requestGroupProfileAsync(groupId)
-
-    /** Alias for [requestGroupProfileAsync] used by directory search inspectors. */
-    suspend fun awaitGroupProfile(groupId: UUID): GroupProfile? = requestGroupProfileAsync(groupId)
 
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
@@ -4168,7 +4155,13 @@ class ViewerSession(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
-    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(attachmentItems, inv, recordOptimisticCofAdds)
+        attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(
+        attachmentItems = attachmentItems,
+        inv = inv,
+        recordOptimisticCofAdds = recordOptimisticCofAdds,
+        attachmentPointByItemId = attachmentPointByItemId,
+    )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = shapeAppearanceHandler.playSoundInWorld(soundId, gain)
@@ -4381,20 +4374,29 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         expectedCost: Int? = null,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         assetResources: Map<String, Any?>? = null,
-    ): AssetUploadQuote = notificationMuteHandler.requestAssetUploadQuote(assetType, inventoryType, assetTypeCode, invTypeCode, typeDefaultFolder, name, description, expectedCost, targetFolderId, nextOwnerMask, assetResources)
+        groupMask: Int? = null,
+        everyoneMask: Int? = null,
+    ): AssetUploadQuote = notificationMuteHandler.requestAssetUploadQuote(assetType, inventoryType, assetTypeCode, invTypeCode, typeDefaultFolder, name, description, expectedCost, targetFolderId, nextOwnerMask, assetResources, groupMask, everyoneMask)
     suspend fun uploadWearableAsset(
         name: String,
         wearable: LLWearable,
         description: String = wearable.description.ifBlank { "Uploaded from Linkpoint" },
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload)
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
+        quote = quote,
+        payload = payload,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
+    )
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
@@ -4403,64 +4405,64 @@ class ViewerSession(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestSnapshotUploadQuote(
         name: String,
         description: String = "Snapshot from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestSnapshotUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestMeshUploadQuote(
         name: String,
         assetResources: Map<String, Any?>,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
     suspend fun requestMeshUploadQuote(
         name: String,
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
     suspend fun requestSoundUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestAnimationUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestMaterialUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestNotecardUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestScriptUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun uploadTexture(
         name: String,
         imageBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadTexture(name, imageBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadMeshModel(
@@ -4468,7 +4470,7 @@ class ViewerSession(
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadMeshModel(name, llMeshBytes, description, targetFolderId, nextOwnerMask, quote, assetResources)
@@ -4477,7 +4479,7 @@ class ViewerSession(
         wavBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadSoundAsset(name, wavBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadAnimationAsset(
@@ -4485,7 +4487,7 @@ class ViewerSession(
         animBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadAnimationAsset(name, animBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadMaterialAsset(
@@ -4493,7 +4495,7 @@ class ViewerSession(
         gltfMaterialBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadMaterialAsset(name, gltfMaterialBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadNotecardAsset(
@@ -4501,7 +4503,7 @@ class ViewerSession(
         notecardBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadNotecardAsset(name, notecardBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadScriptAsset(
@@ -4509,7 +4511,7 @@ class ViewerSession(
         scriptBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadScriptAsset(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun saveSettingsAsset(
@@ -4527,15 +4529,15 @@ class ViewerSession(
         dayOffset: Double = 0.0,
     ) = notificationMuteHandler.applyEnvironmentToGrid(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset)
 
-    /** Fetch and parse an EEP Settings asset (`AssetType = 56`) using the cached `ViewerAsset` fetcher. */
-    suspend fun fetchSettingsAsset(assetId: UUID): ParsedEnvironmentSettings = settingsAssets.fetch(assetId)
-
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = notificationMuteHandler.applySettingsAssetLocally(assetId)
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,
         parcelLocalId: Int? = null,
     ): ParsedEnvironmentSettings = notificationMuteHandler.applySettingsAssetToGrid(assetId, parcelLocalId)
     // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
+
+    internal fun onSceneObjectsUpdatedForPostRezPermissions() = buildStudioHandler.onSceneObjectsUpdated()
+    internal fun clearPendingPostRezPermissions() = buildStudioHandler.clearPendingPostRezPermissions()
 
     /**
      * Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters.
@@ -4557,6 +4559,7 @@ class ViewerSession(
         override: Boolean = false,
     ) = buildStudioHandler.updateObjectPermissions(localId, field, set, mask, override)
     fun updateObjectClickAction(localId: Long, clickAction: Int) = buildStudioHandler.updateObjectClickAction(localId, clickAction)
+    fun updateObjectMaterial(localId: Long, material: Int) = buildStudioHandler.updateObjectMaterial(localId, material)
     fun setObjectGroup(localId: Long, groupId: UUID) = buildStudioHandler.setObjectGroup(localId, groupId)
     fun deedObjectToGroup(localId: Long, groupId: UUID) = buildStudioHandler.deedObjectToGroup(localId, groupId)
     fun setObjectPermissionMask(
@@ -5861,6 +5864,7 @@ class ViewerSession(
         ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
+        const val MAX_RESOLVED_LURES = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
@@ -5911,7 +5915,31 @@ class ViewerSession(
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = messageSyncHandler.onBackgroundHeartbeatAndFlush(timeoutMs)
-    internal fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    /**
+     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+     * [Messages.BACKGROUND_THROTTLE].
+     */
+    fun setMaxBandwidthKbps(kbps: Int) {
+        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+        if (_maxBandwidthKbps.value == clamped) return
+        _maxBandwidthKbps.value = clamped
+        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+            messageSyncHandler.sendActiveThrottleToAllCircuits()
+        }
+    }
+
+    internal fun activeThrottleBps(): List<Float> {
+        val profile = _powerProfile.value
+        return if (profile == BackgroundPowerProfile.FOREGROUND) {
+            Messages.throttleForMaxBandwidthKbps(_maxBandwidthKbps.value)
+        } else {
+            profile.throttleBps
+        }
+    }
 
     fun setForeground(inForeground: Boolean) = messageSyncHandler.setForeground(inForeground)
 

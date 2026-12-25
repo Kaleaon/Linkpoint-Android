@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -353,6 +354,78 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_at360dpFontScale150_rendersNonZeroLabelWidthForAllCompactItems() {
+        assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+            qualifiers = "w360dp-h800dp",
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_below360dpWidth_rendersNonZeroLabelWidthForAllCompactItems() {
+        assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+            qualifiers = "w320dp-h800dp",
+            fontScale = 1.0f,
+        )
+    }
+
+    private fun assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+        qualifiers: String,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+                destinationBadges = mapOf(NavDestination.CHAT to 3),
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Scrollable mode is active with the end overflow cue visible.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Every compact dock tab label (including badged CHAT) must measure with non-zero width and height.
+        NavDestination.COMPACT_ITEMS.forEach { dest ->
+            val expectedLabel = app.getString(
+                resolveTabLabelRes(dest, useCompactShortLabel = false),
+            ).uppercase()
+            val labelNode = composeRule.onNode(
+                matcher = hasAnyAncestor(hasTestTag("nav_tab_${dest.testTagKey}")) and hasText(expectedLabel),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            assertTrue(
+                "Expected non-zero label width for ${dest.name} ('$expectedLabel') at $qualifiers fontScale=$fontScale, got ${labelNode.size}",
+                labelNode.size.width > 0,
+            )
+            assertTrue(
+                "Expected non-zero label height for ${dest.name} ('$expectedLabel') at $qualifiers fontScale=$fontScale, got ${labelNode.size}",
+                labelNode.size.height > 0,
+            )
+        }
     }
 
     @Test

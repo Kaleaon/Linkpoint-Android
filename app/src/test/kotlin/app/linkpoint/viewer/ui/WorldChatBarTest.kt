@@ -10,6 +10,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -35,7 +37,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -328,6 +332,62 @@ class WorldChatBarTest {
         } finally {
             scope.cancel()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val grid = MockGrid()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginClient.login(
+                http,
+                LoginRequest(
+                    grid = Grid("local", "MockGrid", grid.loginUrl),
+                    username = "Slash Tester",
+                    password = "secret",
+                    deviceId = "dev-slash-follow-seated",
+                ),
+            )
+            session.connect(login)
+
+            // Wait for MockGrid's CoarseLocationUpdate + UUID name resolution for Visiting Avatar.
+            val _ = withTimeout(5_000L) {
+                session.nearby.first { list ->
+                    list.any { it.name == "Visiting Avatar" }
+                }
+            }
+
+            assertTrue(session.sitOnGround())
+            assertTrue(session.isSeated.value)
+
+            val seatedResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Error for seated /follow, got $seatedResult", seatedResult is SlashCommandDispatchResult.Error)
+            assertFalse("Seated /follow must not clear input", seatedResult.clearInput)
+            assertEquals(
+                "Stand up before moving",
+                (seatedResult as SlashCommandDispatchResult.Error).message,
+            )
+            assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+
+            assertTrue(session.standUp())
+            assertFalse(session.isSeated.value)
+
+            val standingResult = dispatchChatOrSlashCommandResult(session, "/follow Visiting")
+            assertTrue("Expected Status for standing /follow, got $standingResult", standingResult is SlashCommandDispatchResult.Status)
+            assertTrue("Standing /follow should clear input", standingResult.clearInput)
+            assertTrue(session.autoPilot.value is AutoPilotState.Following)
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            grid.close()
         }
     }
 
@@ -2374,6 +2434,39 @@ class WorldChatBarTest {
         assertTrue(
             "Expected tail-first to visit < 40 entries/msg, got $tailFirstVisitsPerMsg",
             tailFirstVisitsPerMsg < 40.0,
+        )
+    }
+
+    @Test
+    fun parseViewerSlashCommandParsesPublicPrivateAndMalformedRollCommands() {
+        val publicRoll = parseViewerSlashCommand("/roll 2d6+3")
+        assertTrue(publicRoll is SlashCommandAction.RollDice)
+        val pub = publicRoll as SlashCommandAction.RollDice
+        assertFalse(pub.isPrivate)
+        assertEquals(2, pub.spec.count)
+        assertEquals(6, pub.spec.sides)
+        assertEquals(3, pub.spec.modifier)
+
+        // Bare /roll has no dice expression: parse rejects it and validation reports usage.
+        assertNull(parseViewerSlashCommand("/roll"))
+        assertEquals(
+            "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+            validateSlashCommandError("/roll"),
+        )
+
+        val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
+        assertTrue(privateRoll is SlashCommandAction.RollDice)
+        val priv = privateRoll as SlashCommandAction.RollDice
+        assertTrue(priv.isPrivate)
+        assertEquals(1, priv.spec.count)
+        assertEquals(20, priv.spec.sides)
+        assertEquals(-2, priv.spec.modifier)
+
+        val malformed = parseViewerSlashCommand("/roll notadice")
+        assertNull(malformed)
+        assertEquals(
+            "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+            validateSlashCommandError("/roll notadice"),
         )
     }
 }

@@ -518,6 +518,12 @@ class GlesWorldRenderer(
             }
         }
 
+    override var avatarPhysicsDetail: Float
+        get() = avatarTracker.avatarPhysicsDetail
+        set(value) {
+            avatarTracker.avatarPhysicsDetail = value
+        }
+
     @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
             if (field != value) {
@@ -1215,6 +1221,7 @@ class GlesWorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        sharedMediaEnabledProvider = { sharedMediaEnabled },
         isBuildModeSelectionActive = { buildModeSelectionActive },
     )
     private val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
@@ -1791,6 +1798,7 @@ class GlesWorldRenderer(
                 it.initGpuResources()
             }
         texCache.collectActiveTextureIds = ::collectActiveTextureIds
+        texCache.onAssetTextureUploaded = pendingTextureIndex::recordUploadedTexture
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
@@ -1955,6 +1963,7 @@ class GlesWorldRenderer(
         parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
+        textures?.onAssetTextureUploaded = null
         legacyBumpCache.onBeforeDestroyTexture = null
         splitSpecularGpuCache.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
@@ -2755,11 +2764,14 @@ class GlesWorldRenderer(
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
             )
+            val activePreset = currentGraphicsPreset()
             val terrainTriplanar = es3Pipeline &&
                 softwareRendererCaps.allowOffscreenPostProcessing &&
                 !effectiveBatterySaver &&
                 currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-                currentGraphicsPreset().level >= GraphicsPreset.HIGH.level
+                activePreset.level >= GraphicsPreset.HIGH.level
+            val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
+            val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
             envPasses?.updateTerrain(
                 session.heightmap,
                 region.terrain,
@@ -2772,6 +2784,8 @@ class GlesWorldRenderer(
                 pbrEnabled = terrainPbrEnabled,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 useTriplanar = terrainTriplanar,
+                triplanarFadeStartMeters = triplanarFadeStart,
+                triplanarFadeEndMeters = triplanarFadeEnd,
                 maxChunksPerFrame = maxTerrainChunksPerFrame,
                 camX = camPos[0],
                 camY = camPos[1],
@@ -3050,6 +3064,7 @@ class GlesWorldRenderer(
                 gpuSkinningEnabled = gpuSkinningEnabled,
                 vramBudgetMb = lastResolvedBudget.vramBudgetMb,
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
@@ -4948,6 +4963,9 @@ class GlesWorldRenderer(
         if (preUploaded.isNotEmpty()) {
             val _ = pendingTextureIndex.collectAffectedObjects(preUploaded, scratchAffectedObjectIds)
         }
+        // Particle, HUD, terrain, prewarm and direct get paths share the same cache.
+        // They can upload a previously missing world texture without returning its UUID here.
+        val _ = pendingTextureIndex.collectRecordedUploads(scratchAffectedObjectIds)
         if (scratchAffectedObjectIds.isNotEmpty() && !retainedDrawCache.isDirty) {
             rebuildAffectedObjects(
                 tex = tex,
@@ -4972,20 +4990,24 @@ class GlesWorldRenderer(
             isBuildingDrawItems = true
             try {
                 val pending = buildDrawItems(tex)
-                if (pending && tex.canAcceptForegroundUpload()) {
+                val postUploaded = if (pending && tex.canAcceptForegroundUpload()) {
                     sharedPool.pumpAsyncStreams(textureFetcher)
-                    val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-                    if (postUploaded.isNotEmpty()) {
-                        scratchAffectedObjectIds.clear()
-                        if (pendingTextureIndex.collectAffectedObjects(postUploaded, scratchAffectedObjectIds)) {
-                            rebuildAffectedObjects(
-                                tex = tex,
-                                affectedIds = scratchAffectedObjectIds,
-                                abortWhenCacheDirty = false,
-                            ) { id, items ->
-                                spliceObjectItemsInScratch(scratchDrawItems, id, items)
-                            }
-                        }
+                    tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+                } else {
+                    emptySet()
+                }
+                // A later object's direct get can also upload a texture needed by an earlier
+                // object in this same draw-list build, even when the foreground budget is spent.
+                scratchAffectedObjectIds.clear()
+                val matchedDrain = pendingTextureIndex.collectAffectedObjects(postUploaded, scratchAffectedObjectIds)
+                val matchedNotification = pendingTextureIndex.collectRecordedUploads(scratchAffectedObjectIds)
+                if (matchedDrain || matchedNotification) {
+                    rebuildAffectedObjects(
+                        tex = tex,
+                        affectedIds = scratchAffectedObjectIds,
+                        abortWhenCacheDirty = false,
+                    ) { id, items ->
+                        spliceObjectItemsInScratch(scratchDrawItems, id, items)
                     }
                 }
                 hasPendingDrawTextures =
@@ -9472,6 +9494,7 @@ class GlesWorldRenderer(
             localProbeCrossFade.reset()
             textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
+            textures?.onAssetTextureUploaded = null
             legacyBumpCache.onBeforeDestroyTexture = null
             splitSpecularGpuCache.onBeforeDestroyTexture = null
             envPasses?.destroy()

@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>
     <string name="core_notice_no_modify_object">Vous n\'avez pas l\'autorisation de modifier cet objet.</string>
     <string name="core_notice_no_modify_script">Vous n\'avez pas l\'autorisation de modifier ce script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossible d\'ajouter %1$s à un objet qui ne vous appartient pas car il n\'est pas transférable.</string>
     <string name="core_notice_not_connected">Non connecté à un simulateur.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossible de charger le dossier de tenue.</string>
     <string name="core_notice_outfit_op_in_progress">Un autre changement de tenue est déjà en cours.</string>
@@ -438,6 +439,7 @@
     <string name="core_notice_save_shape_failed">Impossible d\'enregistrer la silhouette.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Certains anciens liens de tenue n\'ont pas pu être supprimés.</string>
     <string name="core_notice_stand_up_before_flying">Levez-vous avant de voler</string>
+    <string name="core_notice_stand_up_before_moving">Levez-vous avant de vous déplacer</string>
     <string name="core_notice_system_folder_cannot_empty">Impossible de vider le dossier système %1$s.</string>
     <string name="core_notice_system_folder_protected">Le dossier système %1$s ne peut pas être modifié.</string>
     <string name="core_notice_teleport_failed">Échec de la téléportation</string>
@@ -483,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
+    <string name="diagnostics_active_objects_label">Objets actifs / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts actifs</string>
     <string name="diagnostics_copy_system_info">Copier les infos système</string>
     <string name="diagnostics_copy_telemetry">Copier l\'instantané de télémétrie</string>
@@ -508,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">IPS du sim : %1$s sur %2$s</string>
     <string name="diagnostics_sim_fps_target">Cible : %1$s IPS</string>
     <string name="diagnostics_sim_host_label">Hôte du simulateur</string>
+    <string name="diagnostics_sim_pps_label">PPS du simulateur</string>
+    <string name="diagnostics_spare_time_label">Temps libre / veille</string>
     <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
     <string name="diagnostics_telemetry_age_days">il y a %1$d j</string>
     <string name="diagnostics_telemetry_age_hours">il y a %1$d h</string>
@@ -584,6 +589,28 @@
     <string name="enum_attachment_point_tail_base">Base de la queue</string>
     <string name="enum_attachment_point_tail_tip">Bout de la queue</string>
     <string name="enum_attachment_point_tongue">Langue</string>
+    <string name="enum_bom_channel_aux1">Auxiliaire 1</string>
+    <string name="enum_bom_channel_aux2">Auxiliaire 2</string>
+    <string name="enum_bom_channel_aux3">Auxiliaire 3</string>
+    <string name="enum_bom_channel_eyes">Yeux</string>
+    <string name="enum_bom_channel_hair">Cheveux</string>
+    <string name="enum_bom_channel_head">Tête</string>
+    <string name="enum_bom_channel_left_arm">Bras gauche</string>
+    <string name="enum_bom_channel_left_leg">Jambe gauche</string>
+    <string name="enum_bom_channel_lower_body">Bas du corps</string>
+    <string name="enum_bom_channel_short_aux1">Aux. 1</string>
+    <string name="enum_bom_channel_short_aux2">Aux. 2</string>
+    <string name="enum_bom_channel_short_aux3">Aux. 3</string>
+    <string name="enum_bom_channel_short_eyes">Yeux</string>
+    <string name="enum_bom_channel_short_hair">Cheveux</string>
+    <string name="enum_bom_channel_short_head">Tête</string>
+    <string name="enum_bom_channel_short_left_arm">Bras G.</string>
+    <string name="enum_bom_channel_short_left_leg">Jambe G.</string>
+    <string name="enum_bom_channel_short_lower_body">Bas</string>
+    <string name="enum_bom_channel_short_skirt">Jupe</string>
+    <string name="enum_bom_channel_short_upper_body">Haut</string>
+    <string name="enum_bom_channel_skirt">Jupe</string>
+    <string name="enum_bom_channel_upper_body">Haut du corps</string>
     <string name="error_recovery_reconnecting">Réseau déconnecté. Reconnecter automatiquement…</string>
     <string name="error_recovery_reconnecting_attempt">Reconnecter (en utilisant %1$d de %2$d)</string>
     <string name="error_recovery_retrying">Réessayer les requêtes ratées…</string>
@@ -1110,8 +1137,10 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
+    <string name="inventory_bulk_past_linked">Lié</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
@@ -1195,8 +1224,10 @@
         <item quantity="many">Partager les éléments %1$d</item>
         <item quantity="other">Partager les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
+    <string name="inventory_bulk_verb_linking">Création de liens</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
@@ -2400,6 +2431,7 @@
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Résumé des avis de groupe</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantanés d\'inventaire hors ligne</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
     <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
@@ -2409,6 +2441,7 @@
     <string name="settings_local_region_entity_invite_code">Code d\'invitation</string>
     <string name="settings_local_region_entity_login_url">URL de connexion</string>
     <string name="shell_more_back_cd">Retour</string>
+    <string name="shortcut_fallback_favorite_landmark">Repère favori</string>
     <string name="shortcut_run_routine_long">Exécuter la routine : %1$s</string>
     <string name="shortcut_switch_account_long">Passer à %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Téléporter à la maison</string>

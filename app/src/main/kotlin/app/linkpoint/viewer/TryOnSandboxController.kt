@@ -13,6 +13,7 @@ import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.OutfitActionFeedback
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.attachmentPointLabelUiText
@@ -40,20 +41,23 @@ data class TryOnSessionState(
  * a full [TryOnSandboxController.revert] so residents can organize kept folders or trash rejected
  * demo folders with one-tap undo.
  */
-sealed class TryOnPostSessionHandoff {
+internal sealed class TryOnPostSessionHandoff {
     abstract val demoName: String
     abstract val folderIds: List<UUID>
+    abstract val errorMessage: UiText?
 
     /** Prompts the resident to choose a wardrobe destination folder for kept [folderIds]. */
     data class KeepAndFile(
         override val demoName: String,
         override val folderIds: List<UUID>,
+        override val errorMessage: UiText? = null,
     ) : TryOnPostSessionHandoff()
 
     /** Non-blocking prompt after a full revert offering to move rejected [folderIds] to Trash. */
     data class RevertTrashPrompt(
         override val demoName: String,
         override val folderIds: List<UUID>,
+        override val errorMessage: UiText? = null,
     ) : TryOnPostSessionHandoff()
 
     /** Brief reversible confirmation after filing or trashing try-on folders with one-tap undo. */
@@ -61,7 +65,8 @@ sealed class TryOnPostSessionHandoff {
         override val demoName: String,
         override val folderIds: List<UUID>,
         val summary: UiText,
-        val canUndo: Boolean = true,
+        val undoCommand: InventoryUndoCommand?,
+        override val errorMessage: UiText? = null,
     ) : TryOnPostSessionHandoff()
 }
 
@@ -209,14 +214,26 @@ internal class TryOnSandboxController(
         demoName: String,
         folderIds: List<UUID>,
         summary: UiText,
-        canUndo: Boolean = true,
+        undoCommand: InventoryUndoCommand?,
+        errorMessage: UiText? = null,
     ) {
         _handoff.value = TryOnPostSessionHandoff.ActionCompleted(
             demoName = demoName,
             folderIds = folderIds,
             summary = summary,
-            canUndo = canUndo,
+            undoCommand = undoCommand,
+            errorMessage = errorMessage,
         )
+    }
+
+    /** Keep the active handoff open and surface an error notice without dismissing it. */
+    fun showHandoffError(errorMessage: UiText) {
+        val current = _handoff.value ?: return
+        _handoff.value = when (current) {
+            is TryOnPostSessionHandoff.KeepAndFile -> current.copy(errorMessage = errorMessage)
+            is TryOnPostSessionHandoff.RevertTrashPrompt -> current.copy(errorMessage = errorMessage)
+            is TryOnPostSessionHandoff.ActionCompleted -> current.copy(errorMessage = errorMessage)
+        }
     }
 
     /** Dismiss any post-session filing or trash-demo handoff prompt. */

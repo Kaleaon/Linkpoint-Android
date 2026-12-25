@@ -213,6 +213,32 @@
     <string name="event_planner_reminder_meta">%1$s · %2$d분 전 알림</string>
     <string name="event_planner_upcoming_empty">예약된 이벤트 알림이 없습니다. 그리드 검색이나 그룹 공지에서 알림을 저장해 보세요.</string>
     <string name="event_planner_upcoming_title">예정된 이벤트</string>
+    <string name="event_ready_kit_accordion_title">준비 키트 (선택)</string>
+    <string name="event_ready_kit_clear_none">없음</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">친구 %1$s명</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_label">초대할 친구</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
+    <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">%1$s명 선택됨</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">이 이벤트에 함께 참여해요</string>
+    <string name="event_ready_kit_invite_message_with_title">%1$s에 함께 참여해요</string>
+    <string name="event_ready_kit_look_empty">저장된 룩 프리셋이 없습니다</string>
+    <string name="event_ready_kit_look_label">룩 프리셋</string>
+    <string name="event_ready_kit_look_picker_title">룩 프리셋 선택</string>
+    <string name="event_ready_kit_missing_look_notice">룩 프리셋 \"%1$s\"이(가) 더 이상 저장되어 있지 않습니다. 준비 키트를 계속 진행합니다.</string>
+    <string name="event_ready_kit_missing_outfit_notice">의상 \"%1$s\"을(를) 사용할 수 없습니다. 준비 키트를 계속 진행합니다.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">오프라인 친구에게 SLURL IM 보내기</string>
+    <string name="event_ready_kit_outfit_empty">저장된 의상이 없습니다</string>
+    <string name="event_ready_kit_outfit_label">의상</string>
+    <string name="event_ready_kit_outfit_picker_title">의상 선택</string>
+    <string name="event_ready_kit_picker_done">완료</string>
+    <string name="event_reminder_action_edit_kit">키트 편집</string>
+    <string name="event_reminder_action_launch_ready_kit">준비 키트 실행</string>
     <string name="event_reminder_action_snooze_10_min">10분 다시 알림</string>
     <string name="event_reminder_action_teleport_now">지금 텔레포트</string>
     <string name="event_reminder_cancel_action">알림 취소</string>
@@ -237,6 +263,7 @@
     <string name="event_reminder_notification_body">%1$s 시작 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android 설정에서 알림이 비활성화되어 있습니다. 알림은 저장되었지만 권한을 허용해야 표시됩니다.</string>
     <string name="event_reminder_picker_title">텔레포트 알림 예약</string>
+    <string name="event_reminder_save_action">알림 저장</string>
     <string name="event_reminder_scheduled_approximate_feedback">텔레포트 알림이 대략적인 시간으로 저장되었습니다. 정확한 알림을 받으려면 Android 설정에서 알람 및 리마인더를 허용하세요.</string>
     <string name="event_reminder_scheduled_feedback">텔레포트 알림이 예약되었습니다.</string>
     <string name="event_reminder_starts_at">시작: %1$s</string>
@@ -402,6 +429,8 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
+    <string name="more_performance_deck_label">퍼포먼스 데크</string>
+    <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>
@@ -1749,6 +1778,9 @@
     <string name="shell_more_username_id_or_address">사용자 이름, ID 또는 주소</string>
     <string name="shell_more_visual_game_controller_key_mapping">시각적 게임 컨트롤러 및 키 매핑 (SL 기본값)</string>
     <string name="shell_more_where_region_slurl">(반사/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">주변 %1$s명</item>
+    </plurals>
     <string name="shell_notification_badge_new">신규</string>
     <string name="shell_notification_bell_do_not_disturb_cd">방해 금지 켜짐</string>
     <string name="shell_notification_bell_security_warning_cd">보안 경고 대기 중</string>
@@ -1936,6 +1968,7 @@
     <string name="shell_subview_people_offline_short">오프</string>
     <string name="shell_subview_people_online_short">접속</string>
     <string name="shell_subview_search_classifieds_short">광고</string>
+    <string name="shell_subview_search_destinations_short">추천</string>
     <string name="shell_subview_search_events_short">행사</string>
     <string name="shell_subview_search_people_short">사람</string>
     <string name="shell_subview_search_places_short">장소</string>

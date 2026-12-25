@@ -209,4 +209,51 @@ class SpatialPinsAndSlurlTest {
         assertEquals(128, tp.destination.y)
         assertEquals(25, tp.destination.z)
     }
+
+    @Test
+    fun pinTextSanitizersNeverSplitSurrogatePairs() {
+        // Emoji (surrogate pair) straddling the truncation boundary must be
+        // dropped whole, never left as a lone high surrogate.
+        val title = "a".repeat(SpatialPinLimits.MAX_TITLE_LENGTH - 1) + "\uD83D\uDE00tail"
+        val cleanTitle = SpatialPinLimits.sanitizeSingleLine(title, SpatialPinLimits.MAX_TITLE_LENGTH)
+        assertEquals(SpatialPinLimits.MAX_TITLE_LENGTH - 1, cleanTitle.length)
+        assertTrue(cleanTitle.none { it.isHighSurrogate() || it.isLowSurrogate() })
+
+        val note = "b".repeat(SpatialPinLimits.MAX_NOTE_LENGTH - 1) + "\uD83D\uDE00tail"
+        val cleanNote = SpatialPinLimits.sanitizeMultiline(note, SpatialPinLimits.MAX_NOTE_LENGTH)
+        assertEquals(SpatialPinLimits.MAX_NOTE_LENGTH - 1, cleanNote.length)
+        assertTrue(cleanNote.none { it.isHighSurrogate() || it.isLowSurrogate() })
+
+        // A pair that fits exactly is preserved, and unpaired surrogates are dropped.
+        val exact = "c".repeat(SpatialPinLimits.MAX_TITLE_LENGTH - 2) + "\uD83D\uDE00"
+        assertEquals(exact, SpatialPinLimits.sanitizeSingleLine(exact, SpatialPinLimits.MAX_TITLE_LENGTH))
+        assertEquals("ab", SpatialPinLimits.sanitizeSingleLine("a\uD83Db", SpatialPinLimits.MAX_TITLE_LENGTH))
+        assertEquals("ab", SpatialPinLimits.sanitizeMultiline("a\uDE00b", SpatialPinLimits.MAX_NOTE_LENGTH))
+    }
+
+    @Test
+    fun pinCoordinateLabelsAndDestinationTolerateNonFiniteCoords() {
+        val pin = SpatialPin(
+            gridScope = "agni",
+            regionName = "Ahern",
+            x = Float.NaN,
+            y = Float.POSITIVE_INFINITY,
+            z = Float.NEGATIVE_INFINITY,
+            title = "Pier",
+        )
+        assertEquals("Ahern \u00B7 128, 128, 25", pin.coordinatesLabel())
+        val destination = pin.toSlurlDestination()
+        assertEquals(128, destination.x)
+        assertEquals(128, destination.y)
+        assertEquals(25, destination.z)
+
+        val shared = SharedSpatialPinEntry(
+            regionName = "Ahern",
+            x = Float.NaN,
+            y = 300f,
+            z = 9999f,
+            title = "Pier",
+        )
+        assertEquals("Ahern \u00B7 128, 255, 4096", shared.coordinatesLabel())
+    }
 }

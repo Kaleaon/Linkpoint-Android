@@ -18,9 +18,11 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -36,6 +38,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -144,8 +147,11 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val existing = scene.get(localId) ?: return false
-        val linksetChildren = scene.snapshot().filter { it.parentId == localId }.map { it.localId }
-        val affected = listOf(existing.localId) + linksetChildren
+        val affected = LinksetRules.collectTransitiveDescendants(
+            seedIds = listOf(existing.localId),
+            objects = scene.snapshot(),
+            includeSeeds = true,
+        ).toList()
         return state.commitMutation(
             kind = OfflineSceneEditKind.DELETE,
             affectedLocalIds = affected,
@@ -174,13 +180,41 @@ internal class OfflineSceneBuildBackend(
         if (distinct.size < 2) return false
         // In Second Life, the last selected object becomes the linkset root.
         val rootId = distinct.last()
-        val rootObj = scene.get(rootId) ?: return false
-        val rootWorld = scene.worldTransform(rootObj) ?: (rootObj.position to rootObj.rotation)
+        val snapshot = scene.snapshot()
+        val memberIds = LinksetRules.collectLinksetMembers(
+            seedIds = distinct,
+            objects = snapshot,
+        ).toList()
+        if (memberIds.size < 2) return false
+        if (memberIds.size > LinksetRules.MAX_LINKSET_PRIMS) {
+            onError(
+                "Cannot link ${memberIds.size} prims: Second Life linksets cannot exceed ${LinksetRules.MAX_LINKSET_PRIMS} prims.",
+            )
+            return false
+        }
+        val worldById = LinkedHashMap<Long, Pair<Vec3, Quat>>(memberIds.size)
+        for (id in memberIds) {
+            val obj = scene.get(id) ?: continue
+            worldById[id] = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+        }
+        val rootWorld = worldById[rootId] ?: return false
+        val maxDistance = LinksetRules.maxLinkDistanceMeters(worldById.values.map { it.first })
+        if (!maxDistance.isFinite() || maxDistance > LinksetRules.MAX_LINK_DISTANCE_METERS) {
+            val spanLabel = if (maxDistance.isFinite()) {
+                "${String.format(Locale.US, "%.1f", maxDistance)} m"
+            } else {
+                "non-finite distance"
+            }
+            onError(
+                "Cannot link prims: linkset span ($spanLabel) exceeds the ${LinksetRules.MAX_LINK_DISTANCE_METERS.toInt()} m Second Life limit.",
+            )
+            return false
+        }
         val invRootRot = rootWorld.second.inverse().normalized()
         return state.commitMutation(
             kind = OfflineSceneEditKind.LINK,
-            affectedLocalIds = distinct,
-            label = "Link ${distinct.size} prims",
+            affectedLocalIds = memberIds,
+            label = "Link ${memberIds.size} prims",
         ) {
             scene.updateObjectLocal(rootId) {
                 it.copy(
@@ -189,10 +223,9 @@ internal class OfflineSceneBuildBackend(
                     rotation = rootWorld.second,
                 )
             }
-            for (childId in distinct) {
+            for (childId in memberIds) {
                 if (childId == rootId) continue
-                val child = scene.get(childId) ?: continue
-                val childWorld = scene.worldTransform(child) ?: (child.position to child.rotation)
+                val childWorld = worldById[childId] ?: continue
                 val localPos = invRootRot.rotate(childWorld.first - rootWorld.first)
                 val localRot = (invRootRot * childWorld.second).normalized()
                 scene.updateObjectLocal(childId) {
@@ -212,9 +245,14 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         val requested = LinkedHashSet<Long>(localIds)
         val snapshot = scene.snapshot()
-        // Unlink any requested child prims, plus any children whose parent is in requested.
+        // Unlink any requested child prims, plus all transitive descendants of requested prims.
+        val closure = LinksetRules.collectTransitiveDescendants(
+            seedIds = requested,
+            objects = snapshot,
+            includeSeeds = true,
+        )
         val toUnlink = snapshot.filter { obj ->
-            obj.parentId != 0L && (obj.localId in requested || obj.parentId in requested)
+            obj.parentId != 0L && obj.localId in closure
         }
         if (toUnlink.isEmpty()) return false
         val affectedIds = toUnlink.map { it.localId }
@@ -671,6 +709,22 @@ internal class OfflineSceneBuildBackend(
             label = "Click Action",
         ) {
             scene.updateObjectLocal(localId) { it.copy(clickAction = clickAction) }
+        }
+    }
+
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val normalized = material and PhysicalMaterial.MASK
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Physical Material",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
         }
     }
 

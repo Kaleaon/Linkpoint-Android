@@ -3426,14 +3426,14 @@ class AccessibleControlsTest {
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", snapshotFn.contains("ThemedBottomSheet("))
-        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", snapshotFn.contains("paneTitleText = sheetTitle"))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", snapshotFn.contains("canDismiss = canDismiss"))
-        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", snapshotFn.contains("onDismissRequest = dismissSheet"))
+        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", "ThemedBottomSheet(" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", "paneTitleText = sheetTitle" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", "canDismiss = canDismiss" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", "onDismissRequest = dismissSheet" in snapshotFn)
         assertTrue(
             "SnapshotPreviewSheet must delegate header focus into ThemedBottomSheet",
-            snapshotFn.contains("delegateHeaderFocus = true") &&
-                snapshotFn.contains("headerFocusRequester = headerFocusRequester"),
+            "delegateHeaderFocus = true" in snapshotFn &&
+                "headerFocusRequester = headerFocusRequester" in snapshotFn,
         )
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
@@ -3445,13 +3445,13 @@ class AccessibleControlsTest {
             .readText()
         assertTrue(
             "ThemedBottomSheet must apply accessibleOverlayPane(paneTitleText)",
-            themedSheetSrc.contains("Modifier.accessibleOverlayPane(paneTitleText)"),
+            "Modifier.accessibleOverlayPane(paneTitleText)" in themedSheetSrc,
         )
         val themedSheetImpl = themedSheetSrc.substringAfter("private fun ThemedBottomSheetImpl(")
         assertTrue(
             "ThemedBottomSheet must handle Escape via onPreviewKeyEvent",
-            themedSheetImpl.contains(".onPreviewKeyEvent") &&
-                themedSheetImpl.contains("shouldDismissOverlayOnKeyEvent("),
+            ".onPreviewKeyEvent" in themedSheetImpl &&
+                "shouldDismissOverlayOnKeyEvent(" in themedSheetImpl,
         )
     }
 
@@ -3506,6 +3506,58 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            var inBlockComment = false
+            for (idx in lines.indices) {
+                val trimmed = lines[idx].trim()
+                if (inBlockComment) {
+                    if ("*/" in trimmed) {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("/*")) {
+                    if ("*/" !in trimmed) {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+                if (!indicationNullRegex.containsMatchIn(trimmed)) continue
+
+                val windowStart = maxOf(0, idx - 20)
+                val windowEnd = minOf(lines.lastIndex, idx + 8)
+                val window = (windowStart..windowEnd).joinToString("\n") { lines[it] }
+                val hasFocusRingGuard = "linkpointFocusRing" in window || "linkpointFocusable" in window
+                if (!hasFocusRingGuard) {
+                    violations += "$relPath:${idx + 1}: unguarded indication = null without linkpointFocusRing or linkpointFocusable"
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

@@ -31,7 +31,6 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import com.google.android.filament.Engine
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,9 +85,9 @@ enum class FilamentBackendApi(
         OPENGL_ES -> Engine.Backend.OPENGL
     }
 
-    fun toMaterialTargetApi(): MaterialBuilder.TargetApi = when (this) {
-        VULKAN -> MaterialBuilder.TargetApi.VULKAN
-        OPENGL_ES -> MaterialBuilder.TargetApi.OPENGL
+    fun toMaterialTargetApi(): MaterialTargetApi = when (this) {
+        VULKAN -> MaterialTargetApi.VULKAN
+        OPENGL_ES -> MaterialTargetApi.OPENGL
     }
 }
 
@@ -96,7 +95,9 @@ enum class FilamentBackendApi(
  * Shared contract implemented by both Linkpoint's Filament renderer ([WorldRenderer])
  * and the Lumiya-inspired OpenGL ES 3.0/2.0 renderer (`GlesWorldRenderer`).
  */
-interface WorldRenderEngine : RenderMemoryTrimmable {
+interface WorldRenderEngine :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     val backend: RenderEngineBackend
     val cameraRig: CameraRig
     var yaw: Float
@@ -131,6 +132,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+    var avatarPhysicsDetail: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -514,11 +518,6 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(
-        flushTextures: Boolean = true,
-        flushGeometry: Boolean = true,
-        flushMedia: Boolean = false,
-    )
 
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit

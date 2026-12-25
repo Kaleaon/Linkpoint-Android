@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s은(는) 복사 금지 항목이므로 복사할 수 없습니다.</string>
     <string name="core_notice_no_modify_object">이 오브젝트를 수정할 권한이 없습니다.</string>
     <string name="core_notice_no_modify_script">이 스크립트를 수정할 권한이 없습니다.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s은(는) 양도 불가 항목이므로 소유하지 않은 오브젝트에 추가할 수 없습니다.</string>
     <string name="core_notice_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="core_notice_outfit_folder_load_failed">의상 폴더를 불러올 수 없습니다.</string>
     <string name="core_notice_outfit_op_in_progress">다른 의상 변경이 이미 진행 중입니다.</string>
@@ -410,6 +411,7 @@
     <string name="core_notice_save_shape_failed">체형을 저장할 수 없습니다.</string>
     <string name="core_notice_some_stale_outfit_links_failed">일부 오래된 의상 링크를 제거할 수 없습니다.</string>
     <string name="core_notice_stand_up_before_flying">비행하기 전에 일어서세요</string>
+    <string name="core_notice_stand_up_before_moving">이동하기 전에 일어서세요</string>
     <string name="core_notice_system_folder_cannot_empty">시스템 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_system_folder_protected">시스템 폴더 %1$s은(는) 수정할 수 없습니다.</string>
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
@@ -453,6 +455,7 @@
     <string name="desktop_taskbar_cam_hud">카메라</string>
     <string name="desktop_taskbar_cam_hud_cd">플로팅 카메라 컨트롤 HUD 전환</string>
     <string name="diagnostics_active_agents_label">활성 에이전트</string>
+    <string name="diagnostics_active_objects_label">활성 오브젝트 / IPS</string>
     <string name="diagnostics_active_scripts_label">활성 스크립트</string>
     <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
@@ -478,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">시뮬레이터 호스트</string>
+    <string name="diagnostics_sim_pps_label">시뮬레이터 PPS</string>
+    <string name="diagnostics_spare_time_label">여유 / 대기 시간</string>
     <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="diagnostics_telemetry_age_days">%1$d일 전</string>
     <string name="diagnostics_telemetry_age_hours">%1$d시간 전</string>
@@ -554,6 +559,28 @@
     <string name="enum_attachment_point_tail_base">꼬리 밑동</string>
     <string name="enum_attachment_point_tail_tip">꼬리 끝</string>
     <string name="enum_attachment_point_tongue">혀</string>
+    <string name="enum_bom_channel_aux1">보조 1</string>
+    <string name="enum_bom_channel_aux2">보조 2</string>
+    <string name="enum_bom_channel_aux3">보조 3</string>
+    <string name="enum_bom_channel_eyes">눈</string>
+    <string name="enum_bom_channel_hair">머리카락</string>
+    <string name="enum_bom_channel_head">머리</string>
+    <string name="enum_bom_channel_left_arm">왼팔</string>
+    <string name="enum_bom_channel_left_leg">왼다리</string>
+    <string name="enum_bom_channel_lower_body">하체</string>
+    <string name="enum_bom_channel_short_aux1">보조1</string>
+    <string name="enum_bom_channel_short_aux2">보조2</string>
+    <string name="enum_bom_channel_short_aux3">보조3</string>
+    <string name="enum_bom_channel_short_eyes">눈</string>
+    <string name="enum_bom_channel_short_hair">머리칼</string>
+    <string name="enum_bom_channel_short_head">머리</string>
+    <string name="enum_bom_channel_short_left_arm">왼팔</string>
+    <string name="enum_bom_channel_short_left_leg">왼다리</string>
+    <string name="enum_bom_channel_short_lower_body">하체</string>
+    <string name="enum_bom_channel_short_skirt">치마</string>
+    <string name="enum_bom_channel_short_upper_body">상체</string>
+    <string name="enum_bom_channel_skirt">치마</string>
+    <string name="enum_bom_channel_upper_body">상체</string>
     <string name="error_recovery_reconnecting">네트워크 차단. 자동 연결 …</string>
     <string name="error_recovery_reconnecting_attempt">(%2$d의 %1$d를 제외하고) 연결 …</string>
     <string name="error_recovery_retrying">Retrying 실패 요청 …</string>
@@ -1052,8 +1079,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
+    <string name="inventory_bulk_past_linked">링크됨</string>
     <string name="inventory_bulk_past_moved">이동됨</string>
     <string name="inventory_bulk_past_permissions">업데이트됨</string>
     <string name="inventory_bulk_past_restored">복원됨</string>
@@ -1119,8 +1148,10 @@
     <plurals name="inventory_bulk_share_title">
         <item quantity="other">%1$d 항목 공유</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">복사 중</string>
     <string name="inventory_bulk_verb_deleting">Trash로 이동</string>
     <string name="inventory_bulk_verb_detaching">분리 중</string>
+    <string name="inventory_bulk_verb_linking">링크 생성 중</string>
     <string name="inventory_bulk_verb_moving">이동 중</string>
     <string name="inventory_bulk_verb_permissions">권한 업데이트 중</string>
     <string name="inventory_bulk_verb_purging">영구 삭제 중</string>
@@ -2222,6 +2253,7 @@
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID, 약관 동의 플래그 및 보안 제어 항목(생체 인증, 지출 한도, RLVa 및 Lovense 신뢰 설정, MCP, 버그 업로드 엔드포인트)은 기기에 로컬로 유지되며 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>
+    <string name="settings_cache_shared_group_notice_digest_label">그룹 공지 요약</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
@@ -2231,6 +2263,7 @@
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
     <string name="shell_more_back_cd">뒤로</string>
+    <string name="shortcut_fallback_favorite_landmark">즐겨찾기 랜드마크</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>

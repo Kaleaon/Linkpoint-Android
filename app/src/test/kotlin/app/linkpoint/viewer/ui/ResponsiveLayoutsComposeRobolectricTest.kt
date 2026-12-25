@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -3038,7 +3040,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val m3Layout = LayoutPacks.byKey("m3_expressive")
         var paletteKey by mutableStateOf("bauhaus")
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var observedBarContainer = Color.Unspecified
         var observedSelectedLabel = Color.Unspecified
 
@@ -3393,7 +3395,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             foldState = FoldingFeature.State.HALF_OPENED,
         )
         assertEquals("Expected all 21 layout packs", 21, LayoutPacks.ALL.size)
-        var activePackIndex by mutableStateOf(0)
+        var activePackIndex by mutableIntStateOf(0)
         var observedOriginX = -1f
 
         composeRule.mainClock.autoAdvance = false
@@ -3848,7 +3850,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     private fun assertPortraitTabletShellAndWorldSplitCockpit() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
         var observedWindowClass: LinkpointWindowClass? = null
 
@@ -3979,8 +3981,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             parentId = objectsFolderId,
             name = "Desk Lamp",
             assetId = UUID.randomUUID(),
-            assetType = 7, // Notecard (unsupported for Wear/Rez so we also exercise error surfacing)
-            invType = 7,
+            assetType = 6, // Object (wearable/attachable + rezzable so Wear/Rez are enabled and surface outcomes)
+            invType = 6,
             flags = 0,
             description = "Test item",
             creatorId = UUID.randomUUID(),
@@ -4043,18 +4045,9 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 }
             }
 
-            // Select editable item and verify Wear/Rez surface feedback in the coordinator banner
+            // Select editable object; Trash requires confirmation dialog and does not delete before confirm
             composeRule.runOnUiThread { selectionState.selectInventoryItem(editableItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
-
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
-
-            // Trash requires confirmation dialog and does not delete before confirm
             val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed()
@@ -4078,31 +4071,31 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertEquals(objectsFolderId, app.host.session.inventory.value.findItem(editableItemId)?.parentId)
             assertEquals(editableItemId, selectionState.selectedInventoryItemId)
 
-            // Failing trash keeps item selected and displays error banner
+            // Verify Wear/Rez surface feedback in the coordinator banner
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+
+            // Missing Trash folder disables Trash action via shared capability guards
             setSessionFlow(
                 app.host.session,
                 "_inventory",
                 baseInventory.copy(folders = baseInventory.folders - trashFolderId),
             )
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
-            composeRule.waitForIdle()
-            assertEquals(editableItemId, selectionState.selectedInventoryItemId)
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").assertIsNotEnabled()
 
-            // Failing rename on read-only Library item keeps rename input open with draft intact and shows error
+            // Read-only Library notecard disables Wear, Rez, Rename, and Trash via shared capability guards
             composeRule.runOnUiThread { selectionState.selectInventoryItem(readOnlyItem) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("detail_inventory_rename_input").performTextReplacement("Draft Title")
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_rename_save").performClick()
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_rename_input").assertIsDisplayed().assertTextContains("Draft Title")
-            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rez").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_rename").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_trash").assertIsNotEnabled()
         } finally {
             setSessionFlow(app.host.session, "_inventory", InventoryState())
             detachTestCircuit(app.host.session, circuitScope, circuit)

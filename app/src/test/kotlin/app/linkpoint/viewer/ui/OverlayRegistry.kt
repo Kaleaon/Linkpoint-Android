@@ -16,20 +16,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelFlags
@@ -41,6 +50,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UriGroupInspectorState
 import app.linkpoint.viewer.UriParcelInspectorState
@@ -57,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
 /**
@@ -91,24 +102,56 @@ data class CatalogOverlayEntry(
 )
 
 /**
+ * Declares how a [ConcreteOverlayEntry] provides its production modal/sheet/scroll shell inside
+ * [OverlayMatrixHost].
+ */
+enum class OverlayShellPolicy {
+    /**
+     * Entry invokes a top-level production overlay composable that mounts its own sheet, dialog,
+     * drawer, or deck shell.
+     */
+    PRODUCTION_SHELL,
+
+    /**
+     * Entry wraps a stateless `*Content` composable inside its production `ThemedBottomSheet` or
+     * `ThemedToolPanel` scroll wrapper in the test harness.
+     */
+    WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
+
+    /**
+     * Explicit opt-out for an overlay that intentionally renders without a dialog or vertical
+     * scroll shell. Requires a non-blank [ConcreteOverlayEntry.shellOptOutReason].
+     */
+    EXPLICIT_UNWRAPPED_OPT_OUT,
+}
+
+/**
  * Concrete overlay entry registering every production `*Dialog(s).kt`, `*Sheet(s).kt`,
- * `*Modal(s).kt`, and `*Drawer(s).kt` file under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
- * for automated layout-invariant verification across form factors, postures, RTL, and font scales.
+ * `*Modal(s).kt`, `*Drawer(s).kt`, standalone `*Host.kt`, and `*Deck.kt` file under
+ * `app/src/main/kotlin/app/linkpoint/viewer/ui/` for automated layout-invariant verification
+ * across form factors, postures, RTL, and font scales.
  */
 data class ConcreteOverlayEntry(
     val surfaceId: String,
     val displayName: String,
     val relativeFilePath: String,
     val archetype: OverlayArchetype,
+    val composableSymbol: String? = null,
     val catalogId: String? = null,
     val rootTag: String = "concrete_overlay_$surfaceId",
     val rendersAsDialog: Boolean = false,
+    val shellPolicy: OverlayShellPolicy = OverlayShellPolicy.PRODUCTION_SHELL,
+    val shellOptOutReason: String? = null,
     val setup: (TestLinkpointApp) -> Unit = { OverlayFixtureFactory.seedBaseHost(it) },
     val content: @Composable (ViewerHost) -> Unit,
-)
+) {
+    /** Unique registry key distinguishing multiple embedded overlays inside the same `*Ui.kt` file. */
+    val registryKey: String
+        get() = composableSymbol?.let { "$relativeFilePath#$it" } ?: relativeFilePath
+}
 
 /**
- * Viewport, posture, font-scale, and layout-direction configuration used by
+ * Viewport, posture, font-scale, layout-direction, and keypad-mode configuration used by
  * [OverlayMatrixHost], [CatalogOverlayVisualSnapshotTest], and
  * [OverlayFormFactorMatrixComposeRobolectricTest].
  */
@@ -121,11 +164,19 @@ data class OverlayMatrixConfig(
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+    val keypadActive: Boolean = false,
+)
+
+private val ACTIVE_OVERLAY_KEYPAD_MODE = KeypadModeState(
+    hasNoTouchscreen = true,
+    hasDpadNavigation = true,
+    has12KeyKeyboard = true,
 )
 
 /**
  * Shared deterministic host wrapper for rendering overlays in Robolectric layout-invariant and
- * Roborazzi snapshot tests with reduced motion, deterministic posture, font scale, and RTL support.
+ * Roborazzi snapshot tests with reduced motion, deterministic posture, font scale, RTL, and
+ * optional flip-phone keypad/soft-key support.
  */
 @Composable
 fun OverlayMatrixHost(
@@ -144,12 +195,10 @@ fun OverlayMatrixHost(
         viewportHeightPx = (config.viewportHeightDp * baseDensity.density).toInt(),
         hingeThicknessPx = (24f * baseDensity.density).toInt(),
     )
-    CompositionLocalProvider(
-        LocalReduceMotionPreference provides true,
-        LocalDensity provides scaledDensity,
-        LocalLayoutDirection provides config.layoutDirection,
-        LocalWindowPosture provides postureState,
-    ) {
+    val softKeyHost = remember(config.keypadActive) {
+        if (config.keypadActive) SoftKeyHost() else null
+    }
+    val hostBody: @Composable () -> Unit = {
         LinkpointTheme(
             palette = config.palette,
             layout = config.layoutPack,
@@ -164,6 +213,23 @@ fun OverlayMatrixHost(
                     content()
                 }
             }
+        }
+    }
+    CompositionLocalProvider(
+        LocalReduceMotionPreference provides true,
+        LocalDensity provides scaledDensity,
+        LocalLayoutDirection provides config.layoutDirection,
+        LocalWindowPosture provides postureState,
+    ) {
+        if (config.keypadActive && softKeyHost != null) {
+            CompositionLocalProvider(
+                LocalKeypadMode provides ACTIVE_OVERLAY_KEYPAD_MODE,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                hostBody()
+            }
+        } else {
+            hostBody()
         }
     }
 }
@@ -187,6 +253,23 @@ object OverlayFixtureFactory {
     val NOTECARD_ITEM_ID: UUID = UUID.fromString("99999999-aaaa-bbbb-cccc-dddddddddddd")
     val ROOT_FOLDER_ID: UUID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     val OUTFIT_FOLDER_ID: UUID = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+    val UNPACK_CLOTHING_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000005")
+    val UNPACK_OBJECTS_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000006")
+    val UNPACK_BODY_PARTS_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000013")
+    val UNPACK_TRASH_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000014")
+    val UNPACK_RECEIVED_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000050")
+    val UNPACK_TRIAGE_FOLDER_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000100")
+    val UNPACK_SOURCE_BOX_ITEM_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000201")
+    val UNPACK_WEARABLE_ITEM_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000202")
+    val UNPACK_LANDMARK_ITEM_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000203")
+    val UNPACK_NOTECARD_ITEM_ID: UUID = UUID.fromString("cccccccc-0000-4000-8000-000000000204")
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
 
     fun seedBaseHost(app: TestLinkpointApp) {
         CatalogScreenRegistry.seedConnectedSessionBaseline(app)
@@ -195,6 +278,125 @@ object OverlayFixtureFactory {
         CatalogScreenRegistry.seedNearbyFixture(app)
         CatalogScreenRegistry.seedRegionFixture(app)
         CatalogScreenRegistry.seedParcelFixture(app)
+    }
+
+    fun seedSimulatorModalAlert(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        app.host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = "overlay_fixture_sim_alert",
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Region Restart Notice",
+                subtitle = "Ahern Estate",
+                body = "Ahern will restart in 5 minutes for scheduled maintenance.",
+                timestampMs = BASE_EPOCH_MS,
+                modal = true,
+            ),
+        )
+    }
+
+    fun seedPendingWebLinkModal(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        app.host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = "overlay_fixture_web_link",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Open External Link",
+                subtitle = "Ahern Info Kiosk",
+                body = "View the Ahern welcome guide in your browser.",
+                timestampMs = BASE_EPOCH_MS,
+                requiresCaution = true,
+                url = "https://secondlife.com/destination/ahern",
+                host = "secondlife.com",
+            ),
+        )
+    }
+
+    fun seedInboundShareFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        app.host.pendingInboundTextShare.value = PendingInboundTextShare(
+            text = "secondlife://Ahern/128/128/24",
+            subject = "Ahern Showcase",
+            sourceAppLabel = "Browser",
+        )
+    }
+
+    fun seedPostUnpackTriageFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        val folders = linkedMapOf(
+            ROOT_FOLDER_ID to InventoryFolder(ROOT_FOLDER_ID, null, "My Inventory", 8, 1),
+            UNPACK_CLOTHING_FOLDER_ID to InventoryFolder(UNPACK_CLOTHING_FOLDER_ID, ROOT_FOLDER_ID, "Clothing", 5, 1),
+            UNPACK_OBJECTS_FOLDER_ID to InventoryFolder(UNPACK_OBJECTS_FOLDER_ID, ROOT_FOLDER_ID, "Objects", 6, 1),
+            UNPACK_BODY_PARTS_FOLDER_ID to InventoryFolder(UNPACK_BODY_PARTS_FOLDER_ID, ROOT_FOLDER_ID, "Body Parts", 13, 1),
+            UNPACK_TRASH_FOLDER_ID to InventoryFolder(UNPACK_TRASH_FOLDER_ID, ROOT_FOLDER_ID, "Trash", 14, 1),
+            UNPACK_RECEIVED_FOLDER_ID to InventoryFolder(UNPACK_RECEIVED_FOLDER_ID, ROOT_FOLDER_ID, "Received Items", 50, 1),
+            UNPACK_TRIAGE_FOLDER_ID to InventoryFolder(
+                UNPACK_TRIAGE_FOLDER_ID,
+                UNPACK_RECEIVED_FOLDER_ID,
+                "Ahern Explorer Jacket Box",
+                -1,
+                1,
+            ),
+        )
+        val wearable = InventoryItem(
+            id = UNPACK_WEARABLE_ITEM_ID,
+            parentId = UNPACK_TRIAGE_FOLDER_ID,
+            name = "Ahern Explorer Jacket",
+            description = "Mesh explorer jacket",
+            assetId = UNPACK_WEARABLE_ITEM_ID,
+            assetType = 5,
+            invType = 5,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        val landmark = InventoryItem(
+            id = UNPACK_LANDMARK_ITEM_ID,
+            parentId = UNPACK_TRIAGE_FOLDER_ID,
+            name = "Mainstore Landmark",
+            description = "Store landmark",
+            assetId = UNPACK_LANDMARK_ITEM_ID,
+            assetType = 3,
+            invType = 3,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        val notecard = InventoryItem(
+            id = UNPACK_NOTECARD_ITEM_ID,
+            parentId = UNPACK_TRIAGE_FOLDER_ID,
+            name = "Styling Guide",
+            description = "Unpack instructions",
+            assetId = UNPACK_NOTECARD_ITEM_ID,
+            assetType = 7,
+            invType = 7,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        val sourceBox = InventoryItem(
+            id = UNPACK_SOURCE_BOX_ITEM_ID,
+            parentId = UNPACK_RECEIVED_FOLDER_ID,
+            name = "Ahern Explorer Jacket Box",
+            description = "Original delivery box",
+            assetId = UNPACK_SOURCE_BOX_ITEM_ID,
+            assetType = 6,
+            invType = 6,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = ROOT_FOLDER_ID,
+                folders = folders,
+                items = linkedMapOf(
+                    UNPACK_TRIAGE_FOLDER_ID to listOf(wearable, landmark, notecard),
+                    UNPACK_RECEIVED_FOLDER_ID to listOf(sourceBox),
+                ),
+                loaded = folders.keys.toSet(),
+            ),
+        )
     }
 
     fun sampleSimObject(): SimObject = SimObject(
@@ -994,10 +1196,52 @@ object OverlayRegistry {
     val SNAPSHOT_ENTRIES: List<CatalogOverlayEntry> = CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY
 
     /**
-     * All 91 concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
-     * (excluding the 3 shared overlay shell primitives under `components/`).
+     * All concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
+     * (excluding the 3 shared overlay shell primitives under `components/` and multi-overlay
+     * coordinator hosts).
      */
     val CONCRETE_ENTRIES: List<ConcreteOverlayEntry> by lazy {
         buildConcreteOverlayEntries()
+    }
+
+    /**
+     * Runtime harness safeguard verifying that every `*Sheet(s).kt` entry renders inside a
+     * production modal dialog/sheet shell (`isDialog`) or a vertical scroll container
+     * (`VerticalScrollAxisRange`) unless explicitly opted out via
+     * [OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT].
+     */
+    fun assertOverlayShellContract(
+        composeRule: ComposeTestRule,
+        entry: ConcreteOverlayEntry,
+    ) {
+        if (entry.shellPolicy == OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT) return
+        val isSheetFile = entry.relativeFilePath.endsWith("Sheet.kt") ||
+            entry.relativeFilePath.endsWith("Sheets.kt")
+        if (!isSheetFile) return
+
+        val roots = composeRule.onAllNodes(
+            matcher = androidx.compose.ui.test.SemanticsMatcher("any") { true },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes(atLeastOneRootRequired = false)
+
+        val hasDialogOrVerticalScroll = roots.any { node ->
+            hasDialogOrScrollSemantics(node)
+        }
+        if (!hasDialogOrVerticalScroll) {
+            throw AssertionError(
+                "Sheet overlay '${entry.surfaceId}' (${entry.relativeFilePath}) rendered without " +
+                    "a modal sheet/dialog root or vertical scroll container. Wrap bare *Content " +
+                    "composables in their production ThemedBottomSheet / verticalScroll shell " +
+                    "or declare shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT with " +
+                    "a documented shellOptOutReason.",
+            )
+        }
+    }
+
+    private fun hasDialogOrScrollSemantics(node: SemanticsNode): Boolean {
+        val config = node.config
+        if (SemanticsProperties.IsDialog in config) return true
+        if (SemanticsProperties.VerticalScrollAxisRange in config) return true
+        return false
     }
 }

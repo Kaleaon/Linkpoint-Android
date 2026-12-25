@@ -54,6 +54,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Detect changed files
@@ -122,6 +123,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Verify repository guardrails
@@ -142,6 +144,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Run CI and OpenSim helper unit tests
@@ -177,6 +180,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -270,9 +274,11 @@ jobs:
               echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
             fi
             GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
+          else
+            GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:build-logic:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -320,6 +326,7 @@ jobs:
         run: |
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
+            --results-dir build-logic/build/test-results/test \
             --results-dir core/build/test-results/test \
             --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
@@ -331,6 +338,8 @@ jobs:
         with:
           name: core-junit-reports-${{ github.run_attempt }}
           path: |
+            build-logic/build/test-results/test/**/*.xml
+            build-logic/build/reports/tests/test/**
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
             core/build/test-results/settingsTest/**/*.xml
@@ -359,16 +368,167 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
-  app-checks:
-    name: Android App Checks & Library Unit Tests
+  app-compile-debug:
+    name: Android App Debug Compile Warm-Up
     needs: [detect-changes, repo-guardrails]
-    if: needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true'
+    if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
+    outputs:
+      has_build_cache_delta: ${{ steps.package-build-cache-delta.outputs.has_entries }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and Kotlin compilation must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (app-debug)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-compile-debug)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: app-compile-debug
+          key-version: v3
+          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Compile shared Android debug Kotlin module graph
+        id: app-compile-debug
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          : > "$BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BEFORE_FILE"
+          fi
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :viewer-contracts:compileDebugKotlin \
+            :world:compileDebugKotlin \
+            :viewer-data:compileDebugKotlin \
+            :media-audio:compileDebugKotlin \
+            :app:compileDebugKotlin \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Package PR Gradle build-cache delta
+        id: package-build-cache-delta
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          DELTA_DIR="${RUNNER_TEMP}/build-cache-delta"
+          rm -rf "$DELTA_DIR"
+          mkdir -p "$DELTA_DIR"
+          : > "$AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$AFTER_FILE"
+          fi
+          COUNT=0
+          while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            cp -p "${HOME}/.gradle/caches/build-cache-1/${entry}" "${DELTA_DIR}/${entry}"
+            COUNT=$((COUNT + 1))
+          done < <(comm -13 "$BEFORE_FILE" "$AFTER_FILE")
+          echo "Packaged ${COUNT} new Gradle build-cache-1 delta entries."
+          if [ "$COUNT" -gt 0 ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload PR Gradle build-cache delta artifact
+        if: github.event_name == 'pull_request' && steps.package-build-cache-delta.outputs.has_entries == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
+
+      - name: Prune local Gradle build cache (app-debug)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
+
+      - name: Save shared Gradle build cache (app-debug)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-compile-debug)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.save_config_cache == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+  app-checks:
+    name: Android App Checks & Library Unit Tests
+    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -384,7 +544,7 @@ jobs:
         if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Filament matc
         uses: ./.github/actions/setup-filament-matc
@@ -393,7 +553,7 @@ jobs:
         if: needs.detect-changes.outputs.app == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: true
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-debug)
@@ -407,6 +567,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Download PR Gradle build-cache delta artifact (app-checks)
+        if: needs.detect-changes.outputs.app == 'true' && github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-checks)
+        if: needs.detect-changes.outputs.app == 'true' && github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
 
       - name: Restore Gradle configuration cache (app-checks)
         id: restore-config-cache
@@ -444,6 +621,8 @@ jobs:
             :media-audio:testDebugUnitTest \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -486,17 +665,6 @@ jobs:
             media-audio/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
-      - name: Prune local Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
-
-      - name: Save shared Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
-
       - name: Save Gradle configuration cache (app-checks)
         if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -507,15 +675,20 @@ jobs:
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
   app-unit-tests:
-    name: Android App Unit Tests
-    needs: [detect-changes, repo-guardrails]
+    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)
+    needs: [detect-changes, repo-guardrails, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1, 2]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -529,7 +702,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Filament matc
         uses: ./.github/actions/setup-filament-matc
@@ -551,18 +724,35 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
+      - name: Download PR Gradle build-cache delta artifact (app-unit-tests)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-unit-tests)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
+
       - name: Restore Gradle configuration cache (app-unit-tests)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
         with:
-          scope: app-unit-tests
+          scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-3
           key-version: v3
           key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
 
-      - name: Run Android App unit tests and Roborazzi visual snapshots
+      - name: Run Android App unit tests (Shard ${{ matrix.shard_index }}/3)
         id: app-unit-tests
         run: |
           set -euo pipefail
@@ -574,8 +764,13 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:testDebugUnitTest \
-            :app:verifyRoborazziDebug \
+            -Plinkpoint.testShardIndex=${{ matrix.shard_index }} \
+            -Plinkpoint.testShardCount=3 \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.excludeRoborazzi=true \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -595,7 +790,7 @@ jobs:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
         run: |
           python3 tools/ci/report_junit.py \
-            --title "Android App Unit Tests" \
+            --title "Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
@@ -603,20 +798,10 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: app-unit-tests-reports-${{ github.run_attempt }}
+          name: app-unit-tests-shard-${{ matrix.shard_index }}-reports-${{ github.run_attempt }}
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
-          if-no-files-found: ignore
-
-      - name: Upload Roborazzi visual diff reports
-        if: failure() || cancelled()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-roborazzi-diffs-${{ github.run_attempt }}
-          path: |
-            app/build/outputs/roborazzi/**
-            app/build/reports/roborazzi/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-unit-tests)
@@ -628,9 +813,9 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
-  app-lint-debug:
-    name: Android App Debug Lint
-    needs: [detect-changes, repo-guardrails]
+  app-roborazzi:
+    name: Android App Roborazzi Snapshots
+    needs: [detect-changes, repo-guardrails, app-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -638,6 +823,142 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (app-roborazzi)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Download PR Gradle build-cache delta artifact (app-roborazzi)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-roborazzi)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
+
+      - name: Restore Gradle configuration cache (app-roborazzi)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: app-roborazzi
+          key-version: v3
+          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Run Roborazzi visual snapshot verification
+        id: app-roborazzi
+        run: |
+          set -euo pipefail
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:verifyRoborazziDebug \
+            -Plinkpoint.roborazziOnly=true \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Publish Roborazzi JUnit test report
+        if: ${{ !cancelled() && steps.app-roborazzi.outcome != 'skipped' }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-roborazzi.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Roborazzi Snapshots" \
+            --results-dir app/build/test-results/testDebugUnitTest \
+            --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload Roborazzi visual diff reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-roborazzi-diffs-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/roborazzi/**
+            app/build/reports/roborazzi/**
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore
+
+      - name: Save Gradle configuration cache (app-roborazzi)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-roborazzi.outputs.save_config_cache == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+  app-lint-debug:
+    name: Android App Debug Lint
+    needs: [detect-changes, repo-guardrails, app-compile-debug]
+    if: needs.detect-changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -651,7 +972,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -669,6 +990,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Download PR Gradle build-cache delta artifact (app-lint-debug)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-lint-debug)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
 
       - name: Restore Gradle configuration cache (app-lint-debug)
         id: restore-config-cache
@@ -692,11 +1030,15 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :viewer-contracts:lintDebug \
             :world:lintDebug \
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
             :app:lintDebug \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.maxConcurrentLibraryLintModules=2 \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -742,6 +1084,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -755,7 +1098,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -796,11 +1139,14 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :viewer-contracts:lintRelease \
             :world:lintRelease \
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
             :app:lintRelease \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -846,6 +1192,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -916,6 +1263,7 @@ jobs:
             :app:assembleRelease \
             -x lintVitalRelease \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -1009,6 +1357,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -1092,10 +1441,12 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Plinkpoint.debugAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1263,6 +1614,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -1342,10 +1694,12 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :macrobenchmark:checkBenchmarkAarMetadata \
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.benchmarkAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1389,6 +1743,7 @@ jobs:
           )
           GRADLE_RC=0
           ./gradlew "${GRADLE_ARGS[@]}" \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.benchmarkAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
@@ -1396,6 +1751,7 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5 \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }} \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1428,11 +1784,10 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         env:
           STEP_OUTCOME: ${{ steps.app-macrobenchmark-tests.outcome }}
-          EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'
         run: |
           set -euo pipefail
           FAIL_ON_NEW_ARGS=()
-          if [ "${EMULATOR_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+          if python3 -c 'import json, sys; r = json.load(open("tools/ci/device_baseline_ratchet.json", encoding="utf-8")); d = json.load(open("tools/ci/macrobenchmark_baseline.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (r.get("emulatorMacrobenchmarkFailOnNew") is True or c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
             FAIL_ON_NEW_ARGS+=(--fail-on-new)
           fi
           python3 tools/ci/report_benchmarks.py \
@@ -1558,6 +1913,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -1610,6 +1966,13 @@ jobs:
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          RUN_RELEASE=false
+          DAEMON_FLAG="--no-daemon"
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ "${ASSEMBLE_APKS}" = "true" ]; then
+            RUN_RELEASE=true
+            DAEMON_FLAG="--daemon"
+            trap './gradlew --stop || true' EXIT
+          fi
           DEBUG_ARGS=(
             :wear:testDebugUnitTest
             :wear:checkDebugAarMetadata
@@ -1619,14 +1982,15 @@ jobs:
           DEBUG_RC=0
           ./gradlew "${DEBUG_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
-            --no-daemon \
+            "${DAEMON_FLAG}" \
             --stacktrace || DEBUG_RC=$?
 
           RELEASE_RC=0
-          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ "${ASSEMBLE_APKS}" = "true" ]; then
+          if [ "${RUN_RELEASE}" = "true" ]; then
             RELEASE_ARGS=(
               :wear:checkReleaseAarMetadata
               :wear:lintRelease
@@ -1637,11 +2001,13 @@ jobs:
             echo "Running Gradle release tasks: ${RELEASE_ARGS[*]}"
             ./gradlew "${RELEASE_ARGS[@]}" \
               --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+              -Plinkpoint.enableSpotless=false \
               --dependency-verification=strict \
               --continue \
               --build-cache \
-              --no-daemon \
+              "${DAEMON_FLAG}" \
               --stacktrace || RELEASE_RC=$?
+            ./gradlew --stop || true
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -1706,6 +2072,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -1879,6 +2246,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -1937,6 +2305,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :core:benchmarkTest \
             :world:benchmarkTest \
             :viewer-data:benchmarkTest \
@@ -1945,6 +2314,7 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
+            -Plinkpoint.enableSpotless=false \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -2090,7 +2460,9 @@ jobs:
           fi
 
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             "${GRADLE_ARGS[@]}" \
+            -Plinkpoint.enableSpotless=false \
             --rerun-tasks \
             --continue \
             --dependency-verification=strict \
@@ -2155,7 +2527,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2168,10 +2540,14 @@ jobs:
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
+          RUN_APP_COMPILE_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
+          APP_COMPILE_DEBUG_RESULT: ${{ needs.app-compile-debug.result }}
           RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true' }}
           APP_CHECKS_RESULT: ${{ needs.app-checks.result }}
           RUN_APP_UNIT_TESTS: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_UNIT_TESTS_RESULT: ${{ needs.app-unit-tests.result }}
+          RUN_APP_ROBORAZZI: ${{ needs.detect-changes.outputs.app == 'true' }}
+          APP_ROBORAZZI_RESULT: ${{ needs.app-roborazzi.result }}
           RUN_APP_LINT_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_DEBUG_RESULT: ${{ needs.app-lint-debug.result }}
           RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
@@ -2195,8 +2571,10 @@ jobs:
           echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
+          echo "app-compile-debug: expected=${RUN_APP_COMPILE_DEBUG} result=${APP_COMPILE_DEBUG_RESULT}"
           echo "app-checks: expected=${RUN_APP_CHECKS} result=${APP_CHECKS_RESULT}"
           echo "app-unit-tests: expected=${RUN_APP_UNIT_TESTS} result=${APP_UNIT_TESTS_RESULT}"
+          echo "app-roborazzi: expected=${RUN_APP_ROBORAZZI} result=${APP_ROBORAZZI_RESULT}"
           echo "app-lint-debug: expected=${RUN_APP_LINT_DEBUG} result=${APP_LINT_DEBUG_RESULT}"
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
@@ -2237,8 +2615,10 @@ jobs:
           FAILED=0
           check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
+          check_job "app-compile-debug" "${RUN_APP_COMPILE_DEBUG}" "${APP_COMPILE_DEBUG_RESULT}" || FAILED=1
           check_job "app-checks" "${RUN_APP_CHECKS}" "${APP_CHECKS_RESULT}" || FAILED=1
           check_job "app-unit-tests" "${RUN_APP_UNIT_TESTS}" "${APP_UNIT_TESTS_RESULT}" || FAILED=1
+          check_job "app-roborazzi" "${RUN_APP_ROBORAZZI}" "${APP_ROBORAZZI_RESULT}" || FAILED=1
           check_job "app-lint-debug" "${RUN_APP_LINT_DEBUG}" "${APP_LINT_DEBUG_RESULT}" || FAILED=1
           check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1
           check_job "app-build" "${RUN_APP_BUILD}" "${APP_BUILD_RESULT}" || FAILED=1

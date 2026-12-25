@@ -1,5 +1,15 @@
 package app.linkpoint.core.chat
 
+/** Delimiter style used when explicitly wrapping outgoing channel-0 chat in OOC mode. */
+enum class OocBracketStyle(
+    val open: String,
+    val close: String,
+    val displayLabel: String,
+) {
+    DOUBLE_PAREN(open = "((", close = "))", displayLabel = "(( ))"),
+    DOUBLE_BRACKET(open = "[[", close = "]]", displayLabel = "[[ ]]"),
+}
+
 /**
  * Configuration flags controlling [ChatOutboundPipeline] transforms and packet chunking.
  *
@@ -11,6 +21,8 @@ data class ChatOutboundOptions(
     val autoCloseOoc: Boolean = true,
     val autoSplitLongMessages: Boolean = true,
     val maxUtf8Bytes: Int = ChatOutboundPipeline.MAX_CHAT_UTF8_BYTES,
+    val wrapOutgoingOoc: Boolean = false,
+    val oocBracketStyle: OocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
 ) {
     init {
         require(maxUtf8Bytes >= ChatOutboundPipeline.MIN_UTF8_CHUNK_BYTES) {
@@ -212,8 +224,40 @@ object ChatOutboundPipeline {
     }
 
     /**
-     * Applies channel-0 OOC auto-closing and MU* pose expansion according to [options].
-     * Non-zero channels are returned unchanged.
+     * Wraps [message] in the selected out-of-character delimiter pair (`(( ... ))` or `[[ ... ]]`)
+     * when explicit OOC mode is active, leaving blank strings, `/me` emotes, and already-wrapped
+     * OOC messages unchanged.
+     */
+    fun applyExplicitOocWrap(
+        message: String,
+        style: OocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+    ): String {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return message
+        if (isMePose(trimmed)) return message
+        if (isWrappedInOocBrackets(trimmed)) return message
+        return "${style.open} $trimmed ${style.close}"
+    }
+
+    /** Returns `true` when [trimmed] starts with a `/me` pose (`/me `, `/me'`, or exact `/me`). */
+    private fun isMePose(trimmed: String): Boolean {
+        if (trimmed.length < 3) return false
+        if (!trimmed.startsWith("/me", ignoreCase = true)) return false
+        if (trimmed.length == 3) return true
+        val next = trimmed[3]
+        return next.isWhitespace() || next == '\''
+    }
+
+    /** Returns `true` when [trimmed] is already enclosed in `(( ... ))` or `[[ ... ]]`. */
+    fun isWrappedInOocBrackets(trimmed: String): Boolean {
+        if (trimmed.length < 4) return false
+        return (trimmed.startsWith("((") && trimmed.endsWith("))")) ||
+            (trimmed.startsWith("[[") && trimmed.endsWith("]]"))
+    }
+
+    /**
+     * Applies channel-0 OOC auto-closing, MU* pose expansion, and optional explicit OOC wrapping
+     * according to [options]. Non-zero channels are returned unchanged.
      */
     fun transformText(
         text: String,
@@ -227,6 +271,9 @@ object ChatOutboundPipeline {
         }
         if (options.allowMuPose) {
             result = applyMuPose(result)
+        }
+        if (options.wrapOutgoingOoc) {
+            result = applyExplicitOocWrap(result, options.oocBracketStyle)
         }
         return result
     }

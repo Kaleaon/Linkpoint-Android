@@ -436,10 +436,11 @@ fun OutfitLookbookSheet(
         if (pinnedOnly) ordered.filter { it.id in pinnedIds } else ordered
     }
 
+    val compactHeightViewport = rememberWindowHeightDp() < 480.dp
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
-            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(0.55f))
+            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(if (compactHeightViewport) 0.9f else 0.55f))
             .testTag("outfit_lookbook_sheet")
     } else {
         modifier
@@ -454,6 +455,7 @@ fun OutfitLookbookSheet(
         closeTestTag = "outfit_lookbook_close",
         closeContentDescription = stringResource(R.string.world_outfit_lookbook_close_cd),
         showBody = expanded,
+        scrollableBody = visibleOutfits.isEmpty(),
         headerActions = {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),

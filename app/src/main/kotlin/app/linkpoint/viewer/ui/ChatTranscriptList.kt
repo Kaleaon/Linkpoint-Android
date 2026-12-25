@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -68,7 +69,7 @@ internal fun TranscriptList(
     onCopiedMessage: ((String) -> Unit)? = null,
     selfId: UUID? = null,
     mutedIds: Set<UUID> = emptySet(),
-    pendingLures: List<PendingOffer.Lure> = emptyList(),
+    lures: List<TranscriptLureItem> = emptyList(),
     onAcceptLure: ((PendingOffer.Lure) -> Unit)? = null,
     onDeclineLure: ((PendingOffer.Lure) -> Unit)? = null,
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
@@ -102,6 +103,8 @@ internal fun TranscriptList(
     searchQuery: String = "",
     activeSearchMatch: TranscriptSearchMatch? = null,
     searchPausedAutoScroll: Boolean = false,
+    headerContent: (LazyListScope.() -> Unit)? = null,
+    footerContent: (LazyListScope.() -> Unit)? = null,
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -121,11 +124,11 @@ internal fun TranscriptList(
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
 
-    val scrollItems = remember(messages, queuedMessages, pendingLures) {
-        buildList(messages.size + queuedMessages.size + pendingLures.size) {
+    val scrollItems = remember(messages, queuedMessages, lures) {
+        buildList(messages.size + queuedMessages.size + lures.size) {
             messages.forEach { add(TranscriptScrollItem(id = "msg_${it.id}", isOutgoing = it.outgoing)) }
             queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
-            pendingLures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
+            lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
         }
     }
     val autoScroll = rememberTranscriptAutoScrollState(
@@ -161,7 +164,8 @@ internal fun TranscriptList(
         }
     }
 
-    if (messages.isEmpty() && queuedMessages.isEmpty() && pendingLures.isEmpty()) {
+    val isEmptyTranscript = messages.isEmpty() && queuedMessages.isEmpty() && lures.isEmpty()
+    if (isEmptyTranscript && headerContent == null && footerContent == null) {
         Box(modifier) {
             LinkpointStateBlock(
                 message = emptyMessage,
@@ -170,13 +174,23 @@ internal fun TranscriptList(
         }
         return
     }
-    Box(modifier = modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val availableHeight = maxHeight
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
             contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         ) {
+            headerContent?.invoke(this)
+            if (isEmptyTranscript) {
+                item(key = "transcript_empty_state") {
+                    LinkpointStateBlock(
+                        message = emptyMessage,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
                 val locale = Locale.getDefault()
                 val time = remember(msg.timestampMs, locale) {
@@ -506,18 +520,22 @@ internal fun TranscriptList(
                     onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
                 )
             }
-            items(pendingLures, key = { "lure_${it.id}" }) { lure ->
+            items(lures, key = { "lure_${it.id}" }) { item ->
                 LureCard(
-                    lure = lure,
-                    onAccept = { onAcceptLure?.invoke(lure) },
-                    onDecline = { onDeclineLure?.invoke(lure) },
+                    lure = item.lure,
+                    status = item.status,
+                    isConnected = isConnected,
+                    onAccept = { onAcceptLure?.invoke(item.lure) },
+                    onDecline = { onDeclineLure?.invoke(item.lure) },
                 )
             }
+            footerContent?.invoke(this)
         }
         TranscriptJumpToBottomOverlay(
-            visible = autoScroll.showJumpPill,
+            visible = !isEmptyTranscript && autoScroll.showJumpPill,
             unreadBelowCount = autoScroll.unreadBelowCount,
             onClick = autoScroll.jumpToBottom,
+            availableHeight = availableHeight,
         )
     }
 }
