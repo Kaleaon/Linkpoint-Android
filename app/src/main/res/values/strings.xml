@@ -1735,7 +1735,7 @@
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_active_resident_label">Active resident: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADD</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee" tools:ignore="PluralsCandidate">Uploading %1$s (%2$s) to Second Life will charge L$%3$d via the inventory upload service.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Uploading %1$s (%2$s) to Second Life is free on this grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirm Second Life Upload</string>
     <string name="offline_grid_asset_quoting">Requesting Second Life upload fee quote…</string>
@@ -1750,7 +1750,7 @@
     <string name="offline_grid_asset_type_sound">Sound</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">UPLOAD TO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the NewFileAgentInventory upload capability.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the inventory upload capability.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Stage local assets and upload to an active Second Life session</string>
     <string name="offline_grid_asset_upload_center_title">Local Asset &amp; SL Upload Center</string>
     <string name="offline_grid_asset_upload_failed">Asset upload failed: %1$s</string>

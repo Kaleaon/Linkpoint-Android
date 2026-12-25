@@ -201,6 +201,7 @@ data class MemoryBudgetProfile(
                     isLowRamDevice = isLowRamDevice,
                     maxJavaHeapBytes = safeHeapBytes,
                 ),
+                deviceTier = deviceTier,
             ).toLong()
 
             val isConstrainedTier = deviceTier == DeviceTier.CONSTRAINED
@@ -373,7 +374,8 @@ data class MemoryBudgetProfile(
                 geometryScratchBytes,
             ).toInt()
 
-            val gpuTextureBytes = (effVramMb * MIB * deviceRamRatio)
+            val gpuTextureScale = if (isConstrainedTier) unifiedScale else deviceRamRatio
+            val gpuTextureBytes = (effVramMb * MIB * gpuTextureScale)
                 .toLong()
                 .coerceIn(32L * MIB, effVramMb * MIB)
             val gpuSplitSpecularBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES * unifiedScale)
