@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.File
+import java.util.Locale
 
 /**
  * A customizable one-tap club host or DJ chat cue macro displayed in the Performance Deck's
@@ -245,11 +246,38 @@ object PerformanceDeckCodec {
 class PerformanceDeckStore(
     private val rootDir: File,
 ) {
+    /**
+     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Passing this token back to [save] ensures a queued write never recreates directories
+     * deleted by [clearAccount], [clearGrid], or [clearAllGrids].
+     */
+    data class WriteEpoch(
+        val globalEpoch: Long,
+        val gridEpoch: Long,
+        val accountEpoch: Long,
+    )
+
     private val lock = Any()
+    private var globalClearEpoch: Long = 0L
+    private val gridClearEpochs = HashMap<String, Long>()
+    private val accountClearEpochs = HashMap<String, Long>()
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun configFile(accountScope: String): File = File(accountDirectory(accountScope), CONFIG_FILE_NAME)
+
+    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    fun currentWriteEpoch(accountScope: String): WriteEpoch {
+        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
+        val scope = sanitizeScope(accountScope)
+        return synchronized(lock) {
+            WriteEpoch(
+                globalEpoch = globalClearEpoch,
+                gridEpoch = effectiveGridEpochLocked(scope),
+                accountEpoch = accountClearEpochs[scope] ?: 0L,
+            )
+        }
+    }
 
     /**
      * Loads the persisted [PerformanceDeckConfig] for [accountScope].
@@ -269,12 +297,18 @@ class PerformanceDeckStore(
 
     /**
      * Atomically persists [config] for [accountScope] via a sibling temp file.
-     * Returns `false` when [accountScope] is blank or on any I/O failure.
+     * Rejects stale writes whose [expectedEpoch] predates a clear operation.
+     * Returns `false` when [accountScope] is blank, [expectedEpoch] is stale, or on any I/O failure.
      */
-    fun save(accountScope: String, config: PerformanceDeckConfig): Boolean {
+    fun save(
+        accountScope: String,
+        config: PerformanceDeckConfig,
+        expectedEpoch: WriteEpoch? = null,
+    ): Boolean {
         if (accountScope.isBlank()) return false
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
             val accDir = File(rootDir, scope)
             val target = File(accDir, CONFIG_FILE_NAME)
             runCatching {
@@ -299,6 +333,7 @@ class PerformanceDeckStore(
         if (accountScope.isBlank()) return false
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
+            accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
             val dir = File(rootDir, scope)
             if (dir.exists()) dir.deleteRecursively() else false
         }
@@ -307,7 +342,9 @@ class PerformanceDeckStore(
     /** Deletes all performance deck directories belonging to accounts on [gridKey]. */
     fun clearGrid(gridKey: String): Int {
         if (gridKey.isBlank()) return 0
+        val normalizedGrid = gridKey.trim().lowercase(Locale.US)
         return synchronized(lock) {
+            gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
             if (!rootDir.isDirectory) return@synchronized 0
             var count = 0
             rootDir.listFiles()?.forEach { child ->
@@ -322,6 +359,7 @@ class PerformanceDeckStore(
 
     /** Deletes all performance deck directories across all grids under [rootDir]. */
     fun clearAllGrids(): Int = synchronized(lock) {
+        globalClearEpoch += 1L
         if (!rootDir.isDirectory) return@synchronized 0
         var count = 0
         rootDir.listFiles()?.forEach { child ->
@@ -330,6 +368,24 @@ class PerformanceDeckStore(
             }
         }
         count
+    }
+
+    private fun effectiveGridEpochLocked(scope: String): Long {
+        var total = 0L
+        for ((clearedGridKey, count) in gridClearEpochs) {
+            if (matchesGridDirName(scope, clearedGridKey)) {
+                total += count
+            }
+        }
+        return total
+    }
+
+    private fun isWriteEpochCurrentLocked(scope: String, expectedEpoch: WriteEpoch?): Boolean {
+        if (expectedEpoch == null) return true
+        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
+        if (expectedEpoch.gridEpoch != effectiveGridEpochLocked(scope)) return false
+        val currentAccountEpoch = accountClearEpochs[scope] ?: 0L
+        return expectedEpoch.accountEpoch == currentAccountEpoch
     }
 
     companion object {

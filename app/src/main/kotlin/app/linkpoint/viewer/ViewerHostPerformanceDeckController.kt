@@ -15,10 +15,14 @@ import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 
@@ -135,6 +139,7 @@ internal class ViewerHostPerformanceDeckController(
 
     private val lock = Any()
     private var activeAccountKey: String = ""
+    private val pendingSaveJobs = HashMap<String, Job>()
     private val seenNoticeIdsBeforeOrDuringSet = HashSet<Long>()
     private var latestSessionNoticeIds: Set<Long> = emptySet()
     private var lastPublishedNotificationSummary: String? = null
@@ -148,9 +153,8 @@ internal class ViewerHostPerformanceDeckController(
      */
     fun bindAccount(accountKey: String) {
         val normalized = accountKey.trim()
-        val shouldNotify: Boolean
-        val loadedConfig = if (normalized.isNotEmpty()) store.load(normalized) else PerformanceDeckConfig()
         synchronized(lock) {
+            val loadedConfig = if (normalized.isNotEmpty()) store.load(normalized) else PerformanceDeckConfig()
             val accountChanged = activeAccountKey != normalized
             activeAccountKey = normalized
             if (accountChanged) {
@@ -170,11 +174,8 @@ internal class ViewerHostPerformanceDeckController(
             } else {
                 _state.value = _state.value.copy(config = loadedConfig)
             }
-            shouldNotify = true
         }
-        if (shouldNotify) {
-            publishNotificationSummaryIfChanged()
-        }
+        publishNotificationSummaryIfChanged()
     }
 
     /** Resets transient live-set state back to idle defaults (e.g. on logout/account removal). */
@@ -192,17 +193,21 @@ internal class ViewerHostPerformanceDeckController(
     fun clearAccount(accountScope: String) {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return
+        val targetScope = PerformanceDeckStore.sanitizeScope(normalized)
+        val jobToCancel: Job?
         synchronized(lock) {
-            if (activeAccountKey == normalized) {
+            jobToCancel = pendingSaveJobs.remove(targetScope)
+            if (activeAccountKey.isNotEmpty() &&
+                PerformanceDeckStore.sanitizeScope(activeAccountKey) == targetScope
+            ) {
                 activeAccountKey = ""
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
                 _state.value = PerformanceDeckUiState()
             }
-        }
-        val _ = scope.launch(ioDispatcher) {
             val _ = store.clearAccount(normalized)
         }
+        jobToCancel?.cancel()
         publishNotificationSummaryIfChanged()
     }
 
@@ -210,16 +215,26 @@ internal class ViewerHostPerformanceDeckController(
     fun clearGrid(gridKey: String) {
         val normalized = gridKey.trim()
         if (normalized.isEmpty()) return
+        val jobsToCancel = ArrayList<Job>()
         synchronized(lock) {
+            val iterator = pendingSaveJobs.entries.iterator()
+            while (iterator.hasNext()) {
+                val (scopeKey, job) = iterator.next()
+                if (PerformanceDeckStore.matchesGrid(scopeKey, normalized)) {
+                    val _ = jobsToCancel.add(job)
+                    iterator.remove()
+                }
+            }
             if (PerformanceDeckStore.matchesGrid(activeAccountKey, normalized)) {
                 activeAccountKey = ""
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
                 _state.value = PerformanceDeckUiState()
             }
-        }
-        val _ = scope.launch(ioDispatcher) {
             val _ = store.clearGrid(normalized)
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
         publishNotificationSummaryIfChanged()
     }
@@ -283,18 +298,38 @@ internal class ViewerHostPerformanceDeckController(
 
     /** Updates and persists per-account [PerformanceDeckConfig] (clamping cooldown >= 15s). */
     fun updateConfig(transform: (PerformanceDeckConfig) -> PerformanceDeckConfig) {
-        val accountToSave: String
-        val sanitized: PerformanceDeckConfig
+        val previousJob: Job?
+        val saveJob: Job?
         synchronized(lock) {
-            sanitized = transform(_state.value.config).sanitized()
+            val sanitized = transform(_state.value.config).sanitized()
             _state.value = _state.value.copy(config = sanitized)
-            accountToSave = activeAccountKey
-        }
-        if (accountToSave.isNotEmpty()) {
-            val _ = scope.launch(ioDispatcher) {
-                val _ = store.save(accountToSave, sanitized)
+            val accountToSave = activeAccountKey
+            if (accountToSave.isNotEmpty()) {
+                val scopeKey = PerformanceDeckStore.sanitizeScope(accountToSave)
+                previousJob = pendingSaveJobs.remove(scopeKey)
+                val expectedEpoch = store.currentWriteEpoch(accountToSave)
+                var createdJob: Job? = null
+                createdJob = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
+                    previousJob?.cancelAndJoin()
+                    if (!isActive) return@launch
+                    val _ = store.save(accountToSave, sanitized, expectedEpoch = expectedEpoch)
+                }
+                pendingSaveJobs[scopeKey] = createdJob
+                val _ = createdJob.invokeOnCompletion {
+                    synchronized(lock) {
+                        if (pendingSaveJobs[scopeKey] === createdJob) {
+                            val _ = pendingSaveJobs.remove(scopeKey)
+                        }
+                    }
+                }
+                saveJob = createdJob
+            } else {
+                previousJob = null
+                saveJob = null
             }
         }
+        previousJob?.cancel()
+        val _ = saveJob?.start()
         publishNotificationSummaryIfChanged()
     }
 
