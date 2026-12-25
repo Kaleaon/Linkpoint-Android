@@ -254,7 +254,11 @@ internal fun DesktopFloatersHost(
     }
     val performUiAudio = rememberUiAudioPerformer()
     val layoutDirection = LocalLayoutDirection.current
-    val shadedHeaderHeightDp = LocalLinkpointLook.current.desktopAdaptation.windowChrome.titleBarHeight.value
+    val look = LocalLinkpointLook.current
+    val shadedHeaderHeightDp = maxOf(
+        look.desktopAdaptation.windowChrome.titleBarHeight,
+        look.densityTokens.minTouchTarget,
+    ).value
         .roundToInt()
         .coerceAtLeast(1)
     val shellOverlayInsets = LocalShellOverlayInsets.current
@@ -367,15 +371,19 @@ internal fun DesktopFloatersHost(
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
                                         {
-                                            ThemedHudChip(
-                                                label = stringResource(R.string.inventory_new_window_short),
+                                            val extraChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                                                isActive = isTopFocused,
+                                                isShaded = isShaded,
+                                            )
+                                            FloaterCaptionButton(
+                                                chrome = extraChrome,
                                                 icon = LinkpointIcons.Action.Add,
+                                                contentDescription = stringResource(R.string.inventory_menu_new_window),
                                                 enabled = canOpenMoreInventoryWindows,
                                                 onClick = {
                                                     host.focusLayoutPanel(panelId)
                                                     host.openNewInventoryWindow()
                                                 },
-                                                accessibilityLabel = stringResource(R.string.inventory_menu_new_window),
                                                 modifier = Modifier.testTag("floater_inventory_new_window"),
                                             )
                                         }

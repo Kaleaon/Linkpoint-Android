@@ -1,9 +1,17 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.diagnostics.MeshAnomalyType
+import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
+import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimToColladaExporter
+import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.Vec3
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
@@ -485,5 +493,301 @@ class ColladaToGltfConverterTest {
             assertEquals(3, submesh.positions.size / 3)
             assertEquals(3, submesh.indices.size)
         }
+    }
+
+    @Test
+    fun bakesColladaNodeTransformsInstanceNodesAndPerInstanceBindMaterial() {
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <asset>
+                <unit name="meter" meter="1.0"/>
+                <up_axis>Y_UP</up_axis>
+              </asset>
+              <library_effects>
+                <effect id="Red-eff"><profile_COMMON><technique sid="common"><lambert><diffuse><color>1 0 0 1</color></diffuse></lambert></technique></profile_COMMON></effect>
+                <effect id="Blue-eff"><profile_COMMON><technique sid="common"><lambert><diffuse><color>0 0 1 1</color></diffuse></lambert></technique></profile_COMMON></effect>
+              </library_effects>
+              <library_materials>
+                <material id="Red-mat" name="Red"><instance_effect url="#Red-eff"/></material>
+                <material id="Blue-mat" name="Blue"><instance_effect url="#Blue-eff"/></material>
+              </library_materials>
+              <library_geometries>
+                <geometry id="Tri-mesh" name="Tri">
+                  <mesh>
+                    <source id="pos-src">
+                      <float_array id="pos-arr" count="9">0 0 0  1 0 0  0 1 0</float_array>
+                      <technique_common><accessor source="#pos-arr" count="3" stride="3"/></technique_common>
+                    </source>
+                    <source id="nrm-src">
+                      <float_array id="nrm-arr" count="3">0 0 1</float_array>
+                      <technique_common><accessor source="#nrm-arr" count="1" stride="3"/></technique_common>
+                    </source>
+                    <vertices id="verts"><input semantic="POSITION" source="#pos-src"/></vertices>
+                    <triangles material="Slot0" count="1">
+                      <input semantic="VERTEX" source="#verts" offset="0"/>
+                      <input semantic="NORMAL" source="#nrm-src" offset="1"/>
+                      <p>0 0 1 0 2 0</p>
+                    </triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+              <library_nodes>
+                <node id="SharedTriNode" name="SharedTri">
+                  <scale>2 3 1</scale>
+                  <instance_geometry url="#Tri-mesh">
+                    <bind_material><technique_common>
+                      <instance_material symbol="Slot0" target="#Blue-mat"/>
+                    </technique_common></bind_material>
+                  </instance_geometry>
+                </node>
+              </library_nodes>
+              <library_visual_scenes>
+                <visual_scene id="Scene">
+                  <node id="NodeA">
+                    <translate>10 0 0</translate>
+                    <rotate>0 0 1 90</rotate>
+                    <instance_geometry url="#Tri-mesh">
+                      <bind_material><technique_common>
+                        <instance_material symbol="Slot0" target="#Red-mat"/>
+                      </technique_common></bind_material>
+                    </instance_geometry>
+                  </node>
+                  <node id="NodeB">
+                    <translate>0 5 0</translate>
+                    <instance_node url="#SharedTriNode"/>
+                  </node>
+                </visual_scene>
+              </library_visual_scenes>
+              <scene>
+                <instance_visual_scene url="#Scene"/>
+              </scene>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val converted = ColladaToGltfConverter.convert(
+            daeBytes = dae,
+            fileName = "instanced.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = true),
+        )
+        assertEquals(2, converted.submeshCount)
+
+        // Instance 0 (NodeA): translate(10,0,0) * rotZ(90deg) maps (1,0,0) -> (10,1,0) and (0,1,0) -> (9,0,0)
+        val p0 = converted.parsedModel.submeshes[0].positions
+        assertEquals(10f, p0[0], 1e-4f)
+        assertEquals(0f, p0[1], 1e-4f)
+        assertEquals(10f, p0[3], 1e-4f)
+        assertEquals(1f, p0[4], 1e-4f)
+        assertEquals(9f, p0[6], 1e-4f)
+        assertEquals(0f, p0[7], 1e-4f)
+
+        // Instance 1 (NodeB -> SharedTriNode): translate(0,5,0) * scale(2,3,1) maps (1,0,0) -> (2,5,0), (0,1,0) -> (0,8,0)
+        val p1 = converted.parsedModel.submeshes[1].positions
+        assertEquals(0f, p1[0], 1e-4f)
+        assertEquals(5f, p1[1], 1e-4f)
+        assertEquals(2f, p1[3], 1e-4f)
+        assertEquals(5f, p1[4], 1e-4f)
+        assertEquals(0f, p1[6], 1e-4f)
+        assertEquals(8f, p1[7], 1e-4f)
+
+        // Per-instance <bind_material> assigned distinct materials (Red=0, Blue=1).
+        val rootJson = Json.parseToJsonElement(converted.gltfJson).jsonObject
+        val primsJson = rootJson["meshes"]!!.jsonArray[0].jsonObject["primitives"]!!.jsonArray
+        assertEquals(0, primsJson[0].jsonObject["material"]!!.jsonPrimitive.int)
+        assertEquals(1, primsJson[1].jsonObject["material"]!!.jsonPrimitive.int)
+
+        // MeshUploadEncoder.parseCollada produces the same two transformed instances.
+        val encoderModel = MeshUploadEncoder.parseCollada(dae, "instanced.dae")
+        assertEquals(2, encoderModel.submeshes.size)
+        assertEquals(2f, encoderModel.submeshes[1].positions[3], 1e-4f)
+        assertEquals(8f, encoderModel.submeshes[1].positions[7], 1e-4f)
+    }
+
+    @Test
+    fun negativeScaleColladaNodeFlipsWindingAndPassesDiagnostics() {
+        val box = PrimVolume.build(PrimParams(), detail = 24)
+        val exported = PrimToColladaExporter.exportPrimMesh(
+            mesh = box,
+            name = "MirroredBox",
+            scale = Vec3(-2f, 3f, 4f),
+        )
+
+        val converted = ColladaToGltfConverter.convert(exported.daeBytes, "MirroredBox.dae")
+        assertTrue("Expected healthy diagnostics, got ${converted.diagnostics.anomalies}", converted.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in converted.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in converted.diagnostics.anomalies)
+        val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(converted.glbBytes))
+        assertEquals(2f, glbPkg.boundsSize[0], 1e-3f)
+        assertEquals(4f, glbPkg.boundsSize[1], 1e-3f)
+        assertEquals(3f, glbPkg.boundsSize[2], 1e-3f)
+
+        val daeModel = MeshUploadEncoder.parseCollada(exported.daeBytes, "MirroredBox.dae")
+        val daeDiag = MeshAssetDiagnostics.analyzeAsset(
+            assetId = "test:mirrored",
+            name = "MirroredBox",
+            sourceKind = MeshAssetSourceKind.LLMESH,
+            lod = "HIGH",
+            faces = daeModel.submeshes.mapIndexed { idx, sm ->
+                MeshFace(idx, sm.positions, sm.normals, sm.uvs, sm.indices)
+            },
+        )
+        assertTrue("Expected healthy parseCollada diagnostics, got ${daeDiag.anomalies}", daeDiag.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in daeDiag.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in daeDiag.anomalies)
+    }
+
+    @Test
+    fun cyclicColladaInstanceNodeTerminatesSafely() {
+        val dae = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <library_geometries>
+                <geometry id="G0"><mesh>
+                  <source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                    <technique_common><accessor source="#pa" count="3" stride="3"/></technique_common></source>
+                  <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                  <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+                </mesh></geometry>
+              </library_geometries>
+              <library_nodes>
+                <node id="CycleA"><instance_geometry url="#G0"/><instance_node url="#CycleB"/></node>
+                <node id="CycleB"><instance_node url="#CycleA"/></node>
+              </library_nodes>
+              <library_visual_scenes>
+                <visual_scene id="Scene"><node id="Root"><instance_node url="#CycleA"/></node></visual_scene>
+              </library_visual_scenes>
+              <scene><instance_visual_scene url="#Scene"/></scene>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val parsed = MeshUploadEncoder.parseCollada(dae, "cyclic.dae")
+        assertEquals(1, parsed.submeshes.size)
+        assertEquals(1, parsed.totalTriangles)
+    }
+
+    @Test
+    fun gltfNestedNodeTransformsAndNegativeScaleBakeCorrectlyAndGuardCycles() {
+        // Build a closed unit box mesh in a single embedded .gltf buffer (positions, normals, indices).
+        val box = PrimVolume.build(PrimParams(), detail = 24)
+        val mergedPos = ArrayList<Float>()
+        val mergedNorm = ArrayList<Float>()
+        val mergedIdx = ArrayList<Int>()
+        var vertBase = 0
+        for (face in box.faces) {
+            for (v in face.positions) mergedPos += v
+            for (n in face.normals) mergedNorm += n
+            for (idx in face.indices) mergedIdx += (vertBase + idx)
+            vertBase += face.vertexCount
+        }
+        val posBytes = ByteBuffer.allocate(mergedPos.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (v in mergedPos) putFloat(v)
+        }.array()
+        val normBytes = ByteBuffer.allocate(mergedNorm.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (v in mergedNorm) putFloat(v)
+        }.array()
+        val idxBytes = ByteBuffer.allocate(mergedIdx.size * 2).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (i in mergedIdx) putShort(i.toShort())
+        }.array()
+        val combined = posBytes + normBytes + idxBytes
+        val b64 = Base64.Default.encode(combined)
+
+        // Node 0 (parent): translation [10, 0, 0], rotation +90 deg around Z ([0, 0, sin(45), cos(45)]), scale [1, 1, 1]
+        // Node 1 (child of 0): column-major matrix = translate(0, 2, 0) * scale(2, 4, 6)
+        //   In parent space, child center is (0, 2, 0) -> rotated +90 deg Z -> (-2, 0, 0) + (10, 0, 0) = (8, 0, 0).
+        //   Extents (2, 4, 6) rotated +90 deg Z -> (4, 2, 6), so child spans [6, 10] x [-1, 1] x [-3, 3].
+        // Node 2 (root sibling): negative scale [-2, 2, 2] at translation [0, 0, 0] -> spans [-1, 1] x [-1, 1] x [-1, 1].
+        // Combined bounds: X in [-1, 10] (11), Y in [-1, 1] (2), Z in [-3, 3] (6).
+        val s45 = 0.70710677f
+        val gltfJson = """
+            {
+              "asset": { "version": "2.0" },
+              "scene": 0,
+              "scenes": [{ "nodes": [0, 2] }],
+              "nodes": [
+                { "name": "Parent", "translation": [10, 0, 0], "rotation": [0, 0, $s45, $s45], "children": [1] },
+                { "name": "Child", "mesh": 0, "matrix": [2,0,0,0, 0,4,0,0, 0,0,6,0, 0,2,0,1] },
+                { "name": "Mirrored", "mesh": 0, "scale": [-2, 2, 2] }
+              ],
+              "meshes": [{
+                "name": "UnitBox",
+                "primitives": [{
+                  "attributes": { "POSITION": 0, "NORMAL": 1 },
+                  "indices": 2
+                }]
+              }],
+              "buffers": [{ "uri": "data:application/octet-stream;base64,$b64", "byteLength": ${combined.size} }],
+              "bufferViews": [
+                { "buffer": 0, "byteOffset": 0, "byteLength": ${posBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size}, "byteLength": ${normBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size + normBytes.size}, "byteLength": ${idxBytes.size} }
+              ],
+              "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": ${mergedPos.size / 3}, "type": "VEC3" },
+                { "bufferView": 1, "componentType": 5126, "count": ${mergedNorm.size / 3}, "type": "VEC3" },
+                { "bufferView": 2, "componentType": 5123, "count": ${mergedIdx.size}, "type": "SCALAR" }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val parsed = MeshUploadEncoder.parseModel(gltfJson, "nested_nodes.gltf")
+        assertEquals(2, parsed.submeshes.size)
+        val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed)
+        assertEquals(11f, pkg.boundsSize[0], 1e-3f)
+        assertEquals(2f, pkg.boundsSize[1], 1e-3f)
+        assertEquals(6f, pkg.boundsSize[2], 1e-3f)
+
+        // All normals must be unit-length and pass diagnostics without REVERSED_NORMALS or DEGENERATE_NORMALS.
+        for (sm in parsed.submeshes) {
+            var i = 0
+            while (i + 2 < sm.normals.size) {
+                val len = kotlin.math.sqrt(
+                    sm.normals[i] * sm.normals[i] +
+                        sm.normals[i + 1] * sm.normals[i + 1] +
+                        sm.normals[i + 2] * sm.normals[i + 2],
+                )
+                assertEquals(1f, len, 1e-3f)
+                i += 3
+            }
+        }
+        val diag = MeshAssetDiagnostics.analyzeAsset(
+            assetId = "test:gltf_nested",
+            name = "nested_nodes",
+            sourceKind = MeshAssetSourceKind.LLMESH,
+            lod = "HIGH",
+            faces = parsed.submeshes.mapIndexed { idx, sm ->
+                MeshFace(idx, sm.positions, sm.normals, sm.uvs, sm.indices)
+            },
+        )
+        assertTrue("Expected healthy glTF diagnostics, got ${diag.anomalies}", diag.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in diag.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in diag.anomalies)
+
+        // Cyclic glTF children must terminate safely without stack overflow.
+        val cyclicGltf = """
+            {
+              "asset": { "version": "2.0" },
+              "nodes": [
+                { "mesh": 0, "children": [1] },
+                { "children": [0] }
+              ],
+              "meshes": [{
+                "name": "CyclicBox",
+                "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 2 }]
+              }],
+              "buffers": [{ "uri": "data:application/octet-stream;base64,$b64", "byteLength": ${combined.size} }],
+              "bufferViews": [
+                { "buffer": 0, "byteOffset": 0, "byteLength": ${posBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size}, "byteLength": ${normBytes.size} },
+                { "buffer": 0, "byteOffset": ${posBytes.size + normBytes.size}, "byteLength": ${idxBytes.size} }
+              ],
+              "accessors": [
+                { "bufferView": 0, "componentType": 5126, "count": ${mergedPos.size / 3}, "type": "VEC3" },
+                { "bufferView": 1, "componentType": 5126, "count": ${mergedNorm.size / 3}, "type": "VEC3" },
+                { "bufferView": 2, "componentType": 5123, "count": ${mergedIdx.size}, "type": "SCALAR" }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val cyclicParsed = MeshUploadEncoder.parseModel(cyclicGltf, "cyclic.gltf")
+        assertTrue(cyclicParsed.submeshes.isNotEmpty())
     }
 }

@@ -1386,4 +1386,197 @@ class GlesMediaFramePipelineTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun es3MediaTextureUsesImmutableStorageAndPboDirtyRectWithNullMapAndEs2Fallbacks() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            var nextTexHandle = 801
+            var nextBufHandle = 901
+            val storageCalls = ArrayList<Triple<Int, Int, Int>>() // (boundTex, levels, internalFormat)
+            val texImageCalls = ArrayList<Pair<Int, Int>>() // (boundTex, internalFormat)
+            val subImageCalls = ArrayList<Pair<Boolean, Int>>() // (viaPbo, boundPboAtCall)
+            val subImageRects = ArrayList<List<Int>>() // [x, y, w, h]
+            val generatedBuffers = ArrayList<Int>()
+            val deletedBuffers = ArrayList<Int>()
+            val pboBuffers = HashMap<Int, ByteBuffer>()
+            var boundTexId = 0
+            var boundPboId = 0
+            var mapReturnsNull = false
+
+            val glOps = object : GlesTextureGlOps {
+                override val supportsEs3StorageAndPbo: Boolean = true
+                override fun glGenTexture(): Int = nextTexHandle++
+                override fun glDeleteTexture(glId: Int) = Unit
+                override fun glActiveTexture(texture: Int) = Unit
+                override fun glBindTexture(target: Int, texture: Int) {
+                    if (target == GLES20.GL_TEXTURE_2D) boundTexId = texture
+                }
+
+                override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+                override fun glPixelStorei(pname: Int, param: Int) = Unit
+                override fun glTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    val _ = texImageCalls.add(boundTexId to internalFormat)
+                }
+
+                override fun glTexStorage2D(
+                    target: Int,
+                    levels: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                ) {
+                    val _ = storageCalls.add(Triple(boundTexId, levels, internalFormat))
+                }
+
+                override fun glTexSubImage2D(
+                    target: Int,
+                    level: Int,
+                    xoffset: Int,
+                    yoffset: Int,
+                    width: Int,
+                    height: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    val _ = subImageCalls.add(false to boundPboId)
+                    val _ = subImageRects.add(listOf(xoffset, yoffset, width, height))
+                }
+
+                override fun glTexSubImage2DOffset(
+                    target: Int,
+                    level: Int,
+                    xoffset: Int,
+                    yoffset: Int,
+                    width: Int,
+                    height: Int,
+                    format: Int,
+                    type: Int,
+                    offset: Int,
+                ) {
+                    val _ = subImageCalls.add(true to boundPboId)
+                    val _ = subImageRects.add(listOf(xoffset, yoffset, width, height))
+                }
+
+                override fun glCompressedTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    imageSize: Int,
+                    data: ByteBuffer,
+                ) = Unit
+
+                override fun glGenBuffer(): Int {
+                    val id = nextBufHandle++
+                    val _ = generatedBuffers.add(id)
+                    return id
+                }
+
+                override fun glDeleteBuffer(bufferId: Int) {
+                    val _ = deletedBuffers.add(bufferId)
+                    val _ = pboBuffers.remove(bufferId)
+                }
+
+                override fun glBindBuffer(target: Int, buffer: Int) {
+                    if (target == GLES30.GL_PIXEL_UNPACK_BUFFER) boundPboId = buffer
+                }
+
+                override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) {
+                    if (target == GLES30.GL_PIXEL_UNPACK_BUFFER) {
+                        pboBuffers[boundPboId] = ByteBuffer.allocate(size)
+                    }
+                }
+
+                override fun glMapBufferRange(target: Int, offset: Int, length: Int, access: Int): ByteBuffer? {
+                    if (mapReturnsNull) return null
+                    return pboBuffers[boundPboId]?.also { val _ = it.clear() }
+                }
+
+                override fun glUnmapBuffer(target: Int): Boolean = true
+                override fun glGenerateMipmap(target: Int) = Unit
+                override fun glGetError(): Int = GLES20.GL_NO_ERROR
+            }
+
+            // 1. ES 3.0 media creation uses glTexStorage2D (GL_SRGB8_ALPHA8 + GL_RGBA8) and PBO sub-image uploads.
+            val es3Textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                glOps = glOps,
+            )
+            val mediaId = UUID.randomUUID()
+            val fullFrame = mediaFrame(textureWidth = 64, textureHeight = 32)
+            assertTrue(es3Textures.updateMediaFrame(mediaId, fullFrame, 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(
+                listOf(
+                    Triple(801, 1, GLES30.GL_SRGB8_ALPHA8),
+                    Triple(802, 1, GLES30.GL_RGBA8),
+                ),
+                storageCalls,
+            )
+            assertTrue("ES 3.0 media allocation must not call mutable glTexImage2D", texImageCalls.isEmpty())
+            assertEquals(4, subImageCalls.size) // 2 clear uploads + 2 dirty-rect uploads
+            assertTrue(subImageCalls.all { it.first && it.second != 0 })
+            assertEquals("PBO must be unbound after media upload", 0, boundPboId)
+
+            // 2. Dirty-rect update with null glMapBufferRange falls back cleanly to direct CPU glTexSubImage2D.
+            subImageCalls.clear()
+            subImageRects.clear()
+            mapReturnsNull = true
+            val dirtyFrame = mediaFrame(
+                textureWidth = 64,
+                textureHeight = 32,
+                dirtyX = 8,
+                dirtyY = 4,
+                dirtyWidth = 16,
+                dirtyHeight = 12,
+            )
+            assertTrue(es3Textures.updateMediaFrame(mediaId, dirtyFrame, 0xFF000000.toInt(), clearFirst = false))
+            assertEquals(2, subImageCalls.size)
+            assertTrue(subImageCalls.all { !it.first && it.second == 0 })
+            assertEquals(listOf(listOf(8, 4, 16, 12), listOf(8, 4, 16, 12)), subImageRects)
+            assertEquals(0, boundPboId)
+
+            es3Textures.destroy()
+            assertEquals(generatedBuffers.toSet(), deletedBuffers.toSet())
+
+            // 3. ES 2.0 media creation and dirty-rect update stay on mutable glTexImage2D + direct CPU glTexSubImage2D.
+            storageCalls.clear()
+            texImageCalls.clear()
+            subImageCalls.clear()
+            generatedBuffers.clear()
+            mapReturnsNull = false
+            val es2Textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = false,
+                glOps = glOps,
+            )
+            val es2MediaId = UUID.randomUUID()
+            assertTrue(es2Textures.updateMediaFrame(es2MediaId, fullFrame, 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(storageCalls.isEmpty())
+            assertTrue(generatedBuffers.isEmpty())
+            assertEquals(listOf(803 to GLES20.GL_RGBA), texImageCalls)
+            assertEquals(listOf(false to 0), subImageCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
 }
