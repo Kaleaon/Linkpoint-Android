@@ -960,7 +960,7 @@ private fun CommandPaletteCategoryRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
                     .linkpointBringIntoViewOnFocus()
                     .audioSelectable(

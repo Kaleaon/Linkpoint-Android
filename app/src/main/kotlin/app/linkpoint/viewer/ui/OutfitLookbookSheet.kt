@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -435,10 +436,11 @@ fun OutfitLookbookSheet(
         if (pinnedOnly) ordered.filter { it.id in pinnedIds } else ordered
     }
 
+    val compactHeightViewport = LocalConfiguration.current.screenHeightDp < 480
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
-            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(0.55f))
+            .then(if (embeddedInSheet) Modifier else Modifier.fillMaxHeight(if (compactHeightViewport) 0.9f else 0.55f))
             .testTag("outfit_lookbook_sheet")
     } else {
         modifier
@@ -453,6 +455,7 @@ fun OutfitLookbookSheet(
         closeTestTag = "outfit_lookbook_close",
         closeContentDescription = stringResource(R.string.world_outfit_lookbook_close_cd),
         showBody = expanded,
+        scrollableBody = visibleOutfits.isEmpty(),
         headerActions = {
             ThemedHudChip(
                 label = stringResource(R.string.outfits_save_as),
