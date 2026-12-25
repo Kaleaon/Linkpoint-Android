@@ -40,6 +40,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
@@ -3188,6 +3189,7 @@ class UiLocalizationCoverageTest {
         StudioLightPlacement.entries.forEach { record("StudioLightPlacement.${it.name}", it.labelRes()) }
         TerraformAction.entries.forEach { record("TerraformAction.${it.name}", it.labelRes()) }
         ToneMapperCurve.entries.forEach { record("ToneMapperCurve.${it.name}", it.labelRes()) }
+        VideoPolicyBlockReason.entries.forEach { record("VideoPolicyBlockReason.${it.name}", it.labelRes()) }
         WearableCategory.entries.forEach { record("WearableCategory.${it.name}", it.labelRes()) }
         WearableType.entries.forEach { record("WearableType.${it.name}", it.labelRes()) }
         WeatherPreset.entries.forEach { record("WeatherPreset.${it.name}", it.labelRes()) }

@@ -41,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -48,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
