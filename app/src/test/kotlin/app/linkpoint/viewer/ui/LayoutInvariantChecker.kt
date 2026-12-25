@@ -92,6 +92,7 @@ object LayoutInvariantChecker {
         "minimap",
         "dpad",
         "joystick",
+        "world_radial_cancel_hub",
         "map_tile_",
         "pip_",
         "tooltip",
@@ -179,6 +180,7 @@ object LayoutInvariantChecker {
         fontScale: Float = 1.0f,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
     ): List<LayoutInvariantViolation> {
         val violations = mutableListOf<LayoutInvariantViolation>()
         val cellLabel = "[screen=$surfaceId ($surfaceDisplayName), config=$configName, " +
@@ -254,6 +256,7 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            checkMidWordWrap = checkMidWordWrap,
         )
 
         walkSemanticsTree(
@@ -391,12 +394,18 @@ object LayoutInvariantChecker {
 
         val usesSplit = config.useSplitHost && entry.splitDestination != null
         if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
-            verifyBookHingeInvariants(composeRule, config.viewportWidthDp, ::addViolation)
+            verifyBookHingeInvariants(
+                composeRule = composeRule,
+                viewportWidthDp = config.viewportWidthDp,
+                useShellChrome = config.useShellChrome,
+                addViolation = ::addViolation,
+            )
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
             verifyTabletopHingeInvariants(
                 composeRule = composeRule,
                 viewportHeightDp = config.viewportHeightDp,
                 sidePaneVisible = config.sidePaneVisible,
+                useShellChrome = config.useShellChrome,
                 addViolation = ::addViolation,
             )
         } else if (usesSplit &&
@@ -1382,9 +1391,24 @@ object LayoutInvariantChecker {
 
     private fun formatDp(value: Float): String = String.format(Locale.US, "%.1f", value)
 
+    private val SHELL_CHROME_HINGE_TAGS = listOf(
+        "shell_polished_rail",
+        "shell_polished_dock",
+        "shell_terminal_rail",
+        "shell_lcars_rail",
+        "shell_metro_rail",
+        "shell_rule_rail_rail",
+        "shell_press_rail",
+        "shell_orbital_rail",
+        "shell_orbital_canopy",
+        "shell_orbital_dock",
+        "shell_compact_rail",
+    )
+
     private fun verifyBookHingeInvariants(
         composeRule: ComposeContentTestRule,
         viewportWidthDp: Float,
+        useShellChrome: Boolean,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
         val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
@@ -1449,12 +1473,41 @@ object LayoutInvariantChecker {
                 "BOOK secondary pane overflows viewport (secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)",
             )
         }
+        if (useShellChrome) {
+            for (tag in SHELL_CHROME_HINGE_TAGS) {
+                val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+                if (nodes.isEmpty()) continue
+                val chromeBounds = composeRule
+                    .onAllNodesWithTag(tag, useUnmergedTree = true)
+                    .onFirst()
+                    .getUnclippedBoundsInRoot()
+                val chromeIntersectsHinge = minOf(chromeBounds.right.value, hingeBounds.right.value) -
+                    maxOf(chromeBounds.left.value, hingeBounds.left.value) > OVERFLOW_TOLERANCE_DP
+                if (chromeIntersectsHinge) {
+                    addViolation(
+                        LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                        "tag='$tag'",
+                        "BOOK shell chrome '$tag' intersects vertical hinge (chrome=$chromeBounds, hinge=$hingeBounds)",
+                    )
+                }
+                if (chromeBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+                    chromeBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+                ) {
+                    addViolation(
+                        LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                        "tag='$tag'",
+                        "BOOK shell chrome '$tag' overflows viewport (chrome=$chromeBounds, viewportWidthDp=$viewportWidthDp)",
+                    )
+                }
+            }
+        }
     }
 
     private fun verifyTabletopHingeInvariants(
         composeRule: ComposeContentTestRule,
         viewportHeightDp: Float,
         sidePaneVisible: Boolean,
+        useShellChrome: Boolean,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
         val primaryBounds = composeRule
@@ -1502,6 +1555,37 @@ object LayoutInvariantChecker {
             .onAllNodesWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
             .fetchSemanticsNodes()
 
+        fun verifyTabletopShellChrome(hingeTopDp: Float, hingeBottomDp: Float) {
+            if (!useShellChrome) return
+            for (tag in SHELL_CHROME_HINGE_TAGS) {
+                val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+                if (nodes.isEmpty()) continue
+                val chromeBounds = composeRule
+                    .onAllNodesWithTag(tag, useUnmergedTree = true)
+                    .onFirst()
+                    .getUnclippedBoundsInRoot()
+                val chromeIntersectsHinge = minOf(chromeBounds.bottom.value, hingeBottomDp) -
+                    maxOf(chromeBounds.top.value, hingeTopDp) > OVERFLOW_TOLERANCE_DP
+                if (chromeIntersectsHinge) {
+                    addViolation(
+                        LayoutInvariantRule.VERTICAL_CLIPPING,
+                        "tag='$tag'",
+                        "TABLETOP shell chrome '$tag' intersects horizontal hinge " +
+                            "(chrome=$chromeBounds, hinge=[$hingeTopDp..$hingeBottomDp])",
+                    )
+                }
+                if (chromeBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+                    chromeBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP
+                ) {
+                    addViolation(
+                        LayoutInvariantRule.VERTICAL_CLIPPING,
+                        "tag='$tag'",
+                        "TABLETOP shell chrome '$tag' overflows viewport (chrome=$chromeBounds, viewportHeightDp=$viewportHeightDp)",
+                    )
+                }
+            }
+        }
+
         if (!sidePaneVisible) {
             if (hingeNodes.isNotEmpty()) {
                 addViolation(
@@ -1524,6 +1608,11 @@ object LayoutInvariantChecker {
                     "collapsed TABLETOP primary pane overlaps toggle bar (primary=$primaryBounds, toggle=$toggleBounds)",
                 )
             }
+            val expectedHingeMidDp = viewportHeightDp * 0.5f
+            verifyTabletopShellChrome(
+                hingeTopDp = expectedHingeMidDp - 10f,
+                hingeBottomDp = expectedHingeMidDp + 10f,
+            )
             return
         }
 
@@ -1538,6 +1627,11 @@ object LayoutInvariantChecker {
         val hingeBounds = composeRule
             .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
+
+        verifyTabletopShellChrome(
+            hingeTopDp = hingeBounds.top.value,
+            hingeBottomDp = hingeBounds.bottom.value,
+        )
 
         if (hingeBounds.height.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
             addViolation(

@@ -21,6 +21,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -134,8 +135,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in registry, got ${entries.size}",
-            entries.size == 44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in registry, got ${entries.size}",
+            entries.size == 45,
         )
 
         composeRule.mainClock.autoAdvance = false
@@ -300,6 +301,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_ime_open",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                imeBottomDp = 280f,
             ),
         )
     }
@@ -1724,6 +1742,93 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpAll23CanonicalScreensRespectHorizontalHingeAndShellChrome() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpOrbitalHudFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_orbital_hud",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpPolishedGlassFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_polished_glass",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.POLISHED,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpOrbitalHudFloatingChromeClearsHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_orbital_hud",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpPolishedGlassFloatingChromeClearsHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_polished_glass",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                layoutPack = LayoutPacks.POLISHED,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h900dp-port")
     fun flatFoldable720dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -1750,6 +1855,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1781,6 +1887,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1796,6 +1903,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1811,6 +1919,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.5f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1826,6 +1935,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 2.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -2013,7 +2123,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     fun consolidatedObjectsAreaSearchPanelRendersAcrossLargeFontScales() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -2336,8 +2446,13 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome_lcars_compact",
             "tablet_1024dp_shell_chrome_terminal_standard",
             "foldable_book_600dp",
+            "foldable_book_600dp_orbital_hud",
+            "foldable_book_600dp_polished_glass",
             "foldable_tabletop_600dp",
             "foldable_tabletop_600dp_collapsed",
+            "foldable_tabletop_840dp",
+            "foldable_tabletop_840dp_orbital_hud",
+            "foldable_tabletop_840dp_polished_glass",
             "flat_foldable_720dp",
             "tablet_1024dp",
             "tablet_portrait_800dp",
@@ -2359,6 +2474,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_book_600dp_light",
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
+            "compact_phone_360dp_shell_chrome_ime_open",
         ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
             OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }

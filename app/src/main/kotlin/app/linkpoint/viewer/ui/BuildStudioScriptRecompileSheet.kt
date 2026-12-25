@@ -183,7 +183,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         ),
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
-        scrollableBody = false,
+        scrollableBody = true,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -301,13 +301,14 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     target = selectedTarget,
                 )
             }
+            val maxLogHeight = if (rememberWindowHeightDp() < 480.dp) 160.dp else 320.dp
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = maxLogHeight)
                     .testTag("contents_scripts_recompile_log"),
             ) {
                 Column(

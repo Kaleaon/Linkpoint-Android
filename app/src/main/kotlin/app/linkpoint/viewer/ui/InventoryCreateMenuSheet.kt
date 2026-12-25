@@ -56,6 +56,8 @@ internal fun InventoryCreateMenuBottomSheet(
     onCreateWearable: (UUID, WearableType) -> Unit,
     onUploadLocalAsset: (UUID) -> Unit,
     onBulkUploadAssets: (UUID) -> Unit = {},
+    onNewGesture: (UUID) -> Unit = {},
+    onCreateSettings: (UUID, InventorySettingsKind) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currentPage by remember(folderId, initialPage) { mutableStateOf(initialPage) }
@@ -66,12 +68,14 @@ internal fun InventoryCreateMenuBottomSheet(
         InventoryCreateMenuPage.ROOT -> stringResource(R.string.inventory_create_menu_title, LocaleFormatters.isolateBidi(folderName))
         InventoryCreateMenuPage.CLOTHES -> stringResource(R.string.inventory_create_new_clothes)
         InventoryCreateMenuPage.BODY_PARTS -> stringResource(R.string.inventory_create_new_body_parts)
+        InventoryCreateMenuPage.SETTINGS -> stringResource(R.string.inventory_create_new_settings)
     }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -145,6 +149,14 @@ internal fun InventoryCreateMenuBottomSheet(
                                 .testTag("inventory_new_script"),
                         )
                         SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_gesture)) },
+                            leadingContent = { Icon(LinkpointIcons.Avatar.GestureHand, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(role = Role.Button) { onNewGesture(folderId) }
+                                .testTag("inventory_new_gesture"),
+                        )
+                        SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
                             leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                             trailingContent = {
@@ -165,6 +177,17 @@ internal fun InventoryCreateMenuBottomSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.BODY_PARTS }
                                 .testTag("inventory_new_body_parts"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_create_new_settings)) },
+                            leadingContent = { Icon(LinkpointIcons.World.EnvironmentSun, contentDescription = null) },
+                            trailingContent = {
+                                Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(role = Role.Button) { currentPage = InventoryCreateMenuPage.SETTINGS }
+                                .testTag("inventory_new_settings"),
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_upload_local_asset)) },
@@ -206,6 +229,24 @@ internal fun InventoryCreateMenuBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }
                                     .testTag("inventory_create_wearable_${wearableType.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    InventoryCreateMenuPage.SETTINGS -> {
+                        InventorySettingsKind.entries.forEach { kind ->
+                            val icon = when (kind) {
+                                InventorySettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
+                                InventorySettingsKind.WATER -> LinkpointIcons.System.GlassTint
+                                InventorySettingsKind.DAY_CYCLE -> LinkpointIcons.System.UptimeSession
+                            }
+                            SafeListItem(
+                                headlineContent = { Text(stringResource(kind.labelRes)) },
+                                leadingContent = { Icon(icon, contentDescription = null) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .audioClickable(role = Role.Button) { onCreateSettings(folderId, kind) }
+                                    .testTag("inventory_create_settings_${kind.name.lowercase()}"),
                             )
                         }
                     }

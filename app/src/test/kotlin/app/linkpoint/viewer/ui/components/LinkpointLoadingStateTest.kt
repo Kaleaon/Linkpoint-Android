@@ -155,19 +155,28 @@ class LinkpointLoadingStateTest {
         val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(kotlinFiles.isNotEmpty())
 
-        // Compact determinate/indeterminate controls deliberately share the skin-aware
-        // wrapper; its two Material fallback calls are the only permitted raw calls.
-        // Reject direct calls and aliased imports elsewhere, not branded identifier names.
-        val rawProgressUse = Regex("""\bCircularProgressIndicator\b\s*(?:\(|as\b)""")
-        val wrapperFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
+        // The shared skin-aware wrapper owns the only Material fallback import and
+        // both fallback overloads. Reject raw calls or imports outside that wrapper.
+        val wrapperFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").canonicalFile
+        val permittedImport = "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
         assertTrue(wrapperFile.exists())
+        val rawCall = Regex("""\bCircularProgressIndicator\s*\(""")
+        val materialImport = Regex("""(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*""")
+        val aliasCall = Regex("""\bMaterialCircularProgressIndicator\s*\(""")
         for (file in kotlinFiles) {
             val text = file.readText()
-            val expectedRawUses = if (file.canonicalFile == wrapperFile.canonicalFile) 2 else 0
+            val isWrapper = file.canonicalFile == wrapperFile
+            assertEquals("Unbranded CircularProgressIndicator found in ${file.path}", 0, rawCall.findAll(text).count())
+            val imports = materialImport.findAll(text).map { it.value.trim() }.toList()
             assertEquals(
-                "Unbranded CircularProgressIndicator found in ${file.path}",
-                expectedRawUses,
-                rawProgressUse.findAll(text).count(),
+                "Only ThemedControls may import the Material fallback in ${file.path}",
+                if (isWrapper) listOf(permittedImport) else emptyList<String>(),
+                imports,
+            )
+            assertEquals(
+                "Only the two shared Material fallback calls are permitted in ${file.path}",
+                if (isWrapper) 2 else 0,
+                aliasCall.findAll(text).count(),
             )
         }
 

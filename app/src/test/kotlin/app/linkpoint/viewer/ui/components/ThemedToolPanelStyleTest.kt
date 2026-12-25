@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -24,6 +29,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveDecoratedChromeSurfaceStyle
 import app.linkpoint.viewer.ui.resolveFrutigerAeroChromeBase
+import app.linkpoint.viewer.ui.resolveLoginCardShellChamferSize
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.resolveWinampLoginHeaderColors
 import org.junit.Assert.assertEquals
@@ -251,17 +257,24 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("internal fun shouldUseCompactTwoRowPanelHeader(")
+            .substringBefore("internal fun PanelChromeHeader(")
+        val headerBody = src
+            .substringAfter("internal fun PanelChromeHeader(")
+            .substringBefore("fun ThemedToolPanelCollapseButton(")
 
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
-            Regex("""\b(?:Themed)?Surface\s*\(""").findAll(panelBody).count(),
+            Regex("""Surface\s*\(""").findAll(panelBody).count(),
+        )
+        assertTrue(
+            "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
+            "PanelChromeHeader(" in panelBody,
         )
         assertEquals(
-            "ThemedToolPanel must delegate close affordance to a single ToolPanelCloseButton call",
+            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
             1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(panelBody).count(),
+            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
         )
         assertTrue(
             "ToolPanelCloseButton must preserve tool_panel_close testTag",
@@ -275,27 +288,27 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("internal fun PanelChromeHeader(")
+            .substringBefore("private fun PanelSpineDecoration(")
 
         assertTrue(
             "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
-            src.contains("val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>"),
+            "val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>" in src,
         )
         assertTrue(
             "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
-            panelBody.contains("headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current"),
+            "headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
-            panelBody.contains("semantics { paneTitle = title }"),
+            "semantics { paneTitle = title }" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
-            panelBody.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            ".linkpointFocusableHeader(headerFocusRequester)" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
-            panelBody.contains("LocalPanelHeaderFocusRequester provides null"),
+            "LocalPanelHeaderFocusRequester provides null" in panelBody,
         )
     }
 
@@ -629,6 +642,105 @@ class ThemedToolPanelStyleTest {
                 colorScheme = cs,
             )
             assertEquals(cs.primary, frostedActiveBg)
+
+            // When glassEnabled = false or inFrostedBackdropHost = true, inactive frosted chips
+            // skip the shader backdrop, restore tonal fills with 0.38f disabled dimming, and
+            // preserve modifierBorder instead of delegating to the shader rim.
+            val expectedEnabledFallbackBg = look.chipInactiveContainer.copy(alpha = look.hudChipInactiveAlpha)
+            val expectedDisabledFallbackBg = expectedEnabledFallbackBg.copy(alpha = expectedEnabledFallbackBg.alpha * 0.38f)
+            val testBorder = BorderStroke(1.dp, cs.outlineVariant)
+
+            assertFalse(
+                "${frostedPack.key} inactive chip must skip frosted shader when glassEnabled = false",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false, glassEnabled = false),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must restore tonal fill when glassEnabled = false",
+                expectedEnabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming when glassEnabled = false",
+                expectedDisabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                ),
+            )
+            val glassOffBorderPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = testBorder,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must retain modifierBorder when glassEnabled = false",
+                testBorder,
+                glassOffBorderPolicy.modifierBorder,
+            )
+            assertNull(
+                "${frostedPack.key} inactive chip must clear rimBorderColor when glassEnabled = false",
+                glassOffBorderPolicy.rimBorderColor,
+            )
+
+            assertFalse(
+                "${frostedPack.key} inactive chip must skip frosted shader inside a frosted backdrop host",
+                hudChipUsesShaderBackdrop(frostedPack, isActive = false, inFrostedBackdropHost = true),
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must restore tonal fill inside a frosted backdrop host",
+                expectedEnabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = true,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    inFrostedBackdropHost = true,
+                ),
+            )
+            assertEquals(
+                "${frostedPack.key} disabled inactive chip must apply 0.38f dimming inside a frosted backdrop host",
+                expectedDisabledFallbackBg,
+                hudChipBackgroundColor(
+                    pack = frostedPack,
+                    isActive = false,
+                    enabled = false,
+                    activeBaseBg = cs.primary,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                    inFrostedBackdropHost = true,
+                ),
+            )
+            val nestedHostBorderPolicy = resolveHudChipBorderPolicy(
+                pack = frostedPack,
+                isActive = false,
+                effectiveBorder = testBorder,
+                inFrostedBackdropHost = true,
+            )
+            assertEquals(
+                "${frostedPack.key} inactive chip must retain modifierBorder inside a frosted backdrop host",
+                testBorder,
+                nestedHostBorderPolicy.modifierBorder,
+            )
+            assertNull(
+                "${frostedPack.key} inactive chip must clear rimBorderColor inside a frosted backdrop host",
+                nestedHostBorderPolicy.rimBorderColor,
+            )
         }
         assertEquals(0.74f, hudChipFrostedGlassAlpha(enabled = true), 0.001f)
         assertEquals(0.74f * 0.38f, hudChipFrostedGlassAlpha(enabled = false), 0.001f)
@@ -819,8 +931,8 @@ class ThemedToolPanelStyleTest {
                 )
 
                 pack.look.card == CardStyle.CAP -> assertEquals(
-                    "${pack.key} LCARS inactive HUD chip must keep 1.5.dp border",
-                    BorderStroke(1.5.dp, chipBorderColor),
+                    "${pack.key} LCARS inactive HUD chip must keep tokenized LCARS HUD surface border",
+                    resolved.borderStroke(color = chipBorderColor, width = resolved.lcars.hudSurfaceBorderWidth),
                     inactiveBorder,
                 )
 
@@ -2075,12 +2187,18 @@ class ThemedToolPanelStyleTest {
     fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
-        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 379.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 380.dp, hasHeaderActions = true))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.49f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 2.0f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 599.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 600.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 800.dp, hasHeaderActions = true, fontScale = 2.0f))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = false, fontScale = 2.0f))
     }
 
     @Test
@@ -2187,6 +2305,49 @@ class ThemedToolPanelStyleTest {
             "Non-pill SOFT frosted pack with small cornerSmall must clamp to 6.dp matching LookResolver.badgeShapeFor",
             6.dp,
             hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
+        )
+    }
+
+    @Test
+    fun resolveHudChipFrostedCornerRadiiHonorsCustomShapesAndFallsBackToPackDefault() {
+        assertEquals(
+            "RectangleShape must resolve to zero corner radii",
+            SurfaceCornerRadii.Zero,
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, RectangleShape),
+        )
+        assertEquals(
+            "Uniform RoundedCornerShape override must preserve exact corner radius",
+            SurfaceCornerRadii.all(10.dp),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, RoundedCornerShape(10.dp)),
+        )
+        assertEquals(
+            "Asymmetric RoundedCornerShape override must preserve all four corner radii",
+            SurfaceCornerRadii(
+                topStart = 12.dp,
+                topEnd = 6.dp,
+                bottomEnd = 4.dp,
+                bottomStart = 2.dp,
+            ),
+            resolveHudChipFrostedCornerRadii(
+                LayoutPacks.ORBITAL,
+                RoundedCornerShape(topStart = 12.dp, topEnd = 6.dp, bottomEnd = 4.dp, bottomStart = 2.dp),
+            ),
+        )
+        assertEquals(
+            "CircleShape pill override must resolve to capsule-sized radii",
+            SurfaceCornerRadii.all(500.dp),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, CircleShape),
+        )
+        val nonCornerShape = GenericShape { _, _ -> }
+        assertEquals(
+            "Non-corner custom shapes on pill frosted pack must fall back to hudChipFrostedCornerRadius",
+            SurfaceCornerRadii.all(hudChipFrostedCornerRadius(LayoutPacks.LIQUID_GLASS)),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.LIQUID_GLASS, nonCornerShape),
+        )
+        assertEquals(
+            "Non-corner custom shapes on PSP_XMB must fall back to hudChipFrostedCornerRadius",
+            SurfaceCornerRadii.all(hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB)),
+            resolveHudChipFrostedCornerRadii(LayoutPacks.PSP_XMB, nonCornerShape),
         )
     }
 
@@ -2327,6 +2488,182 @@ class ThemedToolPanelStyleTest {
                 cornerRadii = null,
                 cornerRadius = null,
                 bottomCornerRadius = null,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkCornerCutsHonorsPerCornerRadiiRtlMirroringClampingAndZeroFlatCorners() {
+        val density = Density(2f)
+
+        // Default null cornerRadii applies uniform cutSize to all four corners in LTR and RTL
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val uniform = resolveCyberpunkCornerCuts(
+                cutSize = 6.dp,
+                cornerRadii = null,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(12f, uniform.topLeftPx, 0.001f)
+            assertEquals(12f, uniform.topRightPx, 0.001f)
+            assertEquals(12f, uniform.bottomLeftPx, 0.001f)
+            assertEquals(12f, uniform.bottomRightPx, 0.001f)
+        }
+
+        // Positive cuts are clamped to 20% of the shortest side
+        val clamped = resolveCyberpunkCornerCuts(
+            cutSize = 30.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 100f,
+            density = density,
+        )
+        assertEquals(20f, clamped.topLeftPx, 0.001f)
+        assertEquals(20f, clamped.topRightPx, 0.001f)
+        assertEquals(20f, clamped.bottomLeftPx, 0.001f)
+        assertEquals(20f, clamped.bottomRightPx, 0.001f)
+
+        // Docked bottom sheet (sheetTopShapeFor): top corners cut, bottom 0.dp edges omitted
+        val topSheetRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.CYBERPUNK,
+            shape = sheetTopShapeFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(0.dp, topSheetRadii.bottomStart)
+        assertEquals(0.dp, topSheetRadii.bottomEnd)
+        assertTrue(topSheetRadii.topStart > 0.dp && topSheetRadii.topEnd > 0.dp)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val topOnly = resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = topSheetRadii,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertTrue(topOnly.topLeftPx > 0f)
+            assertTrue(topOnly.topRightPx > 0f)
+            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
+            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
+        }
+
+        // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
+        val leadingEdgeRadii = SurfaceCornerRadii(
+            topStart = 8.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 6.dp,
+        )
+        val ltrSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, ltrSide.topLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.topRightPx, 0.001f)
+        assertEquals(12f, ltrSide.bottomLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.bottomRightPx, 0.001f)
+
+        val rtlSide = resolveCyberpunkCornerCuts(
+            cutSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, rtlSide.topLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.topRightPx, 0.001f)
+        assertEquals(0f, rtlSide.bottomLeftPx, 0.001f)
+        assertEquals(12f, rtlSide.bottomRightPx, 0.001f)
+
+        // Rectangular edge chrome (SurfaceCornerRadii.Zero), zero cutSize, and degenerate bounds omit all corners
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = SurfaceCornerRadii.Zero,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 0.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+        assertEquals(
+            ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f),
+            resolveCyberpunkCornerCuts(
+                cutSize = 8.dp,
+                cornerRadii = null,
+                layoutDirection = LayoutDirection.Ltr,
+                widthPx = 0f,
+                heightPx = 120f,
+                density = density,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCyberpunkChromeCornerRadiiAndSurfaceCutSizesAlignWithClippedShapes() {
+        val explicit = SurfaceCornerRadii(topStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+        assertEquals(
+            explicit,
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = explicit,
+                cornerRadius = 12.dp,
+                bottomCornerRadius = 4.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 6.dp,
+                bottomCornerRadius = null,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            resolveCyberpunkChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = null,
+            ),
+        )
+
+        // Login card (6.dp) and chat bar (4.dp) chamfer alignment
+        assertEquals(6.dp, resolveLoginCardShellChamferSize(LayoutPacks.CYBERPUNK))
+        assertEquals(4.dp, LayoutPacks.CYBERPUNK.cornerSmall.coerceAtLeast(4.dp))
+
+        // CutCornerShape corner extraction for Cyberpunk dropdowns
+        assertEquals(6.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(6.dp)))
+        assertEquals(
+            SurfaceCornerRadii(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            resolveThemedSurfaceCornerRadii(
+                CutCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
     }

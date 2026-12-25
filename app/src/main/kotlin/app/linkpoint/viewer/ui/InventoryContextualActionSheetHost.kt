@@ -127,6 +127,7 @@ internal fun InventoryContextualActionSheetHost(
         activeSheetTarget?.let { target ->
             val clipboard = LocalClipboard.current
             val ctx = LocalContext.current
+            val itemActionController = rememberInventoryItemActionController(host)
             val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
             val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
             val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -254,6 +255,10 @@ internal fun InventoryContextualActionSheetHost(
                         editingScript = created
                     }
                 },
+                onNewGesture = { folderId ->
+                    activeSheetTarget = null
+                    creatingGestureFolderId = folderId
+                },
                 onNewClothes = { folderId ->
                     activeSheetTarget = null
                     createMenuStateHolder.value = InventoryCreateMenuState(
@@ -266,6 +271,13 @@ internal fun InventoryContextualActionSheetHost(
                     createMenuStateHolder.value = InventoryCreateMenuState(
                         folderId = folderId,
                         initialPage = InventoryCreateMenuPage.BODY_PARTS,
+                    )
+                },
+                onNewSettings = { folderId ->
+                    activeSheetTarget = null
+                    createMenuStateHolder.value = InventoryCreateMenuState(
+                        folderId = folderId,
+                        initialPage = InventoryCreateMenuPage.SETTINGS,
                     )
                 },
                 onWearFolderOutfit = { folder, replace ->
@@ -411,7 +423,7 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onRezItem = { item ->
                     activeSheetTarget = null
-                    val result = host.session.rezInventoryItemResult(item)
+                    val result = itemActionController.rezItem(item, isBusy = mutationBusy)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                         ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
                     }
@@ -587,6 +599,9 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onMoveToTrash = { t ->
                     activeSheetTarget = null
+                    if (t is InventoryTarget.Item && !itemActionController.evaluate(t.item, isBusy = mutationBusy).isTrashEligible) {
+                        return@InventoryActionBottomSheet
+                    }
                     val preDeleteState = host.session.inventory.value
                     val previousParentId = when (t) {
                         is InventoryTarget.Folder -> t.folder.parentId

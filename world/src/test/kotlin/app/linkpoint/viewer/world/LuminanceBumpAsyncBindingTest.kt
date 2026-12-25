@@ -424,6 +424,7 @@ class LuminanceBumpAsyncBindingTest {
         val getCalls = mutableListOf<Pair<UUID, TextureUsage>>()
         val enqueueCalls = mutableListOf<Pair<UUID, TextureUsage>>()
         val disallowedIds = AvatarTextureSlots.BOM_UUID_TO_SLOT.keys + listOf(
+            FaceAppearance.NULL_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
             AvatarTextureSlots.IMG_TRANSPARENT,
         )
@@ -444,8 +445,30 @@ class LuminanceBumpAsyncBindingTest {
                 assertNull("Disallowed UUID $disallowedId must not resolve a luminance bump texture", result)
             }
         }
-        assertTrue("Synthetic BoM/invisible UUIDs must never query gpuTextures.get", getCalls.isEmpty())
-        assertTrue("Synthetic BoM/invisible UUIDs must never enqueue luminance bump fetches", enqueueCalls.isEmpty())
+        assertTrue("Null/BoM/invisible UUIDs must never query gpuTextures.get", getCalls.isEmpty())
+        assertTrue("Null/BoM/invisible UUIDs must never enqueue luminance bump fetches", enqueueCalls.isEmpty())
+    }
+
+    @Test
+    fun filamentLuminanceBumpDisallowedSetMatchesGles() {
+        // Same set the GLES cache pins: null/BoM/invisible/transparent name no
+        // visible diffuse to derive luminance from. Blank and default-avatar
+        // are real fetchable textures, so their luminance bump stays allowed.
+        assertTrue(FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(FaceAppearance.NULL_ID))
+        assertTrue(
+            FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.BOM_HEAD),
+        )
+        assertTrue(
+            FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        assertTrue(
+            FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_TRANSPARENT),
+        )
+        assertFalse(FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(FaceAppearance.BLANK_ID))
+        assertFalse(
+            FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
+        )
+        assertFalse(FilamentLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(UUID(0L, 1L)))
     }
 
     @Test

@@ -92,7 +92,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "13"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
             Triple("System and Account", "more_section_count_system_and_account", "8"),
         )
@@ -114,7 +114,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // All three sections start expanded by default with every canonical destination reachable.
         val expectedSectionTags = listOf(
-            // World and Assets (12)
+            // World and Assets (13)
             "more_item_outfits",
             "more_item_avatar_render_settings",
             "more_item_teleport",
@@ -126,6 +126,7 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_controls",
             "more_item_destinations",
             "more_item_sound",
+            "more_item_performance_deck",
             "more_item_asset_blacklist",
             // Social and Grid (9)
             "more_item_profile",
@@ -586,5 +587,59 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
         composeRule.waitForIdle()
         assertEquals("Expected tapping SWISS outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
+    }
+
+    @Test
+    fun moreHubTileColumnsStepDownForSwissGridAtCompactPhoneWidthAndKeepMultiColumnWhenWider() {
+        val swissTokens = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(1, moreHubTileColumnsForWidth(360.dp, densityTokens = swissTokens))
+        assertEquals(2, moreHubTileColumnsForWidth(411.dp, densityTokens = swissTokens))
+        assertEquals(3, moreHubTileColumnsForWidth(600.dp, densityTokens = swissTokens))
+        assertEquals(3, moreHubTileColumnsForWidth(720.dp, densityTokens = swissTokens))
+        assertEquals(4, moreHubTileColumnsForWidth(840.dp, densityTokens = swissTokens))
+        assertEquals(4, moreHubTileColumnsForWidth(1024.dp, densityTokens = swissTokens))
+        assertEquals(1, moreHubTileColumnsForWidth(1024.dp, fontScale = 1.5f, densityTokens = swissTokens))
+
+        val compactTokens = LookResolver.densityTokensFor(LayoutPacks.COMPACT)
+        assertEquals(2, moreHubTileColumnsForWidth(360.dp, densityTokens = compactTokens))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp")
+    fun swissGridMoreHubRendersSingleColumnAt360dpWithReadableTilesAndTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .getUnclippedBoundsInRoot()
+        val teleportBounds = composeRule.onNodeWithTag("more_item_teleport")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Swiss Grid at 360dp to stack tiles in 1 column " +
+                "(teleport.top=${teleportBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
+            teleportBounds.top >= outfitsBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected single-column Swiss Grid tiles to align horizontally " +
+                "(outfits.left=${outfitsBounds.left}, teleport.left=${teleportBounds.left})",
+            kotlin.math.abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
+        )
     }
 }

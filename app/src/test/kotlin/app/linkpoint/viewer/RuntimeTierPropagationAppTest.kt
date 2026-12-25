@@ -73,7 +73,7 @@ class RuntimeTierPropagationAppTest {
     }
 
     private fun configureStandardHardware(app: Application) {
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = shadowOf(am)
         val shadowPm = shadowOf(app.packageManager)
         shadowAm.setIsLowRamDevice(false)

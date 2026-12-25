@@ -34,7 +34,7 @@ class OpenXrSessionManagerRobolectricTest {
     @Test
     fun `falls back to Stereo + Hardware IMU when rotation sensor is present without OpenXR runtime`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensorManager = context.getSystemService(SensorManager::class.java)!!
         shadowOf(sensorManager).addSensor(SensorBuilder.newBuilder().setType(Sensor.TYPE_GAME_ROTATION_VECTOR).build())
 
         val status = OpenXrSessionManager(context).status.value

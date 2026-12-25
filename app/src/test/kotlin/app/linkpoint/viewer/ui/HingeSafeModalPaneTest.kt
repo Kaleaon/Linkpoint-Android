@@ -221,19 +221,39 @@ class HingeSafeModalPaneTest {
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
             safePaneWidthDp = 352.dp,
         )
-        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, studioInBook.presentation)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, studioInBook.presentation)
         assertEquals(352.dp, studioInBook.maxWidth)
-        assertFalse("Narrow half-pane (< 600dp) must drop twoColumn", studioInBook.twoColumn)
+        assertFalse("600..839dp and narrow half-pane must keep twoColumn=false", studioInBook.twoColumn)
 
-        // 720dp foldable in TABLETOP posture -> full 720dp width safe lower pane
+        // 720dp foldable in TABLETOP posture -> full 720dp width safe lower pane stays single-column centered modal
         val studioInTabletop = resolveAdaptiveSheetSpec(
             windowWidthDp = 720.dp,
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
             safePaneWidthDp = 720.dp,
         )
-        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, studioInTabletop.presentation)
-        assertEquals(720.dp, studioInTabletop.maxWidth)
-        assertTrue(studioInTabletop.twoColumn)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, studioInTabletop.presentation)
+        assertEquals(612.dp, studioInTabletop.maxWidth)
+        assertFalse(studioInTabletop.twoColumn)
+
+        // 840dp foldable in BOOK posture -> 410dp safe half-pane clamps TRAILING_SIDE_SHEET and drops twoColumn
+        val wideStudioInBook = resolveAdaptiveSheetSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            safePaneWidthDp = 410.dp,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, wideStudioInBook.presentation)
+        assertEquals(410.dp, wideStudioInBook.maxWidth)
+        assertFalse("Narrow half-pane (< 600dp) must drop twoColumn", wideStudioInBook.twoColumn)
+
+        // 840dp foldable in TABLETOP posture -> full 840dp width safe lower pane preserves twoColumn trailing sheet
+        val wideStudioInTabletop = resolveAdaptiveSheetSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            safePaneWidthDp = 840.dp,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, wideStudioInTabletop.presentation)
+        assertEquals(630.dp, wideStudioInTabletop.maxWidth)
+        assertTrue(wideStudioInTabletop.twoColumn)
 
         // 1024dp foldable in BOOK posture -> 504dp safe half-pane clamps CENTERED_MODAL
         val centeredReader = resolveAdaptiveSheetSpec(
@@ -245,13 +265,23 @@ class HingeSafeModalPaneTest {
         assertEquals(504.dp, centeredReader.maxWidth)
 
         // Unconstrained (FLAT) preserves exact baseline specs
-        val flatStudio = resolveAdaptiveSheetSpec(
+        val flatStudio720 = resolveAdaptiveSheetSpec(
             windowWidthDp = 720.dp,
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
             safePaneWidthDp = Dp.Unspecified,
         )
-        assertEquals(720.dp, flatStudio.maxWidth)
-        assertTrue(flatStudio.twoColumn)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, flatStudio720.presentation)
+        assertEquals(612.dp, flatStudio720.maxWidth)
+        assertFalse(flatStudio720.twoColumn)
+
+        val flatStudio840 = resolveAdaptiveSheetSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            safePaneWidthDp = Dp.Unspecified,
+        )
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, flatStudio840.presentation)
+        assertEquals(630.dp, flatStudio840.maxWidth)
+        assertTrue(flatStudio840.twoColumn)
     }
 
     @Test
@@ -404,5 +434,216 @@ class HingeSafeModalPaneTest {
         assertFalse(bookWithIme.isRelocatedAboveHinge)
         assertEquals(370f, bookWithIme.leftPx, 0.01f)
         assertEquals(350f, bookWithIme.widthPx, 0.01f)
+    }
+
+    @Test
+    fun resolveHingeSafeModalConsumedInsetsPxCoversOnlyHingeFacingEdgesAcrossPostures() {
+        // FLAT posture: all edges remain zero
+        val flatPane = resolveHingeSafeModalPane(
+            posture = WindowPostureState.FLAT,
+            windowWidthPx = 1080f,
+            windowHeightPx = 2400f,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            HingeSafeConsumedInsetsPx.ZERO,
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = flatPane,
+                containerWidthPx = 1080f,
+                containerHeightPx = 2400f,
+            ),
+        )
+
+        // TABLETOP lower pane: consumes top (upper pane + hinge gap), leaves left/right/bottom zero
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 1060, right = 1800, bottom = 1140),
+            isSeparating = true,
+        )
+        val tabletopLowerPane = resolveHingeSafeModalPane(
+            posture = tabletop,
+            windowWidthPx = 1800f,
+            windowHeightPx = 2200f,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 1140, rightPx = 0, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = tabletopLowerPane,
+                containerWidthPx = 1800f,
+                containerHeightPx = 2200f,
+            ),
+        )
+
+        // TABLETOP relocated upper pane on IME: consumes bottom (hinge gap + lower pane), leaves top/sides zero
+        val tabletopRelocatedPane = resolveHingeSafeModalPane(
+            posture = tabletop,
+            windowWidthPx = 1800f,
+            windowHeightPx = 2200f,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+            imeBottomPx = 800f,
+            minUsableImePaneHeightPx = 400f,
+        )
+        assertTrue(tabletopRelocatedPane.isRelocatedAboveHinge)
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 0, rightPx = 0, bottomPx = 1140),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = tabletopRelocatedPane,
+                containerWidthPx = 1800f,
+                containerHeightPx = 2200f,
+            ),
+        )
+
+        // BOOK LTR trailing pane: consumes physical left, leaves top/right/bottom zero
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 860, top = 0, right = 940, bottom = 2200),
+            isSeparating = true,
+        )
+        val bookLtrPane = resolveHingeSafeModalPane(
+            posture = book,
+            windowWidthPx = 1800f,
+            windowHeightPx = 2200f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 940, topPx = 0, rightPx = 0, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = bookLtrPane,
+                containerWidthPx = 1800f,
+                containerHeightPx = 2200f,
+            ),
+        )
+
+        // BOOK RTL trailing pane: consumes physical right, leaves left/top/bottom zero
+        val bookRtlPane = resolveHingeSafeModalPane(
+            posture = book,
+            windowWidthPx = 1800f,
+            windowHeightPx = 2200f,
+            layoutDirection = LayoutDirection.Rtl,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 0, rightPx = 940, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = bookRtlPane,
+                containerWidthPx = 1800f,
+                containerHeightPx = 2200f,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHingeSafeModalConsumedInsetsPxAccountsForNonZeroContainerOriginsWithoutConsumingOuterEdges() {
+        // Inset TABLETOP container: originY = 64, height = 656, windowHeight = 800 (80px bottom bar)
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val insetTabletopLower = resolveHingeSafeModalPane(
+            posture = tabletop,
+            windowWidthPx = 600f,
+            windowHeightPx = 656f,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            containerOriginY = 64f,
+        )
+        // Top covered = 64 (originY) + 346 (local topPx) = 410; bottom touches container -> 0
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 410, rightPx = 0, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = insetTabletopLower,
+                containerWidthPx = 600f,
+                containerHeightPx = 656f,
+                containerOriginX = 0f,
+                containerOriginY = 64f,
+                windowWidthPx = 600f,
+                windowHeightPx = 800f,
+            ),
+        )
+
+        val insetTabletopRelocated = resolveHingeSafeModalPane(
+            posture = tabletop,
+            windowWidthPx = 600f,
+            windowHeightPx = 656f,
+            minHingeGapPx = 16f,
+            minPaneSizePx = 120f,
+            containerOriginY = 64f,
+            imeBottomPx = 220f,
+            minUsableImePaneHeightPx = 200f,
+        )
+        assertTrue(insetTabletopRelocated.isRelocatedAboveHinge)
+        // Bottom covered = (656 - 326) + (800 - (64 + 656)) = 330 + 80 = 410; top touches container -> 0
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 0, rightPx = 0, bottomPx = 410),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = insetTabletopRelocated,
+                containerWidthPx = 600f,
+                containerHeightPx = 656f,
+                containerOriginX = 0f,
+                containerOriginY = 64f,
+                windowWidthPx = 600f,
+                windowHeightPx = 800f,
+            ),
+        )
+
+        // Inset BOOK container: originX = 40, width = 1700, windowWidth = 1800 (60px right margin)
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 860, top = 0, right = 940, bottom = 2200),
+            isSeparating = true,
+        )
+        val insetBookLtr = resolveHingeSafeModalPane(
+            posture = book,
+            windowWidthPx = 1700f,
+            windowHeightPx = 2200f,
+            layoutDirection = LayoutDirection.Ltr,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+            containerOriginX = 40f,
+        )
+        // Left covered = 40 (originX) + 900 (local leftPx) = 940; right touches container -> 0
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 940, topPx = 0, rightPx = 0, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = insetBookLtr,
+                containerWidthPx = 1700f,
+                containerHeightPx = 2200f,
+                containerOriginX = 40f,
+                containerOriginY = 0f,
+                windowWidthPx = 1800f,
+                windowHeightPx = 2200f,
+            ),
+        )
+
+        val insetBookRtl = resolveHingeSafeModalPane(
+            posture = book,
+            windowWidthPx = 1700f,
+            windowHeightPx = 2200f,
+            layoutDirection = LayoutDirection.Rtl,
+            minHingeGapPx = 48f,
+            minPaneSizePx = 360f,
+            containerOriginX = 40f,
+        )
+        // Right covered = (1700 - 820) + (1800 - (40 + 1700)) = 880 + 60 = 940; left touches container -> 0
+        assertEquals(
+            HingeSafeConsumedInsetsPx(leftPx = 0, topPx = 0, rightPx = 940, bottomPx = 0),
+            resolveHingeSafeModalConsumedInsetsPx(
+                safePanePx = insetBookRtl,
+                containerWidthPx = 1700f,
+                containerHeightPx = 2200f,
+                containerOriginX = 40f,
+                containerOriginY = 0f,
+                windowWidthPx = 1800f,
+                windowHeightPx = 2200f,
+            ),
+        )
     }
 }

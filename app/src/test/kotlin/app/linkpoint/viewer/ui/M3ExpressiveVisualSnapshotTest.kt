@@ -326,6 +326,7 @@ class M3ExpressiveVisualSnapshotTest {
                     host = host,
                     focusRequester = remember { FocusRequester() },
                     onOpenFullChat = {},
+                    compactLayout = true,
                 )
             }
         }

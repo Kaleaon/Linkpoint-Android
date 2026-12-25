@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -382,6 +383,7 @@ internal fun NonWorldSplitHost(
     val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
     val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY &&
+        sidePaneVisible &&
         dualPaneInventoryEnabled
     val canToggleDualPaneInventory = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY
@@ -390,9 +392,13 @@ internal fun NonWorldSplitHost(
         isDualPaneActive = isDualPaneInventoryActive,
         onToggleDualPane = if (canToggleDualPaneInventory) {
             {
-                val next = host.inventoryPaneCoordinator.toggleDualPane()
-                if (next && !sidePaneVisible) {
-                    onToggleSidePaneVisible()
+                if (isDualPaneInventoryActive) {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+                } else {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+                    if (!sidePaneVisible) {
+                        onToggleSidePaneVisible()
+                    }
                 }
             }
         } else {
@@ -521,13 +527,18 @@ internal fun NonWorldSplitHost(
 
             else -> Modifier
         }
+        val railToggleSound = if (sidePaneVisible) {
+            UiInteractionSound.DRAWER_CLOSE
+        } else {
+            UiInteractionSound.DRAWER_OPEN
+        }
         Box(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
                 .background(railBackground)
                 .then(railFrameModifier)
-                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -586,13 +597,18 @@ internal fun NonWorldSplitHost(
 
             else -> Modifier
         }
+        val barToggleSound = if (sidePaneVisible) {
+            UiInteractionSound.DRAWER_CLOSE
+        } else {
+            UiInteractionSound.DRAWER_OPEN
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .background(barBackground)
                 .then(barFrameModifier)
-                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -722,6 +738,8 @@ internal fun NonWorldSplitHost(
                                 hasMultipleWindows = true,
                                 onOpenNewWindow = { host.openNewInventoryWindow() },
                                 onCloseAllWindows = { host.closeAllInventoryWindows() },
+                                onCollapseSidePane = headerCollapseAction,
+                                collapseIcon = headerCollapseIcon,
                             ),
                         ) {
                             Box(
@@ -771,13 +789,14 @@ internal fun NonWorldSplitHost(
 }
 
 @Composable
-private fun SidePaneCollapseButton(
+internal fun SidePaneCollapseButton(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     ThemedIconButton(
         onClick = onCollapse,
+        sound = UiInteractionSound.DRAWER_CLOSE,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),
@@ -840,11 +859,17 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
+    val nearbySummary = pluralStringResource(
+        R.plurals.shell_non_world_nearby_count,
+        nearby.size,
+        LocaleFormatters.formatInteger(nearby.size),
+    )
+
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.tab_chat),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.INVENTORY -> Triple(
@@ -856,13 +881,13 @@ internal fun NonWorldDetailSidePane(
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.OUTFITS -> Triple(
@@ -1132,11 +1157,16 @@ internal fun PersistentRadarMapPane(
         inChatCount,
     )
     val bothChipLabel = "$radarLabel · $mapLabel"
+    val paneBackground = if (LocalLinkpointLayout.current.navChrome == NavChrome.PSP_XMB) {
+        Color.Transparent
+    } else {
+        cs.surfaceContainerLow
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(cs.surfaceContainerLow)
+            .background(paneBackground)
             .testTag("persistent_radar_map_pane"),
     ) {
         val wideHeader = maxWidth.value >= PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP

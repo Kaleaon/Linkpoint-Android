@@ -193,6 +193,7 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
+        ignoreTestSources = true
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
         error += "LintBaselineFixed"

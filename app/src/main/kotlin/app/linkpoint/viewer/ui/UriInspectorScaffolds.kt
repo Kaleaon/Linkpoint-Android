@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -11,16 +9,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 
 @Composable
 internal fun UriInspectorLoadingDialog(
@@ -72,11 +72,7 @@ internal fun UriInspectorErrorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag(closeTestTag),
             ) {
-                Text(
-                    text = stringResource(R.string.uri_dialog_close),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(text = stringResource(R.string.uri_dialog_close))
             }
         },
         confirmButton = {
@@ -87,18 +83,14 @@ internal fun UriInspectorErrorDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag(retryTestTag),
             ) {
-                Text(
-                    text = stringResource(R.string.action_retry),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(text = stringResource(R.string.action_retry))
             }
         },
     ) {
-        Text(
-            text = message.ifBlank { fallbackMessage },
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.error,
+        ThemedInlineStatusBanner(
+            message = message.ifBlank { fallbackMessage },
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -149,45 +141,35 @@ internal fun UriInspectorErrorSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag(sheetTestTag),
         footer = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDismiss,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(closeTestTag),
                 ) {
-                    Text(
-                        text = stringResource(R.string.uri_dialog_close),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(text = stringResource(R.string.uri_dialog_close))
                 }
                 ThemedButton(
                     onClick = onRetry,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag(retryTestTag),
                 ) {
-                    Text(
-                        text = stringResource(R.string.action_retry),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(text = stringResource(R.string.action_retry))
                 }
             }
         },
     ) {
-        Text(
-            text = message.ifBlank { fallbackMessage },
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.error,
+        ThemedInlineStatusBanner(
+            message = message.ifBlank { fallbackMessage },
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodyMedium,
         )
     }
 }

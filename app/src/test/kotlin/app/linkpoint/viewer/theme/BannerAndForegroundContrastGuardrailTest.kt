@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaHudChipGel
 import app.linkpoint.viewer.ui.components.resolveMacAquaSegmentedTabGel
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
@@ -176,71 +177,71 @@ class BannerAndForegroundContrastGuardrailTest {
                 val stateTokens = ThemedControlStateTokens.resolve(look, cs)
                 val tag = "${palette.key}+$modeName"
 
-                // Group notice attachment card (InfoScreens.kt): secondaryContainer + onSecondaryContainer
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens attachment status text",
-                    cs.onSecondaryContainer,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
+                // All four semantic *Container roles propagated by ThemedSurface -> ThemedButton(OUTLINED):
+                // primaryContainer, secondaryContainer, tertiaryContainer, and errorContainer.
+                val semanticContainerRoles = listOf(
+                    Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                    Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                    Triple("tertiaryContainer", cs.tertiaryContainer, cs.onTertiaryContainer),
+                    Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
                 )
-                val declineBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onSecondaryContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag decline border should be non-null for non-bevel layouts", declineBorder)
-                val declineBorderColor = (declineBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, declineBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens decline outlined button border",
-                    declineBorderColor,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
+                for ((roleName, containerColor, expectedOnContainer) in semanticContainerRoles) {
+                    val propagatedContrast = resolveThemedContainerContrastColor(containerColor, cs)
+                    assertNotNull("$tag $roleName must resolve a paired on*Container contrast color", propagatedContrast)
+                    val contrastColor = propagatedContrast!!
+                    checkContrast(
+                        failures,
+                        "$tag $roleName paired on*Container text",
+                        expectedOnContainer,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button text",
+                        contrastColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val roleBorder = resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = contrastColor,
+                        enabled = true,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                    assertNotNull("$tag $roleName outlined button border should be non-null for non-bevel layouts", roleBorder)
+                    val roleBorderColor = (roleBorder!!.brush as SolidColor).value
+                    assertEquals(look.controlBorderWidth, roleBorder.width)
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button border",
+                        roleBorderColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
 
-                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer
-                checkContrast(
-                    failures,
-                    "$tag ChatIntelligenceUi SLURL text",
-                    cs.onTertiaryContainer,
-                    cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
+                // Nested standard surfaces must reset container contrast propagation to null
+                for ((surfaceName, surfaceColor) in listOf(
+                    "surface" to cs.surface,
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                    "cardSurface" to look.cardSurface,
+                    "transparent" to Color.Transparent,
+                )) {
+                    assertNull(
+                        "$tag $surfaceName must reset container contrast propagation to null",
+                        resolveThemedContainerContrastColor(surfaceColor, cs),
+                    )
+                }
+
+                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer icon check
                 checkContrast(
                     failures,
                     "$tag ChatIntelligenceUi SLURL OpenInNew icon",
                     cs.onTertiaryContainer,
                     cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-
-                // Launch-error banner (NotificationCenterUi.kt): errorContainer + onErrorContainer
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button text",
-                    cs.onErrorContainer,
-                    cs.errorContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                val copyLinkBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onErrorContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag copy link border should be non-null for non-bevel layouts", copyLinkBorder)
-                val copyLinkBorderColor = (copyLinkBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, copyLinkBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button border",
-                    copyLinkBorderColor,
-                    cs.errorContainer,
                     ColorContrast.WCAG_AA_CHROME,
                 )
 
@@ -612,6 +613,80 @@ class BannerAndForegroundContrastGuardrailTest {
         assertEquals(19, violations[3].lineNumber)
         assertEquals(23, violations[4].lineNumber)
         assertEquals(28, violations[5].lineNumber)
+    }
+
+    @Test
+    fun scannerDetectsMultilineNamedParameterIfAndWhenDisabledForegroundAlpha() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun MultilineSample(cs: ColorScheme, enabled: Boolean, isMandatory: Boolean) {
+                // Bad: multiline tint = if (...) disabled foreground alpha
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        cs.onSurface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Bad: multiline color = if (...) disabled foreground alpha
+                Text(
+                    text = "Clear read",
+                    color = if (enabled) {
+                        cs.onSurfaceVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.45f)
+                    },
+                )
+                // Bad: multiline tint = if (...) with onSurface.copy(alpha = 0.38f)
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = if (isMandatory) {
+                        cs.onSurface.copy(alpha = 0.38f)
+                    } else {
+                        cs.onSurfaceVariant
+                    },
+                )
+                // Bad: multiline color = when (...) disabled foreground alpha
+                Text(
+                    text = "Status",
+                    color = when {
+                        enabled -> cs.onSurface
+                        else -> cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+                // Good: non-foreground Surface and HorizontalDivider multiline color = if (...)
+                Surface(
+                    color = if (enabled) {
+                        cs.surface
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.12f)
+                    },
+                ) {}
+                HorizontalDivider(
+                    color = if (enabled) {
+                        cs.outlineVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.25f)
+                    },
+                )
+            }
+            """.trimIndent()
+
+        val violations = ActiveForegroundAlphaScanner.scanSource("MultilineSample.kt", sample)
+        assertEquals(
+            "Expected exactly 4 multiline foreground alpha violations, got: $violations",
+            4,
+            violations.size,
+        )
+        assertEquals(11, violations[0].lineNumber)
+        assertEquals(20, violations[1].lineNumber)
+        assertEquals(28, violations[2].lineNumber)
+        assertEquals(38, violations[3].lineNumber)
     }
 
     @Test

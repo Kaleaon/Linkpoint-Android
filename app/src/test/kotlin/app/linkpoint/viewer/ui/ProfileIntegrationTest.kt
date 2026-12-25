@@ -52,19 +52,19 @@ class ProfileIntegrationTest {
     }
 
     @Test
-    fun profileDialogDelegatesToFullTabbedProfileExtrasDialogWithActions() {
-        val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
+    fun profileScreenDelegatesToFullTabbedProfileExtrasDialogWithActions() {
+        val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
         assertTrue(
-            "ProfileDialog must delegate to ProfileExtrasDialog so all callers get full profiles",
-            infoSrc.contains("ProfileExtrasDialog("),
+            "ProfileScreen must delegate to ProfileExtrasDialog so all callers get full profiles",
+            profileSrc.contains("ProfileExtrasDialog("),
         )
         assertTrue(
-            "ProfileDialog must preserve Pay L$ resident action",
-            infoSrc.contains("host.openPaymentModal(PaymentTarget.Resident("),
+            "ProfileScreen must preserve Pay L$ resident action",
+            profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("),
         )
         assertTrue(
-            "ProfileDialog must wire Send IM action",
-            infoSrc.contains("host.imTarget.value = id to"),
+            "ProfileScreen must wire Send IM action",
+            profileSrc.contains("host.imTarget.value = id to"),
         )
     }
 
@@ -145,11 +145,11 @@ class ProfileIntegrationTest {
             "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
-        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All Root Layout Pack shell branches (including wide + compact responsive branches) must render ShellHeaderRow or HeaderActionIcons(state)",
-            13,
+            "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
+            12,
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
@@ -160,8 +160,8 @@ class ProfileIntegrationTest {
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
-            6,
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state) (7 call sites)",
+            7,
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 

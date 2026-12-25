@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -851,7 +854,7 @@ class ThemedSurfaceOverlaysContractTest {
             assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
             assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
 
-            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+            for (role in ThemedSurfaceRole.entries) {
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -861,7 +864,7 @@ class ThemedSurfaceOverlaysContractTest {
                 assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
                 assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
                 val expectedShadow = when (role) {
-                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> 4.dp
                     ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
                 }
                 assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)
@@ -1507,9 +1510,10 @@ class ThemedSurfaceOverlaysContractTest {
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
+        assertEquals(8.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)))
         assertNull(
-            "CutCornerShape must return null uniform radius",
-            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+            "Non-CornerBasedShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(GenericShape { _, _ -> }),
         )
 
         val palette = Palettes.byKey("ink")
@@ -1877,9 +1881,10 @@ class ThemedSurfaceOverlaysContractTest {
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
             ),
         )
+        assertEquals(8.dp, resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)))
         assertNull(
-            "Non-RoundedCornerShape must return null uniform radius",
-            resolveThemedSurfaceUniformCornerRadius(CutCornerShape(8.dp)),
+            "Non-CornerBasedShape must return null uniform radius",
+            resolveThemedSurfaceUniformCornerRadius(GenericShape { _, _ -> }),
         )
 
         val palette = Palettes.byKey("ink")
@@ -2090,9 +2095,14 @@ class ThemedSurfaceOverlaysContractTest {
             resolveThemedDropdownCornerRadius(RoundedCornerShape(10.dp), LayoutPacks.ORBITAL),
         )
         assertEquals(
+            "Custom symmetric CutCornerShape dropdown must extract its chamfer size",
+            8.dp,
+            resolveThemedDropdownCornerRadius(CutCornerShape(8.dp), LayoutPacks.ORBITAL),
+        )
+        assertEquals(
             "Unsupported dropdown shape must fall back to layout.cornerLarge",
             LayoutPacks.ORBITAL.cornerLarge,
-            resolveThemedDropdownCornerRadius(CutCornerShape(8.dp), LayoutPacks.ORBITAL),
+            resolveThemedDropdownCornerRadius(GenericShape { _, _ -> }, LayoutPacks.ORBITAL),
         )
 
         composeRule.setContent {
@@ -2502,6 +2512,180 @@ class ThemedSurfaceOverlaysContractTest {
             expected = outerBackdrop,
             actual = treatedBitmap.pixelColor(6, 6),
         )
+    }
+
+    @Test
+    fun nestedInteractiveFrostedControlsSkipSecondShaderAndSegmentedBarNeverDoubleStacks() {
+        val entries = listOf(
+            SubViewEntry(id = "first", label = "First"),
+            SubViewEntry(id = "second", label = "Second"),
+        )
+        val palette = Palettes.byKey("noir")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Column(modifier = Modifier.width(360.dp)) {
+                        Box(modifier = Modifier.testTag("standalone_segmented_bar_wrapper")) {
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "first",
+                                onSelect = {},
+                                rowTestTag = "standalone_segmented_row",
+                                testTagProvider = { "standalone_seg_${it.id}" },
+                            )
+                        }
+                        Box(modifier = Modifier.testTag("standalone_tab_row_wrapper")) {
+                            ThemedTabRow(selectedTabIndex = 0) {
+                                ThemedTab(selected = true, onClick = {}, label = "One")
+                                ThemedTab(selected = false, onClick = {}, label = "Two")
+                            }
+                        }
+                        ThemedDockedSheetSurface(paneTitleText = "Nested Sheet") {
+                            Column {
+                                ThemedClickableSurface(
+                                    onClick = {},
+                                    playInteractionSound = false,
+                                    modifier = Modifier.testTag("nested_in_sheet_clickable"),
+                                ) {
+                                    Text("Sheet Clickable")
+                                }
+                                ThemedSurface(
+                                    onClick = {},
+                                    playInteractionSound = false,
+                                    modifier = Modifier.testTag("nested_in_sheet_clickable_surface"),
+                                ) {
+                                    Text("Sheet Clickable Surface")
+                                }
+                                Box(modifier = Modifier.testTag("nested_in_sheet_tab_row_wrapper")) {
+                                    ThemedTabRow(selectedTabIndex = 0) {
+                                        ThemedTab(selected = true, onClick = {}, label = "Tab A")
+                                        ThemedTab(selected = false, onClick = {}, label = "Tab B")
+                                    }
+                                }
+                                Box(modifier = Modifier.testTag("nested_in_sheet_segmented_wrapper")) {
+                                    ThemedSegmentedSubViewBar(
+                                        entries = entries,
+                                        selectedId = "first",
+                                        onSelect = {},
+                                        rowTestTag = "nested_segmented_row",
+                                        testTagProvider = { "nested_seg_${it.id}" },
+                                    )
+                                }
+                            }
+                        }
+                        ThemedCard {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("nested_in_card_clickable"),
+                            ) {
+                                Text("Card Clickable")
+                            }
+                        }
+                        ThemedSurface(role = ThemedSurfaceRole.CARD) {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("nested_in_surface_clickable"),
+                            ) {
+                                Text("Surface Clickable")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Standalone ThemedSegmentedSubViewBar must apply exactly 1 frosted shader pass (never 2 on selected pill)",
+            1,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("standalone_segmented_bar_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Standalone ThemedTabRow must apply exactly 1 frosted shader pass",
+            1,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("standalone_tab_row_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_clickable").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested clickable ThemedSurface inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_clickable_surface").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedTabRow inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_tab_row_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedSegmentedSubViewBar inside ThemedDockedSheetSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_sheet_segmented_wrapper").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedCard must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_card_clickable").fetchSemanticsNode(),
+            ),
+        )
+        assertEquals(
+            "Nested ThemedClickableSurface inside ThemedSurface must apply 0 frosted shader passes",
+            0,
+            countFrostedShaderModifiersInSubtree(
+                composeRule.onNodeWithTag("nested_in_surface_clickable").fetchSemanticsNode(),
+            ),
+        )
+    }
+
+    private fun countFrostedShaderModifiersInSubtree(root: SemanticsNode): Int {
+        val seenLayoutNodes = mutableSetOf<Any>()
+        var count = 0
+        fun visitLayoutNode(layoutNode: Any) {
+            if (!seenLayoutNodes.add(layoutNode)) return
+            val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+                it.name == "getModifierInfo" && it.parameterCount == 0
+            }
+            val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*>
+            if (modifierInfos != null) {
+                for (entry in modifierInfos) {
+                    if (entry == null) continue
+                    val modMethod = entry.javaClass.methods.firstOrNull {
+                        it.name == "getModifier" && it.parameterCount == 0
+                    }
+                    val modifier = modMethod?.invoke(entry) ?: continue
+                    val name = modifier.javaClass.simpleName
+                    if (name == "ThemedLiquidGlassElement" || name == "LiquidGlassSurfaceElement") {
+                        count += 1
+                    }
+                }
+            }
+            val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+            }
+            val children = childrenMethod?.invoke(layoutNode) as? List<*>
+            children?.filterNotNull()?.forEach(::visitLayoutNode)
+        }
+        visitLayoutNode(root.layoutInfo)
+        return count
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

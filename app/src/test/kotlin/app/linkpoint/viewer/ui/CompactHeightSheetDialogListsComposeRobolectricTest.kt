@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,26 +24,38 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.viewer.CompanionAltState
+import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -407,7 +421,7 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
             )
         }
 
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var drawerMode by mutableStateOf(false)
 
         composeRule.setContent {
@@ -456,5 +470,250 @@ class CompactHeightSheetDialogListsComposeRobolectricTest {
             val _ = listNode.performScrollToNode(hasText("Landscape Notice 5"))
             val _ = composeRule.onNodeWithText("Landscape Notice 5").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun chatLogHistorySheetAt360dpAndImePortraitRendersWithoutCollapseOrCrash() {
+        val host = createHost("compact_chat_log_history_prefs")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatLogHistorySheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_log_history_sheet").assertIsDisplayed()
+        val _ = composeRule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("chat_logs_body_list")))
+            .performScrollToNode(hasTestTag("chat_logs_search_input"))
+        val _ = composeRule.onNodeWithTag("chat_logs_search_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun altMonitorSheetAt360dpAndImePortraitReachesInboxAndComposer() {
+        val peerId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val profile = SavedAccountProfile(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Aria.Compact",
+            startLocation = "last",
+        )
+        val alt = CompanionAltState(
+            accountScope = profile.normalizedIdentity(),
+            profile = profile,
+            gridLabel = Grid.AGNI.label,
+            connectionState = ConnectionState.CONNECTED,
+            unreadCount = 4,
+            selectedReplyPeerId = peerId,
+            selectedReplyPeerName = "Luna.Sterling",
+            items = (1..6).map { idx ->
+                CompanionInboxItem.InstantMessage(
+                    id = idx.toLong(),
+                    senderId = peerId,
+                    sessionId = peerId,
+                    senderName = "Sender $idx",
+                    text = "Compact inbox message $idx",
+                    timestampMs = 1_700_000_000_000L + idx * 1_000L,
+                    isOutgoing = false,
+                )
+            },
+        )
+        var viewportSize by mutableStateOf(640.dp to 360.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(viewportSize.first)
+                        .height(viewportSize.second)
+                        .testTag("alt_compact_root"),
+                ) {
+                    AltMonitorSheetContent(
+                        alts = listOf(alt),
+                        selectedAccountScope = alt.accountScope,
+                        onSelectAlt = {},
+                        onManageAlts = {},
+                        onClose = {},
+                        onPromoteTo3d = {},
+                        onDisconnect = {},
+                        onAcceptOffer = { _, _ -> true },
+                        onDeclineOffer = { _, _ -> true },
+                        onSelectReplyPeer = { _, _, _ -> },
+                        onSendReply = { _, _, _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").assertHeightIsAtLeast(48.dp)
+
+        // Simulate IME-reduced portrait height (360dp x 320dp)
+        composeRule.runOnIdle { viewportSize = 360.dp to 320.dp }
+        composeRule.waitForIdle()
+
+        val feedBounds = composeRule.onNodeWithTag("alt_monitor_inbox_feed").getBoundsInRoot()
+        assertTrue(
+            "Expected alt_monitor_inbox_feed to retain positive height at 360x320dp, got ${feedBounds.bottom - feedBounds.top}",
+            (feedBounds.bottom - feedBounds.top) > 0.dp,
+        )
+        val _ = composeRule.onNodeWithTag("alt_monitor_inbox_feed").performScrollToIndex(7)
+        val _ = composeRule.onNodeWithText("Compact inbox message 6", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("alt_monitor_composer_send").assertIsDisplayed()
+    }
+
+    @Test
+    fun personaStudioSheetAt360dpRendersPersonasAndActionsWithoutCollapse() {
+        val host = createHost("compact_persona_studio_prefs")
+        host.saveRoleplayPersona(
+            RoleplayPersona(
+                id = "persona-1",
+                displayName = "Captain Lyra",
+            ),
+        )
+        host.saveRoleplayPersona(
+            RoleplayPersona(
+                id = "persona-2",
+                displayName = "Archivist Corin",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PersonaStudioSheet(
+                    host = host,
+                    onDismiss = {},
+                    onOpenIcLogExport = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("persona_studio_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_studio_new_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("persona_studio_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Captain Lyra").assertIsDisplayed()
+    }
+
+    @Test
+    fun protectedFoldersSheetInBottomSheetAt360dpScrollsAllRowsWithoutNestedScroll() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val folders = (1..6).associate { idx ->
+            val id = UUID.fromString("00000000-0000-4000-8000-%012d".format(300 + idx))
+            id to InventoryFolder(
+                id = id,
+                parentId = rootId,
+                name = "Guarded Folder %02d".format(idx),
+                typeDefault = -1,
+                version = 1,
+            )
+        }
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = folders + (rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+            userProtectedFolderIds = folders.keys,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProtectedFoldersSheet(
+                    inv = inv,
+                    onOpenFolder = {},
+                    onUnprotectFolder = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Guarded Folder 06").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("protected_folders_helper_caption").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun localTexturePickerSheetAt360dpRendersActionsAndEntriesWithoutNestedScroll() {
+        val registry = LocalTextureRegistry(maxEntries = 8, maxDimension = 128)
+        val rgba = ByteArray(4 * 4 * 4) { 0x7F }
+        repeat(4) { idx ->
+            val _ = registry.register(
+                displayName = "CompactTexture_${idx + 1}",
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTexturePickerSheet(
+                    textureStore = registry,
+                    onApplyLocalTexture = { true },
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_picker_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("local_texture_pick_photo_btn").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CompactTexture_1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun wardrobeLayerPickerSheetAt360dpRendersCandidatesWithoutNestedScroll() {
+        val host = createHost("compact_wardrobe_picker_prefs")
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000011")
+        val items = (1..5).map { idx ->
+            val id = UUID.fromString("00000000-0000-4000-8000-%012d".format(600 + idx))
+            InventoryItem(
+                id = id,
+                parentId = clothingId,
+                name = "Compact Shirt %02d".format(idx),
+                assetType = 5,
+                invType = 18,
+                description = "",
+                assetId = id,
+                flags = WearableType.SHIRT.code,
+            )
+        }
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+        invField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val invFlow = invField.get(host.session) as MutableStateFlow<InventoryState>
+        invFlow.value = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            ),
+            items = mapOf(clothingId to items),
+            loaded = setOf(rootId, clothingId),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WardrobeLayerPickerSheet(
+                    host = host,
+                    initialSlot = WearableType.SHIRT,
+                    initialCategory = LayerManagerCategory.ALL,
+                    wornWearableIds = emptySet(),
+                    attachedIds = emptySet(),
+                    onWearItem = { _, _ -> },
+                    onDismiss = {},
+                    filterDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("bom_wardrobe_picker_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Compact Shirt 05").performScrollTo().assertIsDisplayed()
     }
 }

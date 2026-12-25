@@ -603,6 +603,50 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         self.assertEqual([r["udp_port"] for r in churn["regions"]], [9100, 9101, 9102])
         self.assertEqual([r["region_index"] for r in churn["regions"]], [0, 1, 2])
 
+    def test_resolve_profile_spec_tracks_canonical_manifest_updates_and_matches_baselines(self):
+        manifest = live.load_canonical_workloads()
+        self.assertEqual(manifest["schemaVersion"], 1)
+        for tier in manifest["tiers"]:
+            spec = live.resolve_profile_spec(tier["id"], udp_port=9100, neighbour_udp=9101)
+            self.assertEqual(len(spec["regions"]), tier["regionCount"])
+            self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
+            self.assertEqual(spec["tier"], tier)
+
+        # Updating manifest counts dynamically updates resolve_profile_spec without hardcoded Python tables.
+        mutated = {
+            "schemaVersion": 1,
+            "tiers": [
+                {
+                    **manifest["tiers"][0],
+                    "id": "custom-tier",
+                    "regionCount": 4,
+                    "opensimAccountCount": 5,
+                }
+            ],
+        }
+        custom = live.resolve_profile_spec("custom-tier", udp_port=9400, neighbour_udp=9401, manifest=mutated)
+        self.assertEqual(len(custom["regions"]), 4)
+        self.assertEqual([r["udp_port"] for r in custom["regions"]], [9400, 9401, 9402, 9403])
+        self.assertEqual(len(custom["accounts"]), 5)
+
+        # Baseline files must record matching tier fingerprints from canonical_workloads.json.
+        expected_fingerprints = live.compute_tier_fingerprints(manifest)
+        expected_manifest_sha = live.compute_manifest_sha256(manifest)
+        for rel_baseline in (
+            "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/macrobenchmark_baseline_physical.json",
+        ):
+            baseline_path = os.path.join(live.ROOT, rel_baseline)
+            with open(baseline_path, encoding="utf-8") as fh:
+                baseline_doc = live.json.load(fh)
+            contract = baseline_doc.get("workloadContract")
+            self.assertIsInstance(contract, dict, f"{rel_baseline} missing workloadContract metadata")
+            self.assertEqual(contract.get("manifest"), "tools/ci/canonical_workloads.json")
+            self.assertEqual(contract.get("schemaVersion"), 1)
+            self.assertEqual(contract.get("manifestSha256"), expected_manifest_sha)
+            self.assertEqual(contract.get("tierFingerprints"), expected_fingerprints)
+
     def test_configure_writes_all_regions_for_teleport_churn_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = os.path.join(tmp, "cache")
