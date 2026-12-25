@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -837,7 +838,10 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", lineHeight = 18.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum",
+                lineHeight = metadataLineHeight(MaterialTheme.typography.labelSmall.fontSize, 18.sp),
+            ),
             color = cs.primary,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )

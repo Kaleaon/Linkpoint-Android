@@ -1087,7 +1087,7 @@ internal fun DesktopMenuTelemetryStrip(
                     surfaceBackground = surfaceBackground,
                     modifier = Modifier
                         .width(resolvedStargateLayout.stripWidth)
-                        .height(10.dp),
+                        .heightIn(min = 10.dp),
                 )
             }
             if (resolvedStargateLayout.showReadout && resolvedStargateLayout.readoutMaxWidth > 0.dp) {
