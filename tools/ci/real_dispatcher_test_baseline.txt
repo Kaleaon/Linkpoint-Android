@@ -20,7 +20,7 @@ app/src/test/kotlin/app/linkpoint/viewer/McpSessionBridgeWireStatusTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MemoryBudgetProfileTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MemoryTrimPipelineTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/MobileNetworkHandoverAndDisconnectUiTest.kt 2
-app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAoLifecycleTest.kt 7
+app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAoLifecycleTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostAppSearchGridPurgeRobolectricTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostCacheSerializationRobolectricTest.kt 10
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostGridActivationAndBackupRobolectricTest.kt 1
