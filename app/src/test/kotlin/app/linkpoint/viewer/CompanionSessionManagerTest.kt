@@ -17,8 +17,10 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -929,5 +931,59 @@ class CompanionSessionManagerTest {
         manager.probeOrReconnectAfterHandover()
         assertTrue(heartbeatCalls.isEmpty())
         assertTrue(probeCalls.isEmpty())
+    }
+
+    @Test
+    fun detachedGenerationCannotDeliverInboxEventAfterStatePublication() = runTest(UnconfinedTestDispatcher()) {
+        val ariaScope = profileAria.normalizedIdentity()
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        lateinit var manager: CompanionSessionManager
+        var detachOnNextPublication = false
+        var detached = false
+        val delivered = mutableListOf<ChatEntry>()
+        val listener = object : CompanionEventListener {
+            override fun onCompanionStateChanged(activeCount: Int) {
+                if (!detachOnNextPublication) return
+                detachOnNextPublication = false
+                // The collector has accepted a new event but has not yet invoked its event listener.
+                // Run detach synchronously until logout suspends, before the collector can continue.
+                val _ = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    manager.disconnectCompanion(ariaScope)
+                }
+            }
+
+            override fun onCompanionSessionDetached(accountScope: String) {
+                assertEquals(ariaScope, accountScope)
+                assertFalse(manager.isMonitoring(accountScope))
+                detached = true
+            }
+
+            override fun onCompanionIncomingIm(accountScope: String, residentName: String, entry: ChatEntry) {
+                val _ = delivered.add(entry)
+            }
+        }
+        manager = createManager(this, listener = listener, createdSessions = sessions)
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val oldSession = requireNotNull(sessions[ariaScope])
+        val oldEvent = ChatEntry(
+            id = 701L,
+            fromId = UUID.randomUUID(),
+            fromName = "Old session sender",
+            text = "Do not deliver after detach",
+            kind = ChatKind.IM,
+            timestampMs = 1_700_000_000_000L,
+        )
+        detachOnNextPublication = true
+        setSessionFlow(oldSession, "_chat", listOf(oldEvent))
+        assertTrue(detached)
+        assertTrue(delivered.isEmpty())
+
+        // A new generation of the same account still receives its own live messages.
+        assertTrue(manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true) is CompanionStartResult.Started)
+        val replacement = requireNotNull(sessions[ariaScope])
+        val newEvent = oldEvent.copy(id = 702L, text = "Replacement session")
+        setSessionFlow(replacement, "_chat", listOf(newEvent))
+        assertEquals(listOf(newEvent), delivered)
+        manager.disconnectAll()
     }
 }

@@ -4395,6 +4395,7 @@ class ViewerHost(
         listener = object : CompanionEventListener {
             override fun onCompanionSessionDetached(accountScope: String) {
                 companionAlertFilterPolicy.evictAccount(accountScope)
+                spokenReadout.stopCompanionUtterances(accountScope)
                 backgroundNotifications.clearCompanionNotifications(accountScope)
                 if (selectedCompanionAccountScope.value == accountScope) {
                     selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
