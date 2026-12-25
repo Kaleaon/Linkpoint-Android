@@ -755,6 +755,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.NoCopyPermission ->
         LocalizedStringSpec(R.string.core_notice_no_copy_permission, listOf(itemName))
 
+    is SessionNoticeReason.NoTransferPermissionForObjectDrop ->
+        LocalizedStringSpec(R.string.core_notice_no_transfer_object_drop, listOf(itemName))
+
     is SessionNoticeReason.InventoryMutationFailed -> LocalizedStringSpec(
         when (operation) {
             InventoryMutationOp.PIN_FAVORITE -> R.string.core_notice_inv_pin_favorite_failed
