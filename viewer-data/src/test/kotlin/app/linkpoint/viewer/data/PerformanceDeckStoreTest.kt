@@ -106,6 +106,51 @@ class PerformanceDeckStoreTest {
     }
 
     @Test
+    fun supersededWriteCannotOverwriteNewestOfThreeUpdatesEvenWithinSameClearEpoch() {
+        val store = PerformanceDeckStore(tempFolder.newFolder("perf_deck_write_order"))
+        val account = "agni_dj_kael"
+        val otherAccount = "agni_dj_other"
+        val configA = PerformanceDeckConfig(announceChannel = 3)
+        val configB = PerformanceDeckConfig(announceChannel = 7)
+        val configC = PerformanceDeckConfig(announceChannel = 11)
+        val otherConfig = PerformanceDeckConfig(announceChannel = 19)
+
+        // A passed the coroutine activity check, B waits for A, and C supersedes B.
+        // Reserve in request order, then enter the actual store in completion order.
+        val epochA = store.reserveWriteEpoch(account)
+        val otherEpoch = store.reserveWriteEpoch(otherAccount)
+        val epochB = store.reserveWriteEpoch(account)
+        val epochC = store.reserveWriteEpoch(account)
+        assertEquals(epochA.globalEpoch, epochC.globalEpoch)
+        assertEquals(epochA.gridEpoch, epochC.gridEpoch)
+        assertEquals(epochA.accountEpoch, epochC.accountEpoch)
+        assertTrue(epochA.writeRevision < epochB.writeRevision)
+        assertTrue(epochB.writeRevision < epochC.writeRevision)
+
+        // B must already be obsolete even before C has acquired the disk lock.
+        assertFalse(store.save(account, configB, expectedEpoch = epochB))
+        assertFalse(store.accountDirectory(account).exists())
+        assertTrue(store.save(account, configC, expectedEpoch = epochC))
+        assertTrue(store.configFile(account).isFile)
+
+        // A finally reaches the disk lock after C; cancellation alone cannot protect this.
+        assertFalse(store.save(account, configA, expectedEpoch = epochA))
+        assertFalse(store.save(account, configB, expectedEpoch = epochB))
+        assertEquals(configC, store.load(account))
+
+        // Reservations are isolated to the same sanitized account, not the whole grid.
+        assertTrue(store.save(otherAccount, otherConfig, expectedEpoch = otherEpoch))
+        assertEquals(otherConfig, store.load(otherAccount))
+
+        assertTrue(store.clearAccount(account))
+        assertFalse(store.save(account, configC, expectedEpoch = epochC))
+        assertFalse(store.accountDirectory(account).exists())
+        val fresh = store.reserveWriteEpoch(account)
+        assertTrue(store.save(account, configA, expectedEpoch = fresh))
+        assertEquals(configA, store.load(account))
+    }
+
+    @Test
     fun staleWriteEpochIsRejectedAfterClearAccountWithoutRecreatingDirectory() {
         val store = PerformanceDeckStore(tempFolder.newFolder("perf_deck_epoch_account"))
         val agniAlice = "agni_alice123"

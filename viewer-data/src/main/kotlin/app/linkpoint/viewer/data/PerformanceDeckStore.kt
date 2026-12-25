@@ -247,37 +247,56 @@ class PerformanceDeckStore(
     private val rootDir: File,
 ) {
     /**
-     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Snapshot of clear-epoch counters and the account's latest reserved write revision.
      * Passing this token back to [save] ensures a queued write never recreates directories
-     * deleted by [clearAccount], [clearGrid], or [clearAllGrids].
+     * deleted by [clearAccount], [clearGrid], or [clearAllGrids], and never overwrites a newer
+     * reserved update for the same account.
      */
     data class WriteEpoch(
         val globalEpoch: Long,
         val gridEpoch: Long,
         val accountEpoch: Long,
+        val writeRevision: Long = 0L,
     )
 
     private val lock = Any()
     private var globalClearEpoch: Long = 0L
     private val gridClearEpochs = HashMap<String, Long>()
     private val accountClearEpochs = HashMap<String, Long>()
+    private var nextWriteRevision = 0L
+    private val latestWriteRevisions = HashMap<String, Long>()
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun configFile(accountScope: String): File = File(accountDirectory(accountScope), CONFIG_FILE_NAME)
 
-    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    /** Capture the current epoch without reserving another asynchronous write. */
     fun currentWriteEpoch(accountScope: String): WriteEpoch {
         if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
         val scope = sanitizeScope(accountScope)
+        return synchronized(lock) { currentWriteEpochLocked(scope) }
+    }
+
+    /**
+     * Reserve a newer write for this account before dispatching it. Older queued writes are
+     * rejected even if coroutine cancellation cannot stop them before entering [save].
+     */
+    fun reserveWriteEpoch(accountScope: String): WriteEpoch {
+        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
+        val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
-            WriteEpoch(
-                globalEpoch = globalClearEpoch,
-                gridEpoch = effectiveGridEpochLocked(scope),
-                accountEpoch = accountClearEpochs[scope] ?: 0L,
-            )
+            nextWriteRevision += 1L
+            latestWriteRevisions[scope] = nextWriteRevision
+            currentWriteEpochLocked(scope)
         }
     }
+
+    private fun currentWriteEpochLocked(scope: String): WriteEpoch = WriteEpoch(
+        globalEpoch = globalClearEpoch,
+        gridEpoch = effectiveGridEpochLocked(scope),
+        accountEpoch = accountClearEpochs[scope] ?: 0L,
+        writeRevision = latestWriteRevisions[scope] ?: 0L,
+    )
 
     /**
      * Loads the persisted [PerformanceDeckConfig] for [accountScope].
@@ -297,7 +316,7 @@ class PerformanceDeckStore(
 
     /**
      * Atomically persists [config] for [accountScope] via a sibling temp file.
-     * Rejects stale writes whose [expectedEpoch] predates a clear operation.
+     * Rejects stale writes whose [expectedEpoch] predates a clear operation or newer reserved write.
      * Returns `false` when [accountScope] is blank, [expectedEpoch] is stale, or on any I/O failure.
      */
     fun save(
@@ -385,7 +404,8 @@ class PerformanceDeckStore(
         if (expectedEpoch.globalEpoch != globalClearEpoch) return false
         if (expectedEpoch.gridEpoch != effectiveGridEpochLocked(scope)) return false
         val currentAccountEpoch = accountClearEpochs[scope] ?: 0L
-        return expectedEpoch.accountEpoch == currentAccountEpoch
+        return expectedEpoch.accountEpoch == currentAccountEpoch &&
+            expectedEpoch.writeRevision == (latestWriteRevisions[scope] ?: 0L)
     }
 
     companion object {
