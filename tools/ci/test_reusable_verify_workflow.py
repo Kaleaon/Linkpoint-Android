@@ -39,7 +39,7 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "core",
         ["core-"],
     ),
-    "app-checks": (
+    "app-compile-debug": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
@@ -55,6 +55,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
 
 EXPECTED_BUILD_CACHE_SPECS = {
     **CANONICAL_BUILD_CACHE_WRITERS,
+    "app-checks": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
     "app-unit-tests": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
@@ -120,6 +124,7 @@ EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
 
 EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "core-and-mockgrid": "steps.core-mockgrid-tests.outputs.save_config_cache == 'true'",
+    "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
     "app-unit-tests": "steps.app-unit-tests.outputs.save_config_cache == 'true'",
     "app-lint-debug": "steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'",
@@ -468,8 +473,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("!cancelled()", build_save_if)
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
-                    if job_id == "app-checks":
-                        self.assertIn("needs.detect-changes.outputs.app == 'true'", build_save_if)
 
                     prune_steps = [
                         (idx, s)
@@ -1164,8 +1167,54 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         self.assertNotIn("app-test-and-lint", self._jobs)
 
+        compile_job = self._jobs["app-compile-debug"]
+        self.assertEqual(compile_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(compile_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(
+            compile_job.get("outputs", {}).get("has_build_cache_delta"),
+            "${{ steps.package-build-cache-delta.outputs.has_entries }}",
+        )
+        compile_steps = compile_job["steps"]
+        compile_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(compile_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-compile-debug", compile_by_id)
+        _, compile_step = compile_by_id["app-compile-debug"]
+        compile_run = str(compile_step.get("run") or "")
+        for task in (
+            ":viewer-contracts:compileDebugKotlin",
+            ":world:compileDebugKotlin",
+            ":viewer-data:compileDebugKotlin",
+            ":media-audio:compileDebugKotlin",
+            ":app:compileDebugKotlin",
+        ):
+            self.assertIn(task, compile_run)
+        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
+        self.assertIn("--dependency-verification=strict", compile_run)
+        self.assertIn("--build-cache", compile_run)
+        self.assertIn("--no-daemon", compile_run)
+
+        delta_uploads = [
+            s for s in compile_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(delta_uploads), 1)
+        self.assertEqual(
+            delta_uploads[0].get("if"),
+            "github.event_name == 'pull_request' && steps.package-build-cache-delta.outputs.has_entries == 'true'",
+        )
+        self.assertEqual(
+            delta_uploads[0]["with"]["name"],
+            "app-debug-build-cache-delta-${{ github.run_attempt }}",
+        )
+        self.assertEqual(delta_uploads[0]["with"]["retention-days"], 1)
+
         checks_job = self._jobs["app-checks"]
-        self.assertEqual(checks_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(checks_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(
+            checks_job.get("if"),
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
+        )
         checks_steps = checks_job["steps"]
         checks_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(checks_steps) if isinstance(s, dict) and s.get("id")
@@ -1200,7 +1249,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
 
         unit_job = self._jobs["app-unit-tests"]
-        self.assertEqual(unit_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(unit_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
         unit_steps = unit_job["steps"]
         unit_by_id = {
@@ -1225,7 +1274,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("lib-lint-debug", self._jobs)
 
         lint_job = self._jobs["app-lint-debug"]
-        self.assertEqual(lint_job.get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(lint_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             lint_job.get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -1243,11 +1292,35 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:lintDebug",
         ):
             self.assertIn(task, lint_run)
+        self.assertIn("-Plinkpoint.maxConcurrentLibraryLintModules=2", lint_run)
         self.assertIn("--dependency-verification=strict", lint_run)
         self.assertIn("--continue", lint_run)
         self.assertIn("--build-cache", lint_run)
         self.assertIn("--no-daemon", lint_run)
         self.assertIn("--stacktrace", lint_run)
+
+        for downstream_id in ("app-checks", "app-unit-tests", "app-lint-debug"):
+            with self.subTest(pr_delta_download_job=downstream_id):
+                downstream_steps = self._jobs[downstream_id]["steps"]
+                downloads = [
+                    (idx, s)
+                    for idx, s in enumerate(downstream_steps)
+                    if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/download-artifact@")
+                ]
+                self.assertEqual(len(downloads), 1, f"{downstream_id}: expected 1 PR build-cache delta download step")
+                dl_idx, dl_step = downloads[0]
+                self.assertEqual(
+                    dl_step["with"]["name"],
+                    "app-debug-build-cache-delta-${{ github.run_attempt }}",
+                )
+                self.assertIn("github.event_name == 'pull_request'", str(dl_step.get("if") or ""))
+                self.assertIn("needs.app-compile-debug.outputs.has_build_cache_delta == 'true'", str(dl_step.get("if") or ""))
+                gradle_idx = next(
+                    idx
+                    for idx, s in enumerate(downstream_steps)
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                )
+                self.assertLess(dl_idx, gradle_idx, f"{downstream_id}: PR delta download must precede ./gradlew")
 
         upload_steps = [
             s for s in lint_steps
@@ -1265,7 +1338,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(expected_path, upload_steps[0]["with"]["path"])
 
-        for job_id in ("app-checks", "app-unit-tests", "app-lint-debug", "app-lint-release"):
+        for job_id in ("app-compile-debug", "app-checks", "app-unit-tests", "app-lint-debug", "app-lint-release"):
             with self.subTest(include_ndk_job=job_id):
                 sdk_steps = [
                     s for s in self._jobs[job_id]["steps"]
