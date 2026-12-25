@@ -135,12 +135,12 @@ internal fun companionCanonicalAccountScope(grid: Grid, residentName: String): S
 
 /** Metadata-only refreshes are harmless; endpoint, security policy and terms changes are not. */
 internal fun sameCompanionGridEndpoint(expected: Grid, current: Grid): Boolean = expected.key.equals(current.key, ignoreCase = true) &&
-        expected.loginUrl == current.loginUrl &&
-        expected.kind == current.kind &&
-        expected.allowCleartextCaps == current.allowCleartextCaps &&
-        expected.allowInsecureTls == current.allowInsecureTls &&
-        expected.tlsFingerprintSha256 == current.tlsFingerprintSha256 &&
-        expected.termsUrl == current.termsUrl
+    expected.loginUrl == current.loginUrl &&
+    expected.kind == current.kind &&
+    expected.allowCleartextCaps == current.allowCleartextCaps &&
+    expected.allowInsecureTls == current.allowInsecureTls &&
+    expected.tlsFingerprintSha256 == current.tlsFingerprintSha256 &&
+    expected.termsUrl == current.termsUrl
 
 /** Reason a companion alt stopped reconnecting and requires manual user attention. */
 enum class CompanionDisconnectReason {
@@ -777,10 +777,10 @@ class CompanionSessionManager(
     }
 
     private fun canAutoReconnectEntry(entry: ManagedCompanion): Boolean = autoReconnectEnabledProvider() &&
-            !matchesPrimaryAccount(entry.accountScope, entry.canonicalAccountScope) &&
-            synchronized(lock) {
-                companions[entry.accountScope] === entry && !entry.userDisconnected && entry.armedForAutoReconnect
-            }
+        !matchesPrimaryAccount(entry.accountScope, entry.canonicalAccountScope) &&
+        synchronized(lock) {
+            companions[entry.accountScope] === entry && !entry.userDisconnected && entry.armedForAutoReconnect
+        }
 
     private fun scheduleCompanionAutoReconnect(entry: ManagedCompanion) {
         if (!canAutoReconnectEntry(entry)) return
