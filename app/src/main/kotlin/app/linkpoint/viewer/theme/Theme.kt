@@ -375,6 +375,125 @@ fun ColorScheme.hudDisabledOverlaySurface(
 ): Color = hudOverlaySurface(look = look, baseColor = baseColor)
 
 /**
+ * Contrast-verified color tuple for recessed (secondary-focus) floating 3D HUD overlays
+ * (e.g. camera/fly controls during expanded mini-chat, voice captions/chat bar during HUD
+ * layout edit mode, or movement pad during active hardware input).
+ *
+ * Uses a lower tonal step ([ColorScheme.surfaceContainerLow]) at or above
+ * [HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`, or `1.0f` in Brutalist mode) paired with
+ * WCAG 2.1 AA contrast-verified foreground (`>= 4.5:1`) and border (`>= 3.0:1`) tokens
+ * over `#000000` and `#FFFFFF` 3D scenes instead of whole-container `Modifier.alpha` dimming.
+ */
+@Immutable
+data class HudRecessedOverlayColors(
+    val surface: Color,
+    val content: Color,
+    val secondaryContent: Color,
+    val border: Color,
+)
+
+/**
+ * Returns a look-aware, scene-safe HUD backdrop fill for recessed (secondary-focus) floating
+ * 3D HUD overlays (defaults to [ColorScheme.surfaceContainerLow]), enforcing at least
+ * [HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`, or `1.0f` in Brutalist mode).
+ */
+fun ColorScheme.hudRecessedOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color = surfaceContainerLow,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor)
+
+/**
+ * Returns a WCAG 2.1 AA (`>= 4.5:1`) contrast-verified foreground color for recessed floating
+ * 3D HUD overlays over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes.
+ */
+fun ColorScheme.hudRecessedOverlayContentColor(
+    look: ResolvedLook,
+    baseColor: Color = onSurfaceVariant,
+    surfaceBackground: Color = hudRecessedOverlaySurface(look),
+): Color {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
+ * Returns a look-aware, contrast-verified border color (`>= 3.0:1` WCAG 2.1 AA chrome contrast)
+ * for recessed floating 3D HUD overlays over [surfaceBackground] composited against `#000000`
+ * and `#FFFFFF` scenes. Resolves to `1.0f` alpha in Brutalist mode and raises translucent alpha
+ * only as needed to maintain `>= 3.0:1` composited contrast.
+ */
+fun ColorScheme.hudRecessedOverlayBorderColor(
+    look: ResolvedLook,
+    baseColor: Color = outlineVariant,
+    surfaceBackground: Color = hudRecessedOverlaySurface(look),
+): Color {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    val targetRatio = ColorContrast.WCAG_AA_CHROME + 0.15
+    val clamped = ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = targetRatio,
+    )
+    var alpha = look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+    while (alpha < 1f) {
+        val candidate = clamped.copy(alpha = alpha)
+        if (backgrounds.all { bg -> ColorContrast.compositedContrastRatio(candidate, bg) >= targetRatio }) {
+            return candidate
+        }
+        alpha = (alpha + 0.05f).coerceAtMost(1f)
+    }
+    return clamped.copy(alpha = 1f)
+}
+
+/**
+ * Resolves the full [HudRecessedOverlayColors] tuple (recessed tonal surface, contrast-verified
+ * primary/secondary foregrounds, and contrast-verified border) for secondary-focus 3D HUD overlays.
+ */
+fun ColorScheme.hudRecessedOverlayColors(
+    look: ResolvedLook,
+    baseSurface: Color = surfaceContainerLow,
+    baseContent: Color = onSurfaceVariant,
+    baseBorder: Color = outlineVariant,
+): HudRecessedOverlayColors {
+    val surface = hudRecessedOverlaySurface(look = look, baseColor = baseSurface)
+    return HudRecessedOverlayColors(
+        surface = surface,
+        content = hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = baseContent,
+            surfaceBackground = surface,
+        ),
+        secondaryContent = hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = onSurfaceVariant,
+            surfaceBackground = surface,
+        ),
+        border = hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = baseBorder,
+            surfaceBackground = surface,
+        ),
+    )
+}
+
+/**
  * Returns a look-aware, contrast-verified HUD overlay border color using
  * [ResolvedLook.hudOverlayBorderAlpha].
  *

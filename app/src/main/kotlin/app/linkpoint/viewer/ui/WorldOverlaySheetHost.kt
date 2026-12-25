@@ -41,7 +41,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
@@ -659,9 +658,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                         positionedSpeakerIds = positionedSpeakerIds,
                                         verticalBounds = captionVerticalBounds,
                                         onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                                        recessed = hudEditLayoutMode,
                                         modifier = Modifier
-                                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height }
-                                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
                                     )
                                 }
                                 if (showChatBarContent) {
@@ -698,6 +697,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                             commandPaletteStartVoice = true
                                             activeTool = ActiveWorldTool.COMMAND_PALETTE
                                         },
+                                        recessed = hudEditLayoutMode,
                                         modifier = Modifier
                                             .then(
                                                 if (chatMiniFeedExpanded) {
@@ -708,8 +708,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                                 } else {
                                                     Modifier
                                                 },
-                                            )
-                                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                                            ),
                                     )
                                 }
                             }
