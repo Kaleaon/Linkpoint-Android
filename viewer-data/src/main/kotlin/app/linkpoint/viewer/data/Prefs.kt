@@ -38,6 +38,24 @@ import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Controls whether World 3D HUD overlays display plain-language labels ([SIMPLE]) or raw
+ * technical telemetry counters and abbreviations ([ADVANCED]).
+ */
+enum class TelemetryVerbosity(val storageKey: String) {
+    SIMPLE("simple"),
+    ADVANCED("advanced"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): TelemetryVerbosity = when (raw?.trim()?.lowercase()) {
+            ADVANCED.storageKey -> ADVANCED
+            SIMPLE.storageKey -> SIMPLE
+            else -> SIMPLE
+        }
+    }
+}
+
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
     val sp: SharedPreferences,
@@ -880,6 +898,7 @@ class Prefs(
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
         const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_HUD_TAP_MACROS_PREFIX = "hud_tap_macros_"
+        const val KEY_ROLEPLAY_PERSONAS_PREFIX = "roleplay_personas_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -966,6 +985,7 @@ class Prefs(
         internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
         internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
         internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"
+        internal const val KEY_TELEMETRY_VERBOSITY = "telemetry_verbosity"
         const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
         const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
         const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
@@ -1257,6 +1277,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
@@ -1849,6 +1870,11 @@ class Prefs(
     var showLagMeter: Boolean
         get() = sp.getBoolean("show_lag_meter", false)
         set(v) = sp.edit { putBoolean("show_lag_meter", v) }
+
+    /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
+    var telemetryVerbosity: TelemetryVerbosity
+        get() = TelemetryVerbosity.fromKey(sp.getString(KEY_TELEMETRY_VERBOSITY, TelemetryVerbosity.SIMPLE.storageKey))
+        set(v) = sp.edit { putString(KEY_TELEMETRY_VERBOSITY, v.storageKey) }
 
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility
@@ -3051,6 +3077,44 @@ class Prefs(
             remove(key)
         }
     }
+
+    /**
+     * Saved roleplay character personas per avatar UUID, scoped per grid.
+     * Encoded as a versioned bounded JSON payload via [RoleplayPersonaCodec].
+     */
+    fun loadRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ): RoleplayPersonaStoreState {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        return RoleplayPersonaCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveRoleplayPersonas(
+        avatarId: UUID,
+        state: RoleplayPersonaStoreState,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            putString(key, RoleplayPersonaCodec.encode(state))
+        }
+    }
+
+    fun clearRoleplayPersonas(
+        avatarId: UUID,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val key = roleplayPersonasKey(avatarId, scope)
+        sp.edit {
+            remove(key)
+        }
+    }
+
+    private fun roleplayPersonasKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_ROLEPLAY_PERSONAS_PREFIX}${resolvedGridScope}_$avatarId"
 
     private fun hudTapMacrosKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_HUD_TAP_MACROS_PREFIX}${resolvedGridScope}_$avatarId"
 
