@@ -79,37 +79,23 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted per-file allowlist of existing translucent (`< 1.0f`)
+     * Scoped per-file allowlist of verified non-container translucent (`< 1.0f`)
      * `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
      * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
-     * `viewer/ui/` (verified non-text decorative, sheet, skin-gated chrome, or legacy fills).
+     * `viewer/ui/` (non-text canvas drawing, letterbox masks, and glass-gated native controls
+     * with opaque `1.0f` fallback when glass is disabled).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
+     * Text-bearing and overlay UI containers must use `ThemedCard`, default `ThemedSurface` roles,
+     * `look.sectionSurface`, `cs.surfaceContainerHigh`, `ColorScheme.hudOverlaySurface(look)`,
      * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
-     * mode) or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
+     * mode), or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
      * 128 canonical palette modes over `#000000` and `#FFFFFF` scenes and ensure opaque `1.0f`
-     * panels in Brutalist mode. Do not add new files or increase ceilings here; lower or remove
-     * entries as remaining usages are migrated.
+     * panels in Brutalist mode. Do not add UI container exemptions or increase counts here.
      */
-    private val legacySubFloorHudSurfaceFillCeilings = mapOf(
-        "AnimationExplorerPanel.kt" to 1,
-        "AppearanceEditorSupport.kt" to 1,
+    private val decorativeOrGlassGatedSurfaceFillCounts = mapOf(
         "AppearancePicker.kt" to 1,
-        "AssetUploadPreviewCards.kt" to 2,
-        "BomLayerCards.kt" to 1,
-        "ChatRichContent.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
-        "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 2,
-        "GridSearchScreen.kt" to 1,
-        "GridSplashPanel.kt" to 2,
-        "HelpAndGridStatusScreen.kt" to 1,
-        "PresenceAndLogsUi.kt" to 1,
-        "Root.kt" to 1,
-        "ShapeXmlImportPreviewSheet.kt" to 1,
         "SoundRadarOverlay.kt" to 1,
-        "WorldChatBar.kt" to 1,
-        "WorldGesturesSheet.kt" to 2,
         "WorldPhototoolsOverlay.kt" to 1,
         "components/SkinNativeControls.kt" to 6,
     )
@@ -566,7 +552,7 @@ class UiSemanticTokenGuardrailTest {
     private val drawRoundRectNonChamferAllowlist = mapOf(
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 3,
+        "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,
@@ -1861,27 +1847,27 @@ class UiSemanticTokenGuardrailTest {
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             observedFiles += relPath
             val fileViolations = findSubFloorHudSurfaceFillViolations(relPath, readSourceLines(file))
-            val ceiling = legacySubFloorHudSurfaceFillCeilings[relPath]
-            if (ceiling == null) {
+            val expectedCount = decorativeOrGlassGatedSurfaceFillCounts[relPath]
+            if (expectedCount == null) {
                 violations += fileViolations
             } else {
-                if (fileViolations.size > ceiling) {
-                    violations += "$relPath exceeded sub-floor surface fill ceiling ($ceiling -> ${fileViolations.size}):"
+                if (fileViolations.size > expectedCount) {
+                    violations += "$relPath exceeded decorative/glass-gated surface fill count ($expectedCount -> ${fileViolations.size}):"
                     violations += fileViolations
-                } else if (fileViolations.size < ceiling) {
-                    staleAllowlistEntries += "$relPath (ceiling $ceiling, actual ${fileViolations.size})"
+                } else if (fileViolations.size < expectedCount) {
+                    staleAllowlistEntries += "$relPath (expected $expectedCount, actual ${fileViolations.size})"
                 }
             }
         }
 
-        for (relPath in legacySubFloorHudSurfaceFillCeilings.keys.sorted()) {
+        for (relPath in decorativeOrGlassGatedSurfaceFillCounts.keys.sorted()) {
             if (relPath !in observedFiles) {
                 staleAllowlistEntries += "$relPath (file removed)"
             }
         }
 
         assertTrue(
-            "Found stale ceilings in legacySubFloorHudSurfaceFillCeilings; lower or remove them to lock in progress:\n" +
+            "Found stale entries in decorativeOrGlassGatedSurfaceFillCounts; lower or remove them to lock in progress:\n" +
                 staleAllowlistEntries.joinToString("\n"),
             staleAllowlistEntries.isEmpty(),
         )

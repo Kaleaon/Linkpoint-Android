@@ -2034,7 +2034,6 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.WIN95_CLASSIC,
     NavChrome.BRUTALIST,
     NavChrome.SWISS_GRID,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.CYBERPUNK,
     NavChrome.TOP_PIVOT,
     -> RectangleShape
@@ -2043,6 +2042,7 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
     NavChrome.PIP_BOY,
     NavChrome.STARGATE_COMMAND,

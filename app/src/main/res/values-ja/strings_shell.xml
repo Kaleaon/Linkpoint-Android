@@ -1542,6 +1542,11 @@
     <string name="shell_login_biometric_failed_lockout">試行回数が多すぎます。少し待つか、パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_failed_timeout">プロンプトがタイムアウトしました。もう一度試すか、パスワードを手動で入力してください。</string>
     <string name="shell_login_biometric_not_found">このアカウントの保存済みパスワードが見つかりませんでした。パスワードを手動で入力してください。</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">生体認証ロック解除が未登録</string>
+    <string name="shell_login_biometric_readiness_off">生体認証ロック解除オフ</string>
+    <string name="shell_login_biometric_readiness_ready">生体認証ロック解除準備完了</string>
+    <string name="shell_login_biometric_readiness_security_update">生体認証セキュリティ更新が必要</string>
+    <string name="shell_login_biometric_readiness_unavailable">生体認証ロック解除は利用不可</string>
     <string name="shell_login_biometric_subtitle">%1$s の保存済みパスワードを入力するため本人確認を行ってください</string>
     <string name="shell_login_biometric_title">保存済みアカウントのロックを解除</string>
     <string name="shell_login_biometric_unavailable">生体認証によるロック解除を利用できません。パスワードを手動で入力してください。</string>
@@ -1585,6 +1590,7 @@
     <string name="shell_login_handoff_banner_tab">ハンドオフを続行します（%1$s タブ）。</string>
     <string name="shell_login_hide_password_cd">パスワードを非表示</string>
     <string name="shell_login_home">ホーム &gt;</string>
+    <string name="shell_login_idle_status_last_session">前回: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">有効な http:// または https:// のログインURIを入力してください</string>
     <string name="shell_login_language_cd">言語: %1$s</string>
     <string name="shell_login_last_location">最終位置</string>
@@ -1633,6 +1639,9 @@
     <string name="shell_login_remove_profile">削除</string>
     <string name="shell_login_reset_password">パスワードの再設定</string>
     <string name="shell_login_save_password_encrypted">パスワードを保存（暗号化）</string>
+    <string name="shell_login_save_profile">プロフィールを保存</string>
+    <string name="shell_login_save_profile_name_required">プロフィールを保存する前にレジデント名を入力してください。</string>
+    <string name="shell_login_save_profile_saved">%2$s の %1$s のプロフィールを保存しました。</string>
     <string name="shell_login_saved_accounts">保存されたアカウント</string>
     <string name="shell_login_send_bug_report_cd">GitHubにバグ報告を送信または保存済みクラッシュレポートを表示</string>
     <plurals name="shell_login_send_bug_report_saved">
