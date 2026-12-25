@@ -572,7 +572,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream enviado a la parcela: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Agradecido a %1$s</string>
     <string name="performance_deck_feedback_track_announced">Pista anunciada en el chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Importe: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Ubicación oculta</string>
     <string name="performance_deck_no_station">Sin emisora activa</string>
     <string name="performance_deck_notif_summary_desc">Mostrar el estado del set en vivo en la notificación en primer plano</string>
@@ -588,7 +588,7 @@
     <string name="performance_deck_status_idle">En espera</string>
     <string name="performance_deck_status_live">En vivo</string>
     <string name="performance_deck_stream_switcher_title">Selector de stream del local</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Importe: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Agradecer</string>
     <string name="performance_deck_thank_template_label">Plantilla de agradecimiento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Agradecido</string>
@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">hace %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d propina</item>
+        <item quantity="many">%1$d propinas</item>
         <item quantity="other">%1$d propinas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicia un set para registrar aquí las propinas entrantes.</string>
