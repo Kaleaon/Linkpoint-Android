@@ -2599,6 +2599,41 @@ class GlesLocalProbeAndPlanarMirrorTest {
         assertEquals(listOf("resetProbe", "makeCurrent", "contextLost"), contextLostEvents)
     }
 
+    @Test
+    fun constrainedTierDowngradeReleasesShadowTargetsEvenWhenOtherOffscreenTargetsAreUnallocated() {
+        var shadowFboAllocated = true
+        val events = mutableListOf<String>()
+
+        val released = runGlesConstrainedTierOffscreenRelease(
+            nextTier = DeviceTier.CONSTRAINED,
+            glInitialized = true,
+            hasAllocatedTargets = shadowFboAllocated,
+            makeCurrentStatus = {
+                events += "makeCurrent"
+                GlesEglStatus.OK
+            },
+            releaseOffscreenTargets = {
+                events += "releaseShadowTargets"
+                shadowFboAllocated = false
+            },
+            resetLocalProbeBinding = { events += "resetLocalProbeBinding" },
+            refreshGpuMemoryStats = { events += "refreshGpuMemoryStats" },
+            onContextLost = { events += "onContextLost" },
+        )
+
+        assertTrue("CONSTRAINED downgrade must release allocated shadow targets", released)
+        assertFalse(shadowFboAllocated)
+        assertEquals(
+            listOf(
+                "resetLocalProbeBinding",
+                "makeCurrent",
+                "releaseShadowTargets",
+                "refreshGpuMemoryStats",
+            ),
+            events,
+        )
+    }
+
     // -------------------------------------------------------------------------
     // Regression tests: Planar mirror temporal reuse, invalidation, culling, batching & scratch
     // -------------------------------------------------------------------------
