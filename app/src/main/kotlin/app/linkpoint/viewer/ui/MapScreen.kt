@@ -436,6 +436,7 @@ internal fun WorldMapTileStatusPill(
         containerColor = cs.hudOverlaySurface(look),
         borderColor = borderColor,
         modifier = modifier
+            .semantics(mergeDescendants = true) {}
             .linkpointPoliteStatus()
             .testTag("map_tile_status_pill"),
     ) {
@@ -1186,9 +1187,11 @@ internal fun MapScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(cs.background)
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
                                     end = LocalLinkpointDensity.current.screenPadding,
+                                    top = LocalLinkpointDensity.current.listSpacing,
                                     bottom = LocalLinkpointDensity.current.listSpacing,
                                 )
                                 .heightIn(max = portraitRecoveryMaxHeight)
@@ -4074,6 +4077,7 @@ internal fun MiniMapView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
                                 .linkpointPoliteStatus()
                                 .testTag("map_mini_tile_fallback_notice"),
                         ) {

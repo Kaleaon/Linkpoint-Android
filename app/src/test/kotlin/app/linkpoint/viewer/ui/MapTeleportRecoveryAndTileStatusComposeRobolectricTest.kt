@@ -55,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
@@ -72,10 +73,8 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         val regionField = host.session.javaClass.getDeclaredField("_region").apply { isAccessible = true }
         (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
             name = "Ahern",
-            handle = MapTiles.regionHandle(1000, 1000),
-            gridX = 1000,
-            gridY = 1000,
             access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
         )
     }
 
@@ -166,18 +165,14 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
 
     @Test
     fun failedTeleportMountsInlineRecoverySheetAboveInspectorInTwoPaneMode() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h700dp-xhdpi")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         seedConnectedRegion(host)
 
         val expandedLayoutClass = WindowLayoutClass(
-            widthSizeClass = WindowWidthClass.EXPANDED,
-            heightSizeClass = WindowHeightClass.MEDIUM,
             widthDp = 1024f,
             heightDp = 700f,
-            deviceForm = DeviceForm.TABLET,
-            posture = DevicePosture.FLAT,
-            isLandscape = true,
         )
 
         composeRule.setContent {
@@ -200,10 +195,10 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("teleport_recovery_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("REGION_FULL")
-        val _ = composeRule.onNodeWithTag("map_inspector_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
 
         val recoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet").getUnclippedBoundsInRoot()
-        val inspectorBounds = composeRule.onNodeWithTag("map_inspector_sheet").getUnclippedBoundsInRoot()
+        val inspectorBounds = composeRule.onNodeWithTag("map_inspector_scroll").getUnclippedBoundsInRoot()
         assertTrue(
             "Two-pane recovery sheet (${recoveryBounds.bottom}) must mount above inspector (${inspectorBounds.top})",
             recoveryBounds.bottom <= inspectorBounds.top + 1.dp,
@@ -220,6 +215,7 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         (maturityField.get(host.session) as MutableStateFlow<AccountMaturityState>).value = AccountMaturityState(
             current = MaturityRating.GENERAL,
             maxAllowed = MaturityRating.ADULT,
+            canUpdate = true,
         )
         var openedMaturitySettings = false
 
@@ -243,7 +239,9 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("teleport_recovery_raise_maturity").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("teleport_recovery_maturity_settings").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_maturity_settings")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
 
         assertTrue("Expected onOpenMaturitySettings callback to fire", openedMaturitySettings)
@@ -397,10 +395,8 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
                     availW = 390.dp,
                     region = RegionInfo(
                         name = "Ahern",
-                        handle = MapTiles.regionHandle(1000, 1000),
-                        gridX = 1000,
-                        gridY = 1000,
                         access = 13,
+                        handle = MapTiles.regionHandle(1000, 1000),
                     ),
                     mapServerUrl = mapServerUrl,
                     localTerrainTile = null,
