@@ -2320,6 +2320,7 @@ else
 end
 
 required_ci_tasks = %w[
+  :wear-contract:test
   :build-logic:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin

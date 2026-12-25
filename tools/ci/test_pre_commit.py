@@ -553,6 +553,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 for expected in (
                     "spotlessCheck",
                     ":build-logic:test",
+                    ":wear-contract:test",
                     ":core:test",
                     ":core:settingsTest",
                     ":core:compileBenchmarkTestKotlin",
