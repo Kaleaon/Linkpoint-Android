@@ -980,6 +980,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = pbrModeBtn.performScrollTo()
         val _ = pbrModeBtn.performClick()
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { lookupCalledFor == baseMatId }
 
         assertEquals(baseMatId, lookupCalledFor)
     }

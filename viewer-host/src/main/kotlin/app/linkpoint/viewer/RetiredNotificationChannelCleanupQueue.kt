@@ -141,6 +141,7 @@ object RetiredNotificationChannelCleanupQueue {
 class SerializedNotificationIpcQueue(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
+    private val ioDispatcherProvider: (() -> CoroutineDispatcher)? = null,
 ) {
     private val lock = Any()
     private val pending = ArrayDeque<suspend () -> Unit>()
@@ -162,7 +163,7 @@ class SerializedNotificationIpcQueue(
 
     private fun launchDrainerLocked(): Job {
         lateinit var job: Job
-        job = scope.launch(ioDispatcher, CoroutineStart.LAZY) {
+        job = scope.launch(ioDispatcherProvider?.invoke() ?: ioDispatcher, CoroutineStart.LAZY) {
             try {
                 while (true) {
                     val next = synchronized(lock) {

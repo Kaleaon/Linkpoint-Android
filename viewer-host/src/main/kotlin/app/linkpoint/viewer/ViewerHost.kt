@@ -4245,6 +4245,7 @@ class ViewerHost(
         onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
+        ioDispatcherProvider = { notificationIoDispatcher },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
         canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
@@ -4547,7 +4548,21 @@ class ViewerHost(
     }
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
-    fun onActivityStarted() = lifecycleTracker.onActivityStarted()
+    fun onActivityStarted() {
+        lifecycleTracker.onActivityStarted()
+        if (
+            backgroundTelecomPromotionPending ||
+            isLiveVoiceSession(
+                voiceState = session.voice.state.value,
+                voiceContinuityActive = session.voice.voiceContinuityActive.value,
+            )
+        ) {
+            val _ = syncVoiceAndMediaForegroundService(
+                foregroundEligible = true,
+                startIfNotRunning = false,
+            )
+        }
+    }
 
     /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
     fun onActivityStopped() {
