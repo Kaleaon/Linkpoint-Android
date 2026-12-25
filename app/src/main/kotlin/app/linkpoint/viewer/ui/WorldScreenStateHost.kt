@@ -2064,7 +2064,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
     val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
-    val activeRegionName = host.session.region.value?.name?.trim().orEmpty()
+    val activePinRegion by host.session.region.collectAsStateWithLifecycle()
+    val activeRegionName = activePinRegion?.name?.trim().orEmpty()
     val activePinAccountScope = host.activeSpatialPinAccountScope()
     val activePinGridKey = host.activeSpatialPinGridKey()
     LaunchedEffect(renderer, activePinAccountScope, activePinGridKey, activeRegionName, spatialPinRevision) {
