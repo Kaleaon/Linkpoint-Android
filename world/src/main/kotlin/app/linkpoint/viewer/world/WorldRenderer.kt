@@ -49,6 +49,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedInWorldTouchGrabCoordinator
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
@@ -2125,6 +2126,13 @@ class WorldRenderer(
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
         isBuildModeSelectionActive = { buildModeSelectionActive },
     )
+    internal val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
+        session = session,
+        viewportPicker = viewportPicker,
+        isDestroyed = { destroyed },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        isHapticsEnabled = { hapticsEnabled },
+    )
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
         viewportTouchSuppressed = suppressed
@@ -3532,6 +3540,10 @@ class WorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+            onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
+            onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
+            onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },

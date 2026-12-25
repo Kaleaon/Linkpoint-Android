@@ -183,6 +183,7 @@ import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedInWorldTouchGrabCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
@@ -1204,6 +1205,13 @@ class GlesWorldRenderer(
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
         isBuildModeSelectionActive = { buildModeSelectionActive },
     )
+    private val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
+        session = session,
+        viewportPicker = viewportPicker,
+        isDestroyed = { destroyed },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        isHapticsEnabled = { hapticsEnabled },
+    )
 
     @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
         MouselookSelfVisibilitySnapshot.INACTIVE
@@ -1607,6 +1615,7 @@ class GlesWorldRenderer(
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         activeTouchController?.dispatchCancel()
         hudControls.cancelActiveHudGrab()
+        worldTouchGrab.cancelActiveGrab()
         started = false
         lastFrameNanos = 0L
         gpuTimerRing.releaseQueries(
@@ -1660,6 +1669,8 @@ class GlesWorldRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        activeTouchController?.dispatchCancel()
+        worldTouchGrab.cancelActiveGrab()
         surfaceScaleState.reset()
         surfaceFrameRateApplier.reset()
         presentationPacing.reset()
@@ -9503,6 +9514,10 @@ class GlesWorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+            onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
+            onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
+            onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
