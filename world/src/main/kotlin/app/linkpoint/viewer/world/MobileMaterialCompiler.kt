@@ -174,6 +174,16 @@ object MobileMaterialCompiler {
     suspend fun prepareCoreMaterialPayloads(
         context: Context,
         names: List<String> = Materials.CORE_MATERIAL_NAMES,
+        targetApi: FilamentBackendApi,
+    ): Map<String, PreparedMaterialPayload> = prepareCoreMaterialPayloads(
+        context = context,
+        names = names,
+        targetApi = targetApi.toMaterialTargetApi(),
+    )
+
+    suspend fun prepareCoreMaterialPayloads(
+        context: Context,
+        names: List<String> = Materials.CORE_MATERIAL_NAMES,
         targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
     ): Map<String, PreparedMaterialPayload> = withContext(Dispatchers.IO) {
         val _ = pruneStaleCache(context, targetApi)
@@ -190,6 +200,20 @@ object MobileMaterialCompiler {
      * asset/cache I/O runs on [Dispatchers.IO] and CPU-bound `MaterialBuilder` compilation
      * runs on [Dispatchers.Default].
      */
+    suspend fun prepareOptionalMaterialPayload(
+        context: Context,
+        name: String,
+        targetApi: FilamentBackendApi,
+        preferSourceOverAsset: Boolean = false,
+        skipDiskCache: Boolean = false,
+    ): PreparedMaterialPayload = prepareOptionalMaterialPayload(
+        context = context,
+        name = name,
+        targetApi = targetApi.toMaterialTargetApi(),
+        preferSourceOverAsset = preferSourceOverAsset,
+        skipDiskCache = skipDiskCache,
+    )
+
     suspend fun prepareOptionalMaterialPayload(
         context: Context,
         name: String,

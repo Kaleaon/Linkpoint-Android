@@ -43,7 +43,6 @@ object NativeGraphicsLoader {
                 delegate()
             } else {
                 val _ = initializeFilament(
-                    initFilament = { com.google.android.filament.Filament.init() },
                     onFilamentFailure = { error ->
                         bugReporter?.captureRendererError(
                             throwable = error,
@@ -62,7 +61,7 @@ object NativeGraphicsLoader {
      * degrade gracefully to OpenGL ES without crashing.
      */
     fun initializeFilament(
-        initFilament: () -> Unit,
+        initFilament: () -> Unit = { com.google.android.filament.Filament.init() },
         onFilamentFailure: (Throwable) -> Unit,
     ): Throwable? = try {
         initFilament()

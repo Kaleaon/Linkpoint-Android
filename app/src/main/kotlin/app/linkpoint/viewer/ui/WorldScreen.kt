@@ -87,7 +87,7 @@ fun WorldScreen(
         var glesMinor = 0
         var vulkanCapability = VulkanCapabilityInfo()
         var needsCorePreload = false
-        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES.toMaterialTargetApi()
+        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES
         var resolvedFilamentApi: FilamentBackendApi? =
             if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                 host.renderBackendStatus.value.activeFilamentApi
@@ -196,7 +196,7 @@ fun WorldScreen(
                     vulkanRuntimeFallbackLatch = activeLatch,
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-                preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+                preFlightTargetApi = preFlight.activeFilamentApi
                 resolvedFilamentApi = if (preFlight.activeBackend == RenderEngineBackend.FILAMENT) {
                     preFlight.activeFilamentApi
                 } else {
@@ -234,7 +234,7 @@ fun WorldScreen(
                 engineSelection = selection
             },
             prepareOptional = { name ->
-                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi
                     ?: preFlightTargetApi
                 MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
             },
