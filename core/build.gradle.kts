@@ -92,12 +92,18 @@ tasks.named<Jar>("jar") {
 
 configurations.named("apiElements") {
     outgoing.variants.matching { it.name == "classes" }.configureEach {
-        mcpSchema.output.classesDirs.forEach { classesDir ->
-            artifact(classesDir) {
-                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
-                builtBy(mcpSchema.classesTaskName)
+        // Kotlin-only source set: its java classes dir is never created
+        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
+        // missing runtime-classpath directory, so publish only the
+        // kotlin classes dir.
+        mcpSchema.output.classesDirs
+            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
+            .forEach { classesDir ->
+                artifact(classesDir) {
+                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+                    builtBy(mcpSchema.classesTaskName)
+                }
             }
-        }
     }
 }
 
@@ -106,12 +112,18 @@ configurations.named("apiElements") {
 // missing from the APK and crash on first class load.
 configurations.named("runtimeElements") {
     outgoing.variants.matching { it.name == "classes" }.configureEach {
-        mcpSchema.output.classesDirs.forEach { classesDir ->
-            artifact(classesDir) {
-                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
-                builtBy(mcpSchema.classesTaskName)
+        // Kotlin-only source set: its java classes dir is never created
+        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
+        // missing runtime-classpath directory, so publish only the
+        // kotlin classes dir.
+        mcpSchema.output.classesDirs
+            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
+            .forEach { classesDir ->
+                artifact(classesDir) {
+                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+                    builtBy(mcpSchema.classesTaskName)
+                }
             }
-        }
     }
 }
 
