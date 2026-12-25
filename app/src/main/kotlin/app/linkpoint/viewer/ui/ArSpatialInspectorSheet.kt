@@ -96,6 +96,7 @@ import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorRenderer
 import app.linkpoint.viewer.world.ArSpatialInspectorState
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialInspectorViewportRenderer
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.ArSpatialScalePreset
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -147,12 +148,13 @@ internal fun ArSpatialInspectorSheet(
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
     enableNativeRenderer: Boolean = true,
+    rendererFactory: ((Context, DeviceTier) -> ArSpatialInspectorViewportRenderer?)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var state by remember(subject) {
-        mutableStateOf(ArSpatialInspectorReducer.initial(subject))
+        mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
     var cameraPermissionGranted by remember(context, initialPermissionGranted) {
@@ -230,16 +232,18 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    val activeRenderer = remember(
+    val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        deviceTier,
         memoryBudgetProfile,
         assetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
+        rendererFactory,
     ) {
-        if (preFlight == null || !preFlight.isFilamentSupported) {
+        if (rendererFactory != null) {
+            rendererFactory(context, deviceTier)
+        } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
             runCatching {
@@ -264,6 +268,10 @@ internal fun ArSpatialInspectorSheet(
                 )
             }.getOrNull()
         }
+    }
+
+    LaunchedEffect(activeRenderer, deviceTier) {
+        activeRenderer?.applyDeviceTier(deviceTier)
     }
 
     DisposableEffect(activeRenderer) {
@@ -403,7 +411,7 @@ internal fun ArSpatialInspectorSheet(
 internal fun ArSpatialInspectorContent(
     subject: ArSpatialInspectorSubject,
     state: ArSpatialInspectorState,
-    renderer: ArSpatialInspectorRenderer?,
+    renderer: ArSpatialInspectorViewportRenderer?,
     onDismiss: () -> Unit,
     onSelectScalePreset: (ArSpatialScalePreset) -> Unit,
     onPinchScale: (Float) -> Unit,
