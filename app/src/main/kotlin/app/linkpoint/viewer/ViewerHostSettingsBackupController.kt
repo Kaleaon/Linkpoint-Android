@@ -138,6 +138,7 @@ internal class ViewerHostSettingsBackupController(
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
         host.alwaysShowFriends.value = prefs.alwaysShowFriends
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides

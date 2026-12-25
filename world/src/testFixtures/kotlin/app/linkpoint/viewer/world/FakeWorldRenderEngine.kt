@@ -53,6 +53,7 @@ open class FakeWorldRenderEngine(
     override var drawDistanceMeters: Float = 128f
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
+    override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false

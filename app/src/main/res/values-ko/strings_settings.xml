@@ -1279,6 +1279,10 @@
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">하늘, 반사, IBL 조명이 지역의 EEP 주간 주기를 따릅니다</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">꺼짐 — 단색 하늘과 기본 주변광 사용</string>
+    <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
+    <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
+    <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">활성 — 배터리 절약 또는 발열 제한 시 자동으로 축소됩니다.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">로딩 완료 시 발끝부터 부드럽게 나타나는 발광 3D 외곽선</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">프레넬 리빌</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">아바타 부위와 부착물이 도착하는 즉시 그대로 표시합니다</string>
@@ -1851,6 +1855,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">재고가 아직로드되지 않았습니다. Textures 폴더를 열고 아래 텍스처 UUID를 붙여넣으십시오.</string>
     <string name="settings_outfits_appearance_no_modify_hint">수정 불가 아이템 — 사본으로 저장을 사용하세요</string>
     <string name="settings_outfits_appearance_outfits">의상</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">복부 탄성</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">가슴 탄성</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">가슴 모임 및 흔들림</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">엉덩이 탄성 및 흔들림</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s 접기</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s 펼치기</string>
+    <string name="settings_outfits_appearance_physics_reset_status">물리 슬라이더를 기본값으로 재설정했습니다</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">물리 슬라이더를 기본값으로 재설정했습니다</string>
+    <string name="settings_outfits_appearance_physics_search_empty">“%1$s”와 일치하는 물리 슬라이더가 없습니다.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">%1$d개 물리 슬라이더 검색…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">슬라이더 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">기타 제품</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$s를 선택하십시오</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (모형 없음)</string>

@@ -1369,6 +1369,10 @@
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Небо, отражения и освещение IBL следуют суточному циклу EEP региона</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Выкл. — плоское небо и классическое фоновое освещение</string>
+    <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
+    <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Активно — автоматически снижается при энергосбережении или перегреве.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Светящийся 3D-контур с плавным проявлением снизу вверх после загрузки</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Проявление Френеля</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Показывать части аватара и вложения сразу по мере загрузки</string>
@@ -2001,6 +2005,27 @@
     <string name="settings_outfits_appearance_no_inventory_textures">В инвентаре пока не загружены текстуры. Откройте папку «Текстуры» или вставьте UUID ниже.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Неизменяемый предмет — используйте «Сохранить как копию»</string>
     <string name="settings_outfits_appearance_outfits">Наряды</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Упругость живота</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Упругость груди</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Ложбинка и покачивание груди</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Упругость и покачивание ягодиц</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Свернуть %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Развернуть %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Ползунки физики сброшены по умолчанию</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Ползунки физики сброшены по умолчанию</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Нет ползунков физики по запросу «%1$s».</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Поиск среди %1$d ползунка физики…</item>
+        <item quantity="few">Поиск среди %1$d ползунков физики…</item>
+        <item quantity="many">Поиск среди %1$d ползунков физики…</item>
+        <item quantity="other">Поиск среди %1$d ползунков физики…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d ползунок</item>
+        <item quantity="few">%1$d ползунка</item>
+        <item quantity="many">%1$d ползунков</item>
+        <item quantity="other">%1$d ползунков</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Выбрать</string>
     <string name="settings_outfits_appearance_pick_texture_title">Выбрать %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (только чтение)</string>

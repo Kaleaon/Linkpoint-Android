@@ -162,6 +162,7 @@ internal fun WorldInlineSubViewOverlayHost(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -187,6 +188,7 @@ internal fun WorldInlineSubViewOverlayHost(
         vramBudgetMb,
         maxTextureDimension,
         maxAvatarComplexity,
+        avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
@@ -210,6 +212,7 @@ internal fun WorldInlineSubViewOverlayHost(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxAvatarComplexity,
+            avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,

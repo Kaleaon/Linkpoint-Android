@@ -3095,6 +3095,9 @@ class ViewerHost(
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
 
+    /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
+    val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
+
     /** Always render friends in full detail even above the global ARC ceiling (default false). */
     val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
 
@@ -12260,6 +12263,11 @@ class ViewerHost(
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
     }
 
+    fun setAvatarPhysicsDetail(detail: Float) {
+        prefs.avatarPhysicsDetail = detail
+        avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
+    }
+
     fun setAlwaysShowFriends(enabled: Boolean) {
         prefs.alwaysShowFriends = enabled
         alwaysShowFriends.value = prefs.alwaysShowFriends
@@ -14754,6 +14762,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
         }
+        if (!prefs.hasPersistedKey("avatar_physics_detail")) {
+            avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
+        }
         if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
             shadowResolutionScale.value = prefs.shadowResolutionScale
         }
@@ -14916,6 +14927,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
@@ -14942,6 +14954,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)

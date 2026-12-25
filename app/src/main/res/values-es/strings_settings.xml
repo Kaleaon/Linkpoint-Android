@@ -1339,6 +1339,10 @@
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">El cielo, los reflejos y la iluminación IBL siguen el ciclo diario EEP de la región</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Desactivado — cielo plano e iluminación ambiental clásica</string>
+    <string name="settings_graphics_avatar_physics_label">Física del avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulación en tiempo real de rebote y balanceo para prendas de física del avatar (pecho, abdomen, glúteos).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Desactivado (0%) — volúmenes de colisión estáticos.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Activo — se reduce automáticamente con ahorro de batería o límites térmicos.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D brillante con barrido suave de abajo hacia arriba al completarse la carga</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Revelado Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Mostrar las partes y accesorios del avatar directamente al recibirse</string>
@@ -1951,6 +1955,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Aún no hay texturas cargadas en inventario. Abre la carpeta Textures o pega una textura UUID a continuación.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modificar el artículo — use Guardar como Copiar</string>
     <string name="settings_outfits_appearance_outfits">Atuendos</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rebote de abdomen</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Rebote de pecho</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Escote y balanceo de pecho</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Rebote y balanceo de glúteos</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Contraer %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expandir %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Controles de física restablecidos a predeterminados</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Controles de física restablecidos a predeterminados</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Ningún control de física coincide con “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Buscar %1$d control de física…</item>
+        <item quantity="many">Buscar %1$d controles de física…</item>
+        <item quantity="other">Buscar %1$d controles de física…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d control</item>
+        <item quantity="many">%1$d controles</item>
+        <item quantity="other">%1$d controles</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Elija</string>
     <string name="settings_outfits_appearance_pick_texture_title">Elija %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modificar)</string>

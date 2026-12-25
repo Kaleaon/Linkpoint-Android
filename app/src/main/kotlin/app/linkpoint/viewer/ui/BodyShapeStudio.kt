@@ -1263,5 +1263,9 @@ internal fun shapeCategoryLabel(category: String): String = when (category) {
     "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
     "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
     "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
+    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
+    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
+    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
     else -> category
 }

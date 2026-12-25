@@ -1429,6 +1429,10 @@
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">السماء والانعكاسات وإضاءة IBL تتبع دورة اليوم EEP للمنطقة</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">إيقاف — سماء مسطحة وإضاءة محيطية تقليدية</string>
+    <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
+    <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">نشط — يتم تقليله تلقائياً في وضع توفير البطارية أو الحدود الحرارية.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">مخطط حافة ثلاثي الأبعاد متوهج مع كشف تدريجي سلس من الأسفل للأعلى عند اكتمال التحميل</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">كشف فرينل</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">عرض أجزاء الأفاتار والملحقات مباشرة فور وصولها</string>
@@ -2101,6 +2105,31 @@
     <string name="settings_outfits_appearance_no_inventory_textures">لا يوجد نسيج محملة في المخزون بعد افتح ملفك أو المعجنات</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">ارتداد الصدر</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">تمايل وتقارب الصدر</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">ارتداد وتمايل الأرداف</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">طي %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">توسيع %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">تمت إعادة تعيين أشرطة الفيزياء إلى الافتراضي</string>
+    <string name="settings_outfits_appearance_physics_search_empty">لا توجد أشرطة فيزياء تطابق \"%1$s\".</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="zero">البحث في %1$d شريط تمرير للفيزياء…</item>
+        <item quantity="one">البحث في شريط تمرير واحد للفيزياء (%1$d)…</item>
+        <item quantity="two">البحث في شريطي تمرير للفيزياء (%1$d)…</item>
+        <item quantity="few">البحث في %1$d أشرطة تمرير للفيزياء…</item>
+        <item quantity="many">البحث في %1$d شريط تمرير للفيزياء…</item>
+        <item quantity="other">البحث في %1$d شريط تمرير للفيزياء…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="zero">%1$d شريط تمرير</item>
+        <item quantity="one">شريط تمرير واحد (%1$d)</item>
+        <item quantity="two">شريطا تمرير (%1$d)</item>
+        <item quantity="few">%1$d أشرطة تمرير</item>
+        <item quantity="many">%1$d شريط تمرير</item>
+        <item quantity="other">%1$d شريط تمرير</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">اختر</string>
     <string name="settings_outfits_appearance_pick_texture_title">لتقط %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (لا تعديل)</string>

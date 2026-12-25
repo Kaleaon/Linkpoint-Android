@@ -1309,6 +1309,10 @@
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Himmel, Reflexionen und IBL-Beleuchtung folgen dem EEP-Tageszyklus der Region</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Aus — flacher Himmel und klassisches Umgebungslicht</string>
+    <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
+    <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Aktiv — wird im Energiesparmodus oder bei thermischen Grenzen automatisch reduziert.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Leuchtende 3D-Randkontur mit sanfter Enthüllungsanimation von unten nach oben nach dem Laden</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel-Enthüllung</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Avatarteile und Anhänge direkt beim Eintreffen anzeigen</string>
@@ -1901,6 +1905,23 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Noch keine Texturen im Inventar geladen. Öffnen Sie den Texturen-Ordner oder fügen Sie eine Textur UUID unten ein.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Nicht veränderbares Objekt — „Als Kopie speichern“ verwenden</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Bauch-Wippen</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Brust-Wippen</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Dekolleté &amp; Brust-Schwingen</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Gesäß-Wippen &amp; Schwingen</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s einklappen</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s ausklappen</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Physik-Regler auf Standardwerte zurückgesetzt</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Physik-Regler auf Standardwerte zurückgesetzt</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Keine Physik-Regler entsprechen „%1$s“.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">%1$d Physik-Regler durchsuchen…</item>
+        <item quantity="other">%1$d Physik-Regler durchsuchen…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d Regler</item>
+        <item quantity="other">%1$d Regler</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Pickel</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$s auswählen</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (keine Änderung)</string>

@@ -512,6 +512,12 @@ class GlesWorldRenderer(
             }
         }
 
+    override var avatarPhysicsDetail: Float
+        get() = avatarTracker.avatarPhysicsDetail
+        set(value) {
+            avatarTracker.avatarPhysicsDetail = value
+        }
+
     @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
             if (field != value) {
@@ -3013,6 +3019,7 @@ class GlesWorldRenderer(
                 gpuSkinningEnabled = gpuSkinningEnabled,
                 vramBudgetMb = lastResolvedBudget.vramBudgetMb,
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
