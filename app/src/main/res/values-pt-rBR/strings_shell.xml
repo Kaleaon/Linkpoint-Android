@@ -227,6 +227,36 @@
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
+    <string name="event_ready_kit_accordion_title">Kit pronto (Opcional)</string>
+    <string name="event_ready_kit_clear_none">Nenhum</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s amigo</item>
+        <item quantity="many">%1$s amigos</item>
+        <item quantity="other">%1$s amigos</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">Nenhum amigo disponível</string>
+    <string name="event_ready_kit_friends_label">Amigos para convidar</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selecionados</string>
+    <string name="event_ready_kit_friends_picker_title">Selecionar amigos para convidar</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s amigo selecionado</item>
+        <item quantity="many">%1$s amigos selecionados</item>
+        <item quantity="other">%1$s amigos selecionados</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Venha comigo neste evento</string>
+    <string name="event_ready_kit_invite_message_with_title">Venha comigo em %1$s</string>
+    <string name="event_ready_kit_look_empty">Nenhuma predefinição de visual salva</string>
+    <string name="event_ready_kit_look_label">Predefinição de visual</string>
+    <string name="event_ready_kit_look_picker_title">Selecionar predefinição de visual</string>
+    <string name="event_ready_kit_missing_look_notice">A predefinição de visual \"%1$s\" não está mais salva; continuando o kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">O traje \"%1$s\" está indisponível; continuando o kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Enviar MI com SLURL para amigos offline</string>
+    <string name="event_ready_kit_outfit_empty">Nenhum traje salvo disponível</string>
+    <string name="event_ready_kit_outfit_label">Traje</string>
+    <string name="event_ready_kit_outfit_picker_title">Selecionar traje</string>
+    <string name="event_ready_kit_picker_done">Concluído</string>
+    <string name="event_reminder_action_edit_kit">Editar kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Iniciar kit pronto</string>
     <string name="event_reminder_action_snooze_10_min">Adiar 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleportar agora</string>
     <string name="event_reminder_cancel_action">Cancelar lembrete</string>
@@ -251,6 +281,7 @@
     <string name="event_reminder_notification_body">Começa às %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">As notificações estão desativadas nas configurações do Android. Lembrete salvo, mas os alertas só aparecerão quando forem permitidos.</string>
     <string name="event_reminder_picker_title">Agendar lembrete de teleporte</string>
+    <string name="event_reminder_save_action">Salvar lembrete</string>
     <string name="event_reminder_scheduled_approximate_feedback">Lembrete de teletransporte salvo com horário aproximado. Permita Alarmes e lembretes nas configurações do Android para alertas exatos.</string>
     <string name="event_reminder_scheduled_feedback">Lembrete de teleporte agendado.</string>
     <string name="event_reminder_starts_at">Início: %1$s</string>
