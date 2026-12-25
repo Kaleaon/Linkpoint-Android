@@ -1131,6 +1131,57 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
             }
 
+            if (showPaginationBar) {
+                item(key = "grid_search_pagination_bar") {
+                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("grid_search_pagination_bar"),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = prevStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_prev_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_previous_page))
+                        }
+                        Text(
+                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_page_label"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = nextStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.hasMore,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_next_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_next_page))
+                        }
+                    }
+                }
+            }
+
             when (tab) {
                 GridSearchTab.PLACES -> {
                     val placesState = resolveGridSearchLoadState(searchState, GridSearchTab.PLACES, searchState.places)
@@ -1593,56 +1644,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
             }
 
-            if (showPaginationBar) {
-                item(key = "grid_search_pagination_bar") {
-                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .testTag("grid_search_pagination_bar"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = prevStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_prev_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_previous_page))
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_page_label"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = nextStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.hasMore,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_next_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_next_page))
-                        }
-                    }
-                }
-            }
         }
     }
 }
