@@ -2010,7 +2010,7 @@
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_active_resident_label">المقيم النشط: %1$s</string>
     <string name="offline_grid_asset_add_btn">إضافة</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر خدمة رفع المخزون.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (&#x2066;L$0&#x2069;).</string>
     <string name="offline_grid_asset_fee_confirm_title">تأكيد الرفع إلى Second Life</string>
     <string name="offline_grid_asset_quoting">جارٍ طلب عرض رسوم الرفع في Second Life…</string>
@@ -2025,7 +2025,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية الرفع NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>

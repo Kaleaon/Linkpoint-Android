@@ -1800,7 +1800,7 @@
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
     <string name="offline_grid_active_resident_label">Residente ativo: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADICIONAR</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d pelo serviço de envio de inventário.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Enviar %1$s (%2$s) para o Second Life é gratuito nesta grade (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmar envio para o Second Life</string>
     <string name="offline_grid_asset_quoting">Solicitando cotação da taxa de envio do Second Life…</string>
@@ -1815,7 +1815,7 @@
     <string name="offline_grid_asset_type_sound">Som</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">ENVIAR AO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio de inventário.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepare recursos locais e envie para uma sessão ativa do Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Central de recursos locais e envio ao SL</string>
     <string name="offline_grid_asset_upload_failed">Falha ao enviar recurso: %1$s</string>

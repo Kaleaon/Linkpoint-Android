@@ -2,11 +2,14 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.viewer.world.gles.GlesDeviceTierSwitchResult
+import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesEglStatus
+import app.linkpoint.viewer.world.gles.GlesPbrColorSpace
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
@@ -107,6 +110,20 @@ class GlesConstrainedShaderProfileTest {
             assertFalse("$label must not loop up to 24 point lights", fs.contains("for (int i = 0; i < 24; i++)"))
             assertTrue("$label must retain base PBR evaluation", fs.contains("evalPbrLightF0("))
             assertTrue("$label must retain base sky IBL", fs.contains("uIblEnvMap"))
+
+            // Non-PBR branch evaluates L2 SH irradiance without adding any extra texture fetches.
+            val nonPbrBranch = fs.substringAfter("gFogInscatterAlpha = 1.0;")
+            assertTrue("$label non-PBR branch must gate SH on uIblParams.x > 0.5", nonPbrBranch.contains("(uIblParams.x > 0.5)"))
+            assertTrue(
+                "$label non-PBR branch must evaluate evalShIrradiance(n)",
+                nonPbrBranch.contains("evalShIrradiance(n) * (uIblParams.z * uIblAmbiance)"),
+            )
+            assertTrue(
+                "$label non-PBR branch must retain hemisphere fallback",
+                nonPbrBranch.contains("uAmbientColor * mix(0.74, 1.14, hemi)"),
+            )
+            assertFalse("$label non-PBR branch must not sample uIblEnvMap", nonPbrBranch.contains("uIblEnvMap"))
+            assertFalse("$label non-PBR branch must not sample uBrdfLut", nonPbrBranch.contains("uBrdfLut"))
         }
 
         // Preserve 255-bone GPU skinning on CONSTRAINED ES 3.0 rigged meshes.
@@ -247,7 +264,7 @@ class GlesConstrainedShaderProfileTest {
         assertNull(lib.peek(GlesShaderProgramId.PRIM_LIT))
         assertNull(lib.peekInstanced(GlesShaderProgramId.PRIM_LIT))
 
-        // Recompiling under CONSTRAINED records gles20 for TERRAIN and gles30_low for lit/unlit/particle shaders.
+        // Recompiling under CONSTRAINED records gles20 for TERRAIN and gles30_low for ES 3.0 shaders in MaterialCompileRecord.
         lib.beginFrame(10)
         lib.compileCore()
         assertNotNull(lib[GlesShaderProgramId.RIGGED_MESH])
@@ -271,7 +288,7 @@ class GlesConstrainedShaderProfileTest {
         // Upgrade back to HIGH_END restores STANDARD profile and re-enables ES 3.0 terrain shader.
         assertTrue(lib.updateShaderProfile(DeviceTier.HIGH_END))
         assertEquals(GlesShaderProfile.STANDARD, lib.shaderProfile)
-        assertTrue(lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertTrue("Upgrading hardware GPU back to HIGH_END restores ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
         assertNull("Upgrade must evict cached gles20 TERRAIN program", lib.peek(GlesShaderProgramId.TERRAIN))
         lib.beginFrame(10)
         assertEquals("gles30", lib[GlesShaderProgramId.TERRAIN]!!.glslVersionLabel)
@@ -387,6 +404,25 @@ class GlesConstrainedShaderProfileTest {
         )
         assertEquals(GlesDeviceTierSwitchResult.DEFERRED, surfaceErrorResult)
         assertEquals(listOf("makeCurrent", "requeue:HIGH_END"), events)
+    }
+
+    @Test
+    fun `software renderer preserves useEs3TerrainShader false when upgrading from CONSTRAINED to STANDARD`() {
+        val swLib = GlesShaderLibrary(
+            preferEs3 = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            allowTerrainPbrArrays = false,
+        )
+        assertFalse(swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
+
+        assertTrue(swLib.updateShaderProfile(DeviceTier.STANDARD))
+        assertEquals(GlesShaderProfile.STANDARD, swLib.shaderProfile)
+        assertFalse(
+            "Software renderer must preserve useEs3TerrainShader = false after upgrading to STANDARD",
+            swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN),
+        )
+        assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
     }
 
     @Test
@@ -532,5 +568,129 @@ class GlesConstrainedShaderProfileTest {
         )
         assertTrue("uClearCoatParamsLoc == -1 must skip upload", uploadedCoat.isEmpty())
         assertTrue("uSheenParamsLoc == -1 must skip upload", uploadedSheen.isEmpty())
+    }
+
+    @Test
+    fun `GlesProgram isEs3Shader tracks ES 3_0 standard and constrained dialects and rejects ES 2_0 and fallback`() {
+        assertTrue(GlesShaderCatalog.isEs3VersionLabel("gles30"))
+        assertTrue(GlesShaderCatalog.isEs3VersionLabel("gles30_low"))
+        assertFalse(GlesShaderCatalog.isEs3VersionLabel("gles20"))
+        assertFalse(GlesShaderCatalog.isEs3VersionLabel("gles20_fallback"))
+        assertFalse(GlesShaderCatalog.isEs3VersionLabel("gles300"))
+
+        val standardProg = GlesProgram(GlesShaderProgramId.PRIM_LIT, 1, "gles30", GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        val constrainedProg = GlesProgram(GlesShaderProgramId.PRIM_LIT, 2, "gles30_low", GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        val constrainedInstancedProg =
+            GlesProgram(
+                id = GlesShaderProgramId.PRIM_LIT,
+                handle = 3,
+                glslVersionLabel = "gles30_low",
+                maxBones = 0,
+                usesFrameUbo = true,
+                usesInstanceUbo = true,
+            )
+        val es2Prog = GlesProgram(GlesShaderProgramId.PRIM_LIT, 4, "gles20", GlesShaderCatalog.MAX_GPU_BONES_ES2)
+        val fallbackProg = GlesProgram(GlesShaderProgramId.PRIM_LIT, 5, "gles20_fallback", GlesShaderCatalog.MAX_GPU_BONES_ES2)
+
+        assertTrue("gles30 must report isEs3Shader = true", standardProg.isEs3Shader)
+        assertTrue("gles30_low must report isEs3Shader = true", constrainedProg.isEs3Shader)
+        assertTrue("gles30_low instanced must report isEs3Shader = true", constrainedInstancedProg.isEs3Shader)
+        assertFalse("gles20 must report isEs3Shader = false", es2Prog.isEs3Shader)
+        assertFalse("gles20_fallback must report isEs3Shader = false", fallbackProg.isEs3Shader)
+    }
+
+    @Test
+    fun `GlesPbrColorSpace preserves linear uniforms for gles30_low single and instanced programs and sRGB-encodes gles20 and fallback`() {
+        val pbrItem =
+            GlesDrawItem(
+                localId = 1L,
+                mesh = "prim_pbr",
+                modelMatrix = FloatArray(16),
+                textureGlId = 0,
+                colorR = 0.5f,
+                colorG = 0.2f,
+                colorB = 0.05f,
+                colorA = 0.75f,
+                isPbr = true,
+                emissiveR = 0.3f,
+                emissiveG = 0.0f,
+                emissiveB = 0.6f,
+            )
+        val legacySpecItem =
+            GlesDrawItem(
+                localId = 2L,
+                mesh = "prim_legacy_spec",
+                modelMatrix = FloatArray(16),
+                textureGlId = 0,
+                colorR = 0.4f,
+                colorG = 0.25f,
+                colorB = 0.1f,
+                colorA = 0.9f,
+                isPbr = false,
+                legacySpecularMode = true,
+            )
+
+        val constrainedSingle = GlesProgram(GlesShaderProgramId.PRIM_LIT, 10, "gles30_low", GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        val constrainedInstanced =
+            GlesProgram(
+                id = GlesShaderProgramId.PRIM_LIT,
+                handle = 11,
+                glslVersionLabel = "gles30_low",
+                maxBones = 0,
+                usesFrameUbo = true,
+                usesInstanceUbo = true,
+            )
+        val es2Prog = GlesProgram(GlesShaderProgramId.PRIM_LIT, 12, "gles20", GlesShaderCatalog.MAX_GPU_BONES_ES2)
+        val fallbackProg = GlesProgram(GlesShaderProgramId.PRIM_LIT, 13, "gles20_fallback", GlesShaderCatalog.MAX_GPU_BONES_ES2)
+
+        val colorBuf = FloatArray(4)
+        val emissiveBuf = FloatArray(3)
+
+        // Constrained ES 3.0 single and instanced draws preserve linear PBR, legacy specular, and emissive RGB.
+        val isEs3Context = true
+        for (prog in listOf(constrainedSingle, constrainedInstanced)) {
+            val itemUsesEs3Shader = isEs3Context && prog.isEs3Shader
+            assertTrue("${prog.glslVersionLabel} must evaluate itemUsesEs3Shader = true", itemUsesEs3Shader)
+
+            GlesPbrColorSpace.resolveColorUniform(pbrItem, itemUsesEs3Shader, colorBuf)
+            assertEquals(0.5f, colorBuf[0], 1e-6f)
+            assertEquals(0.2f, colorBuf[1], 1e-6f)
+            assertEquals(0.05f, colorBuf[2], 1e-6f)
+            assertEquals(0.75f, colorBuf[3], 1e-6f)
+
+            GlesPbrColorSpace.resolveColorUniform(legacySpecItem, itemUsesEs3Shader, colorBuf)
+            assertEquals(0.4f, colorBuf[0], 1e-6f)
+            assertEquals(0.25f, colorBuf[1], 1e-6f)
+            assertEquals(0.1f, colorBuf[2], 1e-6f)
+            assertEquals(0.9f, colorBuf[3], 1e-6f)
+
+            GlesPbrColorSpace.resolveEmissiveUniform(pbrItem, itemUsesEs3Shader, emissiveBuf)
+            assertEquals(0.3f, emissiveBuf[0], 1e-6f)
+            assertEquals(0.0f, emissiveBuf[1], 1e-6f)
+            assertEquals(0.6f, emissiveBuf[2], 1e-6f)
+        }
+
+        // ES 2.0 and ES 2.0 fallback (even on an ES 3.0 context) CPU sRGB-encode linear PBR, legacy specular, and emissive RGB.
+        for ((isEs3Context, prog) in listOf(false to es2Prog, true to fallbackProg)) {
+            val itemUsesEs3Shader = isEs3Context && prog.isEs3Shader
+            assertFalse("${prog.glslVersionLabel} must evaluate itemUsesEs3Shader = false", itemUsesEs3Shader)
+
+            GlesPbrColorSpace.resolveColorUniform(pbrItem, itemUsesEs3Shader, colorBuf)
+            assertEquals(DynamicSH.linearToSrgb(0.5).toFloat(), colorBuf[0], 1e-6f)
+            assertEquals(DynamicSH.linearToSrgb(0.2).toFloat(), colorBuf[1], 1e-6f)
+            assertEquals(DynamicSH.linearToSrgb(0.05).toFloat(), colorBuf[2], 1e-6f)
+            assertEquals(0.75f, colorBuf[3], 1e-6f)
+
+            GlesPbrColorSpace.resolveColorUniform(legacySpecItem, itemUsesEs3Shader, colorBuf)
+            assertEquals(DynamicSH.linearToSrgb(0.4).toFloat(), colorBuf[0], 1e-6f)
+            assertEquals(DynamicSH.linearToSrgb(0.25).toFloat(), colorBuf[1], 1e-6f)
+            assertEquals(DynamicSH.linearToSrgb(0.1).toFloat(), colorBuf[2], 1e-6f)
+            assertEquals(0.9f, colorBuf[3], 1e-6f)
+
+            GlesPbrColorSpace.resolveEmissiveUniform(pbrItem, itemUsesEs3Shader, emissiveBuf)
+            assertEquals(DynamicSH.linearToSrgb(0.3).toFloat(), emissiveBuf[0], 1e-6f)
+            assertEquals(0.0f, emissiveBuf[1], 1e-6f)
+            assertEquals(DynamicSH.linearToSrgb(0.6).toFloat(), emissiveBuf[2], 1e-6f)
+        }
     }
 }

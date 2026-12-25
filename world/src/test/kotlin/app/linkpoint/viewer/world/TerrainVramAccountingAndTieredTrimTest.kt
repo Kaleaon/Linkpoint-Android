@@ -516,13 +516,13 @@ class TerrainVramAccountingAndTieredTrimTest {
                 peekMaterial = { materials[it] },
                 pbrEnabled = true,
             )
-            // STANDARD tier allocates 512x512 arrays = 22,369,600 bytes.
-            assertEquals(22_369_600L, env.estimatedGpuTextureBytes)
+            // Re-uploads all 4 arrays at the 256x256 cap after cooldown clears.
+            assertEquals(fullFourArraysBytes, env.estimatedGpuTextureBytes)
 
             // 4. AGGRESSIVE trim releases all 4 arrays and waterTerrainHeightTex, dropping bytes to 0.
             val waterHeightTexId2 = 778
             env.seedWaterTerrainHeightTextureForTest(waterHeightTexId2)
-            assertEquals(22_369_600L + waterHeightBytes, env.estimatedGpuTextureBytes)
+            assertEquals(fullFourArraysBytes + waterHeightBytes, env.estimatedGpuTextureBytes)
             env.trimTerrainMemory(MemoryTrimTier.AGGRESSIVE)
             assertEquals(0L, env.estimatedGpuTextureBytes)
             assertNull(env.terrainPbrUploader.detailArrayTex)
@@ -694,7 +694,11 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(filamentRenderer, "destroyed", false)
         setField(filamentRenderer, "gpuTextures", gpuTextures)
         setField(filamentRenderer, "splitSpecularGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
-        setField(filamentRenderer, "splitTransmissionThicknessGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
+        setField(
+            filamentRenderer,
+            "splitTransmissionThicknessGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
         setField(filamentRenderer, "terrain", terrain)
         setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })

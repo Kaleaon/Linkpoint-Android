@@ -1390,4 +1390,138 @@ class GlesTerrainPbrArraysAndPruningTest {
             es2Harness.close()
         }
     }
+
+    @Test
+    fun es3DowngradeToConstrainedTearsDownPbrArraysAndSwitchesToEs2DetailPath() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+            assertTrue(env.useTerrainPbrArrays)
+
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, solidRgba(8, 90, 140, 70))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertEquals(1, glOps.created.size)
+            val detailArrayHandle = glOps.created[0].first
+            assertTrue(env.hasAllocatedTerrainPbrArrays)
+            val activeEs3 = HashSet<UUID>()
+            env.collectActiveTextures(activeEs3)
+            assertEquals(setOf(texId), activeEs3)
+
+            // Downgrade STANDARD -> CONSTRAINED tears down PBR arrays and disables useTerrainPbrArrays.
+            env.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertFalse("CONSTRAINED tier must disable useTerrainPbrArrays", env.useTerrainPbrArrays)
+            assertTrue("Downgrade must delete resident PBR array texture", glOps.deleted.contains(detailArrayHandle))
+            assertFalse("Downgrade with current GL context must release all PBR arrays", env.hasAllocatedTerrainPbrArrays)
+            val activeAfterDowngrade = HashSet<UUID>()
+            env.collectActiveTextures(activeAfterDowngrade)
+            assertTrue("Active textures must be cleared on tier downgrade", activeAfterDowngrade.isEmpty())
+
+            // Next updateTerrain uses ES 2.0 single-albedo path without creating new 2D array textures.
+            val createdBeforeEs2 = glOps.created.size
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L)
+            assertEquals("CONSTRAINED terrain must not allocate GL_TEXTURE_2D_ARRAY handles", createdBeforeEs2, glOps.created.size)
+            val activeEs2 = HashSet<UUID>()
+            env.collectActiveTextures(activeEs2)
+            assertEquals("ES 2.0 detail slot must bind and track detail texture", setOf(texId), activeEs2)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun es3DowngradeWithoutCurrentGlContextDefersArrayDeleteUntilDestroyOrContextLost() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+            )
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, solidRgba(8, 110, 150, 90))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertEquals(1, glOps.created.size)
+            val handle = glOps.created[0].first
+
+            // Downgrade without a current EGL context must NOT call glDeleteTextures yet.
+            env.updateDeviceTier(DeviceTier.CONSTRAINED, hasCurrentGlContext = false)
+            assertFalse(env.useTerrainPbrArrays)
+            assertTrue("No GL deletes may run without a current EGL context", glOps.deleted.isEmpty())
+            assertTrue("Deferred PBR array handle must still report allocated", env.hasAllocatedTerrainPbrArrays)
+
+            // destroy() must still clean up the non-zero array handle even though useTerrainPbrArrays is false.
+            env.destroy()
+            assertEquals(listOf(handle), glOps.deleted)
+            assertFalse(env.hasAllocatedTerrainPbrArrays)
+        } finally {
+            harness.close()
+        }
+
+        // Verify handleContextLost() detaches leftover handles without GL deletes even when useTerrainPbrArrays is false.
+        val lostHarness = createCacheHarness(isEs3 = true)
+        val lostGlOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = lostHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = lostGlOps,
+            )
+            val texId = UUID.randomUUID()
+            lostHarness.pool.putTexture(texId, solidRgba(8, 110, 150, 90))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+
+            env.updateDeviceTier(DeviceTier.CONSTRAINED, hasCurrentGlContext = false)
+            assertTrue(env.hasAllocatedTerrainPbrArrays)
+            env.handleContextLost()
+            assertTrue("handleContextLost must never issue glDeleteTextures", lostGlOps.deleted.isEmpty())
+            assertFalse("handleContextLost must detach leftover array handles even when useTerrainPbrArrays is false", env.hasAllocatedTerrainPbrArrays)
+        } finally {
+            lostHarness.close()
+        }
+    }
+
+    @Test
+    fun softwareRendererPreservesDisabledTerrainPbrArraysWhenUpgradingFromConstrainedToStandard() {
+        val harness = createCacheHarness(isEs3 = true)
+        val glOps = FakeTerrainArrayGlOps()
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = glOps,
+                allowTerrainPbrArrays = false,
+            )
+            assertFalse(env.useTerrainPbrArrays)
+
+            env.updateDeviceTier(DeviceTier.STANDARD)
+            assertFalse("Software renderer must keep useTerrainPbrArrays = false on STANDARD", env.useTerrainPbrArrays)
+
+            env.updateDeviceTier(DeviceTier.HIGH_END)
+            assertFalse("Software renderer must keep useTerrainPbrArrays = false on HIGH_END", env.useTerrainPbrArrays)
+
+            val texId = UUID.randomUUID()
+            harness.pool.putTexture(texId, solidRgba(8, 100, 120, 140))
+            val region = terrainInfo(detailTextureIds = listOf(texId, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertTrue("Software renderer must never allocate terrain PBR 2D arrays", glOps.created.isEmpty())
+        } finally {
+            harness.close()
+        }
+    }
 }
