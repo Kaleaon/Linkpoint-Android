@@ -2041,6 +2041,16 @@
     <string name="world_build_studio_features_physics_density">الكثافة (كغ/م³)</string>
     <string name="world_build_studio_features_physics_friction">الاحتكاك</string>
     <string name="world_build_studio_features_physics_gravity">مضاعف الجاذبية</string>
+    <string name="world_build_studio_features_physics_material">المادة الفيزيائية</string>
+    <string name="world_build_studio_features_physics_material_current">المادة الحالية: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">لحم</string>
+    <string name="world_build_studio_features_physics_material_glass">زجاج</string>
+    <string name="world_build_studio_features_physics_material_metal">معدن</string>
+    <string name="world_build_studio_features_physics_material_plastic">بلاستيك</string>
+    <string name="world_build_studio_features_physics_material_rubber">مطاط</string>
+    <string name="world_build_studio_features_physics_material_stone">حجر</string>
+    <string name="world_build_studio_features_physics_material_updated">تم تحديث المادة الفيزيائية</string>
+    <string name="world_build_studio_features_physics_material_wood">خشب</string>
     <string name="world_build_studio_features_physics_restitution">الارتداد</string>
     <string name="world_build_studio_features_physics_shape">نوع الشكل الفيزيائي</string>
     <string name="world_build_studio_features_physics_shape_convex">غلاف محدب</string>

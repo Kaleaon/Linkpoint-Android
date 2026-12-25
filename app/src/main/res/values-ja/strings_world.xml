@@ -1636,6 +1636,16 @@
     <string name="world_build_studio_features_physics_density">密度 (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">摩擦</string>
     <string name="world_build_studio_features_physics_gravity">重力倍率</string>
+    <string name="world_build_studio_features_physics_material">物理材質</string>
+    <string name="world_build_studio_features_physics_material_current">現在の材質: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">肉</string>
+    <string name="world_build_studio_features_physics_material_glass">ガラス</string>
+    <string name="world_build_studio_features_physics_material_metal">金属</string>
+    <string name="world_build_studio_features_physics_material_plastic">プラスチック</string>
+    <string name="world_build_studio_features_physics_material_rubber">ゴム</string>
+    <string name="world_build_studio_features_physics_material_stone">石</string>
+    <string name="world_build_studio_features_physics_material_updated">物理材質を更新しました</string>
+    <string name="world_build_studio_features_physics_material_wood">木</string>
     <string name="world_build_studio_features_physics_restitution">反発係数</string>
     <string name="world_build_studio_features_physics_shape">物理形状タイプ</string>
     <string name="world_build_studio_features_physics_shape_convex">凸包</string>

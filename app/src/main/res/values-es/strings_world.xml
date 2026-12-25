@@ -1798,6 +1798,16 @@
     <string name="world_build_studio_features_physics_density">Densidad (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Fricción</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicador de gravedad</string>
+    <string name="world_build_studio_features_physics_material">Material físico</string>
+    <string name="world_build_studio_features_physics_material_current">Material actual: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vidrio</string>
+    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caucho</string>
+    <string name="world_build_studio_features_physics_material_stone">Piedra</string>
+    <string name="world_build_studio_features_physics_material_updated">Material físico actualizado</string>
+    <string name="world_build_studio_features_physics_material_wood">Madera</string>
     <string name="world_build_studio_features_physics_restitution">Restitución</string>
     <string name="world_build_studio_features_physics_shape">Tipo de forma física</string>
     <string name="world_build_studio_features_physics_shape_convex">Envolvente convexa</string>
