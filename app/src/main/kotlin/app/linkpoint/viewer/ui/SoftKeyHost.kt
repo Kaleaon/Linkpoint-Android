@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -105,6 +108,39 @@ fun RegisterSoftKeys(
             registry.pushOrUpdate(buildEntry())
         }
     }
+}
+
+/**
+ * Combines [BackHandler] with [RegisterSoftKeys] so hardware right-soft-key presses on keypad
+ * devices follow the same LIFO interception lifecycle as system back presses.
+ */
+@Composable
+fun BackHandlerWithSoftKey(
+    enabled: Boolean = true,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
+    onBack: () -> Unit,
+) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    BackHandler(enabled = enabled) {
+        currentOnBack()
+    }
+    val defaultCenterSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val defaultBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            onInvoke = { currentOnBack() },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 }
 
 internal fun softKeySlotColor(

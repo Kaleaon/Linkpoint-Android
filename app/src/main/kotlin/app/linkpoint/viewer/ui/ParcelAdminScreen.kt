@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -3713,7 +3712,7 @@ private fun ParcelBoundsAvatarMarkerOverlay(
 }
 
 @Composable
-private fun ParcelDirtyBackGuard(
+internal fun ParcelDirtyBackGuard(
     hasDirtyFields: Boolean,
     saving: Boolean,
     onDiscard: () -> Unit,
@@ -3722,7 +3721,7 @@ private fun ParcelDirtyBackGuard(
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var pendingBackAfterDiscard by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = hasDirtyFields && !saving) {
+    BackHandlerWithSoftKey(enabled = hasDirtyFields && !saving) {
         showDiscardConfirm = true
     }
 

@@ -40,6 +40,8 @@ sealed class UnpackProgressState {
         val destFolderId: UUID? = null,
         val unpackedItemCount: Int = 0,
         val sourceBoxItemId: UUID? = null,
+        val movedItemCount: Int = 0,
+        val skippedItemCount: Int = 0,
     ) : UnpackProgressState()
     data class Unconfirmed(
         val itemName: String,
@@ -469,6 +471,8 @@ class BoxUnpackCoordinator(
 
             val eligibleContents = eligibility.eligibleItems
             val expectedCount = eligibleContents.size
+            val movedItemCount = eligibility.movableCount
+            val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
                 UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING), expectedCount, expectedCount),
@@ -530,28 +534,19 @@ class BoxUnpackCoordinator(
                             val worn = tryOnResult.itemCount
                             _unpackProgress.value = UnpackProgressState.Done(
                                 itemName = boxName,
-                                summary = if (worn > 0) {
-                                    UiText.StringResource(
-                                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
-                                        UiText.PluralResource(
-                                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
-                                            verification.verifiedCount,
-                                            verification.verifiedCount,
-                                        ),
-                                        boxName,
-                                        UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT), worn, worn),
-                                    )
-                                } else {
-                                    UiText.PluralResource(
-                                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED),
-                                        verification.verifiedCount,
-                                        verification.verifiedCount,
-                                        boxName,
-                                    )
-                                },
+                                summary = formatUnpackDoneSummary(
+                                    verifiedCount = verification.verifiedCount,
+                                    movedCount = movedItemCount,
+                                    skippedCount = skippedItemCount,
+                                    boxName = boxName,
+                                    boxReturned = true,
+                                    wornCount = worn,
+                                ),
                                 destFolderId = destFolderId,
                                 unpackedItemCount = verification.verifiedCount,
                                 sourceBoxItemId = item.id,
+                                movedItemCount = movedItemCount,
+                                skippedItemCount = skippedItemCount,
                             )
                         }
 
@@ -572,15 +567,19 @@ class BoxUnpackCoordinator(
                 } else {
                     _unpackProgress.value = UnpackProgressState.Done(
                         itemName = boxName,
-                        summary = UiText.PluralResource(
-                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED),
-                            verification.verifiedCount,
-                            verification.verifiedCount,
-                            boxName,
+                        summary = formatUnpackDoneSummary(
+                            verifiedCount = verification.verifiedCount,
+                            movedCount = movedItemCount,
+                            skippedCount = skippedItemCount,
+                            boxName = boxName,
+                            boxReturned = true,
+                            wornCount = 0,
                         ),
                         destFolderId = destFolderId,
                         unpackedItemCount = verification.verifiedCount,
                         sourceBoxItemId = item.id,
+                        movedItemCount = movedItemCount,
+                        skippedItemCount = skippedItemCount,
                     )
                 }
                 onUnpackSucceeded()
@@ -695,6 +694,8 @@ class BoxUnpackCoordinator(
 
         val eligibleContents = eligibility.eligibleItems
         val expectedCount = eligibleContents.size
+        val movedItemCount = eligibility.movableCount
+        val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
             UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY), expectedCount, expectedCount),
@@ -747,6 +748,10 @@ class BoxUnpackCoordinator(
             return
         }
 
+        if (movedItemCount > 0) {
+            gateway.requestTaskInventory(obj.localId)
+        }
+
         if (verification.verifiedCount < expectedCount) {
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
@@ -782,28 +787,19 @@ class BoxUnpackCoordinator(
                     val worn = wearResult.itemCount
                     _unpackProgress.value = UnpackProgressState.Done(
                         itemName = boxName,
-                        summary = if (worn > 0) {
-                            UiText.StringResource(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
-                                UiText.PluralResource(
-                                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
-                                    verification.verifiedCount,
-                                    verification.verifiedCount,
-                                ),
-                                boxName,
-                                UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT), worn, worn),
-                            )
-                        } else {
-                            UiText.PluralResource(
-                                ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER),
-                                verification.verifiedCount,
-                                verification.verifiedCount,
-                                boxName,
-                            )
-                        },
+                        summary = formatUnpackDoneSummary(
+                            verifiedCount = verification.verifiedCount,
+                            movedCount = movedItemCount,
+                            skippedCount = skippedItemCount,
+                            boxName = boxName,
+                            boxReturned = false,
+                            wornCount = worn,
+                        ),
                         destFolderId = destFolderId,
                         unpackedItemCount = verification.verifiedCount,
                         sourceBoxItemId = null,
+                        movedItemCount = movedItemCount,
+                        skippedItemCount = skippedItemCount,
                     )
                 }
 
@@ -824,15 +820,19 @@ class BoxUnpackCoordinator(
         } else {
             _unpackProgress.value = UnpackProgressState.Done(
                 itemName = boxName,
-                summary = UiText.PluralResource(
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER),
-                    verification.verifiedCount,
-                    verification.verifiedCount,
-                    boxName,
+                summary = formatUnpackDoneSummary(
+                    verifiedCount = verification.verifiedCount,
+                    movedCount = movedItemCount,
+                    skippedCount = skippedItemCount,
+                    boxName = boxName,
+                    boxReturned = false,
+                    wornCount = 0,
                 ),
                 destFolderId = destFolderId,
                 unpackedItemCount = verification.verifiedCount,
                 sourceBoxItemId = null,
+                movedItemCount = movedItemCount,
+                skippedItemCount = skippedItemCount,
             )
         }
         onUnpackSucceeded()
@@ -970,6 +970,134 @@ class BoxUnpackCoordinator(
             )
         } finally {
             deliveryWatcher.cancel()
+        }
+    }
+
+    private fun formatUnpackDoneSummary(
+        verifiedCount: Int,
+        movedCount: Int,
+        skippedCount: Int,
+        boxName: String,
+        boxReturned: Boolean,
+        wornCount: Int,
+    ): UiText {
+        val actualMoved = movedCount.coerceAtMost(verifiedCount).coerceAtLeast(0)
+        val copiedCount = (verifiedCount - actualMoved).coerceAtLeast(0)
+        val baseSummary: UiText = when {
+            actualMoved == 0 -> when {
+                wornCount > 0 -> UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
+                    UiText.PluralResource(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        verifiedCount,
+                        verifiedCount,
+                    ),
+                    boxName,
+                    UiText.PluralResource(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        wornCount,
+                        wornCount,
+                    ),
+                )
+
+                boxReturned -> UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED),
+                    verifiedCount,
+                    verifiedCount,
+                    boxName,
+                )
+
+                else -> UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER),
+                    verifiedCount,
+                    verifiedCount,
+                    boxName,
+                )
+            }
+
+            copiedCount == 0 -> when {
+                wornCount > 0 -> UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVED_AND_WEARING),
+                    UiText.PluralResource(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        actualMoved,
+                        actualMoved,
+                    ),
+                    boxName,
+                    UiText.PluralResource(
+                        ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                        wornCount,
+                        wornCount,
+                    ),
+                )
+
+                boxReturned -> UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED),
+                    actualMoved,
+                    actualMoved,
+                    boxName,
+                )
+
+                else -> UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER),
+                    actualMoved,
+                    actualMoved,
+                    boxName,
+                )
+            }
+
+            else -> {
+                val copiedPart = UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                    copiedCount,
+                    copiedCount,
+                )
+                val movedPart = UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                    actualMoved,
+                    actualMoved,
+                )
+                when {
+                    wornCount > 0 -> UiText.StringResource(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_WEARING),
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                        UiText.PluralResource(
+                            ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT),
+                            wornCount,
+                            wornCount,
+                        ),
+                    )
+
+                    boxReturned -> UiText.StringResource(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_RETURNED),
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                    )
+
+                    else -> UiText.StringResource(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_INTO_FOLDER),
+                        copiedPart,
+                        movedPart,
+                        boxName,
+                    )
+                }
+            }
+        }
+        return if (skippedCount > 0) {
+            UiText.StringResource(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED),
+                baseSummary,
+                UiText.PluralResource(
+                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_SKIPPED_ITEM_COUNT),
+                    skippedCount,
+                    skippedCount,
+                ),
+            )
+        } else {
+            baseSummary
         }
     }
 

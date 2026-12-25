@@ -1544,6 +1544,15 @@ class BackgroundNotificationManager constructor(
     private val beforeInitialChannelRegistration: (() -> Unit)? = null,
     private val notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
     private val isVipFriend: (UUID) -> Boolean = { false },
+    private val companionFilterPolicy: CompanionAlertFilterResolver = object : CompanionAlertFilterResolver {
+        override fun isDoNotDisturb(accountScope: String): Boolean = session.doNotDisturb.value
+
+        override fun mutedIds(accountScope: String): Set<UUID> = mutedIdsProvider()
+
+        override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
+
+        override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+    },
 ) {
     constructor(
         context: Context,
@@ -1584,6 +1593,15 @@ class BackgroundNotificationManager constructor(
         beforeInitialChannelRegistration: (() -> Unit)? = null,
         notifyVipFriendIm: StateFlow<Boolean> = MutableStateFlow(true),
         isVipFriend: (UUID) -> Boolean = { false },
+        companionFilterPolicy: CompanionAlertFilterResolver = object : CompanionAlertFilterResolver {
+            override fun isDoNotDisturb(accountScope: String): Boolean = session.doNotDisturb.value
+
+            override fun mutedIds(accountScope: String): Set<UUID> = session.mutedIds.value
+
+            override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
+
+            override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+        },
     ) : this(
         session = session,
         scope = scope,
@@ -1618,6 +1636,7 @@ class BackgroundNotificationManager constructor(
         beforeInitialChannelRegistration = beforeInitialChannelRegistration,
         notifyVipFriendIm = notifyVipFriendIm,
         isVipFriend = isVipFriend,
+        companionFilterPolicy = companionFilterPolicy,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -2507,13 +2526,14 @@ class BackgroundNotificationManager constructor(
     ) {
         if (appInForeground.value || entry.isHistorical) return
         val senderId = entry.fromId
-        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
-        if (session.doNotDisturb.value && !isVipIm) return
-        if (senderId != null && senderId in mutedIdsProvider()) return
+        val isCompanionVipFriend: (UUID) -> Boolean = { companionFilterPolicy.isVipFriend(accountScope, it) }
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isCompanionVipFriend(senderId)
+        if (companionFilterPolicy.isDoNotDisturb(accountScope) && !isVipIm) return
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val classification = AlertEventClassifier.classifyChat(
             entry,
             keywordMatcher = keywordMatcherProvider(),
-            isVipFriend = isVipFriend,
+            isVipFriend = isCompanionVipFriend,
         ) ?: return
         val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
         if (isVipIm) {
@@ -2576,8 +2596,8 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: GroupNotice,
     ) {
-        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
-        if (isGroupMuted(notice.groupId)) return
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyGroupChat.value) return
+        if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()
@@ -2626,7 +2646,7 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyInventoryOffers.value) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2663,7 +2683,7 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:payment:${notice.id}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyWorldAlerts.value) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {

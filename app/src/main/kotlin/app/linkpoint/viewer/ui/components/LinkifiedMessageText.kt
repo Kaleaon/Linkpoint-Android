@@ -766,6 +766,10 @@ private fun formatInlineLinkLabel(
 
         is ViewerUriAction.Event -> labels.eventInfoFallback
 
+        is ViewerUriAction.SpatialPinPack -> action.packTitle?.takeIf { it.isNotBlank() }
+            ?: action.pins.firstOrNull()?.title?.takeIf { it.isNotBlank() }
+            ?: link.rawUri
+
         is ViewerUriAction.Teleport,
         is ViewerUriAction.WorldMap,
         is ViewerUriAction.Chat,

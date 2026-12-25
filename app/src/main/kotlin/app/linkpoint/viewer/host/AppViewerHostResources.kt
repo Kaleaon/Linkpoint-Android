@@ -805,8 +805,13 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> R.string.social_info_my_inventory
         ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> R.string.social_info_notice_copied_item
         ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> R.string.social_info_notice_created_link
+        ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_INTO_FOLDER -> R.string.unpack_copied_and_moved_into_folder
+        ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_RETURNED -> R.string.unpack_copied_and_moved_returned
+        ViewerHostStringKey.UNPACK_COPIED_AND_MOVED_WEARING -> R.string.unpack_copied_and_moved_wearing
         ViewerHostStringKey.UNPACK_FALLBACK_ITEM -> R.string.unpack_fallback_item
         ViewerHostStringKey.UNPACK_FALLBACK_OBJECT -> R.string.unpack_fallback_object
+        ViewerHostStringKey.UNPACK_MOVED_AND_WEARING -> R.string.unpack_moved_and_wearing
+        ViewerHostStringKey.UNPACK_SUMMARY_WITH_SKIPPED -> R.string.unpack_summary_with_skipped
     }
 
     @PluralsRes
@@ -851,8 +856,11 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING -> R.plurals.unpack_creating_folder_and_copying
         ViewerHostPluralKey.UNPACK_DELIVERED_FROM -> R.plurals.unpack_delivered_from
         ViewerHostPluralKey.UNPACK_ITEM_COUNT -> R.plurals.unpack_item_count
+        ViewerHostPluralKey.UNPACK_MOVED_AND_RETURNED -> R.plurals.unpack_moved_and_returned
+        ViewerHostPluralKey.UNPACK_MOVED_INTO_FOLDER -> R.plurals.unpack_moved_into_folder
         ViewerHostPluralKey.UNPACK_NO_ITEMS_ARRIVED -> R.plurals.unpack_no_items_arrived
         ViewerHostPluralKey.UNPACK_PARTIAL_TIMEOUT -> R.plurals.unpack_partial_timeout
+        ViewerHostPluralKey.UNPACK_SKIPPED_ITEM_COUNT -> R.plurals.unpack_skipped_item_count
         ViewerHostPluralKey.UNPACK_UNCONFIRMED_TIMEOUT -> R.plurals.unpack_unconfirmed_timeout
     }
 

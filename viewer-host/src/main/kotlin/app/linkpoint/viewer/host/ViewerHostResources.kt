@@ -713,6 +713,9 @@ enum class ViewerHostStringKey(
     THEME_STUDIO_TOKEN_SURF2("Raised surface"),
     THEME_STUDIO_TOKEN_WARN("Warning"),
     UNPACK_BOX_DID_NOT_REZ("Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox."),
+    UNPACK_COPIED_AND_MOVED_INTO_FOLDER("Copied %1\$s and moved %2\$s into \"%3\$s\"."),
+    UNPACK_COPIED_AND_MOVED_RETURNED("Copied %1\$s and moved %2\$s into \"%3\$s\", and returned the box to Inventory."),
+    UNPACK_COPIED_AND_MOVED_WEARING("Copied %1\$s and moved %2\$s to \"%3\$s\" and wearing %4\$s."),
     UNPACK_COPIED_AND_WEARING("Copied %1\$s to \"%2\$s\" and wearing %3\$s."),
     UNPACK_COPY_DELIVERY_UNVERIFIED("Could not verify delivery of \"%1\$s\" in Inventory."),
     UNPACK_COPY_NO_COPY_PERMISSION("\"%1\$s\" does not have copy permission."),
@@ -806,6 +809,8 @@ enum class ViewerHostStringKey(
     SOCIAL_INFO_NOTICE_CREATED_LINK("Created link to \"%1\$s\" in %2\$s."),
     UNPACK_FALLBACK_ITEM("Unpacked Item"),
     UNPACK_FALLBACK_OBJECT("Unpacked Object"),
+    UNPACK_MOVED_AND_WEARING("Moved %1\$s to \"%2\$s\" and wearing %3\$s."),
+    UNPACK_SUMMARY_WITH_SKIPPED("%1\$s (%2\$s.)"),
 }
 
 enum class ViewerHostPluralKey(
@@ -852,8 +857,11 @@ enum class ViewerHostPluralKey(
     UNPACK_CREATING_FOLDER_AND_COPYING("Creating folder & copying %1\$d item…", "Creating folder & copying %1\$d items…"),
     UNPACK_DELIVERED_FROM("Delivered from %1\$s (%2\$d item).", "Delivered from %1\$s (%2\$d items)."),
     UNPACK_ITEM_COUNT("%1\$d item", "%1\$d items"),
+    UNPACK_MOVED_AND_RETURNED("Moved %1\$d item into \"%2\$s\" and returned the box to Inventory.", "Moved %1\$d items into \"%2\$s\" and returned the box to Inventory."),
+    UNPACK_MOVED_INTO_FOLDER("Moved %1\$d item into \"%2\$s\".", "Moved %1\$d items into \"%2\$s\"."),
     UNPACK_NO_ITEMS_ARRIVED("No item arrived in \"%1\$s\" (0 of %2\$d verified). Check your inventory or try unpacking again.", "No items arrived in \"%1\$s\" (0 of %2\$d verified). Check your inventory or try unpacking again."),
     UNPACK_PARTIAL_TIMEOUT("Only verified %1\$d of %2\$d item in \"%3\$s\" before timeout. The object was left in-world.", "Only verified %1\$d of %2\$d items in \"%3\$s\" before timeout. The object was left in-world."),
+    UNPACK_SKIPPED_ITEM_COUNT("%1\$d item skipped", "%1\$d items skipped"),
     UNPACK_UNCONFIRMED_TIMEOUT("Verified %1\$d of %2\$d item in \"%3\$s\" before timeout, so the box stayed in-world.", "Verified %1\$d of %2\$d items in \"%3\$s\" before timeout, so the box stayed in-world."),
 }
 

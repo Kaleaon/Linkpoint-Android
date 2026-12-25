@@ -2397,7 +2397,7 @@ unless agents_md_text.include?(":app:recordRoborazziDebug")
   errors << "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines"
 else
   record_roborazzi_cmds = agents_md_text.scan(/`([^`]*:app:recordRoborazziDebug[^`]*)`/).flatten
-  unless record_roborazzi_cmds.any? { |cmd| cmd.include?("-Plinkpoint.roborazziOnly=true") }
+  if record_roborazzi_cmds.empty? || record_roborazzi_cmds.any? { |cmd| !cmd.include?("-Plinkpoint.roborazziOnly=true") }
     errors << "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true"
   end
 end
@@ -2516,7 +2516,7 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 pre_commit_record_lines = pre_commit_uncommented.lines.select { |line| line.include?(":app:recordRoborazziDebug") }
-if pre_commit_record_lines.empty? || pre_commit_record_lines.none? { |line| line.include?("-Plinkpoint.roborazziOnly=true") }
+if pre_commit_record_lines.empty? || pre_commit_record_lines.any? { |line| !line.include?("-Plinkpoint.roborazziOnly=true") }
   errors << ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true"
 end
 
