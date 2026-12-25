@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Testable representation of a Telecom `CallEndpointCompat`. */
@@ -731,7 +732,7 @@ class VoiceTelecomCoordinator internal constructor(
         val request = TelecomCallRequest(
             callId = callId,
             displayName = externalDisplayName,
-            addressUri = buildTelecomAddressUri(callId),
+            addressUri = buildTelecomAddressUri(),
             direction = direction,
             isSpatial = isSpatial,
         )
@@ -1130,11 +1131,9 @@ class VoiceTelecomCoordinator internal constructor(
         internal const val SPATIAL_CALL_ID: String = "spatial-voice"
         internal const val PRE_READY_DISCONNECT_TIMEOUT_MS: Long = 2_000L
 
-        internal fun buildTelecomAddressUri(callId: String): String {
-            val sanitized = callId.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
-                .ifEmpty { "voice" }
-            return "sip:$sanitized@linkpoint.app"
-        }
+        // The incoming call ID can be the in-world group's UUID. Telecom exposes the address
+        // on external surfaces as well, so use a registration-local opaque identifier.
+        private fun buildTelecomAddressUri(): String = "sip:${UUID.randomUUID()}@linkpoint.app"
 
         internal fun formatDisplayName(
             isSpatial: Boolean,

@@ -279,6 +279,10 @@ class VoiceTelecomCoordinatorTest {
         assertEquals(1, bridge.requests.size)
         assertEquals(CallAttributesCompat.DIRECTION_INCOMING, bridge.requests.single().direction)
         assertEquals("Voice call", bridge.requests.single().displayName)
+        val externalAddress = bridge.requests.single().addressUri
+        assertFalse(externalAddress.contains(incoming.callId))
+        assertFalse(externalAddress.contains(incoming.sessionId.toString()))
+        assertTrue(externalAddress.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
         assertEquals("Alice Resident", coordinator.activeCallDisplayName.value)
         assertEquals(listOf(true), ownership)
 
@@ -336,19 +340,23 @@ class VoiceTelecomCoordinatorTest {
         )
         assertTrue(coordinator.registerAppOnStartup())
 
+        val groupId = UUID.randomUUID()
         val incoming = IncomingVoiceCall(
-            callId = "call-group-2",
-            sessionId = UUID.randomUUID(),
+            callId = groupId.toString(),
+            sessionId = groupId,
             sessionName = "Builders Guild",
             isGroupCall = true,
         )
         coordinator.registerIncomingCall(incoming)
         advanceUntilIdle()
 
+        // The OS must not learn the actual group UUID from its call address.
+        assertFalse(bridge.requests.single().addressUri.contains(groupId.toString()))
+        assertTrue(bridge.requests.single().addressUri.matches(Regex("sip:[0-9a-f-]{36}@linkpoint[.]app")))
         bridge.lastOnDisconnect?.invoke(DisconnectCause.REJECTED)
         advanceUntilIdle()
 
-        assertEquals(listOf("call-group-2"), rejected)
+        assertEquals(listOf(groupId.toString()), rejected)
         assertEquals(0, hangUps)
         assertFalse(coordinator.hasActiveTelecomCall.value)
     }
