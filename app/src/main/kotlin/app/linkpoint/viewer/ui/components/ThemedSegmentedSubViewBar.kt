@@ -813,7 +813,7 @@ fun <T> ThemedSegmentedSelector(
                             val minTouchHeight = when {
                                 minTouchTargetHeight != null -> densityTokens.minTouchTarget.coerceAtLeast(minTouchTargetHeight)
                                 isPipBoy -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                                else -> densityTokens.minTouchTarget
+                                else -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
                             }
 
                             val itemBaseModifier = when {
