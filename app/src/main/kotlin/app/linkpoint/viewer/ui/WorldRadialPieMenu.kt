@@ -1675,6 +1675,8 @@ internal fun resolveRadialPieSliceColors(
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
+    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
@@ -1764,6 +1766,7 @@ internal fun resolveRadialPieSliceColors(
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+            minTextContrast = textFloor,
         )
         ColorContrast.liquidGlassCompositeEnvelope(
             tint = backdropTint,
@@ -1787,7 +1790,7 @@ internal fun resolveRadialPieSliceColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassRimBorder,
                 backgrounds = frostedEnvelope,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         } else {
             colorScheme.onSurface.copy(alpha = 0.16f)
@@ -1796,7 +1799,7 @@ internal fun resolveRadialPieSliceColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassForeground,
                 backgrounds = frostedEnvelope,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             colorScheme.onSurface
