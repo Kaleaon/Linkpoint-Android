@@ -492,7 +492,7 @@ class OxpExportCoordinator(
             if (existing != null && existing.eligibility.allowed) {
                 return existing
             }
-            val invItem = inventoryByAssetId[texId]
+            val invItem = inventoryByAssetId[texId to OxpArchiveCodec.ASSET_TYPE_TEXTURE]
             val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                 primEligibility = primEligibility,
                 matchingInventoryItem = invItem,
@@ -518,7 +518,7 @@ class OxpExportCoordinator(
             for (entry in primEntries) {
                 for (matId in entry.prim.materialIds) {
                     if (isSentinelMaterialId(matId) || matId in pbrMaterialsToFetch) continue
-                    val invItem = inventoryByAssetId[matId]
+                    val invItem = inventoryByAssetId[matId to OxpArchiveCodec.ASSET_TYPE_MATERIAL]
                     val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                         primEligibility = entry.eligibility,
                         matchingInventoryItem = invItem,
@@ -565,7 +565,7 @@ class OxpExportCoordinator(
                 if (isSentinelMaterialId(matId)) continue
                 val existing = seenAssets[matId]
                 if (existing != null && existing.eligibility.allowed) continue
-                val invItem = inventoryByAssetId[matId]
+                val invItem = inventoryByAssetId[matId to OxpArchiveCodec.ASSET_TYPE_MATERIAL]
                 val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                     primEligibility = entry.eligibility,
                     matchingInventoryItem = invItem,
@@ -587,7 +587,7 @@ class OxpExportCoordinator(
                     if (parsedMaterial != null) {
                         for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
                             if (embeddedTexId == Llsd.NIL_UUID || embeddedTexId in seenAssets) continue
-                            val texInvItem = inventoryByAssetId[embeddedTexId]
+                            val texInvItem = inventoryByAssetId[embeddedTexId to OxpArchiveCodec.ASSET_TYPE_TEXTURE]
                             val texElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                                 primEligibility = entry.eligibility,
                                 matchingInventoryItem = texInvItem,
@@ -680,7 +680,7 @@ class OxpExportCoordinator(
                     when (fetchResult) {
                         is TaskInventoryFetchResult.Loaded -> {
                             for (item in fetchResult.items) {
-                                val itemInvMatch = item.assetId?.let { inventoryByAssetId[it] }
+                                val itemInvMatch = item.assetId?.let { inventoryByAssetId[it to item.assetType] }
                                 val elig = ObjectPermissionsLogic.evaluateTaskItemExportEligibility(
                                     item = item,
                                     parentObjectProperties = entry.properties,
@@ -1315,16 +1315,22 @@ class OxpExportCoordinator(
         return TextureEntry(default = sanitizedDefault, faces = sanitizedFaces)
     }
 
-    private fun indexInventoryByAssetId(state: InventoryState): Map<UUID, InventoryItem> {
-        val map = HashMap<UUID, InventoryItem>()
+    private fun indexInventoryByAssetId(state: InventoryState): Map<Pair<UUID, Int>, InventoryItem> {
+        val map = HashMap<Pair<UUID, Int>, InventoryItem>()
         for (folderItems in state.items.values) {
             for (item in folderItems) {
                 val assetId = item.assetId ?: continue
-                // No sentinel (null/blank/invisible/BoM) may index as an
-                // eligibility match: a poisoned inventory record claiming
-                // one must not verify creator ownership for export.
-                if (!isSentinelMaterialId(assetId) && assetId !in map) {
-                    map[assetId] = item
+                // Only real texture records may establish ownership for blank/invisible.
+                // Other masked asset IDs cannot prove creator ownership, and a
+                // wrong-type inventory record cannot authorize a referenced asset.
+                val unavailable = if (item.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE) {
+                    isUnfetchableTextureId(assetId)
+                } else {
+                    isSentinelMaterialId(assetId)
+                }
+                val key = assetId to item.assetType
+                if (!unavailable && key !in map) {
+                    map[key] = item
                 }
             }
         }

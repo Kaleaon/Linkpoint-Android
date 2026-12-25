@@ -590,7 +590,7 @@ class OxpExportImportCoordinatorTest {
         val fetchedRaw = ArrayList<UUID>()
         val fakeSession = FakeOxpExportSession(
             selfId = creatorId,
-            gridPlatform = GridPlatform.OPENSIM,
+            gridPlatform = GridPlatform.SECOND_LIFE,
             scene = scene,
             objectProperties = MutableStateFlow(
                 mapOf(
@@ -615,6 +615,14 @@ class OxpExportImportCoordinatorTest {
         )
         fakeSession.onFetchRawAsset = { id, _ -> fetchedRaw += id }
         val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val poisonedAudit = coordinator.auditLinkset(510L, includeContents = false)
+        assertEquals(setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE), poisonedAudit.assetEntries.map { it.assetId }.toSet())
+        assertTrue("Wrong-type ownership records cannot authorize textures", poisonedAudit.permittedAssets.isEmpty())
+        assertTrue(poisonedAudit.legacyMaterials.isEmpty())
+        assertTrue(fetchedRaw.isEmpty())
+        val textureItems = invItems.filter { it.assetId == FaceAppearance.BLANK_ID || it.assetId == AvatarTextureSlots.IMG_INVISIBLE }
+            .map { it.copy(id = UUID.randomUUID(), assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE) }
+        fakeSession.inventory.value = InventoryState(items = mapOf(folderId to (invItems + textureItems)))
         val audit = coordinator.auditLinkset(510L, includeContents = false)
 
         // Only the real blank/invisible textures are audited; no sentinel
@@ -624,6 +632,7 @@ class OxpExportImportCoordinatorTest {
             audit.assetEntries.map { it.assetId }.toSet(),
         )
         assertTrue(audit.assetEntries.all { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE })
+        assertEquals(setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE), audit.permittedAssets.map { it.assetId }.toSet())
         assertTrue(audit.legacyMaterials.isEmpty())
         assertTrue("sentinel materials must not be fetched: $fetchedRaw", fetchedRaw.isEmpty())
 
@@ -636,7 +645,7 @@ class OxpExportImportCoordinatorTest {
             decoded.assets.keys,
         )
         assertTrue(decoded.legacyMaterials.isEmpty())
-        assertTrue(decoded.linkset[0].pbrMaterialIds.all { it == Llsd.NIL_UUID })
+        assertEquals(List(sentinelMaterialIds.size) { Llsd.NIL_UUID }, decoded.linkset[0].pbrMaterialIds)
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
@@ -2804,6 +2813,7 @@ class OxpExportImportCoordinatorTest {
         assertTrue(matId in decoded.assets)
         assertTrue(baseTexId in decoded.assets)
         assertFalse(normalTexId in decoded.assets)
+        assertEquals(listOf(matId), decoded.linkset.single().pbrMaterialIds)
 
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
