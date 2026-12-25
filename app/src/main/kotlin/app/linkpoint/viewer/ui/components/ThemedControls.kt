@@ -2875,7 +2875,8 @@ fun ThemedTab(
                             Modifier
                                 .clip(look.navIndicatorShape)
                                 .roundedTactileBevel(
-                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    cornerRadius = layout.navIndicatorRadius.topStart,
+                                    bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
                                 )
@@ -4451,6 +4452,8 @@ fun ThemedFilledTonalIconButton(
     colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    active: Boolean = false,
+    drawBevelRim: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4624,8 +4627,9 @@ fun ThemedFilledTonalIconButton(
                     .clip(shape)
                     .roundedTactileBevel(
                         cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isPressed,
-                        drawRim = true,
+                        raised = !active && !isPressed,
+                        drawRim = drawBevelRim,
+                        enabled = enabled,
                     )
             } else {
                 Modifier
