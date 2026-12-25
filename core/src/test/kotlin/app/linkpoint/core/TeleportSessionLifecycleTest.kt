@@ -1027,7 +1027,8 @@ class TeleportSessionLifecycleTest {
             out.write(appData.array())
             out.write(1) // AppearanceHover count = 1
             out.write(ByteArray(12))
-            return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
+            // This test isolates region COF ordering, not UDP loss. FakeSim retransmits reliable packets.
+            return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = true)
         }
 
         val http = FakeHttp { url, _ ->
@@ -1081,6 +1082,11 @@ class TeleportSessionLifecycleTest {
                             it?.takeIf { r -> r.name == "NonSsaDest" }
                         }
 
+                        // RegionHandshake can publish the new name before movement/capability setup completes.
+                        val _ = destZero.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 8_000)
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "destZero EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == eq("destZero") }
+                        }
                         val destZeroTex = UUID.fromString("20000000-0000-4000-8000-000000000000")
                         destZero.inject(avatarAppearancePacket(sharedAgent, destZeroTex, cofVersion = 0))
                         val destZeroState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero appearance") {
@@ -1100,6 +1106,10 @@ class TeleportSessionLifecycleTest {
                             it?.takeIf { r -> r.name == "LowCofDest" }
                         }
 
+                        val _ = destTwo.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 8_000)
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "destTwo EventQueueGet") {
+                            it["EventQueueGet"]?.takeIf { url -> url == eq("destTwo") }
+                        }
                         val destTwoTex = UUID.fromString("30000000-0000-4000-8000-000000000002")
                         destTwo.inject(avatarAppearancePacket(sharedAgent, destTwoTex, cofVersion = 2))
                         val destTwoState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destTwo appearance") {
