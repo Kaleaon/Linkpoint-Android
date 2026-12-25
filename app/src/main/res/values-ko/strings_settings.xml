@@ -806,9 +806,14 @@
     <string name="settings_chat_translation_title">기기 내 채팅 번역</string>
     <string name="settings_chat_translation_wifi_only_summary">모바일 데이터나 종량제 연결에서 오프라인 번역 모델(~30MB)을 다운로드하기 전에 확인합니다</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi에서만 언어 팩 다운로드</string>
+    <string name="settings_compact_density_summary_off">레이아웃 기본 간격 — 켜면 모든 레이아웃에서 여백과 목록 간격이 더 좁아집니다</string>
+    <string name="settings_compact_density_summary_on">사용 중 — 48dp 터치 영역을 유지하면서 모든 레이아웃의 여백과 목록 간격을 좁힙니다</string>
+    <string name="settings_compact_density_title">컴팩트 밀도 모드</string>
     <string name="settings_connection_auto_reconnect_summary_off">떨어져 - 다시 로그인 할 때까지 떨어졌다 연결 유지</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active - 연결 방울 또는 네트워크를 전환하면 Linkpoint는 마지막 위치에 다시 로그인합니다.</string>
     <string name="settings_connection_auto_reconnect_title">네트워크 변경 후 자동 연결</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
+    <string name="settings_connection_disk_cache_title">디스크 캐시 용량</string>
     <string name="settings_connection_handoff_enabled_summary_off">꺼짐 — Linkpoint가 근처 Android 17 기기에 활성 세션 탐색 상태를 알리지 않습니다</string>
     <string name="settings_connection_handoff_enabled_summary_on">켜짐 — 근처 Android 17 기기에서 현재 지역과 활성 탭을 이어서 열 수 있습니다(데스크톱에서는 웹 SLURL 열기)</string>
     <string name="settings_connection_handoff_enabled_title">Android 17 핸드오프(다른 기기에서 계속)</string>
@@ -816,6 +821,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">사용 동의됨 — 핸드오프 중 일회용 로컬 Wi-Fi 해제 토큰을 잠시 알려 다른 기기가 로그인하기 전에 이 기기를 안전하게 로그아웃합니다</string>
     <string name="settings_connection_handoff_local_release_title">로컬 네트워크 세션 해제</string>
     <string name="settings_connection_handoff_section_title">기기 핸드오프(Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">포그라운드 시뮬레이터 UDP 트래픽을 제한합니다.</string>
+    <string name="settings_connection_max_bandwidth_title">최대 대역폭</string>
+    <string name="settings_connection_open_cache_manager">고급 캐시 관리자 열기</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">연결 및 배경</string>
     <string name="settings_connection_subtitle_battery_optimized">배터리 최적화</string>

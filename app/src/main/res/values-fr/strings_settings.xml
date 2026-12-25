@@ -852,9 +852,14 @@
     <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
     <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
     <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_compact_density_summary_off">Espacement par défaut de la mise en page — activer pour des marges et listes plus compactes sur toutes les mises en page</string>
+    <string name="settings_compact_density_summary_on">Activé — marges et espacements de listes plus compacts sur toutes les mises en page tout en gardant des cibles tactiles de 48dp</string>
+    <string name="settings_compact_density_title">Mode densité compacte</string>
     <string name="settings_connection_auto_reconnect_summary_off">Désactivé — une connexion interrompue reste déconnectée jusqu\'à ce que vous vous reconnectiez</string>
     <string name="settings_connection_auto_reconnect_summary_on">Actif — si la connexion est perdue ou si vous changez de réseau, Linkpoint vous reconnecte automatiquement à votre dernier emplacement</string>
     <string name="settings_connection_auto_reconnect_title">Reconnecter automatiquement après le changement de réseau</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s kbit/s</string>
+    <string name="settings_connection_disk_cache_title">Capacité du cache disque</string>
     <string name="settings_connection_handoff_enabled_summary_off">Désactivé — Linkpoint n\'annoncera pas la navigation de session active aux appareils Android 17 à proximité</string>
     <string name="settings_connection_handoff_enabled_summary_on">Actif — permet aux appareils Android 17 proches de reprendre votre région et votre onglet actif (ou d\'ouvrir un SLURL Web sur ordinateur)</string>
     <string name="settings_connection_handoff_enabled_title">Handoff Android 17 (Continuer sur)</string>
@@ -862,6 +867,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">Activé — annonce brièvement un jeton Wi-Fi local à usage unique pendant le transfert afin que cet appareil se déconnecte proprement avant la connexion de l\'autre appareil</string>
     <string name="settings_connection_handoff_local_release_title">Libération de session sur réseau local</string>
     <string name="settings_connection_handoff_section_title">Transfert d\'appareil (Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">Plafonne le trafic UDP du simulateur au premier plan.</string>
+    <string name="settings_connection_max_bandwidth_title">Bande passante maximale</string>
+    <string name="settings_connection_open_cache_manager">Ouvrir le gestionnaire de cache avancé</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connexion &amp; arrière-plan</string>
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimisée</string>

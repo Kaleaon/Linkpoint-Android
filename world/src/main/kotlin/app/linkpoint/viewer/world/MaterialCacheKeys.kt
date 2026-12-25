@@ -53,6 +53,18 @@ internal data class UnlitMaterialKey(
     val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
+    /** Canonical untinted key for static hardware instancing with per-instance `uInstanceColors`. */
+    fun untinted(): UnlitMaterialKey = copy(
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = 1f,
+        baseColorR = 1f,
+        baseColorG = 1f,
+        baseColorB = 1f,
+        baseColorA = 1f,
+    )
+
     companion object {
         fun of(
             app: FaceAppearance,
@@ -71,20 +83,21 @@ internal data class UnlitMaterialKey(
             emissiveTextureNative: Long = 0L,
             khrEmissive: TextureTransform = TextureTransform(),
             emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
+            stripTint: Boolean = false,
         ): UnlitMaterialKey {
             val resolvedEmissive = pbr?.let(LitMaterial::resolveLitEmissive)
             return UnlitMaterialKey(
                 blend = blend && !masked,
                 masked = masked,
                 cutoff = if (masked) cutoff else 0f,
-                colorR = app.color.getOrElse(0) { 1f },
-                colorG = app.color.getOrElse(1) { 1f },
-                colorB = app.color.getOrElse(2) { 1f },
-                colorA = app.color.getOrElse(3) { 1f },
-                baseColorR = pbr?.baseColor?.getOrElse(0) { 1f } ?: 1f,
-                baseColorG = pbr?.baseColor?.getOrElse(1) { 1f } ?: 1f,
-                baseColorB = pbr?.baseColor?.getOrElse(2) { 1f } ?: 1f,
-                baseColorA = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+                colorR = if (stripTint) 1f else app.color.getOrElse(0) { 1f },
+                colorG = if (stripTint) 1f else app.color.getOrElse(1) { 1f },
+                colorB = if (stripTint) 1f else app.color.getOrElse(2) { 1f },
+                colorA = if (stripTint) 1f else app.color.getOrElse(3) { 1f },
+                baseColorR = if (stripTint) 1f else pbr?.baseColor?.getOrElse(0) { 1f } ?: 1f,
+                baseColorG = if (stripTint) 1f else pbr?.baseColor?.getOrElse(1) { 1f } ?: 1f,
+                baseColorB = if (stripTint) 1f else pbr?.baseColor?.getOrElse(2) { 1f } ?: 1f,
+                baseColorA = if (stripTint) 1f else pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
                 glow = app.glow,
                 fullbright = app.fullbright,
                 unlit = pbr?.unlit == true,
@@ -180,6 +193,7 @@ internal data class LitMaterialKey(
     val anisotropyStrength: Float = 0f,
     val anisotropyRotation: Float = 0f,
     val useExtendedPbr: Boolean = false,
+    val useExtendedPbrProbe: Boolean = false,
     val clearcoatNative: Long = 0L,
     val khrClearcoat: TextureTransform = TextureTransform(),
     val clearcoatChannelMask: Float = 0f,
@@ -207,8 +221,21 @@ internal data class LitMaterialKey(
     val specColorB: Float = 1f,
     val specExp: Float = 0f,
     val envIntensity: Float = 0f,
+    val localProbeId: Long = 0L,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
+    /** Canonical untinted key for static hardware instancing with per-instance `uInstanceColors`. */
+    fun untinted(): LitMaterialKey = copy(
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = 1f,
+        baseColorR = 1f,
+        baseColorG = 1f,
+        baseColorB = 1f,
+        baseColorA = 1f,
+    )
+
     companion object {
         private fun create(
             masked: Boolean,
@@ -240,6 +267,7 @@ internal data class LitMaterialKey(
             specularChannelMask: Float = 0f,
             twoPassBlend: Boolean = false,
             useExtendedPbr: Boolean = false,
+            useExtendedPbrProbe: Boolean = false,
             clearcoatNative: Long = 0L,
             khrClearcoat: TextureTransform = TextureTransform(),
             clearcoatChannelMask: Float = 0f,
@@ -252,10 +280,12 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            localProbeId: Long = 0L,
             transmissionThicknessNative: Long = 0L,
             khrTransmission: TextureTransform = TextureTransform(),
             khrThickness: TextureTransform = TextureTransform(),
             transmissionThicknessChannelMask: Float = 0f,
+            stripTint: Boolean = false,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             val absorption = if (refractive) resolved.computeAbsorption() else null
@@ -266,10 +296,10 @@ internal data class LitMaterialKey(
                 subsurface = subsurface,
                 cutoff = cutoff,
                 glow = app.glow,
-                colorR = app.color.getOrElse(0) { 1f },
-                colorG = app.color.getOrElse(1) { 1f },
-                colorB = app.color.getOrElse(2) { 1f },
-                colorA = app.color.getOrElse(3) { 1f },
+                colorR = if (stripTint) 1f else app.color.getOrElse(0) { 1f },
+                colorG = if (stripTint) 1f else app.color.getOrElse(1) { 1f },
+                colorB = if (stripTint) 1f else app.color.getOrElse(2) { 1f },
+                colorA = if (stripTint) 1f else app.color.getOrElse(3) { 1f },
                 textureNative = textureNative,
                 repeatU = app.repeatU,
                 repeatV = app.repeatV,
@@ -281,10 +311,10 @@ internal data class LitMaterialKey(
                 bumpiness = app.bumpiness and FaceAppearance.TEM_BUMP_MASK,
                 roughness = resolved.roughness,
                 metallic = resolved.metallic,
-                baseColorR = resolved.baseColor.getOrElse(0) { 1f },
-                baseColorG = resolved.baseColor.getOrElse(1) { 1f },
-                baseColorB = resolved.baseColor.getOrElse(2) { 1f },
-                baseColorA = resolved.baseColor.getOrElse(3) { 1f },
+                baseColorR = if (stripTint) 1f else resolved.baseColor.getOrElse(0) { 1f },
+                baseColorG = if (stripTint) 1f else resolved.baseColor.getOrElse(1) { 1f },
+                baseColorB = if (stripTint) 1f else resolved.baseColor.getOrElse(2) { 1f },
+                baseColorA = if (stripTint) 1f else resolved.baseColor.getOrElse(3) { 1f },
                 khrBase = khrBase,
                 emissiveR = resolved.emissive.getOrElse(0) { 0f },
                 emissiveG = resolved.emissive.getOrElse(1) { 0f },
@@ -326,6 +356,7 @@ internal data class LitMaterialKey(
                 anisotropyStrength = resolved.anisotropyStrength,
                 anisotropyRotation = resolved.anisotropyRotation,
                 useExtendedPbr = useExtendedPbr,
+                useExtendedPbrProbe = useExtendedPbrProbe,
                 clearcoatNative = clearcoatNative,
                 khrClearcoat = khrClearcoat,
                 clearcoatChannelMask = if (clearcoatNative != 0L) clearcoatChannelMask else 0f,
@@ -354,6 +385,7 @@ internal data class LitMaterialKey(
                 specColorB = legacySpec?.specColorB ?: 1f,
                 specExp = legacySpec?.normalizedSpecExp ?: 0f,
                 envIntensity = legacySpec?.normalizedEnvIntensity ?: 0f,
+                localProbeId = localProbeId,
                 isolationKey = isolationKey,
             )
         }
@@ -382,6 +414,7 @@ internal data class LitMaterialKey(
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
             useExtendedPbr: Boolean = false,
+            useExtendedPbrProbe: Boolean = false,
             clearcoatNative: Long = 0L,
             khrClearcoat: TextureTransform = TextureTransform(),
             clearcoatChannelMask: Float = 0f,
@@ -394,6 +427,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            stripTint: Boolean = false,
+            localProbeId: Long = 0L,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -421,6 +456,7 @@ internal data class LitMaterialKey(
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
             useExtendedPbr = useExtendedPbr,
+            useExtendedPbrProbe = useExtendedPbrProbe,
             clearcoatNative = clearcoatNative,
             khrClearcoat = khrClearcoat,
             clearcoatChannelMask = clearcoatChannelMask,
@@ -433,6 +469,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            stripTint = stripTint,
+            localProbeId = localProbeId,
         )
 
         fun ofMasked(
@@ -460,6 +498,7 @@ internal data class LitMaterialKey(
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
             useExtendedPbr: Boolean = false,
+            useExtendedPbrProbe: Boolean = false,
             clearcoatNative: Long = 0L,
             khrClearcoat: TextureTransform = TextureTransform(),
             clearcoatChannelMask: Float = 0f,
@@ -472,6 +511,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            stripTint: Boolean = false,
+            localProbeId: Long = 0L,
         ): LitMaterialKey = create(
             masked = true,
             blended = false,
@@ -499,6 +540,7 @@ internal data class LitMaterialKey(
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
             useExtendedPbr = useExtendedPbr,
+            useExtendedPbrProbe = useExtendedPbrProbe,
             clearcoatNative = clearcoatNative,
             khrClearcoat = khrClearcoat,
             clearcoatChannelMask = clearcoatChannelMask,
@@ -511,6 +553,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            stripTint = stripTint,
+            localProbeId = localProbeId,
         )
 
         fun ofBlend(
@@ -538,6 +582,7 @@ internal data class LitMaterialKey(
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
             useExtendedPbr: Boolean = false,
+            useExtendedPbrProbe: Boolean = false,
             clearcoatNative: Long = 0L,
             khrClearcoat: TextureTransform = TextureTransform(),
             clearcoatChannelMask: Float = 0f,
@@ -550,6 +595,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            stripTint: Boolean = false,
+            localProbeId: Long = 0L,
         ): LitMaterialKey = create(
             masked = false,
             blended = true,
@@ -578,6 +625,7 @@ internal data class LitMaterialKey(
             specularChannelMask = specularChannelMask,
             twoPassBlend = twoPassBlend,
             useExtendedPbr = useExtendedPbr,
+            useExtendedPbrProbe = useExtendedPbrProbe,
             clearcoatNative = clearcoatNative,
             khrClearcoat = khrClearcoat,
             clearcoatChannelMask = clearcoatChannelMask,
@@ -590,6 +638,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            stripTint = stripTint,
+            localProbeId = localProbeId,
         )
 
         fun ofRefract(
@@ -615,6 +665,7 @@ internal data class LitMaterialKey(
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
+            localProbeId: Long = 0L,
             transmissionThicknessNative: Long = 0L,
             khrTransmission: TextureTransform = TextureTransform(),
             khrThickness: TextureTransform = TextureTransform(),
@@ -646,6 +697,7 @@ internal data class LitMaterialKey(
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
+            localProbeId = localProbeId,
             transmissionThicknessNative = transmissionThicknessNative,
             khrTransmission = khrTransmission,
             khrThickness = khrThickness,
@@ -675,6 +727,7 @@ internal data class LitMaterialKey(
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
+            localProbeId: Long = 0L,
         ): LitMaterialKey = create(
             masked = false,
             blended = false,
@@ -702,6 +755,7 @@ internal data class LitMaterialKey(
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
+            localProbeId = localProbeId,
         )
 
         fun ofSubsurfaceMasked(
@@ -728,6 +782,7 @@ internal data class LitMaterialKey(
             khrSpecular: TextureTransform = TextureTransform(),
             specularTextureRequiresShaderSrgbDecode: Boolean = false,
             specularChannelMask: Float = 0f,
+            localProbeId: Long = 0L,
         ): LitMaterialKey = create(
             masked = true,
             blended = false,
@@ -755,6 +810,7 @@ internal data class LitMaterialKey(
             khrSpecular = khrSpecular,
             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
             specularChannelMask = specularChannelMask,
+            localProbeId = localProbeId,
         )
     }
 }

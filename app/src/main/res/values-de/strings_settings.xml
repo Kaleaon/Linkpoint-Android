@@ -829,9 +829,14 @@
     <string name="settings_chat_translation_title">Chat-Übersetzung auf dem Gerät</string>
     <string name="settings_chat_translation_wifi_only_summary">Vor dem Herunterladen von Offline-Übersetzungsmodellen (~30 MB) über mobile Verbindungen nachfragen</string>
     <string name="settings_chat_translation_wifi_only_title">Sprachpakete nur über WLAN laden</string>
+    <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
+    <string name="settings_compact_density_summary_on">Aktiviert — kompaktere Ränder und Listenabstände in allen Layouts bei 48dp-Mindesttippflächen</string>
+    <string name="settings_compact_density_title">Kompakte Dichte</string>
     <string name="settings_connection_auto_reconnect_summary_off">Ausgeschaltet – Eine abgebrochene Verbindung bleibt ausgeloggt, bis Sie sich erneut anmelden</string>
     <string name="settings_connection_auto_reconnect_summary_on">Aktiv – wenn die Verbindung abfällt oder Sie das Netzwerk wechseln, meldet sich Linkpoint automatisch an Ihrem letzten Standort an</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect nach Netzwerkwechsel</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s kbit/s</string>
+    <string name="settings_connection_disk_cache_title">Festplatten-Cache-Kapazität</string>
     <string name="settings_connection_handoff_enabled_summary_off">Aus — Linkpoint kündigt die aktive Sitzungsnavigation nicht für nahegelegene Android-17-Geräte an</string>
     <string name="settings_connection_handoff_enabled_summary_on">Aktiv — ermöglicht nahen Android-17-Geräten, Region und aktiven Tab fortzusetzen (oder eine Web-SLURL am Desktop zu öffnen)</string>
     <string name="settings_connection_handoff_enabled_title">Android-17-Handoff (Fortsetzen auf)</string>
@@ -839,6 +844,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">Aktiviert — kündigt beim Handoff kurz ein einmaliges lokales WLAN-Freigabetoken an, damit sich dieses Gerät sauber abmeldet, bevor sich das andere Gerät anmeldet</string>
     <string name="settings_connection_handoff_local_release_title">Sitzungsfreigabe im lokalen Netzwerk</string>
     <string name="settings_connection_handoff_section_title">Geräte-Handoff (Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">Begrenzt den UDP-Simulatorverkehr im Vordergrund.</string>
+    <string name="settings_connection_max_bandwidth_title">Maximale Bandbreite</string>
+    <string name="settings_connection_open_cache_manager">Erweiterten Cache-Manager öffnen</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Verbindung &amp; Hintergrund</string>
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>

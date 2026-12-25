@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /** Deterministic triage category for items unpacked from a Second Life box. */
@@ -157,6 +158,7 @@ internal object PostUnpackTriageLogic {
             )
         }
         val byCategory = classified.groupBy { it.category }
+        val nameComparator = LocaleCollation.stringComparator()
         val groups = GROUP_DISPLAY_ORDER.mapNotNull { category ->
             val entries = byCategory[category].orEmpty()
             if (entries.isEmpty()) {
@@ -164,7 +166,7 @@ internal object PostUnpackTriageLogic {
             } else {
                 PostUnpackTriageGroup(
                     category = category,
-                    items = entries.sortedBy { it.item.name.lowercase() },
+                    items = entries.sortedWith(compareBy(nameComparator) { it.item.name }),
                 )
             }
         }
@@ -222,6 +224,7 @@ internal object PostUnpackTriageLogic {
         val movingSet = movingFolderIds.toSet()
         val suggestedIds = resolveSuggestedWardrobeFolders(inv, movingSet).map { it.id }
         val suggestedRank = suggestedIds.withIndex().associate { (index, id) -> id to index }
+        val breadcrumbComparator = LocaleCollation.stringComparator()
         return inv.folders.values
             .filter { candidate ->
                 movingSet.all { movingId ->
@@ -234,7 +237,7 @@ internal object PostUnpackTriageLogic {
             }.sortedWith(
                 compareBy<InventoryFolder> { suggestedRank[it.id] ?: Int.MAX_VALUE }
                     .thenBy { if (it.id == inv.rootId) 0 else 1 }
-                    .thenBy { inv.folderBreadcrumb(it.id).lowercase() },
+                    .thenBy(breadcrumbComparator) { inv.folderBreadcrumb(it.id) },
             )
     }
 
