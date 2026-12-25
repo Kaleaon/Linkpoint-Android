@@ -11,6 +11,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4972,7 +4973,11 @@ class InventoryActionLogicTest {
         assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = true, isMandatory = false))
 
         assertEquals(1f, InventoryActionLogic.outfitActionAlpha(enabled = true), 0f)
-        assertEquals(0.5f, InventoryActionLogic.outfitActionAlpha(enabled = false), 0f)
+        assertEquals(
+            ThemedControlStateTokens.DISABLED_ALPHA,
+            InventoryActionLogic.outfitActionAlpha(enabled = false),
+            0f,
+        )
     }
 
     @Test

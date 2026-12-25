@@ -2368,4 +2368,47 @@ class SceneDiagnosticsTest {
             assertTrue("Expected markdown to contain GPU source $source", markdown.contains(source))
         }
     }
+
+    @Test
+    fun `asset fetcher and pipeline telemetry hit rates include raw ram and disk hits`() {
+        val emptyFetcher = AssetFetcherTelemetry()
+        assertNull(emptyFetcher.ramHitRate)
+        assertNull(emptyFetcher.diskHitRate)
+        assertNull(emptyFetcher.overallCacheHitRate)
+
+        val emptyPipeline = AssetPipelineTelemetry()
+        assertNull(emptyPipeline.ramHitRate)
+        assertNull(emptyPipeline.diskHitRate)
+        assertNull(emptyPipeline.overallCacheHitRate)
+
+        val textures = AssetFetcherTelemetry(
+            ramHits = 2L,
+            diskHits = 1L,
+            rawRamHits = 3L,
+            rawDiskHits = 2L,
+            misses = 2L,
+        )
+        // Effective RAM hits = 5, effective disk hits = 3, misses = 2, total = 10.
+        assertEquals(0.5f, textures.ramHitRate!!, 1e-4f)
+        assertEquals(0.6f, textures.diskHitRate!!, 1e-4f)
+        assertEquals(0.8f, textures.overallCacheHitRate!!, 1e-4f)
+
+        val rawOnly = AssetFetcherTelemetry(rawRamHits = 2L, rawDiskHits = 1L, misses = 1L)
+        assertEquals(0.5f, rawOnly.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, rawOnly.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, rawOnly.overallCacheHitRate!!, 1e-4f)
+
+        val pipeline = AssetPipelineTelemetry(
+            textures = textures,
+            meshes = AssetFetcherTelemetry(ramHits = 5L, diskHits = 2L, misses = 3L),
+        )
+        // Decoded-only totals remain unchanged.
+        assertEquals(7L, pipeline.totalRamHits)
+        assertEquals(3L, pipeline.totalDiskHits)
+        assertEquals(5L, pipeline.totalMisses)
+        // Effective aggregate: RAM = 7 + 3 = 10, disk = 3 + 2 = 5, misses = 5, total = 20.
+        assertEquals(0.5f, pipeline.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
+    }
 }
