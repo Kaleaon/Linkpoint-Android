@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Suoni ambientali 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Spazializzazione stereo fissa senza tracciamento della testa</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spaziale con tracciamento della testa attivo per cuffie compatibili</string>
-    <string name="settings_audio_voice_listen_only_summary">Ascolta i canali vocali senza trasmettere il microfono</string>
-    <string name="settings_audio_voice_listen_only_title">Modalità solo ascolto</string>
     <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principale</string>
     <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>

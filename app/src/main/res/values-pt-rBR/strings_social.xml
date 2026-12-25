@@ -4,6 +4,8 @@
     <string name="alt_monitor_close_cd">Fechar Monitor de Alts</string>
     <string name="alt_monitor_decline">Recusar</string>
     <string name="alt_monitor_disconnect">Desconectar</string>
+    <string name="alt_monitor_disconnect_confirm_body">Desconectar %1$s do monitoramento em segundo plano? Você pode reconectar este alt a qualquer momento em Gerenciar alts.</string>
+    <string name="alt_monitor_disconnect_confirm_title">Desconectar alt acompanhante?</string>
     <string name="alt_monitor_empty_alts">Nenhum alt conectado. Toque em Gerenciar Alts para monitorar até 2 alts em segundo plano.</string>
     <string name="alt_monitor_empty_inbox">Ainda não há MIs, pagamentos, avisos ou ofertas recentes para %1$s.</string>
     <string name="alt_monitor_group_notice">Aviso de grupo</string>
@@ -11,12 +13,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s ofereceu “%2$s”</string>
     <string name="alt_monitor_just_now">Agora mesmo</string>
     <string name="alt_monitor_manage_alts">Gerenciar Alts</string>
+    <string name="alt_monitor_offer_accept_failed">Não foi possível aceitar a oferta de inventário. Verifique se este alt está conectado e tente novamente.</string>
+    <string name="alt_monitor_offer_decline_failed">Não foi possível recusar a oferta de inventário. Verifique se este alt está conectado e tente novamente.</string>
     <string name="alt_monitor_payment_received">Pagamento recebido</string>
     <string name="alt_monitor_payment_sent">Pagamento enviado</string>
     <string name="alt_monitor_promote_to_3d">Promover para 3D</string>
+    <string name="alt_monitor_reconnect_failed">Não foi possível reconectar este alt agora. Abra Gerenciar alts para verificar o status.</string>
+    <string name="alt_monitor_reconnect_matches_primary">Este alt já está conectado como sua conta 3D principal.</string>
+    <string name="alt_monitor_reconnect_missing_password">A senha salva foi removida. Abra Gerenciar alts para salvar as credenciais e reconectar.</string>
+    <string name="alt_monitor_reply_failed">Não foi possível enviar a mensagem. Verifique se este alt está conectado e tente novamente.</string>
     <string name="alt_monitor_reply_no_thread">Toque em uma MI para responder como %1$s</string>
     <string name="alt_monitor_reply_placeholder">Responder como %1$s…</string>
     <string name="alt_monitor_reply_to_hint">Respondendo para %1$s</string>
+    <string name="alt_monitor_retry_connect">Tentar reconectar</string>
     <string name="alt_monitor_send_cd">Enviar mensagem</string>
     <string name="alt_monitor_status_connecting">Conectando…</string>
     <string name="alt_monitor_status_offline">Offline</string>
@@ -1024,7 +1033,6 @@
     <string name="social_info_new_name">Novo nome.</string>
     <string name="social_info_new_notecard_here">Novo Cartão de Notas aqui</string>
     <string name="social_info_no_archived_notices_returned_by">Nenhum aviso arquivado retornado pelo simulador.</string>
-    <string name="social_info_no_group_notices_received_during">Nenhum aviso de grupo recebido durante esta sessão.</string>
     <string name="social_info_no_matching_destination_folders">Não há pastas de destino correspondentes.</string>
     <string name="social_info_notice_added_item">Adicionado %1$s.</string>
     <string name="social_info_notice_added_to_point">Adicionado %1$s em %2$s.</string>

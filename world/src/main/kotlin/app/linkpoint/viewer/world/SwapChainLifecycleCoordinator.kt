@@ -583,3 +583,24 @@ fun runBoundedCloseAction(
     }
     return completed
 }
+
+/**
+ * Guards native Filament `Engine.createSwapChain(surface)` creation on the Android main thread.
+ *
+ * Returns `null` when the renderer is already destroyed, the target `Surface` is no longer valid,
+ * or native SwapChain creation throws — invoking [onFailure] instead of crashing the UI thread.
+ */
+internal inline fun <T : Any> createSwapChainGuarded(
+    isDestroyed: Boolean,
+    isSurfaceValid: Boolean,
+    create: () -> T,
+    onFailure: (Throwable) -> Unit,
+): T? {
+    if (isDestroyed || !isSurfaceValid) return null
+    return try {
+        create()
+    } catch (t: Throwable) {
+        onFailure(t)
+        null
+    }
+}

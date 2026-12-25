@@ -4,6 +4,8 @@
     <string name="alt_monitor_close_cd">Закрыть монитор альтов</string>
     <string name="alt_monitor_decline">Отклонить</string>
     <string name="alt_monitor_disconnect">Отключить</string>
+    <string name="alt_monitor_disconnect_confirm_body">Отключить %1$s от фонового отслеживания? Вы можете снова подключить этого альта в любое время в разделе «Управление альтами».</string>
+    <string name="alt_monitor_disconnect_confirm_title">Отключить дополнительного альта?</string>
     <string name="alt_monitor_empty_alts">Нет подключённых альтов. Нажмите «Управление альтами», чтобы отслеживать до 2 альтов в фоне.</string>
     <string name="alt_monitor_empty_inbox">Для %1$s пока нет новых ЛС, платежей, уведомлений групп или передач.</string>
     <string name="alt_monitor_group_notice">Объявление группы</string>
@@ -11,12 +13,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s предлагает «%2$s»</string>
     <string name="alt_monitor_just_now">Только что</string>
     <string name="alt_monitor_manage_alts">Управление альтами</string>
+    <string name="alt_monitor_offer_accept_failed">Не удалось принять предложение инвентаря. Убедитесь, что этот альт подключён, и повторите попытку.</string>
+    <string name="alt_monitor_offer_decline_failed">Не удалось отклонить предложение инвентаря. Убедитесь, что этот альт подключён, и повторите попытку.</string>
     <string name="alt_monitor_payment_received">Платёж получен</string>
     <string name="alt_monitor_payment_sent">Платёж отправлен</string>
     <string name="alt_monitor_promote_to_3d">Открыть в 3D</string>
+    <string name="alt_monitor_reconnect_failed">Сейчас не удалось переподключить этого альта. Откройте «Управление альтами», чтобы проверить статус.</string>
+    <string name="alt_monitor_reconnect_matches_primary">Этот альт уже вошёл как ваш основной 3D-аккаунт.</string>
+    <string name="alt_monitor_reconnect_missing_password">Сохранённый пароль был удалён. Откройте «Управление альтами», чтобы сохранить учётные данные и переподключиться.</string>
+    <string name="alt_monitor_reply_failed">Не удалось отправить сообщение. Убедитесь, что этот альт подключён, и повторите попытку.</string>
     <string name="alt_monitor_reply_no_thread">Нажмите на ЛС, чтобы ответить от %1$s</string>
     <string name="alt_monitor_reply_placeholder">Ответить как %1$s…</string>
     <string name="alt_monitor_reply_to_hint">Ответ для %1$s</string>
+    <string name="alt_monitor_retry_connect">Повторить подключение</string>
     <string name="alt_monitor_send_cd">Отправить сообщение</string>
     <string name="alt_monitor_status_connecting">Подключение…</string>
     <string name="alt_monitor_status_offline">Не в сети</string>
@@ -1071,7 +1080,6 @@
     <string name="social_info_new_name">Новое имя</string>
     <string name="social_info_new_notecard_here">Новая заметка здесь</string>
     <string name="social_info_no_archived_notices_returned_by">Симулятор не вернул архивных объявлений.</string>
-    <string name="social_info_no_group_notices_received_during">За эту сессию не получено объявлений групп.</string>
     <string name="social_info_no_matching_destination_folders">Подходящие целевые папки не найдены.</string>
     <string name="social_info_notice_added_item">Добавлено: %1$s.</string>
     <string name="social_info_notice_added_to_point">Добавлено %1$s к точке %2$s.</string>

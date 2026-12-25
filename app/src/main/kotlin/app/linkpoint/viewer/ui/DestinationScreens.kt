@@ -753,7 +753,6 @@ fun TransactionsScreen(
         BlockKeypadDialog(
             title = stringResource(R.string.transactions_buy_linden_title),
             subtitle = stringResource(R.string.transactions_buy_linden_keypad_subtitle),
-            systemCode = "FIN-01-BUY",
             unit = "L$",
             unitPosition = BlockKeypadUnitPosition.PREFIX,
             minValue = 1,
@@ -937,16 +936,6 @@ private fun LindeXBuyPackageDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = "FIN-01-BUY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = monoFont,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = cs.primary,
-                modifier = Modifier.testTag("transactions_buy_linden_system_code"),
-            )
-
             TransactionsLogic.LINDEX_PACKAGE_AMOUNTS.forEach { amount ->
                 ThemedButton(
                     onClick = { onSelectPackage(amount) },
