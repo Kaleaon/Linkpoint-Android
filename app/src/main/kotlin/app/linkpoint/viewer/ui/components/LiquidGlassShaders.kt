@@ -1169,14 +1169,14 @@ private fun DrawScope.drawFrutigerAeroGloss(
         if (outerPath != null) {
             drawPath(path = outerPath, brush = shaderBrush)
         } else {
-            drawRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner)
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
         drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawRoundRect(color = base, cornerRadius = topCorner)
-        drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
+        drawGlassRoundRect(color = base, cornerRadius = topCorner)
+        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
     if (drawRim) {
         // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
@@ -2146,6 +2146,7 @@ private fun DrawScope.drawMacAquaGel(
     highlight: Color,
     cornerRadius: Dp,
     glassEnabled: Boolean = true,
+    isChamfered: Boolean = false,
 ) {
     val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
     val palette = macAquaGelColorStops(
@@ -2155,10 +2156,18 @@ private fun DrawScope.drawMacAquaGel(
     )
     val flatFill = palette.flatFillColor
     if (flatFill != null) {
-        drawRoundRect(
-            color = flatFill,
-            cornerRadius = CornerRadius(r, r),
-        )
+        if (isChamfered) {
+            drawRect(color = flatFill)
+        } else {
+            drawRoundRect(
+                color = flatFill,
+                cornerRadius = CornerRadius(r, r),
+            )
+        }
+        return
+    }
+    if (isChamfered) {
+        drawRect(brush = Brush.verticalGradient(colorStops = palette.bodyStops.toTypedArray()))
         return
     }
     drawRoundRect(

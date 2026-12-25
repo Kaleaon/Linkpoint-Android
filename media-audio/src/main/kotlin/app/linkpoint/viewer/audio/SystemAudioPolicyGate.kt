@@ -424,6 +424,7 @@ class SystemAudioPolicyGate constructor(
         override val isObservingState: StateFlow<Boolean> = _isObservingState.asStateFlow()
         private val refreshInFlight = AtomicBoolean(false)
         private val refreshPending = AtomicBoolean(false)
+        private val pendingRefreshGeneration = AtomicLong(-1L)
         private val observerLock = Any()
         private var observing: Boolean = false
 
@@ -521,6 +522,7 @@ class SystemAudioPolicyGate constructor(
         }
 
         private fun triggerBackgroundRefresh() {
+            pendingRefreshGeneration.set(cacheGeneration.get())
             refreshPending.set(true)
             drainBackgroundRefresh()
         }
@@ -531,7 +533,7 @@ class SystemAudioPolicyGate constructor(
                 refreshExecutor.execute {
                     try {
                         while (refreshPending.getAndSet(false)) {
-                            val generation = cacheGeneration.get()
+                            val generation = pendingRefreshGeneration.get()
                             val modeGeneration = audioModeGeneration.get()
                             val snapshot = querySnapshot(clockMs())
                             if (cacheGeneration.get() == generation) {

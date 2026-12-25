@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +31,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -60,97 +64,106 @@ internal fun ColumnScope.DestinationsGuidePane(
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val fontScale = currentEffectiveFontScale()
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .then(if (unifiedScroll) Modifier else Modifier.weight(1f))
             .fillMaxWidth()
             .testTag(paneTestTag),
     ) {
-        if (headerContent != null) {
-            headerContent()
-            Spacer(Modifier.height(compactSpacing))
-        }
-        Row(
+        val useOwnVerticalScroll = !unifiedScroll && (fontScale >= 1.5f || maxHeight < 460.dp)
+        val fixedWebViewHeight = unifiedScroll || useOwnVerticalScroll
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                .then(if (useOwnVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
         ) {
-            Icon(
-                imageVector = LinkpointIcons.World.Compass,
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.world_places_destinations_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            val destinationsStateTokens = rememberThemedControlStateTokens()
-            ThemedIconButton(
-                onClick = { controller.goBack() },
-                enabled = controller.canGoBack,
+            if (headerContent != null) {
+                headerContent()
+                Spacer(Modifier.height(compactSpacing))
+            }
+            Row(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag(backButtonTestTag),
+                    .fillMaxWidth()
+                    .padding(bottom = compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(compactSpacing),
             ) {
                 Icon(
-                    imageVector = LinkpointIcons.Nav.Back,
-                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
-                    tint = if (controller.canGoBack) {
-                        cs.onSurfaceVariant
-                    } else {
-                        destinationsStateTokens.iconButtonDisabledContentColor
+                    imageVector = LinkpointIcons.World.Compass,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_places_destinations_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val destinationsStateTokens = rememberThemedControlStateTokens()
+                ThemedIconButton(
+                    onClick = { controller.goBack() },
+                    enabled = controller.canGoBack,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag(backButtonTestTag),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                        tint = if (controller.canGoBack) {
+                            cs.onSurfaceVariant
+                        } else {
+                            destinationsStateTokens.iconButtonDisabledContentColor
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        if (onReload != null) {
+                            onReload()
+                        } else {
+                            controller.reload()
+                        }
                     },
-                    modifier = Modifier.size(18.dp),
-                )
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag(reloadButtonTestTag),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Refresh,
+                        contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
-            ThemedIconButton(
-                onClick = {
-                    if (onReload != null) {
-                        onReload()
-                    } else {
-                        controller.reload()
-                    }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag(reloadButtonTestTag),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Refresh,
-                    contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            SlurlWebView(
+                url = destinationsUrl,
+                reloadKey = reloadKey,
+                gridCacheKey = GridCacheKey.fromGrid(activeGrid),
+                webViewStorage = host.webViewStorage,
+                audioFocusCoordinator = host.audioFocusCoordinator,
+                controller = controller,
+                contentDescription = stringResource(
+                    R.string.shell_grid_destinations_webview_cd,
+                    activeGrid.label,
+                ),
+                appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
+                onSlurlSelected = onSlurlSelected,
+                modifier = (if (fixedWebViewHeight) Modifier.height(200.dp) else Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .testTag(webViewTestTag),
+            )
+            if (footerContent != null) {
+                footerContent()
             }
-        }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        SlurlWebView(
-            url = destinationsUrl,
-            reloadKey = reloadKey,
-            gridCacheKey = GridCacheKey.fromGrid(activeGrid),
-            webViewStorage = host.webViewStorage,
-            audioFocusCoordinator = host.audioFocusCoordinator,
-            controller = controller,
-            contentDescription = stringResource(
-                R.string.shell_grid_destinations_webview_cd,
-                activeGrid.label,
-            ),
-            appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
-            onSlurlSelected = onSlurlSelected,
-            modifier = (if (unifiedScroll) Modifier.height(200.dp) else Modifier.weight(1f))
-                .fillMaxWidth()
-                .testTag(webViewTestTag),
-        )
-        if (footerContent != null) {
-            footerContent()
         }
     }
 }

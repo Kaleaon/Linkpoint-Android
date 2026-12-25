@@ -283,7 +283,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_tab_roles").performClick()
         composeRule.waitForIdle()
@@ -413,7 +413,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_tab_members").performClick()
         composeRule.waitForIdle()
@@ -493,7 +493,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
 
         // 1. PostGroupNoticeDialog: disconnected -> banner + inline error + draft preserved -> reconnect -> dismisses.
@@ -601,7 +601,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         // Switch to Groups subview and open group detail Overview tab.
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
 
         // 2. Detail Overview title chip -> snackbar.
@@ -652,7 +652,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_tab_notices").performClick()
         composeRule.waitForIdle()
@@ -822,7 +822,7 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("group_row_$groupId").performClick()
+        val _ = composeRule.onNodeWithTag("group_name_$groupId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_detail_titles_error").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_detail_titles_retry")

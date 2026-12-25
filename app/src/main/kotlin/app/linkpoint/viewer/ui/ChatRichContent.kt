@@ -1367,7 +1367,7 @@ internal fun GroupRosterPanel(
                                             onClick = { onOpenProfile(p.id, p.name) },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("group_roster_profile_${p.id}"),
+                                                .testTagForPersonId("group_roster_profile", p.id),
                                         ) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Avatar.Profile,
@@ -1411,7 +1411,7 @@ internal fun GroupRosterPanel(
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .semantics { stateDescription = textMuteState }
-                                                    .testTag("group_roster_mute_text_${p.id}"),
+                                                    .testTagForPersonId("group_roster_mute_text", p.id),
                                             ) {
                                                 Icon(
                                                     imageVector = if (effectiveTextMuted) {
@@ -1455,7 +1455,7 @@ internal fun GroupRosterPanel(
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     .semantics { stateDescription = voiceMuteState }
-                                                    .testTag("group_roster_mute_voice_${p.id}"),
+                                                    .testTagForPersonId("group_roster_mute_voice", p.id),
                                             ) {
                                                 Icon(
                                                     imageVector = if (effectiveVoiceMuted) {
@@ -1469,12 +1469,14 @@ internal fun GroupRosterPanel(
                                             }
                                         }
 
+                                        val profileActionTag = personIdTestTag("group_roster_profile", p.id)
+                                        val blockActionTag = personIdTestTag("group_roster_block", p.id)
                                         val menuActions = buildList {
                                             add(
                                                 OverflowMenuAction(
                                                     label = openProfileLabel,
                                                     icon = LinkpointIcons.Avatar.Profile,
-                                                    testTag = "group_roster_profile_${p.id}",
+                                                    testTag = profileActionTag,
                                                     onClick = { onOpenProfile(p.id, p.name) },
                                                 ),
                                             )
@@ -1483,18 +1485,19 @@ internal fun GroupRosterPanel(
                                                     label = if (p.isBlocked) unblockPersonallyLabel else blockPersonallyLabel,
                                                     icon = LinkpointIcons.Action.BlockBan,
                                                     destructive = !p.isBlocked,
-                                                    testTag = "group_roster_block_${p.id}",
+                                                    testTag = blockActionTag,
                                                     onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
                                                 ),
                                             )
                                             if (canEject && onRequestEject != null && !p.isOwner) {
+                                                val ejectActionTag = personIdTestTag("group_roster_eject", p.id)
                                                 add(
                                                     OverflowMenuAction(
                                                         label = ejectMemberLabel,
                                                         icon = LinkpointIcons.Avatar.RemoveBlock,
                                                         enabled = p.id !in pendingEjectIds,
                                                         destructive = true,
-                                                        testTag = "group_roster_eject_${p.id}",
+                                                        testTag = ejectActionTag,
                                                         onClick = { onRequestEject(p.id, p.name) },
                                                     ),
                                                 )
@@ -1508,15 +1511,15 @@ internal fun GroupRosterPanel(
                                                 p.name,
                                             ),
                                             iconTint = cs.onSurfaceVariant,
-                                            triggerTestTag = "group_roster_more_${p.id}",
-                                            menuTestTag = "group_roster_more_menu_${p.id}",
+                                            triggerTestTag = personIdTestTag("group_roster_more", p.id),
+                                            menuTestTag = personIdTestTag("group_roster_more_menu", p.id),
                                         )
                                     } else {
                                         ThemedIconButton(
                                             onClick = { onOpenProfile(p.id, p.name) },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("group_roster_profile_${p.id}"),
+                                                .testTagForPersonId("group_roster_profile", p.id),
                                         ) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Avatar.Profile,
@@ -1531,7 +1534,7 @@ internal fun GroupRosterPanel(
                                             onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("group_roster_block_${p.id}"),
+                                                .testTagForPersonId("group_roster_block", p.id),
                                         ) {
                                             Icon(
                                                 imageVector = LinkpointIcons.Action.BlockBan,
@@ -1581,7 +1584,7 @@ internal fun GroupRosterPanel(
                                                 } else {
                                                     StatusBadgeTone.NEUTRAL
                                                 },
-                                                modifier = Modifier.testTag("group_roster_role_${p.id}"),
+                                                modifier = Modifier.testTagForPersonId("group_roster_role", p.id),
                                             )
                                         }
                                         if (p.isVoiceSpeaking) {
@@ -1589,7 +1592,7 @@ internal fun GroupRosterPanel(
                                                 label = speakingBadgeLabel,
                                                 icon = LinkpointIcons.Media.VoiceMic,
                                                 tone = StatusBadgeTone.POSITIVE,
-                                                modifier = Modifier.testTag("group_roster_voice_${p.id}"),
+                                                modifier = Modifier.testTagForPersonId("group_roster_voice", p.id),
                                             )
                                         }
                                     }
@@ -1616,7 +1619,7 @@ internal fun GroupRosterPanel(
                                 } else {
                                     null
                                 },
-                                modifier = Modifier.testTag("group_roster_row_${p.id}"),
+                                modifier = Modifier.testTagForPersonId("group_roster_row", p.id),
                             )
                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
@@ -1888,7 +1891,6 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
                         .heightIn(max = 360.dp)
                         .testTag("im_compose_resident_list"),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
@@ -2038,7 +2040,7 @@ private fun ImComposeResidentCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier.size(40.dp),
@@ -2070,6 +2072,7 @@ private fun ImComposeResidentCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(
@@ -2111,7 +2114,7 @@ private fun ImComposeResidentCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = item.name,
@@ -2132,7 +2135,7 @@ private fun ImComposeResidentCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (distanceLabel != null) {
                     ThemedSurface(
@@ -2147,6 +2150,7 @@ private fun ImComposeResidentCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2175,6 +2179,7 @@ private fun ImComposeResidentCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2202,6 +2207,7 @@ private fun ImComposeResidentCard(
                                 text = addActionLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2226,6 +2232,7 @@ private fun ImComposeResidentCard(
                         text = imActionLabel,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

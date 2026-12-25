@@ -1863,7 +1863,7 @@ private fun ParticipantMixerRow(
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
                         enabled = !moderationBusy,
-                        modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
+                        modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
                         tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
                         iconSize = 18.dp,
                     )
