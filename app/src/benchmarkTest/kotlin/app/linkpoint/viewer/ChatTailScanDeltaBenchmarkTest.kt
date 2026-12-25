@@ -116,17 +116,29 @@ class ChatTailScanDeltaBenchmarkTest {
         val localLegacy = LongArray(sampleCount) { measureLocalPass(legacy = true) }
         val groupLegacy = LongArray(sampleCount) { measureGroupPass(legacy = true) }
 
-        // Record optimized-path latencies independently; the guardrails evaluate the
-        // measured distributions, while legacy timings remain a comparative control.
+        // Preserve the four named main distributions while isolating optimized samples
+        // from the allocation-heavy reference phases.
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
-            metric = "local_tail_scan_1000",
+            metric = "local1000_legacy",
+            samplesNanos = localLegacy,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "local1000_tail",
             samplesNanos = localTail,
             unit = "ms",
         )
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
-            metric = "group_tail_scan_4000",
+            metric = "group4000_legacy",
+            samplesNanos = groupLegacy,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group4000_tail",
             samplesNanos = groupTail,
             unit = "ms",
         )

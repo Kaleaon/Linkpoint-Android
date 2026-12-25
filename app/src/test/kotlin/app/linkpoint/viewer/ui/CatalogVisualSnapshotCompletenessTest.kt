@@ -931,6 +931,10 @@ class CatalogVisualSnapshotCompletenessTest {
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
             ),
+            setOf(
+                "catalog_settings_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
+            ),
         )
 
         val PNG_SIGNATURE = byteArrayOf(
