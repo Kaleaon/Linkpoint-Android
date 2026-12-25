@@ -2227,4 +2227,77 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
     }
+
+    @Test
+    fun performanceMonitorOverlayQualifiesBothGpuFrameAndGpuTimeWithActiveBackendSource() {
+        org.junit.Assert.assertEquals(
+            "9.7 ms (wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (swap wall)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK,
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            "9.7 ms (GL)",
+            formatGpuFrameText(
+                gpuFrameMs = 9.7f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            ),
+        )
+        org.junit.Assert.assertEquals("—", formatGpuFrameText(gpuFrameMs = 0f, gpuDurationSource = null))
+
+        var source by mutableStateOf(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(
+                        fps = 60,
+                        targetFps = 60,
+                        frameTimeMs = 16.6f,
+                        cpuFrameMs = 5.2f,
+                        gpuFrameMs = 9.7f,
+                        gpuDurationMeanMs = 8.4f,
+                        gpuDurationSource = source,
+                    ),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 260.dp,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(wall)", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(wall)", substring = true)
+
+        composeRule.runOnUiThread {
+            source = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("9.7", substring = true)
+            .assertTextContains("(GL)", substring = true)
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("8.4", substring = true)
+            .assertTextContains("(GL)", substring = true)
+    }
 }

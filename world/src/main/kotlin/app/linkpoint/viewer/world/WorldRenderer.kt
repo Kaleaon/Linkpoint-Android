@@ -761,6 +761,14 @@ class WorldRenderer(
         0L
     }
 
+    internal fun totalTrackedGpuTextureBytes(): Long = computeTrackedGpuTextureBytes(
+        textureBytesUsed = gpuTextures.textureBytesUsed,
+        mediaTextureBytesUsed = gpuTextures.mediaTextureBytesUsed,
+        splitSpecularBytes = splitSpecularGpuBytes(),
+        splitTransmissionThicknessBytes = splitTransmissionThicknessGpuBytes(),
+        terrainTextureBytes = terrain.estimatedGpuTextureBytes,
+    )
+
     internal data class FilamentTransmissionThicknessBinding(
         val texture: Texture,
         val isPreviewMip: Boolean,
@@ -2388,6 +2396,9 @@ class WorldRenderer(
         view.isShadowingEnabled = sunShadowsEnabled(effectiveShadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = postProcessingSupported
+        frameTelemetry.setGpuDurationSource(
+            resolveFilamentGpuDurationSource(shouldUseNativeFirstFrameCallback(postProcessingSupported)),
+        )
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {

@@ -1383,3 +1383,60 @@ internal data class ResolvedExtendedPbrTextures(
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true
 }
+
+/**
+ * Resolves the [FramePerformanceTelemetry.gpuDurationSource] label for Filament: hardware GPU and
+ * Vulkan paths use [FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME]
+ * from `SwapChain.setFrameCompletedCallback`, while software OpenGL ES renderers (where
+ * [useNativeCompletionCallback] is `false`) report a labeled swap-phase wall fallback via
+ * [FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK].
+ */
+internal fun resolveFilamentGpuDurationSource(
+    useNativeCompletionCallback: Boolean,
+): String = if (useNativeCompletionCallback) {
+    FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME
+} else {
+    FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK
+}
+
+/**
+ * Resolves the measured GPU duration sample for a completed Filament frame without allocating.
+ *
+ * When [useNativeCompletionCallback] is `true`, returns the latest drained swapchain completion
+ * wall-clock sample (or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no
+ * callback completed yet). When `false` (software OpenGL ES), falls back to [swapPhaseNanos]
+ * (when positive) so GPU telemetry remains populated with a labeled swap-phase wall fallback
+ * instead of permanently reporting unmeasured GPU time.
+ */
+internal fun resolveFilamentMeasuredGpuDurationNanos(
+    useNativeCompletionCallback: Boolean,
+    drainedGpuCount: Int,
+    drainedGpuDurationsScratch: LongArray,
+    swapPhaseNanos: Long,
+): Long = if (useNativeCompletionCallback) {
+    if (drainedGpuCount > 0) {
+        drainedGpuDurationsScratch[drainedGpuCount - 1]
+    } else {
+        SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+    }
+} else if (swapPhaseNanos > 0L) {
+    swapPhaseNanos
+} else {
+    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+}
+
+/**
+ * Unified Filament tracked GPU texture memory accounting in bytes, including diffuse/PBR textures,
+ * media textures, split-specular cache, split-transmission-thickness cache, and terrain textures.
+ */
+internal fun computeTrackedGpuTextureBytes(
+    textureBytesUsed: Long,
+    mediaTextureBytesUsed: Long,
+    splitSpecularBytes: Long,
+    splitTransmissionThicknessBytes: Long,
+    terrainTextureBytes: Long,
+): Long = textureBytesUsed.coerceAtLeast(0L) +
+    mediaTextureBytesUsed.coerceAtLeast(0L) +
+    splitSpecularBytes.coerceAtLeast(0L) +
+    splitTransmissionThicknessBytes.coerceAtLeast(0L) +
+    terrainTextureBytes.coerceAtLeast(0L)
