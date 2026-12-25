@@ -7,13 +7,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
@@ -820,6 +823,59 @@ class CyberpunkChromeContrastGuardrailTest {
 
         assertTrue(
             "Cyberpunk world HUD overlay borders or macro strip hint text failed WCAG 2.1 AA across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun worldMinimapAutopilotStripMeetsWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val failures = mutableListOf<String>()
+        val regressionPalettes = setOf("stargate_sg1", "material_design_dark", "lcars_tng", "cobalt")
+        val checkedRegressionPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val tag = palette.key
+            val container = cs.tertiaryContainer
+
+            val tactical = cyberpunkTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.tertiary,
+                surfaceBackground = container,
+            )
+            val borderColor = resolveAutopilotStripBorderColor(cs)
+            val topStripColor = resolveHudSurfaceTopStripColor(
+                accentColor = cs.tertiary,
+                surfaceBackground = container,
+            )
+
+            checkContrast(failures, "$tag autopilot strip cyberpunk corner ticks", tactical.tick, container)
+            checkContrast(failures, "$tag autopilot strip borderOverride", borderColor, container)
+            checkContrast(failures, "$tag autopilot strip topStripHeight accent bar", topStripColor, container)
+
+            if (tag in regressionPalettes) {
+                checkedRegressionPalettes += tag
+                assertTrue(
+                    "$tag autopilot ticks contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(tactical.tick, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag autopilot border contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(borderColor, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$tag autopilot top strip contrast must be >= 3.0:1",
+                    ColorContrast.contrastRatio(topStripColor, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+
+        assertEquals(regressionPalettes, checkedRegressionPalettes)
+        assertTrue(
+            "WorldMinimapOverlay autopilot strip failed WCAG 2.1 AA non-text contrast (3.0:1) across 64 palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

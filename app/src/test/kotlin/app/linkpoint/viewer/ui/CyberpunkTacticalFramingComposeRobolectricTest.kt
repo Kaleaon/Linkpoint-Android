@@ -40,6 +40,7 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -751,7 +752,10 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                    onStartRoutine = { startedRoutineId = it.id },
+                    onStartRoutine = {
+                        startedRoutineId = it.id
+                        QuickRoutineStartResult.Started
+                    },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },

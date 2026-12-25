@@ -7817,6 +7817,7 @@ internal fun SubViewBarHost(
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
                     "saved" -> "outfits_tab_saved"
+                    "starters" -> "outfits_tab_starters"
                     else -> "outfits_tab_appearance"
                 }
 
