@@ -307,6 +307,9 @@ class ChatLogStore(
         channelKey: String = CHANNEL_ALL,
         limit: Int = DEFAULT_DISPLAY_WINDOW,
         legacyAccountKey: String? = null,
+        icOnly: Boolean = false,
+        startTimestampMs: Long? = null,
+        endTimestampMs: Long? = null,
     ): ChatLogWindow {
         val effectiveLimit = limit.coerceAtLeast(0)
         val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
@@ -321,7 +324,10 @@ class ChatLogStore(
         }
 
         val normalizedQuery = query.trim().lowercase(Locale.US)
-        val isUnfilteredQuery = normalizedQuery.isEmpty()
+        val isUnfilteredQuery = normalizedQuery.isEmpty() &&
+            !icOnly &&
+            startTimestampMs == null &&
+            endTimestampMs == null
         val collected = ArrayList<ChatLogRecord>(minOf(effectiveLimit, 64))
         val channelMap = LinkedHashMap<String, String>()
         channelMap[CHANNEL_ALL] = "All"
@@ -387,7 +393,7 @@ class ChatLogStore(
                     if (rec.channelKey.isNotBlank() && rec.channelKey !in channelMap) {
                         channelMap[rec.channelKey] = rec.channelLabel.ifBlank { rec.channelKey }
                     }
-                    if (matchesRecord(rec, normalizedQuery, channelKey)) {
+                    if (matchesRecord(rec, normalizedQuery, channelKey, icOnly, startTimestampMs, endTimestampMs)) {
                         segMatchCount++
                         if (segMatched != null) {
                             if (segMatched.size >= remaining) {
@@ -451,14 +457,18 @@ class ChatLogStore(
         channelKey: String = CHANNEL_ALL,
         channelLabel: String = "All Channels",
         legacyAccountKey: String? = null,
+        icOnly: Boolean = false,
+        startTimestampMs: Long? = null,
+        endTimestampMs: Long? = null,
     ): Int {
         val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
         val normalizedQuery = query.trim().lowercase(Locale.US)
+        val headerScopeLabel = if (icOnly) "$channelLabel · IC Only" else channelLabel
         var matchCount = 0
 
         if (snapshots.isEmpty()) {
             val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
-            writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+            writer.write("# Linkpoint Chat Log — $accountLabel ($headerScopeLabel)")
             writer.newLine()
             writer.write("# Entries: 0")
             writer.newLine()
@@ -479,7 +489,7 @@ class ChatLogStore(
                     readSnapshotLines(snapshot) { line ->
                         val rec = decodeRecord(line) ?: return@readSnapshotLines
                         summaryBuilder?.record(rec, snapshot.length, snapshot.lastModifiedMs)
-                        if (matchesRecord(rec, normalizedQuery, channelKey)) {
+                        if (matchesRecord(rec, normalizedQuery, channelKey, icOnly, startTimestampMs, endTimestampMs)) {
                             matchCount++
                             spool.writeLine(formatRecordLine(rec).toByteArray(Charsets.UTF_8), lineSepBytes)
                         }
@@ -490,7 +500,7 @@ class ChatLogStore(
             }
 
             val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
-            writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+            writer.write("# Linkpoint Chat Log — $accountLabel ($headerScopeLabel)")
             writer.newLine()
             writer.write("# Entries: $matchCount")
             writer.newLine()
@@ -1232,13 +1242,30 @@ class ChatLogStore(
             )
         }
 
+        /**
+         * Returns `true` when [message] is an out-of-character line wrapped in `(( ... ))` or
+         * `[[ ... ]]` delimiters, used to exclude OOC lines when IC-only filtering is active.
+         */
+        fun isOocMessage(message: String): Boolean {
+            val trimmed = message.trim()
+            if (trimmed.length < 4) return false
+            return (trimmed.startsWith("((") && trimmed.endsWith("))")) ||
+                (trimmed.startsWith("[[") && trimmed.endsWith("]]"))
+        }
+
         private fun matchesRecord(
             rec: ChatLogRecord,
             normalizedQuery: String,
             channelKey: String,
+            icOnly: Boolean = false,
+            startTimestampMs: Long? = null,
+            endTimestampMs: Long? = null,
         ): Boolean {
             val channelOk = channelKey == CHANNEL_ALL || rec.channelKey == channelKey
             if (!channelOk) return false
+            if (startTimestampMs != null && rec.timestampMs < startTimestampMs) return false
+            if (endTimestampMs != null && rec.timestampMs > endTimestampMs) return false
+            if (icOnly && isOocMessage(rec.message)) return false
             if (normalizedQuery.isEmpty()) return true
             return rec.message.lowercase(Locale.US).contains(normalizedQuery) ||
                 rec.senderName.lowercase(Locale.US).contains(normalizedQuery) ||
@@ -1257,14 +1284,19 @@ class ChatLogStore(
             return map.entries.map { it.key to it.value }
         }
 
-        /** Pure case-insensitive search and channel filter over loaded [records]. */
+        /** Pure case-insensitive search, channel, IC-only, and timestamp filter over loaded [records]. */
         fun filter(
             records: List<ChatLogRecord>,
             query: String,
             channelKey: String = CHANNEL_ALL,
+            icOnly: Boolean = false,
+            startTimestampMs: Long? = null,
+            endTimestampMs: Long? = null,
         ): List<ChatLogRecord> {
             val q = query.trim().lowercase(Locale.US)
-            return records.filter { rec -> matchesRecord(rec, q, channelKey) }
+            return records.filter { rec ->
+                matchesRecord(rec, q, channelKey, icOnly, startTimestampMs, endTimestampMs)
+            }
         }
 
         private fun formatRecordLine(r: ChatLogRecord): String {
