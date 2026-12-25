@@ -778,9 +778,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Очередь исходящих офлайн</string>
     <string name="settings_cache_shared_offline_studio_project_label">Проект офлайн-студии</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
+    <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
+    <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
     <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>

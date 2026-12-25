@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.login.AccountKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class PerformanceDeckStoreTest {
     @get:Rule
@@ -103,5 +105,47 @@ class PerformanceDeckStoreTest {
         assertEquals(PerformanceDeckConfig(), store.load(agniBob))
         assertEquals(carolConfig, store.load(osGridCarol))
         assertFalse(store.save("   ", aliceConfig))
+    }
+
+    @Test
+    fun perGridBytesOnDiskGroupsByCanonicalGridIgnoresTmpAndZeroesAfterClear() {
+        val missingRoot = File(tempFolder.root, "missing_perf_deck")
+        assertEquals(emptyMap<String, Long>(), PerformanceDeckStore(missingRoot).perGridBytesOnDisk())
+
+        val nonDirRoot = tempFolder.newFile("perf_deck_not_a_dir")
+        assertEquals(emptyMap<String, Long>(), PerformanceDeckStore(nonDirRoot).perGridBytesOnDisk())
+
+        val root = tempFolder.newFolder("perf_deck_bytes")
+        val store = PerformanceDeckStore(root)
+        val agniAlice = "agni_${AccountKey.of("agni", "alice.resident")}"
+        val agniBob = "agni_${AccountKey.of("agni", "bob.resident")}"
+        val osGridCarol = "osgrid_${AccountKey.of("osgrid", "carol.resident")}"
+
+        assertTrue(store.save(agniAlice, PerformanceDeckConfig(announceChannel = 2, autoAnnounceEnabled = true)))
+        assertTrue(store.save(agniBob, PerformanceDeckConfig(announceChannel = 5, cooldownSeconds = 60)))
+        assertTrue(store.save(osGridCarol, PerformanceDeckConfig(announceChannel = 1, showNotificationSummary = false)))
+
+        // Seed edge-case artifacts that must be ignored: empty dir, zero-byte config, .tmp sibling, root file.
+        val emptyDir = File(root, "aditi_empty").apply { val _ = mkdirs() }
+        assertTrue(emptyDir.isDirectory)
+        val zeroDir = File(root, "aditi_zero").apply { val _ = mkdirs() }
+        File(zeroDir, PerformanceDeckStore.CONFIG_FILE_NAME).writeBytes(ByteArray(0))
+        File(store.accountDirectory(agniAlice), "${PerformanceDeckStore.CONFIG_FILE_NAME}.tmp")
+            .writeText("orphan tmp payload", Charsets.UTF_8)
+        File(root, "stray.txt").writeText("ignore me", Charsets.UTF_8)
+
+        val expectedAgniBytes = store.configFile(agniAlice).length() + store.configFile(agniBob).length()
+        val expectedOsGridBytes = store.configFile(osGridCarol).length()
+        assertTrue(expectedAgniBytes > 0L)
+        assertTrue(expectedOsGridBytes > 0L)
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(mapOf("agni" to expectedAgniBytes, "osgrid" to expectedOsGridBytes), perGrid)
+
+        assertEquals(2, store.clearGrid("agni"))
+        assertEquals(mapOf("osgrid" to expectedOsGridBytes), store.perGridBytesOnDisk())
+
+        assertEquals(1, store.clearGrid("osgrid"))
+        assertEquals(emptyMap<String, Long>(), store.perGridBytesOnDisk())
     }
 }
