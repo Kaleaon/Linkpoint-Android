@@ -989,6 +989,35 @@ class SpokenReadoutCoordinatorTest {
     }
 
     @Test
+    fun observerShutdownPolicyNotificationDoesNotRewarmIdleCache() {
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            refreshExecutor = java.util.concurrent.Executor { it.run() },
+            sdkInt = 34,
+        )
+        val gate = SystemAudioPolicyGate(bridge)
+        val (coordinator, _, _) = createCoordinator(policyGate = gate)
+        gate.startObserving()
+        gate.warmUpAsync()
+        assertTrue(gate.policyState.value.isCacheWarm)
+
+        gate.stopObserving()
+        assertFalse(gate.policyState.value.isCacheWarm)
+        coordinator.onSystemAudioPolicyChanged()
+        assertFalse(gate.isObserving)
+        assertFalse(gate.policyState.value.isCacheWarm)
+
+        // A real observer restart still refreshes normally.
+        gate.startObserving()
+        gate.warmUpAsync()
+        assertTrue(gate.policyState.value.isCacheWarm)
+        gate.stopObserving()
+    }
+
+    @Test
     fun midUtteranceOsPolicyChangeStopsActiveSpeechAndReleasesFocus() {
         val tts = FakeTtsEngine()
         val focusBridge = FakeFocusBridge()
