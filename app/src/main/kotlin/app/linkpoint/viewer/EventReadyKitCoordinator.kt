@@ -111,12 +111,14 @@ internal class EventReadyKitCoordinator(
             previous?.cancel()
             return null
         }
+        if (!matchesConnectedScope(normalizedExpectedScope)) return null
         synchronized(lock) {
             queuedLaunch = null
         }
         return startExecution(
             reminder = reminder,
             slurlOverride = slurlOverride,
+            expectedGridScope = normalizedExpectedScope.ifEmpty { normalizeOptionalScope(currentGridScope()) },
             awaitWearablesSync = false,
         )
     }
@@ -133,16 +135,11 @@ internal class EventReadyKitCoordinator(
             queuedLaunch = null
             next
         } ?: return null
-        if (!isConnected()) return null
-        if (pending.expectedGridScope.isNotEmpty()) {
-            val activeScope = normalizeOptionalScope(currentGridScope())
-            if (!pending.expectedGridScope.equals(activeScope, ignoreCase = true)) {
-                return null
-            }
-        }
+        if (!matchesConnectedScope(pending.expectedGridScope)) return null
         return startExecution(
             reminder = pending.reminder,
             slurlOverride = pending.slurlOverride,
+            expectedGridScope = pending.expectedGridScope.ifEmpty { normalizeOptionalScope(currentGridScope()) },
             awaitWearablesSync = true,
         )
     }
@@ -167,6 +164,9 @@ internal class EventReadyKitCoordinator(
             }
         }
     }
+
+    private fun matchesConnectedScope(expectedGridScope: String): Boolean = isConnected() &&
+        (expectedGridScope.isEmpty() || expectedGridScope.equals(normalizeOptionalScope(currentGridScope()), ignoreCase = true))
 
     private fun normalizeOptionalScope(rawScope: String): String {
         val trimmed = rawScope.trim()
@@ -198,6 +198,7 @@ internal class EventReadyKitCoordinator(
     private fun startExecution(
         reminder: ScheduledEventReminder,
         slurlOverride: String?,
+        expectedGridScope: String,
         awaitWearablesSync: Boolean,
     ): Job {
         val nextJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -205,6 +206,7 @@ internal class EventReadyKitCoordinator(
                 runKit(
                     reminder = reminder,
                     slurlOverride = slurlOverride,
+                    expectedGridScope = expectedGridScope,
                     awaitWearablesSync = awaitWearablesSync,
                 )
             } catch (e: CancellationException) {
@@ -231,8 +233,10 @@ internal class EventReadyKitCoordinator(
     private suspend fun runKit(
         reminder: ScheduledEventReminder,
         slurlOverride: String?,
+        expectedGridScope: String,
         awaitWearablesSync: Boolean,
     ) {
+        if (!matchesConnectedScope(expectedGridScope)) return
         val kit = reminder.readyKit?.sanitized() ?: return
 
         // Step 1: Equip outfit (with wearables sync on cold start).
@@ -246,7 +250,7 @@ internal class EventReadyKitCoordinator(
                 equipJob.join()
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (!isConnected()) return
+            if (!matchesConnectedScope(expectedGridScope)) return
         }
 
         // Step 2: Apply saved Phototools look preset.
@@ -259,7 +263,7 @@ internal class EventReadyKitCoordinator(
                 postNotice(formatMissingLookPresetNotice(kit.lookPresetName ?: rawPresetId))
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (!isConnected()) return
+            if (!matchesConnectedScope(expectedGridScope)) return
         }
 
         // Step 3: Route venue teleport through PreTeleportReadinessCoordinator.
@@ -275,7 +279,12 @@ internal class EventReadyKitCoordinator(
                 y = target.y,
                 z = target.z,
                 origin = PreTeleportOrigin.EVENT_READY_KIT,
-                executeTeleport = {
+                executeTeleport = execute@{
+                    // Safe Arrival can retain this callback independently of the Ready Kit job.
+                    if (!matchesConnectedScope(expectedGridScope)) {
+                        val _ = teleportDispatched.complete(false)
+                        return@execute
+                    }
                     try {
                         executeTeleport(
                             target.regionName,
@@ -306,7 +315,7 @@ internal class EventReadyKitCoordinator(
         val dispatched = withTimeoutOrNull(arrivalTimeoutMs) {
             teleportDispatched.await()
         } ?: false
-        if (!dispatched || !isConnected()) return
+        if (!dispatched || !matchesConnectedScope(expectedGridScope)) return
 
         val arrived = withTimeoutOrNull(arrivalTimeoutMs) {
             currentRegionFlow.first { region ->
@@ -314,11 +323,12 @@ internal class EventReadyKitCoordinator(
             }
         }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        if (arrived == null || !isConnected()) return
+        if (arrived == null || !matchesConnectedScope(expectedGridScope)) return
 
         val (onlineTargets, offlineTargets) = resolveInviteTargets(friendUuids)
         val effectiveOffline = if (kit.sendOfflineSlurl) offlineTargets else emptyList()
         if (onlineTargets.isEmpty() && effectiveOffline.isEmpty()) return
+        if (!matchesConnectedScope(expectedGridScope)) return
 
         startTeleportRally(
             reminder.title,
