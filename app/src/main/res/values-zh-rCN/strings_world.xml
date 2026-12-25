@@ -756,7 +756,7 @@
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
-    <string name="roleplay_persona_titler_command_hint">例如 title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">例如 title 莱拉船长</string>
     <string name="roleplay_persona_titler_command_label">称号器命令</string>
     <string name="roleplay_strip_toggle_cd">切换角色扮演工具栏</string>
     <string name="sketchpad_brush_size_label">画笔大小</string>

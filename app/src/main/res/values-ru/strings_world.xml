@@ -771,7 +771,7 @@
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
-    <string name="roleplay_persona_titler_command_hint">напр. title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
     <string name="roleplay_persona_titler_command_label">Команда титлера</string>
     <string name="roleplay_strip_toggle_cd">Показать или скрыть инструменты ролевой игры</string>
     <string name="sketchpad_brush_size_label">Размер кисти</string>
@@ -2242,10 +2242,10 @@
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
-        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
-        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
-        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="one">Перемещаем %1$d объект в инвентарь…</item>
+        <item quantity="few">Перемещаем %1$d объекта в инвентарь…</item>
+        <item quantity="many">Перемещаем %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещаем %1$d объектов в инвентарь…</item>
     </plurals>
     <plurals name="world_build_studio_moving_wearing_items">
         <item quantity="one">Перемещение и надевание %1$d объекта…</item>
