@@ -1159,6 +1159,9 @@ internal class ViewerSessionTeleportHandler(
                 ?: promoted?.regionSizeY
                 ?: RegionInfo.DEFAULT_SIZE_METERS
             circuit = fresh
+            // SimStats and its throttle belong to the previous simulator, not the new region.
+            lastSimTelemetryEmitAtMs = 0L
+            _simTelemetry.value = SimTelemetry()
             currentCircuitCode = code
             lastRebindStartedAt = 0L
             seedCapabilityConsumed = false
@@ -1178,7 +1181,7 @@ internal class ViewerSessionTeleportHandler(
                             syncAgentPauseOnConnected()
                             syncSimulatorAlwaysRun()
                         }
-                        onMessage(rx)
+                        if (rx.id != Msg.SimStats || circuit === fresh) onMessage(rx)
                     }
                 },
             )
@@ -1461,6 +1464,8 @@ internal class ViewerSessionTeleportHandler(
     ) {
         with(session) {
             circuit = previous
+            lastSimTelemetryEmitAtMs = 0L
+            _simTelemetry.value = SimTelemetry()
             lastSentAlwaysRun = previousLastSentAlwaysRun
             currentCircuitCode = previousCircuitCode
             seedCapabilityConsumed = previousSeedCapabilityConsumed
@@ -1478,7 +1483,7 @@ internal class ViewerSessionTeleportHandler(
                                 syncAgentPauseOnConnected()
                                 syncSimulatorAlwaysRun()
                             }
-                            onMessage(rx)
+                            if (rx.id != Msg.SimStats || circuit === previous) onMessage(rx)
                         }
                     },
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
