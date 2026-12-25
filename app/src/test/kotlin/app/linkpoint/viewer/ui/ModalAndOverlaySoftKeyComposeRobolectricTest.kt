@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -444,6 +445,35 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN),
         )
         assertEquals(listOf("second"), events)
+    }
+
+    @Test
+    fun softKeyBarAnnouncesEachLabelExactlyOnceWithoutBarStateDescription() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "announce_once",
+                left = SoftKeyAction("Options") {},
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") {},
+            ),
+        )
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost) {
+                SoftKeyBar(registry = softKeyHost)
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Each label is exposed once, by its own Text node; a joined bar-level
+        // stateDescription would repeat all three during TalkBack traversal.
+        val barConfig = composeRule.onNodeWithTag("soft_key_bar")
+            .fetchSemanticsNode().config
+        assertFalse(barConfig.contains(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+        val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals("Select")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
     }
 
     @Test

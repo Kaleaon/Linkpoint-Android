@@ -1694,8 +1694,10 @@ class FilamentSharedCoreTest {
             hoverHeight = Vec3.ZERO,
         )
 
-        // This test isolates shape caching; the all-128 fixture also enables body physics.
-        val coordinator = SharedAvatarPoseCoordinator().apply { avatarPhysicsDetail = 0f }
+        val coordinator = SharedAvatarPoseCoordinator()
+        // All-128 visual params decode an active avatar-physics profile; disable physics
+        // detail so this test isolates shape-morph / idle-cadence behaviour.
+        coordinator.avatarPhysicsDetail = 0f
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,
