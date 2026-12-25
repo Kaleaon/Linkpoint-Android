@@ -1024,7 +1024,6 @@
     <string name="social_info_new_name">New name</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
-    <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_notice_added_item">Added %1$s.</string>
     <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>

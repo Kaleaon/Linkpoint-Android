@@ -373,7 +373,7 @@ internal fun GroupsNoticesDigestSubView(
                                         sortMenuExpanded = false
                                     },
                                     modifier = Modifier.testTag(
-                                        "groups_digest_sort_option_${mode.name.lowercase(Locale.ROOT)}",
+                                        "groups_digest_sort_option_${mode.name.lowercase()}",
                                     ),
                                 )
                             }
