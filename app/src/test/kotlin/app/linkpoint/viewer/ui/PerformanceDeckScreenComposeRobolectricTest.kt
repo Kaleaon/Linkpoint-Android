@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -52,9 +54,10 @@ class PerformanceDeckScreenComposeRobolectricTest {
 
         // Start Set toggle updates controller state
         assertFalse(host.performanceDeckState.value.isSetActive)
-        val _ = composeRule.onNodeWithTag("performance_deck_set_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("performance_deck_set_toggle").assertIsOff().performClick()
         composeRule.waitForIdle()
         assertTrue(host.performanceDeckState.value.isSetActive)
+        val _ = composeRule.onNodeWithTag("performance_deck_set_toggle").assertIsOn()
 
         // Now Playing & Announcer section and Auto-Announce toggle
         val _ = list.performScrollToNode(hasTestTag("performance_deck_auto_announce_switch"))
@@ -64,12 +67,24 @@ class PerformanceDeckScreenComposeRobolectricTest {
         assertTrue(host.performanceDeckState.value.config.autoAnnounceEnabled)
 
         // Tip Jar section
+        val _ = list.performScrollToNode(hasTestTag("performance_deck_announcer_settings_toggle"))
+        val settingsToggle = composeRule.onNodeWithTag("performance_deck_announcer_settings_toggle")
+        val _ = settingsToggle.assertIsOff().performClick()
+        val _ = settingsToggle.assertIsOn()
+        val _ = settingsToggle.performClick()
+        val _ = settingsToggle.assertIsOff()
         val _ = list.performScrollToNode(hasTestTag("performance_deck_tip_jar_panel"))
         val _ = composeRule.onNodeWithTag("performance_deck_tip_total").assertIsDisplayed()
 
         // Host Cue Pad section
         val _ = list.performScrollToNode(hasTestTag("performance_deck_cue_pad_panel"))
         val _ = composeRule.onNodeWithTag("performance_deck_cue_btn_cue_welcome").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("performance_deck_cue_edit_toggle"))
+        val editToggle = composeRule.onNodeWithTag("performance_deck_cue_edit_toggle")
+        val _ = editToggle.assertIsOff().performClick()
+        val _ = editToggle.assertIsOn()
+        val _ = editToggle.performClick()
+        val _ = editToggle.assertIsOff()
 
         // Venue Stream Switcher section
         val _ = list.performScrollToNode(hasTestTag("performance_deck_stream_switcher_panel"))
