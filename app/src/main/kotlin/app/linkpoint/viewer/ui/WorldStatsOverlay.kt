@@ -105,6 +105,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             simTelemetryFlow = simTelemetryFlow,
             perfOverlayScale = perfOverlayScale,
             maxOverlayHeight = perOverlayMaxHeight,
+            telemetryVerbosity = telemetryVerbosity,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -270,6 +271,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     val simTelemetry by simTelemetryFlow.collectAsStateWithLifecycle()
@@ -292,6 +294,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         simTelemetry = simTelemetry,
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
+        telemetryVerbosity = telemetryVerbosity,
     )
 }
 

@@ -529,6 +529,7 @@
     <string name="desktop_taskbar_cam_hud">الكاميرا</string>
     <string name="desktop_taskbar_cam_hud_cd">إظهار أو إخفاء لوحة تحكم الكاميرا العائمة</string>
     <string name="diagnostics_active_agents_label">الوكلاء النشطون</string>
+    <string name="diagnostics_active_objects_label">الكائنات النشطة / IPS</string>
     <string name="diagnostics_active_scripts_label">البرامج النصية النشطة</string>
     <string name="diagnostics_copy_system_info">نسخ معلومات النظام</string>
     <string name="diagnostics_copy_telemetry">نسخ لقطة القياس</string>
@@ -554,6 +555,8 @@
     <string name="diagnostics_sim_fps_meter_cd">إطارات المحاكي: %1$s من %2$s</string>
     <string name="diagnostics_sim_fps_target">الهدف: %1$s إطار/ث</string>
     <string name="diagnostics_sim_host_label">مضيف المحاكي</string>
+    <string name="diagnostics_sim_pps_label">حزم المحاكي/ث</string>
+    <string name="diagnostics_spare_time_label">الوقت الاحتياطي / السكون</string>
     <string name="diagnostics_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
     <string name="diagnostics_telemetry_age_days">قبل %1$dي</string>
     <string name="diagnostics_telemetry_age_hours">قبل %1$dس</string>

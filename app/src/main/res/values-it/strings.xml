@@ -484,6 +484,7 @@
     <string name="desktop_taskbar_cam_hud">CAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Attiva o disattiva HUD mobile controlli fotocamera</string>
     <string name="diagnostics_active_agents_label">Agenti attivi</string>
+    <string name="diagnostics_active_objects_label">Oggetti attivi / IPS</string>
     <string name="diagnostics_active_scripts_label">Script attivi</string>
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
     <string name="diagnostics_copy_telemetry">Copia istantanea telemetria</string>
@@ -509,6 +510,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS sim: %1$s su %2$s</string>
     <string name="diagnostics_sim_fps_target">Obiettivo: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host simulatore</string>
+    <string name="diagnostics_sim_pps_label">PPS simulatore</string>
+    <string name="diagnostics_spare_time_label">Tempo libero / attesa</string>
     <string name="diagnostics_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
     <string name="diagnostics_telemetry_age_days">%1$d g fa</string>
     <string name="diagnostics_telemetry_age_hours">%1$d h fa</string>
