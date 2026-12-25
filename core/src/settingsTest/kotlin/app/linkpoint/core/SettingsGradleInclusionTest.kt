@@ -834,12 +834,117 @@ class SettingsGradleInclusionTest {
         importBuild = importBuild,
     )
 
+    @Test
+    fun buildLogicTestShardingPartitionsClassesAndPreservesConfigurationCache() {
+        val repoRoot = resolveRepoRoot()
+        val buildLogicPath = repoRoot.resolve("build-logic").absolutePath.replace("\\", "/")
+
+        val projectDir = tempFolder.newFolder()
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                includeBuild("$buildLogicPath")
+                repositories {
+                    maven { url = java.net.URI("https://maven-central.storage-download.googleapis.com/maven2/") }
+                    google()
+                    mavenCentral()
+                    gradlePluginPortal()
+                }
+            }
+            rootProject.name = "build-logic-test-sharding-probe"
+            """.trimIndent() + "\n",
+        )
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
+            import app.linkpoint.buildlogic.configureTestSharding
+            import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
+            import app.linkpoint.buildlogic.resolveConfiguredTestShard
+            import app.linkpoint.buildlogic.testShardForClass
+            import org.gradle.api.tasks.testing.Test as GradleTestTask
+
+            plugins {
+                id("linkpoint.build-logic")
+            }
+
+            val shard = resolveConfiguredTestShard(providers)
+            val roborazziOnly = resolveConfiguredRoborazziOnly(providers)
+
+            tasks.register<GradleTestTask>("probeShardedTest") {
+                configureRoborazziOnlyFiltering(this, roborazziOnly)
+                configureTestSharding(this, shard)
+            }
+
+            tasks.register("verifyShardingPartition") {
+                val shardLabel = shard?.let { "${'$'}{it.index}/${'$'}{it.count}" } ?: "all"
+                val roboLabel = roborazziOnly.toString()
+                doLast {
+                    val sampleClasses = (1..300).map { idx ->
+                        "app/linkpoint/viewer/ui/Sample${'$'}idx" + "Test.class"
+                    }
+                    for (count in listOf(1, 2, 3, 4)) {
+                        val buckets = Array(count) { mutableListOf<String>() }
+                        for (cls in sampleClasses) {
+                            buckets[testShardForClass(cls, count)].add(cls)
+                        }
+                        val union = buckets.flatMap { it }.sorted()
+                        require(union == sampleClasses.sorted()) {
+                            "Shard union mismatch for count=${'$'}count"
+                        }
+                    }
+                    println("SHARD_CONFIG=${'$'}shardLabel")
+                    println("ROBORAZZI_ONLY=${'$'}roboLabel")
+                }
+            }
+            """.trimIndent() + "\n",
+        )
+
+        val firstRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.testShardIndex=1", "-Plinkpoint.testShardCount=3"),
+            )
+        assertEquals("Expected first sharding probe run to succeed:\n${firstRun.output}", 0, firstRun.exitCode)
+        assertEquals("1/3", extractOutputValue(firstRun.output, "SHARD_CONFIG"))
+        assertEquals("false", extractOutputValue(firstRun.output, "ROBORAZZI_ONLY"))
+
+        val secondRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.testShardIndex=1", "-Plinkpoint.testShardCount=3"),
+            )
+        assertEquals("Expected second sharding probe run to succeed:\n${secondRun.output}", 0, secondRun.exitCode)
+        assertTrue(
+            "Expected configuration cache reuse on second sharded run:\n${secondRun.output}",
+            secondRun.output.contains("Reusing configuration cache."),
+        )
+
+        val roborazziRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.roborazziOnly=true"),
+            )
+        assertEquals("Expected roborazziOnly probe run to succeed:\n${roborazziRun.output}", 0, roborazziRun.exitCode)
+        assertEquals("all", extractOutputValue(roborazziRun.output, "SHARD_CONFIG"))
+        assertEquals("true", extractOutputValue(roborazziRun.output, "ROBORAZZI_ONLY"))
+    }
+
     private fun runGradleTask(
         projectDir: File,
         taskName: String,
         enableConfigurationCache: Boolean = false,
         jvmOnly: Boolean = true,
         importBuild: Boolean? = null,
+        extraArgs: List<String> = emptyList(),
     ): GradleResult {
         val repoRoot = resolveRepoRoot()
         val isWindows = System.getProperty("os.name").lowercase(Locale.ROOT).contains("win")
@@ -863,6 +968,7 @@ class SettingsGradleInclusionTest {
         if (importBuild != null) {
             command.add("-Plinkpoint.importBuild=$importBuild")
         }
+        command.addAll(extraArgs)
         command.add(if (enableConfigurationCache) "--configuration-cache" else "--no-configuration-cache")
 
         val outputFile = File.createTempFile("gradle-projects-", ".log", tempFolder.root)

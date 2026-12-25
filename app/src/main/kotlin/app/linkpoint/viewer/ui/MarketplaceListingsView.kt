@@ -440,7 +440,7 @@ private fun MarketplaceErrorBanner(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
-        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+        borderColor = MaterialTheme.colorScheme.error,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)

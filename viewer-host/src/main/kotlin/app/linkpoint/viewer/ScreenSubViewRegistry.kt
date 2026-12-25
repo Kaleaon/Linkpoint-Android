@@ -556,40 +556,46 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_SEARCH to listOf(
                 SubViewEntry(
+                    id = "destinations",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_PLACES_TAB_DESTINATIONS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_DESTINATIONS_SHORT),
+                    code = "01",
+                ),
+                SubViewEntry(
                     id = "places",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PLACES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PLACES_SHORT),
-                    code = "01",
+                    code = "02",
                 ),
                 SubViewEntry(
                     id = "land_sales",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_LAND_SALES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_LAND_SHORT),
-                    code = "02",
+                    code = "03",
                 ),
                 SubViewEntry(
                     id = "events",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_EVENTS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_EVENTS_SHORT),
-                    code = "03",
+                    code = "04",
                 ),
                 SubViewEntry(
                     id = "groups",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_CHAT_GROUPS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_GROUPS_SHORT),
-                    code = "04",
+                    code = "05",
                 ),
                 SubViewEntry(
                     id = "people",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_PEOPLE),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PEOPLE_SHORT),
-                    code = "05",
+                    code = "06",
                 ),
                 SubViewEntry(
                     id = "classifieds",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GRID_SEARCH_TAB_CLASSIFIEDS),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_CLASSIFIEDS_SHORT),
-                    code = "06",
+                    code = "07",
                 ),
             ),
             SCREEN_BUILD to listOf(
@@ -664,6 +670,9 @@ class ScreenSubViewRegistry(
         ): String? {
             if (screen == SCREEN_CACHE && entries.any { it.id == "cache" }) {
                 return "cache"
+            }
+            if (screen == SCREEN_SEARCH && entries.any { it.id == "places" }) {
+                return "places"
             }
             return entries.firstOrNull()?.id
         }

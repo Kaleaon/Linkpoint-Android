@@ -449,7 +449,7 @@
     <string name="hud_layout_one_handed_right">Pouce droit</string>
     <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
     <string name="hud_layout_orientation_landscape">Paysage</string>
-    <string name="hud_layout_orientation_portrait">Portrait</string>
+    <string name="hud_layout_orientation_portrait">Orientation portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
@@ -572,7 +572,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Flux envoyé à la parcelle : %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s remercié</string>
     <string name="performance_deck_feedback_track_announced">Titre annoncé dans le chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Montant : L$ %1$s</string>
     <string name="performance_deck_location_hidden">Position masquée</string>
     <string name="performance_deck_no_station">Aucune station active</string>
     <string name="performance_deck_notif_summary_desc">Afficher l\'état du set en direct dans la notification persistante</string>
@@ -588,7 +588,7 @@
     <string name="performance_deck_status_idle">En attente</string>
     <string name="performance_deck_status_live">En direct</string>
     <string name="performance_deck_stream_switcher_title">Sélecteur de flux du lieu</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Montant : L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Remercier</string>
     <string name="performance_deck_thank_template_label">Modèle de remerciement ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Remercié</string>
@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">il y a %1$d min</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d pourboire</item>
+        <item quantity="many">%1$d pourboires</item>
         <item quantity="other">%1$d pourboires</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Démarrez un set pour suivre les pourboires reçus ici.</string>
@@ -1059,12 +1060,14 @@
     <string name="world_action_drop_desc">Déposer sur le terrain dans le monde</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
     <string name="world_action_inspect_attachments">Inspecter les objets attachés</string>
+    <string name="world_action_inspect_picked_attachment">Inspecter l\'objet attaché</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
     <string name="world_action_render_override_always_render">Toujours afficher</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Actions du résident</string>
     <string name="world_action_resident_blocked">Résident bloqué</string>
     <string name="world_action_resident_unblocked">Résident débloqué</string>
     <string name="world_action_scan_sign">Scanner le panneau</string>
@@ -1893,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densité (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Frottement</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicateur de gravité</string>
+    <string name="world_build_studio_features_physics_material">Matériau physique</string>
+    <string name="world_build_studio_features_physics_material_current">Matériau actuel : %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Chair</string>
+    <string name="world_build_studio_features_physics_material_glass">Verre</string>
+    <string name="world_build_studio_features_physics_material_metal">Métal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastique</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caoutchouc</string>
+    <string name="world_build_studio_features_physics_material_stone">Pierre</string>
+    <string name="world_build_studio_features_physics_material_updated">Matériau physique mis à jour</string>
+    <string name="world_build_studio_features_physics_material_wood">Bois</string>
     <string name="world_build_studio_features_physics_restitution">Rebond</string>
     <string name="world_build_studio_features_physics_shape">Type de forme physique</string>
     <string name="world_build_studio_features_physics_shape_convex">Enveloppe convexe</string>
@@ -4292,8 +4305,10 @@
     <string name="world_radial_pie_cancel">ANNULER</string>
     <string name="world_radial_pie_cancel_cd">Annuler les actions pour %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Fermer le menu radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspecter l\'objet attaché</string>
     <string name="world_radial_pie_menu_cd">Actions d’objet pour %1$s</string>
     <string name="world_radial_pie_more_actions">Plus d’actions</string>
+    <string name="world_radial_pie_resident">Résident</string>
     <string name="world_radial_pie_slice_inspect">INSPECTER</string>
     <string name="world_radial_pie_slice_mute">BLOQUER</string>
     <string name="world_radial_pie_slice_pay">PAYER</string>

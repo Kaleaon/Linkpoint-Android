@@ -2668,6 +2668,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
         viewportWidthDp = metrics.maxWidth.value,
         viewportHeightDp = metrics.maxHeight.value,
     )
+    val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
     with(boxScope) {
         Hud2dClusterSlotBox(
             clusterId = clusterId,
@@ -2682,7 +2683,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             defaultModeModifier = defaultModeModifier,
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
-            resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            resolvedBoundsOverride = resolvedPlacement?.bounds,
+            resolvedSnappedPositionOverride = resolvedPlacement?.snappedPosition,
             suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },

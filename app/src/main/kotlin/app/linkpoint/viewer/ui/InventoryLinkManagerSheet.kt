@@ -1476,7 +1476,7 @@ private fun LinkManagerProgressBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = modifier
             .linkpointPoliteStatus()
             .testTag("link_manager_progress_banner"),
@@ -1552,7 +1552,7 @@ private fun LinkManagerResultBanner(
         } else {
             cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
-        border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier.testTag("link_manager_result_banner"),
     ) {
         Column(

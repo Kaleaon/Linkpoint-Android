@@ -71,7 +71,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         )
         self.assertEqual(
             manifest.IMPORT_BUILD_EXCLUDED_PREFIXES,
-            ("app/src/main/design-tokens/",),
+            ("app/src/main/design-tokens/", "build-logic/src/test/"),
         )
         self.assertEqual(
             manifest.IMPORT_BUILD_EXCLUDED_EXACT_FILES,

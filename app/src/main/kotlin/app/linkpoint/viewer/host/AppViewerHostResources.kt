@@ -622,6 +622,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_PEOPLE_OFFLINE_SHORT -> R.string.shell_subview_people_offline_short
         ViewerHostStringKey.SHELL_SUBVIEW_PEOPLE_ONLINE_SHORT -> R.string.shell_subview_people_online_short
         ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_CLASSIFIEDS_SHORT -> R.string.shell_subview_search_classifieds_short
+        ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_DESTINATIONS_SHORT -> R.string.shell_subview_search_destinations_short
         ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_EVENTS_SHORT -> R.string.shell_subview_search_events_short
         ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PEOPLE_SHORT -> R.string.shell_subview_search_people_short
         ViewerHostStringKey.SHELL_SUBVIEW_SEARCH_PLACES_SHORT -> R.string.shell_subview_search_places_short
@@ -758,6 +759,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_FOLDER_REFRESH_FAILED -> R.string.world_build_studio_copy_folder_refresh_failed
         ViewerHostStringKey.WORLD_BUILD_STUDIO_COPY_WEAR_FAILED -> R.string.world_build_studio_copy_wear_failed
         ViewerHostStringKey.WORLD_MAP_ITEM_TYPE_RESIDENTS -> R.string.world_map_item_type_residents
+        ViewerHostStringKey.WORLD_PLACES_TAB_DESTINATIONS -> R.string.world_places_tab_destinations
         ViewerHostStringKey.WORLD_PLACES_TAB_HISTORY -> R.string.world_places_tab_history
         ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE -> R.string.world_rlva_inventory_locked_message
         ViewerHostStringKey.WORLD_TRAVELLER_FALLBACK_NAME -> R.string.world_traveller_fallback_name

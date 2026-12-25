@@ -677,9 +677,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
     elif job == "app-unit-tests":
         if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK and app unit tests.")
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded app unit tests.")
         else:
-            lines.append("Running Android SDK setup, Filament matc setup, and Android app unit tests.")
+            lines.append("Running Android SDK setup, Filament matc setup, and sharded Android app unit tests.")
+    elif job == "app-roborazzi":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and Roborazzi visual snapshots.")
+        else:
+            lines.append("Running Android SDK setup, Filament matc setup, and Roborazzi visual snapshot verification.")
     elif job == "app-lint-debug":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")

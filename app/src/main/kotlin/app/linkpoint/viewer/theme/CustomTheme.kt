@@ -362,26 +362,100 @@ object CustomThemeCodec {
     }
 
     /**
+     * Infers whether the effective custom theme tokens represent a light palette, matching
+     * [mergeWithPalette] polarity resolution before any OLED Void layout override is applied.
+     */
+    internal fun isLightPalette(
+        colors: Map<String, String>?,
+        fallbackColors: Map<String, String> = emptyMap(),
+        fallbackLight: Boolean? = null,
+    ): Boolean {
+        val mergedBgHex = colors?.get("bg")?.takeIf(::isValidHexColor)
+            ?: fallbackColors["bg"]?.takeIf(::isValidHexColor)
+            ?: colors?.get("surf")?.takeIf(::isValidHexColor)
+            ?: fallbackColors["surf"]?.takeIf(::isValidHexColor)
+        val mergedSurfHex = colors?.get("surf")?.takeIf(::isValidHexColor)
+            ?: fallbackColors["surf"]?.takeIf(::isValidHexColor)
+            ?: mergedBgHex
+        val mergedInkHex = colors?.get("ink")?.takeIf(::isValidHexColor)
+            ?: fallbackColors["ink"]?.takeIf(::isValidHexColor)
+        val bg = mergedBgHex?.let(::parseHexToColor)
+        val surf = mergedSurfHex?.let(::parseHexToColor)
+        if (bg == null || surf == null) {
+            return fallbackLight ?: false
+        }
+        return inferLightPolarity(
+            bg = bg,
+            surf = surf,
+            ink = mergedInkHex?.let(::parseHexToColor),
+            fallbackLight = fallbackLight,
+        )
+    }
+
+    /**
      * Audits raw and derived token values across all 34 WCAG AA contrast pairs
      * using [ColorContrast.contrastRatio]. Returns warnings for every pair below [minRatio].
+     *
+     * When [useVoidBackground] is true (e.g. LCARS or Metro layouts), resolves effective
+     * OLED Void surfaces ([OledVoidTokens.BG], [OledVoidTokens.SURF], [OledVoidTokens.SURF2]),
+     * derived void surface containers, and light-palette void ink overrides
+     * ([OledVoidTokens.LIGHT_INK], [OledVoidTokens.LIGHT_INK2]) before auditing.
      */
     fun auditCustomThemeContrast(
         colors: Map<String, String>?,
         fallbackColors: Map<String, String> = emptyMap(),
         minRatio: Double = CONTRAST_AA_MIN,
+        useVoidBackground: Boolean = false,
+        fallbackLight: Boolean? = null,
     ): List<ThemeContrastWarning> {
         if (colors == null) return emptyList()
         val merged = LinkedHashMap<String, String>(fallbackColors.size + colors.size)
         merged.putAll(fallbackColors)
         merged.putAll(colors)
-        val derived = deriveCustomSurfaceTokens(merged)
+
+        val voidOverrides: Map<String, String> = if (useVoidBackground) {
+            val lightPalette = isLightPalette(
+                colors = colors,
+                fallbackColors = fallbackColors,
+                fallbackLight = fallbackLight,
+            )
+            LinkedHashMap<String, String>(8).apply {
+                put("bg", OledVoidTokens.BG_HEX)
+                put("surf", OledVoidTokens.SURF_HEX)
+                put("surf2", OledVoidTokens.SURF2_HEX)
+                put("surfaceContainerLow", colorToHex(OledVoidTokens.SURF_LOW))
+                put("surfaceContainer", OledVoidTokens.SURF_HEX)
+                put("surfaceContainerHigh", OledVoidTokens.SURF2_HEX)
+                if (lightPalette) {
+                    put("ink", OledVoidTokens.LIGHT_INK_HEX)
+                    put("ink2", OledVoidTokens.LIGHT_INK2_HEX)
+                }
+            }
+        } else {
+            emptyMap()
+        }
+
+        val effectiveMerged = if (voidOverrides.isEmpty()) {
+            merged
+        } else {
+            LinkedHashMap<String, String>(merged.size + voidOverrides.size).apply {
+                putAll(merged)
+                putAll(voidOverrides)
+            }
+        }
+        val derived = deriveCustomSurfaceTokens(
+            colors = effectiveMerged,
+            fallbackLight = if (useVoidBackground) false else fallbackLight,
+        )
         val warnings = mutableListOf<ThemeContrastWarning>()
         for (pair in CUSTOM_THEME_CONTRAST_PAIRS) {
-            val fgHex = colors[pair.foregroundKey]
+            val fgHex = voidOverrides[pair.foregroundKey]
+                ?: colors[pair.foregroundKey]
                 ?: derived[pair.foregroundKey]
                 ?: fallbackColors[pair.foregroundKey]
                 ?: continue
-            val bgHex = colors[pair.backgroundKey]
+            val bgHex = voidOverrides[pair.backgroundKey]
+                ?: colors[pair.backgroundKey]
                 ?: derived[pair.backgroundKey]
                 ?: fallbackColors[pair.backgroundKey]
                 ?: continue

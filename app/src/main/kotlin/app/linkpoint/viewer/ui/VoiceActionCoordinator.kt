@@ -77,6 +77,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -541,6 +542,7 @@ fun VoiceLiveCaptionOverlay(
         maxOffsetDp = VOICE_CAPTION_MAX_OFFSET_DP,
     ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -607,6 +609,7 @@ fun VoiceLiveCaptionOverlay(
         verticalBounds = verticalBounds,
         onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
+        recessed = recessed,
         modifier = modifier,
     )
 }
@@ -801,6 +804,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     ),
     onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -958,16 +962,19 @@ internal fun VoiceLiveCaptionOverlayContent(
         state.error != null ||
         lines.isNotEmpty()
 
-    val captionSurfaceColor = cs.hudOverlaySurface(look)
+    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(look) else null
+    val captionSurfaceColor = recessedColors?.surface ?: cs.hudOverlaySurface(look)
+    val captionBorderColor = recessedColors?.border ?: cs.hudOverlayBorderColor(
+        look = look,
+        baseColor = cs.primary,
+        surfaceBackground = captionSurfaceColor,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = captionSurfaceColor,
+        contentColor = recessedColors?.content,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.hudOverlayBorderColor(
-            look = look,
-            baseColor = cs.primary,
-            surfaceBackground = captionSurfaceColor,
-        ),
+        borderColor = captionBorderColor,
         modifier = modifier
             .fillMaxWidth()
             .offset { IntOffset(0, effectiveOffsetPx.roundToInt()) }

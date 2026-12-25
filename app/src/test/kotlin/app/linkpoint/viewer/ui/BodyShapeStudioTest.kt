@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -2740,7 +2741,7 @@ class BodyShapeStudioTest {
             val expectedSavedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
             assertTrue("SHAPE must have undo history before save", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val saveGate = CompletableDeferred<UUID>()
             var recordedSlot: WearableType? = null
             var recordedWearable: LLWearable? = null
@@ -2872,7 +2873,7 @@ class BodyShapeStudioTest {
             )
             assertTrue("SHAPE must have undo history before copy", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val copyGate = CompletableDeferred<WornWearable>()
             var recordedSlot: WearableType? = null
             var recordedItemId: UUID? = null

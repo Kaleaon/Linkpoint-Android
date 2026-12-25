@@ -4374,7 +4374,7 @@ internal fun resolveRadarCardBorderStyle(
 ): RadarCardBorderStyle {
     val selectedColor = when {
         isConferenceSelected -> colorScheme.primary
-        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        isSelected -> colorScheme.primary
         else -> null
     }
     if (look.look.card == CardStyle.QUIET) {
