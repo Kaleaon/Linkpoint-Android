@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -390,6 +391,59 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithTag("soft_key_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun pushOrUpdateWithSameVisibleLabelsDoesNotRepublishButDispatchUsesLatestAction() {
+        val softKeyHost = SoftKeyHost()
+        val events = mutableListOf<String>()
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") { events += "first" },
+            ),
+        )
+        val published = softKeyHost.activeEntry.value
+        assertNotNull(published)
+
+        // RegisterSoftKeys rebuilds its entry with fresh lambdas on every recomposition;
+        // an identical-looking top entry must not republish (SoftKeyBar would recompose
+        // for no visible reason), but dispatch must still reach the newest action.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") { events += "second" },
+            ),
+        )
+        assertSame(published, softKeyHost.activeEntry.value)
+        assertTrue(
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN),
+        )
+        assertEquals(listOf("second"), events)
+
+        // A visible change (label or enabled state) still republishes.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Close") { events += "third" },
+            ),
+        )
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Close", enabled = false) { events += "fourth" },
+            ),
+        )
+        assertEquals(false, softKeyHost.activeEntry.value?.right?.enabled)
+        assertFalse(
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN),
+        )
+        assertEquals(listOf("second"), events)
     }
 
     @Test
