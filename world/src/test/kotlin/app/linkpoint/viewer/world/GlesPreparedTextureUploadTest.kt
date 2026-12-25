@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -877,6 +878,7 @@ class GlesPreparedTextureUploadTest {
             val linStripped = SharedTextureStreamer.stripRawLevels(linRaw)
             val linId = UUID.randomUUID()
             val _ = pool.putTexture(linId, linStripped, linPrepared)
+            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = true))
             val uploadedLin = cache.get(linId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = true)
             assertNotNull(uploadedLin)
             assertTrue(uploadedLin!!.isTopDown)
@@ -897,7 +899,24 @@ class GlesPreparedTextureUploadTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val pool = SharedRenderResourcePool()
         try {
-            val fetcher = TextureFetcher(dummyHttp, scope, { "http://127.0.0.1:9999/asset" })
+            val suspendingHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = awaitCancellation()
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = awaitCancellation()
+            }
+            val fetcher = TextureFetcher(suspendingHttp, scope, { "http://127.0.0.1:9999/asset" })
             val glOps = RecordingGlesTextureGlOps()
             val cache = GlesTextureCache(
                 fetcher = fetcher,

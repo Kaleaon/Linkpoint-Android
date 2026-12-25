@@ -63,6 +63,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AttachmentPickResolver
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -122,7 +123,7 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -177,7 +178,7 @@ internal fun WorldActionAccordionSection(
     val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
     val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
     val headerBg = if (isDanger) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant
+    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
 
@@ -440,6 +441,7 @@ fun WorldActionSheet(
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
     onScanSign: (PickHit) -> Unit = {},
     onInspectAttachments: (UUID, Long, String) -> Unit = { _, _, _ -> },
+    onSelectPick: ((PickHit) -> Unit)? = null,
     onViewInAr: ((PickHit, String, Int?) -> Unit)? = null,
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
@@ -683,6 +685,18 @@ fun WorldActionSheet(
             }
 
             if (hit.isAvatar) {
+                val pickedAttachmentHit = hit.sourceAttachmentHit
+                if (pickedAttachmentHit != null && onSelectPick != null) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_action_inspect_picked_attachment),
+                        icon = LinkpointIcons.Avatar.Outfit,
+                        accent = cs.primary,
+                        onClick = { onSelectPick(pickedAttachmentHit) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_action_inspect_picked_attachment"),
+                    )
+                }
                 val avatarPrimaryActions = buildList<@Composable () -> Unit> {
                     if (targetId != null) {
                         add {
@@ -942,6 +956,18 @@ fun WorldActionSheet(
                     )
                 }
             } else {
+                val wearingAvatarHit = AttachmentPickResolver.toWearingAvatarHit(hit)
+                if (wearingAvatarHit != null && onSelectPick != null) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_action_resident_actions),
+                        icon = LinkpointIcons.Avatar.Profile,
+                        accent = cs.secondary,
+                        onClick = { onSelectPick(wearingAvatarHit) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_action_resident_actions"),
+                    )
+                }
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_action_touch_fallback)
                 val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 

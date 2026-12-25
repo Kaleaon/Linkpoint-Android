@@ -6,10 +6,12 @@
 // channels, per-instance maskThreshold, TE uGlow, spot-light projectors,
 // analytic amblit, GPU skinning, and underwater fog intact.
 //!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_mask_low,
     shadingModel : lit,
     blending : masked,
+    instanced : true,
     maskThreshold : 0.5,
     alphaToCoverage : true,
     doubleSided : false,

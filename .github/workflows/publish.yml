@@ -837,6 +837,7 @@ jobs:
           :wear:checkReleaseAarMetadata
           :wear:lintRelease
           :wear:assembleRelease
+          -x lintVitalRelease
           --dependency-verification=strict
           --continue
           --build-cache
