@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-checks", "app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-build"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -1345,6 +1345,51 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--no-daemon", lint_run)
         self.assertIn("--stacktrace", lint_run)
 
+        lint_release_job = self._jobs["app-lint-release"]
+        self.assertEqual(
+            lint_release_job.get("needs"),
+            ["detect-changes", "repo-guardrails", "app-build"],
+        )
+        self.assertEqual(
+            lint_release_job.get("if"),
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+        )
+        lint_release_gradle_steps = [
+            s
+            for s in lint_release_job["steps"]
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(lint_release_gradle_steps), 1)
+        lint_release_run = str(lint_release_gradle_steps[0].get("run") or "")
+        for task in (
+            ":viewer-contracts:lintRelease",
+            ":world:lintRelease",
+            ":viewer-data:lintRelease",
+            ":media-audio:lintRelease",
+            ":app:lintRelease",
+        ):
+            self.assertIn(task, lint_release_run)
+        self.assertIn("-Plinkpoint.maxConcurrentLibraryLintModules=2", lint_release_run)
+        self.assertIn("--dependency-verification=strict", lint_release_run)
+        self.assertIn("--continue", lint_release_run)
+        self.assertIn("--build-cache", lint_release_run)
+        self.assertIn("--no-daemon", lint_release_run)
+        self.assertIn("--stacktrace", lint_release_run)
+
+        for job_id in ("app-build", "app-instrumentation", "import-build-compile"):
+            with self.subTest(unblocked_compile_debug_job=job_id):
+                job = self._jobs[job_id]
+                self.assertEqual(
+                    job.get("needs"),
+                    ["detect-changes", "repo-guardrails", "app-compile-debug"],
+                )
+                job_if = str(job.get("if") or "")
+                self.assertIn(
+                    "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')",
+                    job_if,
+                )
+                self.assertNotIn("needs.app-checks.result", job_if)
+
         for downstream_id in ("app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug"):
             with self.subTest(pr_delta_download_job=downstream_id):
                 downstream_steps = self._jobs[downstream_id]["steps"]
@@ -1837,11 +1882,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
             benchmarks_job.get("needs"),
-            ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-checks"],
+            ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"],
         )
         self.assertEqual(
             benchmarks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -1914,8 +1959,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["detect-changes", "repo-guardrails", "app-checks"])
-        self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
+        self.assertEqual(macro_job.get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
+        self.assertEqual(
+            macro_job.get("if"),
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+        )
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
         steps = macro_job["steps"]
