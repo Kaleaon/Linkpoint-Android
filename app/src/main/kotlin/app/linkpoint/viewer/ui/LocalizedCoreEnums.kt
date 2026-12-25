@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.PoseJointSpec
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
@@ -805,4 +806,15 @@ fun bomChannelShortLabel(context: Context?, bakedSlot: Int): String? = if (conte
     bomChannelShortLabelResOrNull(bakedSlot)?.let(context::getString)
 } else {
     AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == bakedSlot }?.shortLabel
+}
+
+@StringRes
+fun VideoPolicyBlockReason.labelRes(): Int = when (this) {
+    VideoPolicyBlockReason.CONSTRAINED_DEVICE -> R.string.phototools_video_block_constrained_device
+    VideoPolicyBlockReason.LOW_GRAPHICS_PRESET -> R.string.phototools_video_block_low_graphics_preset
+    VideoPolicyBlockReason.BATTERY_SAVER -> R.string.phototools_video_block_battery_saver
+    VideoPolicyBlockReason.THERMAL_THROTTLING -> R.string.phototools_video_block_thermal_throttling
+    VideoPolicyBlockReason.CONSERVE_BUDGET -> R.string.phototools_video_block_conserve_budget
+    VideoPolicyBlockReason.GPU_OVERLOADED -> R.string.phototools_video_block_gpu_overloaded
+    VideoPolicyBlockReason.INSUFFICIENT_STORAGE -> R.string.phototools_video_block_insufficient_storage
 }
