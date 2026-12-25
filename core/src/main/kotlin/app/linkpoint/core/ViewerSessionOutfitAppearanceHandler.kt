@@ -724,6 +724,12 @@ internal class ViewerSessionOutfitAppearanceHandler(
                                 avatarId = myId,
                                 incoming = params,
                             ),
+                            // params derives from the appearance snapshot taken at bake
+                            // start; if an authoritative AvatarAppearance landed while
+                            // wearables were fetching, its clean-slot bytes are newer
+                            // than this snapshot and must not be rolled back.
+                            expectedAppearanceVersion = appearance?.appearanceVersion ?: -1,
+                            expectedCofVersion = appearance?.cofVersion ?: -1,
                         )
                     }
                 }
