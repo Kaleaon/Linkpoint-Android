@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -269,7 +270,7 @@ class OutfitLookbookSheetRobolectricTest {
                 thumbnailId = remoteAssetA,
             ),
         )
-        var revision by mutableStateOf(0L)
+        var revision by mutableLongStateOf(0L)
 
         try {
             assertTrue(
