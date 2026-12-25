@@ -1020,7 +1020,7 @@ class SpokenReadoutCoordinator(
             val active = activeUtterance
             active != null && !active.respectDoNotDisturb
         }
-        if (gate.allowsSpokenReadout(bypassDnd = activeBypassDnd)) return
+        if (gate.policyState.value.isCacheWarm && gate.allowsSpokenReadout(bypassDnd = activeBypassDnd)) return
         val shouldStop: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted: QueuedUtterance?

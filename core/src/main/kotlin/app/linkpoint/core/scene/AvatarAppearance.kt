@@ -747,10 +747,13 @@ object AvatarAnimations {
      * Returns `null` when [activeAnimations] is empty or contains only custom non-locomotion UUIDs
      * (such as gestures or AO overrides) so existing reconciled posture state is preserved.
      */
-    fun inferPostureState(activeAnimations: List<UUID>): InferredPostureState? {
+    fun inferPostureState(
+        activeAnimations: List<UUID>,
+        customTypingAnimationId: UUID? = null,
+    ): InferredPostureState? {
         if (activeAnimations.isEmpty()) return null
         val active = activeAnimations.toHashSet()
-        val typing = active.any { it in TYPE_IDS }
+        val typing = active.any { it in TYPE_IDS || (customTypingAnimationId != null && it == customTypingAnimationId) }
         if (active.any { it in FLY_SLOW_IDS }) {
             return InferredPostureState(isFlyingSlow = true, isTyping = typing)
         }

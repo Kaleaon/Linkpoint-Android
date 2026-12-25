@@ -79,9 +79,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s minutos</string>
     <string name="commerce_grid_search_event_date_mode_by_date">Por fecha</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Próximos</string>
+    <string name="commerce_grid_search_event_day_next">Día siguiente</string>
+    <string name="commerce_grid_search_event_day_previous">Día anterior</string>
     <string name="commerce_grid_search_event_day_today">Hoy</string>
-    <string name="commerce_grid_search_event_day_tomorrow">Mañana</string>
-    <string name="commerce_grid_search_event_day_yesterday">Ayer</string>
     <string name="commerce_grid_search_event_details_unavailable">Detalles del evento no disponibles para %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Clasificado</string>
     <string name="commerce_grid_search_fallback_event">Evento n.º %1$s</string>

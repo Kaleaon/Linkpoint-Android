@@ -1942,15 +1942,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
 
-        // At 1.0x font scale, Win95 titlebar and shaded floater retain compact 32dp height.
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("floater_titlebar_chat").getUnclippedBoundsInRoot().height.value, 1f)
-        composeRule.runOnIdle { shaded = true }
-        composeRule.waitForIdle()
-        assertEquals(32f, composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot().height.value, 1f)
-
-        // At 1.5x and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for scaled text and 48dp caption targets.
-        for (scale in listOf(1.5f, 2.0f)) {
+        // At 1.0x, 1.5x, and 2.0x font scales, both active and shaded titlebars expand to >= 48dp for 48dp caption targets.
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
             for (isShaded in listOf(false, true)) {
                 composeRule.runOnIdle {
                     fontScale = scale
@@ -2458,14 +2451,14 @@ class DesktopChromeComposeRobolectricTest {
                         1f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb width must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb width must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.width.value,
                         0.5f,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO desktop Start orb height must measure 32dp at ${width}x$height (glass=$glass)",
-                        32f,
+                        "FRUTIGER_AERO desktop Start orb height must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         startOrbBounds.height.value,
                         0.5f,
                     )
@@ -4122,7 +4115,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("MoveHome at index 0 must stay silent", capturedSounds.isEmpty())
 
-        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (BUTTON_TAP)
+        // Enter opens File dropdown (BUTTON_TAP), then Enter activates UploadAsset (suppressed because downstream More modal owns audio)
         capturedSounds.clear()
         val _ = fileHeader.performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
@@ -4130,7 +4123,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(DesktopMenuAction.UploadAsset), dispatchedActions)
         assertEquals(
-            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            listOf(UiInteractionSound.BUTTON_TAP),
             capturedSounds,
         )
 
@@ -4145,6 +4138,82 @@ class DesktopChromeComposeRobolectricTest {
             listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_OFF),
             capturedSounds,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var splitMode by mutableStateOf(SplitCockpitMode.DESKTOP_FLOATERS)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.size(width = 1280.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                splitMode = splitMode,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // In DESKTOP_FLOATERS mode: focused pill -> DRAWER_CLOSE, open unfocused -> SELECTION_TICK, minimized -> DRAWER_OPEN
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                UiInteractionSound.DRAWER_CLOSE,
+                UiInteractionSound.SELECTION_TICK,
+                UiInteractionSound.DRAWER_OPEN,
+            ),
+            capturedSounds,
+        )
+
+        // Dock buttons: HOME -> BUTTON_TAP, SNAP/AO/SUN -> silent, FLY -> TOGGLE_ON
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_home").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_snap").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_ao").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_sun").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.TOGGLE_ON),
+            capturedSounds,
+        )
+
+        // Outside DESKTOP_FLOATERS mode: unfocused/minimized destination pills stay silent, focused pill still emits DRAWER_CLOSE
+        composeRule.runOnIdle { splitMode = SplitCockpitMode.WIDE_HORIZONTAL }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
     }
 
     @Test

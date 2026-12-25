@@ -848,6 +848,19 @@ class RenderAttemptRecoveryTest {
         )
         assertTrue(decodedExplicitVulkan!!.usedVulkan)
 
+        // Explicit Vulkan can resolve to GLES in preflight or after an initialization fallback.
+        // The recorded native API is authoritative for the interrupted attempt.
+        val explicitVulkanGlesMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+        val decodedExplicitVulkanGles = RenderBackendProbe.interruptedRenderAttempt(
+            marker = explicitVulkanGlesMarker,
+            persistedBackend = RenderEngineBackend.FILAMENT,
+        )
+        assertEquals("filament:vulkan:opengl_es", explicitVulkanGlesMarker)
+        assertFalse(decodedExplicitVulkanGles!!.usedVulkan)
+
         // Legacy 2-part markers remain backward-compatible with resolvedApi = null.
         val legacyAuto = RenderBackendProbe.interruptedRenderAttempt(
             marker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.AUTO),
