@@ -2402,6 +2402,8 @@ fun ThemedVerticalDivider(
     }
 }
 
+internal const val THEMED_TAB_ROW_INDICATOR_TAG = "themed_tab_row_indicator"
+
 /**
  * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
  * WCAG-verified content color, divider color, and indicator shape (from [resolveThemedTabRowStyle]).
@@ -2555,10 +2557,12 @@ fun ThemedTabRow(
             contentColor = contentColor,
             edgePadding = 0.dp,
             indicator = {
-                if (!isAquaPorcelain && !isGlossSurface) {
+                if (tabRowStyle.showIndicator) {
                     if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            modifier = Modifier
+                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
@@ -2566,7 +2570,9 @@ fun ThemedTabRow(
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            modifier = Modifier
+                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
                             width = Dp.Unspecified,
                             color = contentColor,
                             shape = indicatorShape,
@@ -2584,10 +2590,12 @@ fun ThemedTabRow(
             containerColor = effectiveContainerColor,
             contentColor = contentColor,
             indicator = {
-                if (!isAquaPorcelain && !isGlossSurface) {
+                if (tabRowStyle.showIndicator) {
                     if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            modifier = Modifier
+                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
@@ -2595,7 +2603,9 @@ fun ThemedTabRow(
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                            modifier = Modifier
+                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
                             width = Dp.Unspecified,
                             color = contentColor,
                             shape = indicatorShape,
