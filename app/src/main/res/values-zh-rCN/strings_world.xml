@@ -1479,13 +1479,13 @@
     <string name="world_build_default_perms_category_notecards">记事卡</string>
     <string name="world_build_default_perms_category_objects">物体</string>
     <string name="world_build_default_perms_category_scripts">脚本</string>
-    <string name="world_build_default_perms_category_uploads">上传内容</string>
-    <string name="world_build_default_perms_category_wearables">穿戴物品</string>
+    <string name="world_build_default_perms_category_uploads">上传</string>
+    <string name="world_build_default_perms_category_wearables">服饰</string>
     <string name="world_build_default_perms_chip">默认权限</string>
     <string name="world_build_default_perms_copy">复制</string>
     <string name="world_build_default_perms_everyone_copy">允许所有人复制</string>
     <string name="world_build_default_perms_modify">修改</string>
-    <string name="world_build_default_perms_next_owner_rule">下一位所有者必须至少保留复制或转让权限中的一项。</string>
+    <string name="world_build_default_perms_next_owner_rule">下一位所有者必须至少保留复制或转让权限。</string>
     <string name="world_build_default_perms_reset">重置</string>
     <string name="world_build_default_perms_saved_status">已保存默认创建权限</string>
     <string name="world_build_default_perms_section_next_owner">下一位所有者</string>
