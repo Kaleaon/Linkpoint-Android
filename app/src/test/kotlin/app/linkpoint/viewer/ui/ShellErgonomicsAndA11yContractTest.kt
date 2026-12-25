@@ -1059,6 +1059,13 @@ class ShellErgonomicsAndA11yContractTest {
                 "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
                 "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
         )
+        val audioBarAeroGlossCall =
+            Regex("""Modifier\.frutigerAeroGloss\s*\([^)]*\)""").find(audioBarSrc)?.value.orEmpty()
+        assertTrue(
+            "ParcelAudioBar.kt must pass cornerRadius = 0.dp and drawRim = false to Modifier.frutigerAeroGloss",
+            "cornerRadius = 0.dp" in audioBarAeroGlossCall &&
+                "drawRim = false" in audioBarAeroGlossCall,
+        )
         assertTrue(
             "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
             "cornerRadius = state.layout.navIndicatorRadius.topStart" in orbitalBody &&
