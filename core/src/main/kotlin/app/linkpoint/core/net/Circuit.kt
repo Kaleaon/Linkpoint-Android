@@ -63,9 +63,13 @@ class Circuit @JvmOverloads constructor(
     internal val socketFactory: () -> DatagramSocket = ::DatagramSocket,
 ) {
     private val defaultPingSilenceMs: Long = if (pingSilenceMs >= 0L) pingSilenceMs else pingIntervalMs * 2L
+    private val effectivePingTimeoutMs: Long = pingTimeoutMs.coerceAtLeast(1L)
+    private val activeRttProbeIntervalMs: Long = maxOf(defaultPingSilenceMs, pingIntervalMs.coerceAtLeast(1L))
 
     @Volatile private var effectivePingSilenceMs: Long = defaultPingSilenceMs
     private val effectiveMaxMissedPings: Int = maxMissedPings
+
+    private fun isActiveRttProbingEnabledLocked(): Boolean = effectivePingSilenceMs <= defaultPingSilenceMs
 
     init {
         val addr = remote.address
@@ -321,9 +325,11 @@ class Circuit @JvmOverloads constructor(
     @Volatile var isTimedOut: Boolean = false
         private set
     private var pingSilenceAnchorAt: Long = lastReceivedAt
-    private var lastPingId: Int = -1
-    private var lastPingSentAt: Long = 0L
-    private var awaitingPong: Boolean = false
+    private var livenessPingSentAt: Long = 0L
+    private var activeRttPingId: Int = -1
+    private var activeRttPingSentAt: Long = 0L
+    private var awaitingRttPong: Boolean = false
+    private var rttProbeAnchorAt: Long = lastReceivedAt
 
     /**
      * When a datagram last arrived on the *current* socket (0 = none yet). [rebind] resets
@@ -360,8 +366,11 @@ class Circuit @JvmOverloads constructor(
         val now = monotonicClock()
         synchronized(pingLock) {
             pingSilenceAnchorAt = now
-            lastPingSentAt = 0L
-            awaitingPong = false
+            livenessPingSentAt = 0L
+            activeRttPingId = -1
+            activeRttPingSentAt = 0L
+            awaitingRttPong = false
+            rttProbeAnchorAt = now
             unansweredPings = 0
             isTimedOut = false
         }
@@ -421,8 +430,11 @@ class Circuit @JvmOverloads constructor(
         val now = monotonicClock()
         synchronized(pingLock) {
             pingSilenceAnchorAt = now
-            lastPingSentAt = 0L
-            awaitingPong = false
+            livenessPingSentAt = 0L
+            activeRttPingId = -1
+            activeRttPingSentAt = 0L
+            awaitingRttPong = false
+            rttProbeAnchorAt = now
             unansweredPings = 0
             isTimedOut = false
         }
@@ -647,18 +659,26 @@ class Circuit @JvmOverloads constructor(
             (
                 pingIntervalMs > 0L &&
                     unansweredPings > 0 &&
-                    now + effectivePingSilenceMs < lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
+                    now + effectivePingSilenceMs < livenessPingSentAt + effectivePingTimeoutMs
                 )
         if (packet.messageId == Msg.CompletePingCheck && packet.body.isNotEmpty()) {
-            val pingId = packet.body[0].toInt() and 0xFF
+            val incomingPingId = packet.body[0].toInt() and 0xFF
             lastPongAt = now
-            if (awaitingPong && pingId == lastPingId) {
-                lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
+            if (awaitingRttPong) {
+                if (now - activeRttPingSentAt >= effectivePingTimeoutMs) {
+                    awaitingRttPong = false
+                    activeRttPingId = -1
+                    activeRttPingSentAt = 0L
+                } else if (incomingPingId == activeRttPingId) {
+                    lastPingRttMs = (now - activeRttPingSentAt).coerceAtLeast(0L)
+                    awaitingRttPong = false
+                    activeRttPingId = -1
+                    activeRttPingSentAt = 0L
+                }
             }
         }
         pingSilenceAnchorAt = now
-        lastPingSentAt = 0L
-        awaitingPong = false
+        livenessPingSentAt = 0L
         unansweredPings = 0
         isTimedOut = false
         shouldWake
@@ -736,12 +756,23 @@ class Circuit @JvmOverloads constructor(
         if (pingIntervalMs > 0L) {
             synchronized(pingLock) {
                 if (!isTimedOut) {
-                    val pingAt = if (unansweredPings == 0) {
+                    val livenessAt = if (unansweredPings == 0) {
                         pingSilenceAnchorAt + effectivePingSilenceMs
                     } else {
-                        lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
+                        livenessPingSentAt + effectivePingTimeoutMs
                     }
-                    if (pingAt < next) next = pingAt
+                    if (livenessAt < next) next = livenessAt
+                    if (isActiveRttProbingEnabledLocked() && unansweredPings == 0) {
+                        val rttProbeAt = if (awaitingRttPong) {
+                            maxOf(
+                                rttProbeAnchorAt + activeRttProbeIntervalMs,
+                                activeRttPingSentAt + effectivePingTimeoutMs,
+                            )
+                        } else {
+                            rttProbeAnchorAt + activeRttProbeIntervalMs
+                        }
+                        if (rttProbeAt < next) next = rttProbeAt
+                    }
                 }
             }
         }
@@ -795,25 +826,46 @@ class Circuit @JvmOverloads constructor(
         var timedOutCount = 0
         synchronized(pingLock) {
             if (isTimedOut) return
+            if (awaitingRttPong && now - activeRttPingSentAt >= effectivePingTimeoutMs) {
+                awaitingRttPong = false
+                activeRttPingId = -1
+                activeRttPingSentAt = 0L
+            }
             if (unansweredPings == 0) {
                 if (now - pingSilenceAnchorAt >= effectivePingSilenceMs) {
                     unansweredPings = 1
-                    lastPingSentAt = now
-                    awaitingPong = true
+                    livenessPingSentAt = now
                     pingToSendId = pingId.incrementAndGet() and 0xFF
-                    lastPingId = pingToSendId
+                    activeRttPingId = pingToSendId
+                    activeRttPingSentAt = now
+                    awaitingRttPong = true
+                    rttProbeAnchorAt = now
+                } else if (
+                    isActiveRttProbingEnabledLocked() &&
+                    !awaitingRttPong &&
+                    now - rttProbeAnchorAt >= activeRttProbeIntervalMs
+                ) {
+                    pingToSendId = pingId.incrementAndGet() and 0xFF
+                    activeRttPingId = pingToSendId
+                    activeRttPingSentAt = now
+                    awaitingRttPong = true
+                    rttProbeAnchorAt = now
                 }
-            } else if (now - lastPingSentAt >= pingTimeoutMs) {
+            } else if (now - livenessPingSentAt >= pingTimeoutMs) {
                 if (unansweredPings >= effectiveMaxMissedPings) {
                     isTimedOut = true
-                    awaitingPong = false
+                    awaitingRttPong = false
+                    activeRttPingId = -1
+                    activeRttPingSentAt = 0L
                     timedOutCount = unansweredPings
                 } else {
                     unansweredPings++
-                    lastPingSentAt = now
-                    awaitingPong = true
+                    livenessPingSentAt = now
                     pingToSendId = pingId.incrementAndGet() and 0xFF
-                    lastPingId = pingToSendId
+                    activeRttPingId = pingToSendId
+                    activeRttPingSentAt = now
+                    awaitingRttPong = true
+                    rttProbeAnchorAt = now
                 }
             }
         }

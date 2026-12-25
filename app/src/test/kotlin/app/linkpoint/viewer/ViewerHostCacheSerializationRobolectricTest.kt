@@ -8,6 +8,8 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -15,13 +17,18 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
+import app.linkpoint.viewer.world.GpuCacheInvalidatable
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2113,6 +2120,97 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.setCacheAutoPurgeEnabled(originalAutoPurge)
             awaitIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearGltfBucketFlushesTransmissionPackCacheNotifiesSecondaryRendererAndBumpsAssetGeneration() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        switchOnIoBlocking(host, Grid.AGNI)
+
+        val secondaryInvalidations = CopyOnWriteArrayList<Triple<Boolean, Boolean, Boolean>>()
+        val secondaryRenderer = object : RenderMemoryTrimmable, GpuCacheInvalidatable {
+            override fun trimMemory(tier: app.linkpoint.core.MemoryTrimTier) = Unit
+
+            override fun invalidateGpuCaches(
+                flushTextures: Boolean,
+                flushGeometry: Boolean,
+                flushMedia: Boolean,
+            ) {
+                val _ = secondaryInvalidations.add(Triple(flushTextures, flushGeometry, flushMedia))
+            }
+        }
+        host.registerActiveRenderEngine(secondaryRenderer)
+
+        try {
+            val packKey = SplitTransmissionThicknessKey(
+                transmissionTextureId = UUID.randomUUID(),
+                transmissionTransform = TextureTransform.IDENTITY,
+                thicknessTextureId = UUID.randomUUID(),
+                thicknessTransform = TextureTransform.IDENTITY,
+                targetMaxDimension = 64,
+            )
+            val packedTexture = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 2)),
+                isFullyTransparent = false,
+                isTopDown = false,
+                pixelFormat = TexturePixelFormat.RG8_UNORM,
+            )
+            val _ = host.sharedRenderPool.splitTransmissionThicknessPackCache.put(
+                packKey,
+                PackedTransmissionThicknessResult(
+                    data = packedTexture,
+                    bakedTransforms = false,
+                    outputTransform = TextureTransform.IDENTITY,
+                    estimatedBytes = 32L,
+                ),
+            )
+            assertEquals(1, host.sharedRenderPool.splitTransmissionThicknessPackCache.size)
+
+            val genBefore = host.assetCacheClearGeneration.value
+            host.clearCacheBucket(CacheBucket.GLTF_ASSETS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertEquals(
+                "GLTF_ASSETS bucket clear must flush splitTransmissionThicknessPackCache",
+                0,
+                host.sharedRenderPool.splitTransmissionThicknessPackCache.size,
+            )
+            assertNull(host.sharedRenderPool.splitTransmissionThicknessPackCache.get(packKey))
+            assertEquals(
+                "GLTF_ASSETS bucket clear must increment assetCacheClearGeneration",
+                genBefore + 1L,
+                host.assetCacheClearGeneration.value,
+            )
+            assertEquals(
+                "GLTF_ASSETS bucket clear must notify GpuCacheInvalidatable secondary renderers",
+                listOf(Triple(true, false, false)),
+                secondaryInvalidations,
+            )
+
+            // TEXTURES and MESHES_ASSETS also bump assetCacheClearGeneration; SOUNDS does not.
+            host.clearCacheBucket(CacheBucket.SOUNDS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertEquals(genBefore + 1L, host.assetCacheClearGeneration.value)
+
+            host.clearCacheBucket(CacheBucket.TEXTURES)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertEquals(genBefore + 2L, host.assetCacheClearGeneration.value)
+
+            host.clearCacheBucket(CacheBucket.MESHES_ASSETS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertEquals(genBefore + 3L, host.assetCacheClearGeneration.value)
+        } finally {
+            host.unregisterActiveRenderEngine(secondaryRenderer)
         }
     }
 }
