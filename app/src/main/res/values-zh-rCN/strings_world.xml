@@ -549,6 +549,57 @@
     <string name="outfits_avatar_health_open_button">打开</string>
     <string name="outfits_remove_folder_failed_fallback">无法脱下 %1$s</string>
     <string name="outfits_remove_folder_success_fallback">已脱下 %1$s</string>
+    <string name="performance_deck_announce_now">立即播报曲目</string>
+    <string name="performance_deck_announcer_settings">设置</string>
+    <string name="performance_deck_auto_announce_summary">频道 %1$d · 冷却 %2$d秒</string>
+    <string name="performance_deck_auto_announce_title">自动播报</string>
+    <string name="performance_deck_bookmarks_empty">在声音页面收藏音频流后，可在此快速切换场地音频流。</string>
+    <string name="performance_deck_channel_label">聊天频道</string>
+    <string name="performance_deck_cooldown_label">冷却时间 (最少15秒)</string>
+    <string name="performance_deck_cue_label_field">按钮标签</string>
+    <string name="performance_deck_cue_message_field">聊天消息</string>
+    <string name="performance_deck_cue_pad_title">主持快捷语面板</string>
+    <string name="performance_deck_done">完成</string>
+    <string name="performance_deck_edit_cues">编辑</string>
+    <string name="performance_deck_end_set_timer">结束演出 · %1$s</string>
+    <string name="performance_deck_feedback_cue_sent">已发送快捷语：%1$s</string>
+    <string name="performance_deck_feedback_invalid_url">该音频流地址不允许用于地块音频。</string>
+    <string name="performance_deck_feedback_no_track">当前没有可播报的曲目标题。</string>
+    <string name="performance_deck_feedback_not_connected">请先连接到网格后再在聊天中播报。</string>
+    <string name="performance_deck_feedback_parcel_push_failed">无法更新地块音乐流。</string>
+    <string name="performance_deck_feedback_parcel_pushed">已推送音频流到地块：%1$s</string>
+    <string name="performance_deck_feedback_supporter_thanked">已感谢 %1$s</string>
+    <string name="performance_deck_feedback_track_announced">已在聊天中播报曲目。</string>
+    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_location_hidden">位置已隐藏</string>
+    <string name="performance_deck_no_station">无活动电台</string>
+    <string name="performance_deck_notif_summary_desc">在前台通知中显示实时演出状态</string>
+    <string name="performance_deck_notif_summary_title">通知状态</string>
+    <string name="performance_deck_now_playing_title">正在播放与播报器</string>
+    <string name="performance_deck_parcel_readonly_hint">你可以在本地播放收藏的音频流，但推送到地块需要地块管理权限。</string>
+    <string name="performance_deck_play_local">本地播放</string>
+    <string name="performance_deck_push_to_parcel">推送到地块</string>
+    <string name="performance_deck_rlva_chat_blocked">RLVa 禁止在 0 号频道进行公共聊天。请切换到自定义频道播报。</string>
+    <string name="performance_deck_save_cue">保存快捷语</string>
+    <string name="performance_deck_save_settings">保存设置</string>
+    <string name="performance_deck_start_set">开始演出</string>
+    <string name="performance_deck_status_idle">待机</string>
+    <string name="performance_deck_status_live">直播中</string>
+    <string name="performance_deck_stream_switcher_title">场地音频流切换</string>
+    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_thank_action">感谢</string>
+    <string name="performance_deck_thank_template_label">感谢模板 ({supporter}, {amount})</string>
+    <string name="performance_deck_thanked_action">已感谢</string>
+    <string name="performance_deck_time_just_now">刚刚</string>
+    <string name="performance_deck_time_minutes_ago">%1$d分钟前</string>
+    <plurals name="performance_deck_tip_count">
+        <item quantity="other">%1$d 次打赏</item>
+    </plurals>
+    <string name="performance_deck_tip_jar_empty">开始演出后，收到的居民打赏将显示在这里。</string>
+    <string name="performance_deck_tip_jar_title">演出打赏罐</string>
+    <string name="performance_deck_tip_reset">重置</string>
+    <string name="performance_deck_title">演出控制台</string>
+    <string name="performance_deck_track_template_label">曲目模板 ({track}, {station})</string>
     <string name="phototools_action_stage_avatars">编排虚拟形象</string>
     <string name="phototools_action_stage_avatars_count">编排虚拟形象 (%1$d)</string>
     <string name="phototools_camera_rail_default_name">轨道 %1$d（%2$d秒）</string>
@@ -848,6 +899,8 @@
         <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
+    <string name="unpack_fallback_item">已解包物品</string>
+    <string name="unpack_fallback_object">已解包对象</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
@@ -3016,6 +3069,7 @@
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
     <string name="world_map_friend_dismiss">开除</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 网格 %4$s, %5$s</string>
     <string name="world_map_friend_locating">将 %1$s 定位在地图上…</string>
     <string name="world_map_friend_refresh">刷新( R)</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
@@ -4122,6 +4176,19 @@
     </plurals>
     <string name="world_sound_explorer_title">声音浏览器</string>
     <string name="world_sound_head_tracked_spatial_audio">头部追踪空间音频</string>
+    <string name="world_sound_live_mixer_activity_high">高音量活动</string>
+    <string name="world_sound_live_mixer_activity_moderate">中等</string>
+    <string name="world_sound_live_mixer_activity_muted">已静音</string>
+    <string name="world_sound_live_mixer_activity_quiet">较低</string>
+    <string name="world_sound_live_mixer_empty">附近没有活跃的 3D 声源。</string>
+    <string name="world_sound_live_mixer_loudness_label">实时响度</string>
+    <string name="world_sound_live_mixer_mute_session">本次会话静音</string>
+    <string name="world_sound_live_mixer_muted_badge">会话已静音</string>
+    <string name="world_sound_live_mixer_reset_all">全部重置</string>
+    <string name="world_sound_live_mixer_session_note">仅在当前会话生效。永久模拟器屏蔽仍在下方声音浏览器中操作。</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s 的音量</string>
+    <string name="world_sound_live_mixer_title">实时空间混音器</string>
+    <string name="world_sound_live_mixer_unmute_session">取消会话静音</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">%1$d 个活跃声道 · 短音与 30 秒循环</item>
     </plurals>
@@ -4136,6 +4203,7 @@
     <string name="world_sound_mute_world_audio">静音世界音频</string>
     <string name="world_sound_no_music_stream_hint">此地块没有音乐流地址。可在下方输入自定义流随时收听。</string>
     <string name="world_sound_open_externally">外部打开</string>
+    <string name="world_sound_open_performance_deck">演出控制台</string>
     <string name="world_sound_parcel_media_none_subtitle">地块上无媒体</string>
     <string name="world_sound_parcel_media_panel_title">地块媒体（音频与视频）</string>
     <string name="world_sound_parcel_media_volume_label">地块媒体音量</string>
@@ -4144,6 +4212,10 @@
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_play_stream">播放流</string>
+    <string name="world_sound_radar_blip_cd">%1$s，距离 %2$s。点按打开快速音量与静音控制。</string>
+    <string name="world_sound_radar_open_mixer">打开混音器</string>
+    <string name="world_sound_radar_popover_close_cd">关闭快速声音控制</string>
+    <string name="world_sound_radar_popover_hint">仅限当前会话音频 · 点按外部关闭</string>
     <string name="world_sound_recent_tracks_clear">清空历史</string>
     <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
     <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>
