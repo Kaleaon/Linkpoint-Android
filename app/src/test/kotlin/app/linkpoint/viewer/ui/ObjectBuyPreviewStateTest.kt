@@ -72,8 +72,8 @@ class ObjectBuyPreviewStateTest {
         return field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>
     }
 
-    @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
         val targetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val staleItem = sampleItem("Stale Old Shirt")

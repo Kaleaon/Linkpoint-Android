@@ -525,8 +525,8 @@ private fun WinampTransportTabButton(
             labelColor = if (active) cs.primary else cs.onSurfaceVariant,
             labelFontWeight = FontWeight.Bold,
             labelMaxLines = if (useRailLabel) 2 else 1,
-            labelSoftWrap = useRailLabel || !isScrollable,
-            labelOverflow = if (isScrollable && !useRailLabel) TextOverflow.Clip else TextOverflow.Ellipsis,
+            labelSoftWrap = true,
+            labelOverflow = TextOverflow.Ellipsis,
         )
     }
 }

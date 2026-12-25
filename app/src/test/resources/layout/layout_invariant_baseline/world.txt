@@ -1,0 +1,1 @@
+world|tablet_1024dp_shell_chrome_terminal_standard|min_touch_target|tag='world_chat_input'
