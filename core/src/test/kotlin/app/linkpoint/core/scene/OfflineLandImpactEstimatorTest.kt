@@ -1,6 +1,10 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -607,5 +611,284 @@ class OfflineLandImpactEstimatorTest {
             planEstimate,
             OfflineLandImpactEstimator.estimatePrimforgeProject(mixedPlan.toPrimforgeProject()),
         )
+    }
+
+    @Test
+    fun estimatePrimforgeProjectIsolatesLinksetsAndMatchesEstimateScene() {
+        val emptyProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Empty"),
+            prims = emptyList(),
+        )
+        assertEquals(
+            AdvisoryLandImpactEstimate.EMPTY,
+            OfflineLandImpactEstimator.estimatePrimforgeProject(emptyProject),
+        )
+
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val legacyTorusRoot = LocalScenePrim(
+            localId = 100L,
+            name = "Legacy Torus",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 0L,
+            params = torusParams,
+        )
+        val legacyChild = LocalScenePrim(
+            localId = 101L,
+            name = "Legacy Child",
+            x = 1f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 100L,
+            params = PrimParams(),
+        )
+        val pbrRoot = LocalScenePrim(
+            localId = 200L,
+            name = "PBR Accent",
+            x = 3f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 0L,
+            params = PrimParams(),
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.8f)),
+        )
+
+        val multiLinksetProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "MultiLinkset"),
+            prims = listOf(legacyTorusRoot, legacyChild, pbrRoot),
+        )
+        val projectEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(multiLinksetProject)
+
+        val simObjects = listOf(
+            SimObject(
+                localId = 100L,
+                parentId = 0L,
+                scale = Vec3(2f, 2f, 2f),
+                params = torusParams,
+            ),
+            SimObject(
+                localId = 101L,
+                parentId = 100L,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+            SimObject(
+                localId = 200L,
+                parentId = 0L,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val sceneEstimate = OfflineLandImpactEstimator.estimateScene(
+            objects = simObjects,
+            hasPbrOverride = { it.localId == 200L },
+        )
+
+        assertEquals(sceneEstimate, projectEstimate)
+        assertEquals(3, projectEstimate.primCount)
+        assertTrue(projectEstimate.usesMeshAccounting)
+        assertEquals(3, projectEstimate.aggregatedLandImpact)
+        assertEquals(3, projectEstimate.landImpact)
+
+        // Linking the PBR-overridden prim into the legacy torus linkset opts the combined linkset in.
+        val singleLinksetProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "SingleLinkset"),
+            prims = listOf(legacyTorusRoot, legacyChild, pbrRoot.copy(parentId = 100L)),
+        )
+        val singleProjectEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(singleLinksetProject)
+        val singleSceneEstimate = OfflineLandImpactEstimator.estimateScene(
+            objects = listOf(simObjects[0], simObjects[1], simObjects[2].copy(parentId = 100L)),
+            hasPbrOverride = { it.localId == 200L },
+        )
+        assertEquals(singleSceneEstimate, singleProjectEstimate)
+        assertNull(singleProjectEstimate.aggregatedLandImpact)
+        assertTrue(singleProjectEstimate.usesMeshAccounting)
+        assertTrue(singleProjectEstimate.landImpact > 3)
+    }
+
+    @Test
+    fun estimatePrimforgeProjectCountsOnlyTaskInventoryScriptsAndHonorsFaceMaterialOverrides() {
+        val parentUuid = UUID(0x10L, 0x20L)
+        val scriptItem = { index: Int ->
+            TaskInventoryItem(
+                itemId = UUID(1L, index.toLong()),
+                parentId = parentUuid,
+                assetId = UUID(2L, index.toLong()),
+                name = "script_$index.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+            )
+        }
+        val notecardItem = TaskInventoryItem(
+            itemId = UUID(3L, 1L),
+            parentId = parentUuid,
+            assetId = UUID(4L, 1L),
+            name = "readme",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val textureItem = TaskInventoryItem(
+            itemId = UUID(3L, 2L),
+            parentId = parentUuid,
+            assetId = UUID(4L, 2L),
+            name = "albedo",
+            description = "",
+            assetType = 0,
+            invType = 0,
+        )
+
+        val nonScriptPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Unscripted",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            taskInventory = listOf(notecardItem, textureItem),
+        )
+        val nonScriptEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "NonScript"),
+                prims = listOf(nonScriptPrim),
+            ),
+        )
+        assertFalse(nonScriptEstimate.usesMeshAccounting)
+        assertEquals(0.5, nonScriptEstimate.serverWeight, 1e-6)
+        assertEquals(1, nonScriptEstimate.landImpact)
+
+        // 3 scripts raise serverWeight to 2.0, while non-script items do not contribute.
+        val scriptedOverridePrim = nonScriptPrim.copy(
+            taskInventory = listOf(scriptItem(1), notecardItem, scriptItem(2), textureItem, scriptItem(3)),
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(roughnessFactor = 0.4f)),
+        )
+        val scriptedProjectEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "ScriptedPbr"),
+                prims = listOf(scriptedOverridePrim),
+            ),
+        )
+        val expectedSceneEstimate = OfflineLandImpactEstimator.estimateScene(
+            objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    scale = Vec3(0.5f, 0.5f, 0.5f),
+                    params = PrimParams(),
+                ),
+            ),
+            scriptCountsByLocalId = mapOf(1L to 3),
+            hasPbrOverride = { true },
+        )
+        assertEquals(expectedSceneEstimate, scriptedProjectEstimate)
+        assertTrue(scriptedProjectEstimate.usesMeshAccounting)
+        assertEquals(2.0, scriptedProjectEstimate.serverWeight, 1e-6)
+        assertEquals(2, scriptedProjectEstimate.landImpact)
+    }
+
+    @Test
+    fun estimatePrimforgeProjectHandlesOrphanedCyclicAndDuplicateLocalIdsSafely() {
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val orphanTorus = LocalScenePrim(
+            localId = 300L,
+            name = "Orphan Torus",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 9999L,
+            params = torusParams,
+        )
+        val selfCyclicPbrBox = LocalScenePrim(
+            localId = 301L,
+            name = "Self Cyclic",
+            x = 2f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 301L,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 1f)),
+        )
+        val cycleA = LocalScenePrim(
+            localId = 302L,
+            name = "Cycle A",
+            x = 4f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 303L,
+        )
+        val cycleB = LocalScenePrim(
+            localId = 303L,
+            name = "Cycle B",
+            x = 5f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 302L,
+        )
+
+        val cyclicEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "Cyclic"),
+                prims = listOf(orphanTorus, selfCyclicPbrBox, cycleA, cycleB),
+            ),
+        )
+        assertEquals(4, cyclicEstimate.primCount)
+        assertTrue(cyclicEstimate.usesMeshAccounting)
+        assertEquals(4, cyclicEstimate.landImpact)
+
+        // Malformed project with duplicate localId entries must not drop prims from primCount.
+        val dupRootA = LocalScenePrim(
+            localId = 500L,
+            name = "Dup A",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 0L,
+        )
+        val dupRootB = dupRootA.copy(name = "Dup B")
+        val dupChild = dupRootA.copy(localId = 501L, name = "Child", parentId = 500L)
+        val duplicateIdEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "DuplicateIds"),
+                prims = listOf(dupRootA, dupRootB, dupChild),
+            ),
+        )
+        assertEquals(3, duplicateIdEstimate.primCount)
+        assertEquals(3, duplicateIdEstimate.landImpact)
     }
 }

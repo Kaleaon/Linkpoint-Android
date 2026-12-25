@@ -112,6 +112,8 @@ internal class WorldRendererMaterialTextureDelegate(
                 avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
             val allowLitBlend = isLitBlendAllowed()
             val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
+            val resolvedLocalProbeId = sceneSyncDelegate.resolveObjectLocalProbeId(o, hud)
+            val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val budgetSnapshot = currentBudget
             val splitDirty = BooleanArray(1)
@@ -294,9 +296,28 @@ internal class WorldRendererMaterialTextureDelegate(
                     )
                 }
                 val extPbrReadyForFace = extPlan.hasAnyId && when (pbr?.alphaMode) {
-                    AlphaMode.MASK -> materials.isPrimLitExtMaskReady
-                    AlphaMode.BLEND -> materials.isPrimLitExtBlendReady
-                    else -> materials.isPrimLitExtReady
+                    AlphaMode.MASK -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeMaskReady || materials.isPrimLitExtMaskReady
+                    } else {
+                        materials.isPrimLitExtMaskReady
+                    }
+
+                    AlphaMode.BLEND -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeBlendReady || materials.isPrimLitExtBlendReady
+                    } else {
+                        materials.isPrimLitExtBlendReady
+                    }
+
+                    else -> if (extPlan.anisotropyId == null) {
+                        materials.isPrimLitExtProbeReady || materials.isPrimLitExtReady
+                    } else {
+                        materials.isPrimLitExtReady
+                    }
+                }
+                val extProbeUpgradePending = extPlan.hasAnyId && extPlan.anisotropyId == null && when (pbr?.alphaMode) {
+                    AlphaMode.MASK -> materials.isPrimLitExtProbeMaskReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
+                    AlphaMode.BLEND -> materials.isPrimLitExtProbeBlendReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
+                    else -> materials.isPrimLitExtProbeReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT
                 }
                 val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
                 val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
@@ -365,6 +386,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     !refractTierChanged &&
                     !bomSkinSssTierChanged &&
                     !coreLitMaterialChanged &&
+                    !localProbeBucketChanged &&
+                    !extProbeUpgradePending &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -814,6 +837,8 @@ internal class WorldRendererMaterialTextureDelegate(
                 if (!gateStateChanged &&
                     !mirrorTierChanged &&
                     !coreLitMaterialChanged &&
+                    !localProbeBucketChanged &&
+                    !extProbeUpgradePending &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                     d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -1182,6 +1207,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
                 d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
             }
+            d.appliedLocalProbeId = resolvedLocalProbeId
             if (splitDirty[0]) {
                 syncDrawnSplitRenderables(d, o, hud)
             }

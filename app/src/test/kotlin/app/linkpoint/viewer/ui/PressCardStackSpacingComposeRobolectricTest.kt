@@ -408,8 +408,8 @@ class PressCardStackSpacingComposeRobolectricTest {
                     onClose = {},
                     onPromoteTo3d = {},
                     onDisconnect = {},
-                    onAcceptOffer = { _, _ -> },
-                    onDeclineOffer = { _, _ -> },
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
                     onSelectReplyPeer = { _, _, _ -> },
                     onSendReply = { _, _, _, _ -> true },
                 )
