@@ -10627,6 +10627,8 @@ class ViewerHost(
                     pins = action.pins,
                     packTitle = action.packTitle,
                     sourceLabel = sourceLabel,
+                    accountScope = resolveActiveAccountScopeOrNull(),
+                    gridScope = activeSpatialPinGridKey(),
                 )
             }
 
@@ -14198,21 +14200,23 @@ class ViewerHost(
     }
 
     fun confirmSpatialPinImport(
-        accountScope: String = activeSpatialPinAccountScope(),
-        gridKey: String = activeSpatialPinGridKey(),
+        expected: PendingSpatialPinImport,
     ): Int {
-        val pending = pendingSpatialPinImport.value ?: return 0
-        pendingSpatialPinImport.value = null
+        // A queued callback must consume exactly the request the user saw, never its replacement.
+        if (!pendingSpatialPinImport.compareAndSet(expected, null)) return 0
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return 0
+        val gridKey = activeSpatialPinGridKey()
+        if (!expected.canImportInto(accountScope, gridKey, activeGrid.value)) return 0
         val imported = spatialPinStore.importPins(
             accountScope = accountScope,
-            entries = pending.pins,
+            entries = expected.pins,
             gridScope = gridKey,
         )
         return imported.size
     }
 
-    fun dismissSpatialPinImport() {
-        pendingSpatialPinImport.value = null
+    fun dismissSpatialPinImport(expected: PendingSpatialPinImport) {
+        val _ = pendingSpatialPinImport.compareAndSet(expected, null)
     }
 
     fun requestCameraPreset(presetKey: String) {

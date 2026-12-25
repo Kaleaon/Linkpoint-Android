@@ -613,4 +613,34 @@ class ViewerUriRouterTest {
             assertEquals("Sunset Photo Spot", routed.first.pins.single().title)
         }
     }
+
+    @Test
+    fun spatialPinImportCannotBeRetargetedToAnotherAccountGridOrAuthority() {
+        val grid = Grid(key = "private", label = "Private", loginUrl = "https://example.org:8002/login")
+        val pin = app.linkpoint.core.scene.SharedSpatialPinEntry(
+            regionName = "Sandbox",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            title = "Note",
+            gridHost = "example.org:8002",
+        )
+        val request = PendingSpatialPinImport(
+            pins = listOf(pin),
+            accountScope = "alice",
+            gridScope = "private",
+        )
+        assertTrue(request.canImportInto("alice", "private", grid))
+        assertFalse(request.canImportInto("bob", "private", grid))
+        assertFalse(request.canImportInto(null, "private", grid))
+        assertFalse(request.canImportInto("alice", "another", grid))
+        assertFalse(
+            request.copy(pins = listOf(pin.copy(gridHost = "example.org:9000"))).canImportInto("alice", "private", grid),
+        )
+        assertFalse(
+            request.copy(pins = listOf(pin.copy(gridHost = "other.example.org"))).canImportInto("alice", "private", grid),
+        )
+        assertTrue(request.copy(pins = listOf(pin.copy(gridHost = null))).canImportInto("alice", "private", grid))
+        assertFalse(request == PendingSpatialPinImport(listOf(pin), accountScope = "alice", gridScope = "private"))
+    }
 }
