@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.voice.VoiceMicCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -257,6 +259,68 @@ class ScriptEditorAssistantComposeRobolectricTest {
         val _ = redoBtn.performClick()
         composeRule.waitForIdle()
         val _ = sourceInput.assertTextContains("llSay(0, \"Door \\\"open\\\"", substring = true)
+    }
+
+    @Test
+    fun liveLargeScriptRemainsDirtyAndEditableWhenDraftBackupIsEvicted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val script = mutableStateOf(sampleScript())
+        var dismissed = false
+        // Cross the inline limit without exceeding the draft cache or import limit.
+        val source = "// unsaved live script marker\n" +
+            ("// " + "x".repeat(76) + "\n").repeat(220)
+        assertTrue(source.length > LslScriptEditorLogic.INLINE_SAVEABLE_SOURCE_MAX_CHARS)
+
+        setSessionConnectionState(app, ConnectionState.CONNECTED)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = script.value,
+                        onDismiss = { dismissed = true },
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val input = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = input.performTextReplacement(source)
+            composeRule.waitForIdle()
+            assertEquals(source, app.host.scriptEditorDrafts.get(script.value.id))
+
+            composeRule.runOnUiThread {
+                // Actual bounded LRU evicts this editor's backup when other drafts arrive.
+                repeat(ScriptEditorDraftStore.DEFAULT_MAX_ENTRIES) {
+                    app.host.scriptEditorDrafts.put(UUID.randomUUID(), source)
+                }
+                assertNull(app.host.scriptEditorDrafts.get(script.value.id))
+                script.value = script.value.copy(name = "Renamed.lsl")
+            }
+            composeRule.waitForIdle()
+            val _ = input.assertTextContains("unsaved live script marker", substring = true)
+            val _ = composeRule.onNodeWithTag("lsl_save_compile_button").assertIsEnabled()
+
+            // A same-item asset metadata change reruns the load effect, but may not replace live edits.
+            composeRule.runOnUiThread {
+                script.value = script.value.copy(assetId = UUID.randomUUID())
+            }
+            composeRule.waitForIdle()
+            val _ = input.assertTextContains("unsaved live script marker", substring = true)
+            val _ = composeRule.onNodeWithTag("lsl_save_compile_button").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
+            composeRule.waitForIdle()
+            assertFalse(dismissed)
+            val _ = composeRule.onNodeWithTag("lsl_discard_confirm").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lsl_discard_cancel").performClick()
+            composeRule.waitForIdle()
+            assertFalse(dismissed)
+            val _ = input.assertTextContains("unsaved live script marker", substring = true)
+        } finally {
+            setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+            app.host.scriptEditorDrafts.clear()
+        }
     }
 
     @Test

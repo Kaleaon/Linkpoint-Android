@@ -1166,6 +1166,11 @@ private fun LslScriptEditorDialogContent(
             sessionDraft = host.scriptEditorDrafts.get(itemId),
         )
     }
+    // Only a failed initial restoration is missing source. Once this editor owns live text,
+    // the bounded draft cache is a backup, not authority over the loaded/dirty state.
+    var missingRestoredDraft by remember(itemId) {
+        mutableStateOf(hasLoadedSource && !initialDraftResolution.hasLoadedSource)
+    }
     var source by remember(itemId) { mutableStateOf(initialDraftResolution.source) }
     val updateSource: (String) -> Unit = { nextSource ->
         source = nextSource
@@ -1537,8 +1542,7 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    val effectiveHasLoadedSource = hasLoadedSource &&
-        (savedDraftToken == null || host.scriptEditorDrafts.get(itemId) != null)
+    val effectiveHasLoadedSource = hasLoadedSource && !missingRestoredDraft
     val isDirty = !readOnly && LslScriptEditorLogic.isDirty(
         hasLoadedSource = effectiveHasLoadedSource,
         loadError = loadError,
@@ -1597,9 +1601,10 @@ private fun LslScriptEditorDialogContent(
             loading = false
             return@LaunchedEffect
         }
-        if (hasLoadedSource && savedDraftToken != null && host.scriptEditorDrafts.get(itemId) == null) {
+        if (missingRestoredDraft) {
             hasLoadedSource = false
             savedDraftToken = null
+            missingRestoredDraft = false
         }
         if (!LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = hasLoadedSource, loadAttempt = loadAttempt)) {
             loading = false
