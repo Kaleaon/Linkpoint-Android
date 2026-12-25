@@ -494,4 +494,62 @@ class DozeExitRecoveryTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun companionOnlyDozeExitEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runBlocking {
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val primaryState = ConnectionState.DISCONNECTED
+        val companionState = ConnectionState.CONNECTED
+        val events = CopyOnWriteArrayList<String>()
+        val probeCompleted = CompletableDeferred<Unit>()
+
+        val coordinator = DozeExitRecoveryCoordinator(
+            scope = sc,
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = primaryState,
+                    companionState = companionState,
+                )
+            },
+            wakeAutoReconnect = { events += "wake_reconnect" },
+            withWakeLock = { _, _, block ->
+                events += "wake_lock_enter"
+                try {
+                    block()
+                } finally {
+                    events += "wake_lock_exit"
+                    val _ = probeCompleted.complete(Unit)
+                }
+            },
+            probeSession = {
+                if (isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_probe"
+                }
+                events += "companion_probe"
+            },
+            isOnlineProvider = { true },
+            onEvictHttpConnections = { events += "evict_http" },
+            onVoiceHandover = {
+                if (isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_voice"
+                }
+            },
+            onParcelAudioReconnect = {
+                if (isPrimarySessionRecoveryEligible(primaryState)) {
+                    events += "primary_parcel_audio"
+                }
+            },
+        )
+
+        try {
+            coordinator.onDozeExited()
+            withTimeout(2_000L) { probeCompleted.await() }
+            assertEquals(
+                listOf("wake_reconnect", "wake_lock_enter", "evict_http", "companion_probe", "wake_lock_exit"),
+                events,
+            )
+        } finally {
+            sc.cancel()
+        }
+    }
 }
