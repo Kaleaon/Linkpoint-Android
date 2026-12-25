@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -602,6 +603,141 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
                 "(headerTop=${restoredHeaderBounds.top}, inspectorTop=${restoredInspectorBounds.top})",
             restoredHeaderBounds.top < restoredInspectorBounds.top,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun postureAndWidthTransitionsPreserveTextureRepeatInputFocusAndText() {
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+        var containerWidthDp by mutableStateOf(420.dp)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    Box(
+                        modifier = Modifier
+                            .width(containerWidthDp)
+                            .fillMaxHeight(),
+                    ) {
+                        OfflineBuildStudioScreen(
+                            state = state,
+                            host = host,
+                            preFlightEvaluator = filamentSupportedPreFlight,
+                            rendererFactory = { _, _ ->
+                                RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.first()
+        assertEquals(0, renderer.destroyCount)
+
+        // Create a prim and switch to the Texture tab.
+        val _ = composeRule.onNodeWithTag("offline_build_create_prim_button").performClick()
+        composeRule.waitForIdle()
+        val textureTab = composeRule.onNodeWithTag("offline_build_tab_texture")
+        val _ = textureTab.performScrollTo()
+        val _ = textureTab.performClick()
+        composeRule.waitForIdle()
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 768),
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 372, right = 840, bottom = 396),
+            isSeparating = true,
+        )
+
+        fun assertFieldFocusAcrossTransitions(
+            focusedTag: String,
+            unfocusedTag: String,
+            enteredValue: String,
+        ) {
+            val targetField = composeRule.onNodeWithTag(focusedTag)
+            val _ = targetField.performScrollTo()
+            val _ = targetField.performClick()
+            targetField.performTextReplacement(enteredValue)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertTextContains(enteredValue)
+            val _ = composeRule.onNodeWithTag(unfocusedTag).assertIsNotFocused()
+
+            // 1. Compact flat (<600dp) -> Wide flat (840dp)
+            composeRule.runOnIdle {
+                containerWidthDp = 840.dp
+                posture = WindowPostureState.FLAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+            assertEquals(1, createdRenderers.size)
+            assertEquals(0, renderer.destroyCount)
+            val _ = composeRule.onNodeWithTag(focusedTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertTextContains(enteredValue)
+            val _ = composeRule.onNodeWithTag(unfocusedTag).assertIsNotFocused()
+
+            // 2. Wide flat -> BOOK posture
+            composeRule.runOnIdle {
+                posture = bookPosture
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+            assertEquals(1, createdRenderers.size)
+            assertEquals(0, renderer.destroyCount)
+            val _ = composeRule.onNodeWithTag(focusedTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertTextContains(enteredValue)
+            val _ = composeRule.onNodeWithTag(unfocusedTag).assertIsNotFocused()
+
+            // 3. BOOK -> TABLETOP posture (crosses AdaptiveContentActionRow compact/wide breakpoint)
+            composeRule.runOnIdle {
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_split_expanded").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+            assertEquals(1, createdRenderers.size)
+            assertEquals(0, renderer.destroyCount)
+            val _ = composeRule.onNodeWithTag(focusedTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertTextContains(enteredValue)
+            val _ = composeRule.onNodeWithTag(unfocusedTag).assertIsNotFocused()
+
+            // 4. TABLETOP -> Compact flat (<600dp) (crosses back to compact layout)
+            composeRule.runOnIdle {
+                containerWidthDp = 420.dp
+                posture = WindowPostureState.FLAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("offline_build_split_compact").assertIsDisplayed()
+            assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
+            assertEquals(1, createdRenderers.size)
+            assertEquals(0, renderer.destroyCount)
+            val _ = composeRule.onNodeWithTag(focusedTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(focusedTag).assertTextContains(enteredValue)
+            val _ = composeRule.onNodeWithTag(unfocusedTag).assertIsNotFocused()
+        }
+
+        // Exercise Repeat U first, then Repeat V, verifying no accidental focus transfer.
+        assertFieldFocusAcrossTransitions(
+            focusedTag = "build_repeat_u",
+            unfocusedTag = "build_repeat_v",
+            enteredValue = "2.5",
+        )
+        assertFieldFocusAcrossTransitions(
+            focusedTag = "build_repeat_v",
+            unfocusedTag = "build_repeat_u",
+            enteredValue = "3.75",
+        )
+        val _ = composeRule.onNodeWithTag("build_repeat_u").assertTextContains("2.5")
     }
 
     @Test
