@@ -4,6 +4,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
@@ -61,6 +62,7 @@ data class LocalScenePrim(
     val inspectInfo: ObjectInspectInfo? = null,
     val taskInventory: List<TaskInventoryItem> = emptyList(),
     val faceMaterialOverrides: Map<Int, MaterialOverride> = emptyMap(),
+    val faceLegacyMaterials: Map<Int, LegacyMaterial> = emptyMap(),
 )
 
 /** Summary returned by [LocalGridOarCodec.importOar]. */
