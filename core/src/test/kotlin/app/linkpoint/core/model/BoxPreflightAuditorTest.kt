@@ -40,6 +40,8 @@ class BoxPreflightAuditorTest {
         ownerMask = ownerMask,
         nextOwnerMask = nextOwnerMask,
         ownerId = itemOwnerId,
+        baseMask = ObjectPermissionsLogic.PERM_ALL,
+        creatorId = otherCreatorId,
     )
 
     @Test
@@ -245,5 +247,25 @@ class BoxPreflightAuditorTest {
             result.sanitizedFixMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
         )
         assertFalse(result.isFixable)
+    }
+
+    @Test
+    fun impossiblePresetNeverOffersPartialChangeAndUnknownOwnerCannotFix() {
+        val copyAndModify = taskItem(
+            name = "No transfer item",
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+            nextOwnerMask = ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
+        )
+        val report = BoxPreflightAuditor.audit(
+            inspectInfo = boxInfo(),
+            items = listOf(copyAndModify, copyAndModify.copy(itemId = UUID.randomUUID(), ownerId = null)),
+            preset = BoxPermissionPreset.NO_COPY_TRANSFER,
+            agentId = ownerId,
+        )
+        assertFalse(report.itemResults.first().matchesPreset)
+        assertFalse(report.itemResults.first().isFixable)
+        assertEquals(copyAndModify.nextOwnerMask, report.itemResults.first().sanitizedFixMask)
+        assertFalse(report.itemResults.last().canModifyItem)
+        assertTrue(report.fixableItems.isEmpty())
     }
 }

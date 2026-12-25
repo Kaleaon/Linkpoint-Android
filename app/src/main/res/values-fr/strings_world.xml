@@ -2286,12 +2286,12 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Corriger les permissions des éléments éligibles ?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Permissions du propriétaire suivant mises à jour sur %1$d élément dans %2$s</item>
-        <item quantity="many">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
-        <item quantity="other">Permissions du propriétaire suivant mises à jour sur %1$d éléments dans %2$s</item>
+        <item quantity="one">Mise à jour des permissions du propriétaire suivant demandée pour %1$d élément dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="many">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
+        <item quantity="other">Mise à jour des permissions du propriétaire suivant demandée pour %1$d éléments dans %2$s ; vérifiez après actualisation du contenu.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Corriger</string>
-    <string name="world_build_studio_preflight_fix_item_status">Permissions du propriétaire suivant mises à jour pour %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Mise à jour des permissions du propriétaire suivant demandée pour %1$s ; vérifiez après actualisation du contenu.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Fuite Copier+Transférer</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Écart de profil</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Lecture seule</string>

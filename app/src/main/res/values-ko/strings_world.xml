@@ -2108,10 +2108,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">수정 가능한 항목 권한을 업데이트할까요?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한을 업데이트했습니다</item>
+        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">수정</string>
-    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한을 업데이트했습니다</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</string>
     <string name="world_build_studio_preflight_item_leak_tag">복사+양도 누출</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">프리셋 불일치</string>
     <string name="world_build_studio_preflight_item_read_only_tag">읽기 전용</string>

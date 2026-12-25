@@ -112,7 +112,7 @@ internal fun BuildStudioContentsTab(
     } else {
         null
     }
-    val selfId = host?.session?.selfId ?: UUID(0L, 0L)
+    val selfId = backend.selfId ?: host?.session?.selfId ?: UUID(0L, 0L)
     val canModify =
         remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId) {
             if (!backend.isLiveSession) {
@@ -131,16 +131,17 @@ internal fun BuildStudioContentsTab(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
-    var selectedPreset by remember(selectedObject.localId) {
+    var selectedPreset by remember(selectedObject.localId, objId) {
         mutableStateOf(BoxPermissionPreset.COPY_NO_TRANSFER)
     }
-    var preflightExpanded by remember(selectedObject.localId) {
+    var preflightExpanded by remember(selectedObject.localId, objId) {
         mutableStateOf(true)
     }
-    var showFixAllConfirm by remember(selectedObject.localId) {
-        mutableStateOf(false)
+    var pendingPermissionFixes by remember(selectedObject.localId, objId) {
+        mutableStateOf<BoxPreflightAuditReport?>(null)
     }
-    val auditReport = remember(inspectInfo, items, selectedPreset, selfId, activeGroupId) {
+    val permissionAgentId = backend.selfId
+    val auditReport = remember(inspectInfo, items, selectedPreset, permissionAgentId, activeGroupId) {
         if (items == null) {
             null
         } else {
@@ -148,7 +149,7 @@ internal fun BuildStudioContentsTab(
                 inspectInfo = inspectInfo,
                 items = items,
                 preset = selectedPreset,
-                agentId = selfId,
+                agentId = permissionAgentId,
                 activeGroupId = activeGroupId,
             )
         }
@@ -156,7 +157,7 @@ internal fun BuildStudioContentsTab(
     val auditByItemId = remember(auditReport) {
         auditReport?.itemResults?.associateBy { it.item.itemId }.orEmpty()
     }
-    val canFixPermissions = backend.isLiveSession && canMutateContents && objId != null
+    val canFixPermissions = backend.isLiveSession && canMutateContents && objId != null && loadState is TaskInventoryLoadState.Loaded
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
     }
@@ -516,7 +517,7 @@ internal fun BuildStudioContentsTab(
             onToggleExpanded = { preflightExpanded = !preflightExpanded },
             onSelectPreset = { selectedPreset = it },
             canFixPermissions = canFixPermissions,
-            onRequestFixAll = { showFixAllConfirm = true },
+            onRequestFixAll = { pendingPermissionFixes = auditReport },
         )
     }
     when {
@@ -968,9 +969,10 @@ internal fun BuildStudioContentsTab(
         }
     }
 
-    if (showFixAllConfirm && auditReport != null && objId != null && auditReport.fixableItems.isNotEmpty()) {
-        val fixable = auditReport.fixableItems
-        val presetLabel = presetLabel(auditReport.preset)
+    val pendingFixReport = pendingPermissionFixes
+    if (pendingFixReport != null && objId != null && pendingFixReport.fixableItems.isNotEmpty()) {
+        val fixable = pendingFixReport.fixableItems
+        val presetLabel = presetLabel(pendingFixReport.preset)
         val confirmMessage = pluralStringResource(
             R.plurals.world_build_studio_preflight_fix_all_confirm_message,
             fixable.size,
@@ -989,8 +991,10 @@ internal fun BuildStudioContentsTab(
             message = confirmMessage,
             confirmLabel = stringResource(R.string.world_build_studio_preflight_fix_all),
             onConfirm = {
-                showFixAllConfirm = false
-                if (!canFixPermissions) {
+                pendingPermissionFixes = null
+                if (auditReport == null || auditReport.preset != pendingFixReport.preset || auditReport.fixableItems != fixable) {
+                    onStatus(readOnlyMsg, true)
+                } else if (!canFixPermissions) {
                     onStatus(if (!canModify) readOnlyMsg else disconnectedMsg, true)
                 } else {
                     try {
@@ -1026,7 +1030,7 @@ internal fun BuildStudioContentsTab(
                     }
                 }
             },
-            onDismiss = { showFixAllConfirm = false },
+            onDismiss = { pendingPermissionFixes = null },
             confirmTestTag = "contents_preflight_fix_all_confirm",
             dismissTestTag = "contents_preflight_fix_all_dismiss",
         )

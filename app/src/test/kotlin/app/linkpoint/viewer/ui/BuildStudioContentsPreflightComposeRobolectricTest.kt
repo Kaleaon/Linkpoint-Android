@@ -16,6 +16,7 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -35,9 +36,11 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
     private fun recordingLiveBackend(
         delegate: BuildMutationBackend,
         recorded: MutableList<Pair<UUID, Long>>,
+        actorId: UUID,
     ): BuildMutationBackend = object : BuildMutationBackend by delegate {
         override val isLiveSession: Boolean = true
         override val canMutate: Boolean = true
+        override val selfId: UUID = actorId
         override fun updateTaskInventoryItemPermissions(
             localId: Long,
             objectId: UUID,
@@ -54,11 +57,12 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
     fun displaysPerRowBadgesLeakBannerPackagingWarningsAndFixesEligibleItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val objId = UUID.randomUUID()
+        val actorId = UUID.randomUUID()
         val selected = SimObject(localId = 201L, fullId = objId)
         val defaultNameBox = ObjectInspectInfo(
             objectId = objId,
             name = "Object",
-            ownerId = null,
+            ownerId = actorId,
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
         )
         val leakScript = TaskInventoryItem(
@@ -71,6 +75,9 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
             invType = 10,
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
             nextOwnerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerId = actorId,
+            creatorId = actorId,
         )
         val readOnlyItem = TaskInventoryItem(
             itemId = UUID.randomUUID(),
@@ -85,9 +92,11 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
         )
         val items = listOf(leakScript, readOnlyItem)
         val recorded = mutableListOf<Pair<UUID, Long>>()
+        val statuses = mutableListOf<Pair<String, Boolean>>()
         val backend = recordingLiveBackend(
             delegate = LiveSessionBuildBackend(app.host.session, disconnectedMessage = "Disconnected"),
             recorded = recorded,
+            actorId = actorId,
         )
 
         composeRule.setContent {
@@ -102,6 +111,7 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
                         scriptStatusMap = emptyMap(),
                         isConnected = true,
                         host = app.host,
+                        onStatus = { message, error -> statuses += message to error },
                     )
                 }
             }
@@ -132,6 +142,7 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_item_fix_${leakScript.itemId}").performScrollTo().performClick()
         assertEquals(1, recorded.size)
         assertEquals(leakScript.itemId, recorded.single().first)
+        assertEquals(app.getString(R.string.world_build_studio_preflight_fix_item_status, leakScript.name) to false, statuses.last())
         assertEquals(
             ObjectPermissionsLogic.PERM_MODIFY or ObjectPermissionsLogic.PERM_COPY,
             recorded.single().second and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
@@ -143,6 +154,10 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contents_preflight_fix_all_confirm").performClick()
         assertEquals(1, recorded.size)
         assertEquals(leakScript.itemId, recorded.single().first)
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.world_build_studio_preflight_fix_all_status, 1, 1, defaultNameBox.name) to false,
+            statuses.last(),
+        )
 
         // Collapsing preflight hides preset chips
         val _ = composeRule.onNodeWithTag("contents_preflight_toggle").performScrollTo().performClick()

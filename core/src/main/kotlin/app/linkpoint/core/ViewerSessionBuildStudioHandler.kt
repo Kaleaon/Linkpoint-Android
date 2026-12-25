@@ -1527,36 +1527,51 @@ internal class ViewerSessionBuildStudioHandler(
     ) {
         with(session) {
             requireConnected()
+            val expectedCircuit = circuit!!
+            val reqAgentId = agentId
+            val reqSessionId = sessionId
+            val current = TaskPermissionUpdatePolicy.currentItem(
+                actualObjectId = scene.get(localId)?.fullId,
+                expectedObjectId = objectId,
+                inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
+                requestedItem = item,
+            ) ?: throw IllegalArgumentException("Object or task inventory changed; refresh contents before editing permissions.")
             requireCanModifyTaskObject(localId, objectId)
             val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
-            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+            if (!TaskPermissionUpdatePolicy.canEdit(properties, current, selfId, _activeGroupId.value)) {
                 val message = "You do not have modify permission for this item."
                 _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
                 throw IllegalArgumentException(message)
             }
-            val sanitizedMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                ownerMask = item.ownerMask,
-                desiredNextOwnerMask = desiredNextOwnerMask,
+            val sanitizedMask = TaskPermissionUpdatePolicy.exactNextOwnerMask(current, desiredNextOwnerMask)
+                ?: throw IllegalArgumentException("The requested permission preset cannot be applied to this item.")
+            // Recheck identity after preparation. Never send a cached item through a new circuit
+            // or a local ID that now denotes a different object.
+            val packet = Messages.updateTaskInventory(
+                agentId = reqAgentId,
+                sessionId = reqSessionId,
+                localId = localId,
+                item = current,
+                nextOwnerMask = sanitizedMask,
             )
-            val expectedCircuit = circuit!!
-            val reqAgentId = agentId
-            val reqSessionId = sessionId
-            expectedCircuit.send(
-                Messages.updateTaskInventory(
-                    agentId = reqAgentId,
-                    sessionId = reqSessionId,
-                    localId = localId,
-                    item = item,
-                    nextOwnerMask = sanitizedMask,
-                ),
-            )
+            require(
+                _state.value == ConnectionState.CONNECTED &&
+                    circuit === expectedCircuit && reqAgentId == agentId && reqSessionId == sessionId &&
+                    TaskPermissionUpdatePolicy.currentItem(
+                        actualObjectId = scene.get(localId)?.fullId,
+                        expectedObjectId = objectId,
+                        inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
+                        requestedItem = current,
+                    ) != null,
+            ) { "Object or task inventory changed; refresh contents before editing permissions." }
+            expectedCircuit.send(packet)
             scheduleTaskInventoryRefresh(
                 localId = localId,
                 expectedCircuit = expectedCircuit,
                 reqAgentId = reqAgentId,
                 reqSessionId = reqSessionId,
             )
-            system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
+            system("Requested next-owner permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
         }
     }
 
