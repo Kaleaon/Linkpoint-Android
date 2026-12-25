@@ -1208,6 +1208,8 @@
     <string name="social_logs_clear_cd">Очистить журналы чата</string>
     <string name="social_logs_clear_search_cd">Очистить поиск по журналам</string>
     <string name="social_logs_export_open_failed">Не удалось открыть целевой файл.</string>
+    <string name="social_logs_ic_only_summary">Скрывать OOC-строки в (( )) или [[ ]] при просмотре и экспорте</string>
+    <string name="social_logs_ic_only_title">Только в образе (IC)</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Загрузить более старые записи (ещё %1$d)</item>
         <item quantity="few">Загрузить более старые записи (ещё %1$d)</item>
@@ -1216,6 +1218,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">Нет записей журнала, подходящих под текущий фильтр.</string>
     <string name="social_logs_no_saved_transcripts">Для этой учётной записи ещё нет сохранённых переписок.</string>
+    <string name="social_logs_range_1h">За 1 ч</string>
+    <string name="social_logs_range_24h">За 24 ч</string>
+    <string name="social_logs_range_3h">За 3 ч</string>
+    <string name="social_logs_range_all">За всё время</string>
     <string name="social_logs_record_summary">Хранится конфиденциально на этом устройстве отдельно для каждого аккаунта</string>
     <string name="social_logs_record_title">Записывать локальный чат, ЛС и групповой чат</string>
     <string name="social_logs_save_text_cd">Сохранить журналы как текстовый файл</string>

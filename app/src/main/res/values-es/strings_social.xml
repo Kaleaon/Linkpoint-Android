@@ -1152,6 +1152,8 @@
     <string name="social_logs_clear_cd">Borrar registros de chat</string>
     <string name="social_logs_clear_search_cd">Borrar búsqueda de registros</string>
     <string name="social_logs_export_open_failed">No se pudo abrir el archivo de destino.</string>
+    <string name="social_logs_ic_only_summary">Ocultar líneas OOC entre (( )) o [[ ]] en la vista previa y exportación</string>
+    <string name="social_logs_ic_only_title">Solo en personaje (IC)</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Cargar entradas anteriores (%1$d más)</item>
         <item quantity="many">Cargar entradas anteriores (%1$d más)</item>
@@ -1159,6 +1161,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">Ninguna entrada del registro coincide con tu filtro actual.</string>
     <string name="social_logs_no_saved_transcripts">Aún no hay transcripciones de chat guardadas para esta cuenta.</string>
+    <string name="social_logs_range_1h">Última 1 h</string>
+    <string name="social_logs_range_24h">Últimas 24 h</string>
+    <string name="social_logs_range_3h">Últimas 3 h</string>
+    <string name="social_logs_range_all">Todo</string>
     <string name="social_logs_record_summary">Guardado de forma privada en este dispositivo por cuenta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MI y chat de grupo</string>
     <string name="social_logs_save_text_cd">Guardar registros como archivo de texto</string>

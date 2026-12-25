@@ -1152,6 +1152,8 @@
     <string name="social_logs_clear_cd">Effacer les journaux de chat</string>
     <string name="social_logs_clear_search_cd">Effacer la recherche dans les journaux</string>
     <string name="social_logs_export_open_failed">Impossible d\'ouvrir le fichier de destination.</string>
+    <string name="social_logs_ic_only_summary">Masquer les lignes OOC entre (( )) ou [[ ]] dans l\'aperçu et l\'export</string>
+    <string name="social_logs_ic_only_title">En personnage (IC) uniquement</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Charger les entrées plus anciennes (%1$d de plus)</item>
         <item quantity="many">Charger les entrées plus anciennes (%1$d de plus)</item>
@@ -1159,6 +1161,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">Aucune entrée du journal ne correspond à votre filtre actuel.</string>
     <string name="social_logs_no_saved_transcripts">Aucune transcription de chat enregistrée pour ce compte.</string>
+    <string name="social_logs_range_1h">Dernière 1 h</string>
+    <string name="social_logs_range_24h">Dernières 24 h</string>
+    <string name="social_logs_range_3h">3 dernières h</string>
+    <string name="social_logs_range_all">Tout</string>
     <string name="social_logs_record_summary">Enregistré en privé sur cet appareil par compte résident</string>
     <string name="social_logs_record_title">Enregistrer le chat local, les MI et le chat de groupe</string>
     <string name="social_logs_save_text_cd">Enregistrer les journaux en fichier texte</string>

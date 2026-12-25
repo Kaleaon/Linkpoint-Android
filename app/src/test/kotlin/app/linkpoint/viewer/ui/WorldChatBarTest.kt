@@ -2376,4 +2376,37 @@ class WorldChatBarTest {
             tailFirstVisitsPerMsg < 40.0,
         )
     }
+
+    @Test
+    fun parseViewerSlashCommandParsesPublicPrivateAndMalformedRollCommands() {
+        val publicRoll = parseViewerSlashCommand("/roll 2d6+3")
+        assertTrue(publicRoll is SlashCommandAction.RollDice)
+        val pub = publicRoll as SlashCommandAction.RollDice
+        assertFalse(pub.isPrivate)
+        assertEquals(2, pub.spec.count)
+        assertEquals(6, pub.spec.sides)
+        assertEquals(3, pub.spec.modifier)
+
+        val defaultRoll = parseViewerSlashCommand("/roll")
+        assertTrue(defaultRoll is SlashCommandAction.RollDice)
+        val def = defaultRoll as SlashCommandAction.RollDice
+        assertFalse(def.isPrivate)
+        assertEquals(1, def.spec.count)
+        assertEquals(20, def.spec.sides)
+        assertEquals(0, def.spec.modifier)
+
+        val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
+        assertTrue(privateRoll is SlashCommandAction.RollDice)
+        val priv = privateRoll as SlashCommandAction.RollDice
+        assertTrue(priv.isPrivate)
+        assertEquals(1, priv.spec.count)
+        assertEquals(20, priv.spec.sides)
+        assertEquals(-2, priv.spec.modifier)
+
+        val malformed = parseViewerSlashCommand("/roll notadice")
+        assertEquals(
+            SlashCommandAction.Error("Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"),
+            malformed,
+        )
+    }
 }
