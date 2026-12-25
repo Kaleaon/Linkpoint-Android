@@ -432,7 +432,7 @@ fun ObjectBuySheet(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                            borderColor = cs.error.copy(alpha = 0.4f),
+                            borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = LocalLinkpointDensity.current.cardPadding)
@@ -557,7 +557,7 @@ fun ObjectBuySheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                        borderColor = cs.error.copy(alpha = 0.4f),
+                        borderColor = cs.error,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = LocalLinkpointDensity.current.rowVerticalPadding)
@@ -841,7 +841,7 @@ private fun ObjectBuyInsufficientBalanceCallout(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.errorContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.error, width = layout.borderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .linkpointPoliteStatus()
