@@ -3278,6 +3278,65 @@ config_cache_saves_by_key.each do |cache_key, entries|
   errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
+# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
+#     except the strict 4-entry allowlist of git-pushing checkout steps.
+allowed_persisted_checkout_steps = [
+  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
+  [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
+  [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
+  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
+]
+matched_persisted_checkout_steps = Hash.new(0)
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << [job_id.to_s, "job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", "composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_key, group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
+
+      step_name = step["name"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      persist = with_cfg["persist-credentials"]
+      has_persist_false = (persist == false || persist.to_s.strip.downcase == "false")
+
+      allowlist_key = [rel_path, group_key, step_name]
+      if allowed_persisted_checkout_steps.include?(allowlist_key)
+        matched_persisted_checkout_steps[allowlist_key] += 1
+        if has_persist_false
+          errors << "#{loc}: allowlisted actions/checkout step sets persist-credentials: false; remove stale entry #{allowlist_key.inspect} from allowed_persisted_checkout_steps"
+        end
+      elsif !has_persist_false
+        errors << "#{loc}: actions/checkout must set persist-credentials: false (got #{persist.inspect})"
+      end
+    end
+  end
+end
+
+allowed_persisted_checkout_steps.each do |entry|
+  if matched_persisted_checkout_steps[entry] == 0
+    errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
+  end
+end
+
 # 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
 #    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
 app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")
