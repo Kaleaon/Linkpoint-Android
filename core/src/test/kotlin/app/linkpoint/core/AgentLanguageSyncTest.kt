@@ -5,13 +5,12 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -111,11 +110,12 @@ class AgentLanguageSyncTest {
             ): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val session = createTestViewerSession(http, scope)
         try {
             // Calling while disconnected is a quiet no-op.
             session.updateAgentLanguage("en", isPublic = true)
+            assertNull(session.agentLanguageJob)
             assertTrue(posts.none { it.url == capUrl })
 
             session.connect(loginResultFor(sim))
@@ -125,6 +125,7 @@ class AgentLanguageSyncTest {
             // Post with public = true using verbatim http:// cap URL.
             session.updateAgentLanguage("ja", isPublic = true)
             withTimeout(5_000L) { firstPostReceived.await() }
+            session.agentLanguageJob?.join()
 
             val firstCall = posts.first { it.url == capUrl }
             assertEquals("application/llsd+xml", firstCall.contentType)
@@ -136,6 +137,7 @@ class AgentLanguageSyncTest {
             // Post with public = false.
             session.updateAgentLanguage("pt", isPublic = false)
             withTimeout(5_000L) { secondPostReceived.await() }
+            session.agentLanguageJob?.join()
 
             val secondCall = posts.last { it.url == capUrl }
             val secondMap = Llsd.parseXml(secondCall.body).asLlsdMap()
@@ -186,14 +188,15 @@ class AgentLanguageSyncTest {
             ): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val session = ViewerSession(httpWithoutCap, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val session = createTestViewerSession(httpWithoutCap, scope)
         try {
             // Legacy/OpenSim region omitting UpdateAgentLanguage: quiet no-op.
             session.connect(loginResultFor(sim, seedUrl = "https://sim.test/seed_no_cap"))
             val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled without UpdateAgentLanguage") { it }
             assertNull(session.capabilities.value["UpdateAgentLanguage"])
             session.updateAgentLanguage("de", isPublic = true)
+            assertNull(session.agentLanguageJob)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
             assertFalse(posts.any { it.url == capUrl })
             session.logout()
@@ -202,6 +205,7 @@ class AgentLanguageSyncTest {
             session.connect(loginResultFor(sim, seedUrl = "https://sim.test/seed_fail"))
             val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled with failing UpdateAgentLanguage") { it }
             session.updateAgentLanguage("   ", isPublic = true)
+            assertNull(session.agentLanguageJob)
             assertFalse("Blank language must not POST", posts.any { it.url == capUrl })
 
             session.updateAgentLanguage("zh", isPublic = false)
