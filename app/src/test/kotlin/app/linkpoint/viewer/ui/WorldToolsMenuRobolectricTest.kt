@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -36,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
@@ -486,6 +488,21 @@ class WorldToolsMenuRobolectricTest {
             .performScrollTo()
             .performClick()
         assertEquals(1, complexityXRayToggles)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun dropPinChipExposesActionableAccessibilityLabel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu()
+                }
+            }
+        }
+        composeRule.onNodeWithTag("world_tools_drop_pin_chip")
+            .performScrollTo()
+            .assertContentDescriptionContains("Drop spatial pin here")
     }
 
     @Composable

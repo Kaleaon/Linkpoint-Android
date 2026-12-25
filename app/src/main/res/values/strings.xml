@@ -1845,7 +1845,7 @@
     <string name="offline_grid_stop_grid_btn">STOP GRID</string>
     <string name="offline_hub_field_notes_empty">No saved spatial pins yet. Drop a 3D pin in-world or import a pin SLURL to see it here.</string>
     <string name="offline_hub_field_notes_empty_search">No field notes match your search.</string>
-    <plurals name="offline_hub_field_notes_pin_count">
+    <plurals name="offline_hub_field_notes_pin_count_format">
         <item quantity="one">%1$d pin</item>
         <item quantity="other">%1$d pins</item>
     </plurals>

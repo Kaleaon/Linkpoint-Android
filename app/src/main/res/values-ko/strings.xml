@@ -1767,9 +1767,9 @@
     <string name="offline_grid_status_online_pill">온라인</string>
     <string name="offline_grid_status_starting_pill">시작 중</string>
     <string name="offline_grid_stop_grid_btn">그리드 중지</string>
-    <string name="offline_hub_field_notes_empty">저장된 공간 핀이 아직 없습니다. 월드에 3D 핀을 놓거나 핀 SLURL을 가져오면 여기에 표시됩니다.</string>
-    <string name="offline_hub_field_notes_empty_search">검색 조건과 일치하는 현장 노트가 없습니다.</string>
-    <plurals name="offline_hub_field_notes_pin_count">
+    <string name="offline_hub_field_notes_empty">저장된 공간 핀이 아직 없습니다. 월드 안에 3D 핀을 놓거나 핀 SLURL을 가져오면 여기에 표시됩니다.</string>
+    <string name="offline_hub_field_notes_empty_search">검색과 일치하는 현장 노트가 없습니다.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
         <item quantity="other">핀 %1$d개</item>
     </plurals>
     <string name="offline_hub_inventory_badge_cached">캐시됨</string>
@@ -2391,8 +2391,8 @@
     <string name="sound_spoken_readout_volume_label">음성 볼륨</string>
     <string name="spatial_pin_badge_cd">%1$s, %2$s 핀, %3$s</string>
     <string name="spatial_pin_cancel">취소</string>
-    <string name="spatial_pin_category_build">건축</string>
-    <string name="spatial_pin_category_explore">탐험</string>
+    <string name="spatial_pin_category_build">빌드</string>
+    <string name="spatial_pin_category_explore">탐색</string>
     <string name="spatial_pin_category_label">카테고리</string>
     <string name="spatial_pin_category_note">메모</string>
     <string name="spatial_pin_category_photo">사진</string>
@@ -2402,12 +2402,12 @@
     <string name="spatial_pin_color_emerald">에메랄드색</string>
     <string name="spatial_pin_color_label">핀 색상</string>
     <string name="spatial_pin_color_violet">보라색</string>
-    <string name="spatial_pin_coords_format">%1$s (%2$d, %3$d, %4$d)</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
     <string name="spatial_pin_create_title">3D 공간 핀 놓기</string>
     <string name="spatial_pin_delete_action">삭제</string>
     <string name="spatial_pin_delete_cd">핀 삭제</string>
-    <string name="spatial_pin_delete_confirm_body">로컬 현장 노트에서 ‘%1$s’을(를) 삭제할까요?</string>
-    <string name="spatial_pin_delete_confirm_title">공간 핀을 삭제할까요?</string>
+    <string name="spatial_pin_delete_confirm_body">로컬 현장 노트에서 \"%1$s\"을(를) 제거하시겠습니까?</string>
+    <string name="spatial_pin_delete_confirm_title">공간 핀을 삭제하시겠습니까?</string>
     <string name="spatial_pin_drop_cd">여기에 공간 핀 놓기</string>
     <string name="spatial_pin_drop_chip">핀</string>
     <string name="spatial_pin_edit_cd">핀 편집</string>
@@ -2424,18 +2424,18 @@
     </plurals>
     <string name="spatial_pin_import_title_single">공간 핀 가져오기</string>
     <string name="spatial_pin_minimap_drop_here">여기에 핀 놓기</string>
-    <string name="spatial_pin_minimap_teleport_here">여기로 텔레포트</string>
+    <string name="spatial_pin_minimap_teleport_here">여기로 순간이동</string>
     <string name="spatial_pin_no_note">아직 추가된 현장 노트가 없습니다.</string>
     <string name="spatial_pin_note_label">현장 노트</string>
-    <string name="spatial_pin_note_placeholder">조명, 카메라 각도 또는 건축 메모…</string>
+    <string name="spatial_pin_note_placeholder">조명, 카메라 각도 또는 빌드 메모…</string>
     <string name="spatial_pin_pack_copied">지역 핀 팩 SLURL이 복사되었습니다</string>
     <string name="spatial_pin_save">핀 저장</string>
-    <string name="spatial_pin_set_waypoint">경유지 설정</string>
+    <string name="spatial_pin_set_waypoint">경유 지점 설정</string>
     <string name="spatial_pin_share_pin">핀 공유</string>
     <string name="spatial_pin_slurl_copied">핀 SLURL이 복사되었습니다</string>
     <string name="spatial_pin_title_label">핀 제목</string>
-    <string name="spatial_pin_title_placeholder">예: 사진 촬영 명소 — 노을 부두</string>
-    <string name="spatial_pin_waypoint_set">경유지가 %1$s(으)로 설정되었습니다</string>
+    <string name="spatial_pin_title_placeholder">예: 사진 명소 — 노을 부두</string>
+    <string name="spatial_pin_waypoint_set">경유 지점이 %1$s(으)로 설정되었습니다</string>
     <string name="spoken_readout_dialog_choices_inline">선택지: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="other">%2$s 등 %1$d개의 선택지가 있습니다.</item>

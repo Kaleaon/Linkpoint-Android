@@ -514,7 +514,11 @@ internal fun UriSpatialPinImportSheet(
         ?: if (pending.pins.size == 1) {
             stringResource(R.string.spatial_pin_import_title_single)
         } else {
-            pluralStringResource(R.plurals.spatial_pin_import_title_pack, pending.pins.size, pending.pins.size)
+            pluralStringResource(
+                R.plurals.spatial_pin_import_title_pack,
+                pending.pins.size,
+                pending.pins.size,
+            )
         }
 
     ThemedBottomSheet(

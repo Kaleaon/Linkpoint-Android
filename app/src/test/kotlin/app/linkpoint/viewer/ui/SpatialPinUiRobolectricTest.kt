@@ -274,8 +274,8 @@ class SpatialPinUiRobolectricTest {
     @Config(qualifiers = "en")
     fun pinCountsAndUntitledImportPackUseQuantityResources() {
         val resources = ApplicationProvider.getApplicationContext<Context>().resources
-        assertEquals("1 pin", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count, 1, 1))
-        assertEquals("2 pins", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count, 2, 2))
+        assertEquals("1 pin", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 1, 1))
+        assertEquals("2 pins", resources.getQuantityString(R.plurals.offline_hub_field_notes_pin_count_format, 2, 2))
         assertEquals(
             "Import 21 Spatial Pins",
             resources.getQuantityString(R.plurals.spatial_pin_import_title_pack, 21, 21),

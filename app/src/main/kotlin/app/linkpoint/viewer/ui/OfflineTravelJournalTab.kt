@@ -283,7 +283,7 @@ internal fun OfflineTravelJournalTab(
                                     )
                                     Text(
                                         text = pluralStringResource(
-                                            R.plurals.offline_hub_field_notes_pin_count,
+                                            R.plurals.offline_hub_field_notes_pin_count_format,
                                             group.pins.size,
                                             group.pins.size,
                                         ),
