@@ -707,7 +707,9 @@ object WearCompanionPublisher {
                     minIntervalMs = minIntervalMs,
                     forceImmediate = forceImmediate,
                 )
-            ) return@synchronized false
+            ) {
+                return@synchronized false
+            }
             val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
             WearPresencePublisher.dataGateway.putPresenceData(
                 context = appContext,
@@ -746,7 +748,9 @@ object WearCompanionPublisher {
                     minIntervalMs = minIntervalMs,
                     forceImmediate = forceImmediate,
                 )
-            ) return@synchronized false
+            ) {
+                return@synchronized false
+            }
             val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
             WearPresencePublisher.dataGateway.putPresenceData(
                 context = appContext,
@@ -867,7 +871,9 @@ object WearCompanionPublisher {
                     forceImmediate = forceImmediate,
                     priorityBypass = hasNewOffer,
                 )
-            ) return@synchronized false
+            ) {
+                return@synchronized false
+            }
             val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
             WearPresencePublisher.dataGateway.putPresenceData(
                 context = appContext,
