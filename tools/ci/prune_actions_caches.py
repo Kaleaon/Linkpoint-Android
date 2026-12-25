@@ -46,6 +46,14 @@ Prunes superseded caches so active repository cache usage stays well below the
      revision bumps);
    - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a
      ``refs/heads/main`` baseline exists for the same key.
+7. Scoped ``ccache-v2-*`` compiler caches
+   (``ccache-v2-<os>-<scope>-ndk-<ndk_version>-<hash>``):
+   - on ``refs/heads/main``, group valid entries by ``<os>-<scope>``, retain
+     only the newest entry per scope, and delete superseded snapshots (across
+     both C++ source hash changes and NDK version bumps);
+   - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a valid
+     exact-key ``refs/heads/main`` baseline exists;
+   - leave malformed ``ccache-v2-*`` keys untouched.
 """
 
 from __future__ import annotations
@@ -83,6 +91,7 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
 CCACHE_BIN_PREFIX = "ccache-bin-"
+CCACHE_V2_PREFIX = "ccache-v2-"
 ANDROID_GMD_PREFIX = "android-gmd-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
@@ -199,6 +208,28 @@ def _extract_v3_config_cache_scope(key: str) -> str | None:
     if len(parts) != 4 or any(not part for part in parts):
         return None
     return parts[0]
+
+
+def _extract_ccache_v2_scope(key: str) -> str | None:
+    if not key.startswith(CCACHE_V2_PREFIX):
+        return None
+    suffix = key[len(CCACHE_V2_PREFIX) :]
+    scope, sep, remainder = suffix.partition("-ndk-")
+    if not sep or not scope or not remainder:
+        return None
+    os_part, os_sep, scope_part = scope.partition("-")
+    if (
+        not os_sep
+        or not os_part
+        or not scope_part
+        or scope_part.startswith("-")
+        or scope_part.endswith("-")
+    ):
+        return None
+    ndk_parts = remainder.rsplit("-", 1)
+    if len(ndk_parts) != 2 or not ndk_parts[0] or not ndk_parts[1]:
+        return None
+    return scope
 
 
 def select_caches_to_delete(
@@ -363,6 +394,28 @@ def select_caches_to_delete(
         for entry in entries:
             if entry.key in main_keys and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, f"pr-duplicate-{label}")
+
+    # 7. Scoped ccache-v2-* compiler caches:
+    #    group valid main entries by <os>-<scope>, retain only the newest entry per scope,
+    #    and prune exact-key PR merge duplicates when a valid main baseline exists.
+    ccache_v2_by_scope: dict[str, list[CacheEntry]] = {}
+    for entry in main_entries:
+        scope_ccache = _extract_ccache_v2_scope(entry.key)
+        if scope_ccache is not None:
+            ccache_v2_by_scope.setdefault(scope_ccache, []).append(entry)
+
+    for scope, scoped_entries in ccache_v2_by_scope.items():
+        ordered_ccache = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_ccache[:-1]:
+            mark(entry, f"superseded-ccache-v2:{scope}")
+
+    if ccache_v2_by_scope:
+        main_ccache_v2_keys = {
+            e.key for scoped_entries in ccache_v2_by_scope.values() for e in scoped_entries
+        }
+        for entry in entries:
+            if entry.key in main_ccache_v2_keys and PR_MERGE_REF_RE.match(entry.ref):
+                mark(entry, "pr-duplicate-ccache-v2")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
