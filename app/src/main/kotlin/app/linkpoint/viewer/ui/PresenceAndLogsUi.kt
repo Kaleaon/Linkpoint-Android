@@ -213,7 +213,10 @@ fun PresenceStatusChip(
             ).testTag("presence_status_chip"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -553,7 +556,10 @@ fun PresenceSettingsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1207,7 +1213,9 @@ fun ChatLogHistorySheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 24.dp),
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LinkpointLoadingState(
@@ -1223,7 +1231,9 @@ fun ChatLogHistorySheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 24.dp),
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(

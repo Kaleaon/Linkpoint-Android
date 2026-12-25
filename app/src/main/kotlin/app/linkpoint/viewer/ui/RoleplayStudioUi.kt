@@ -230,7 +230,7 @@ internal fun RoleplayChatStrip(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Box(
                             modifier = Modifier
@@ -337,6 +337,7 @@ internal fun RoleplayChatStrip(
                             placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
                             singleLine = true,
                             isError = diceError != null,
+                            errorMessage = diceError,
                             modifier = Modifier
                                 .weight(1f)
                                 .worldTextInputFocus(host.worldInput)
@@ -521,7 +522,9 @@ internal fun PersonaStudioSheet(
                     )
                 } else if (personas.isEmpty()) {
                     Box(
-                        modifier = listModifier.padding(vertical = 24.dp),
+                        modifier = listModifier.padding(
+                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
