@@ -3131,11 +3131,16 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Превышена максимальная глубина #include (%1$d) при включении \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Превышено максимальное общее число включений #include (%1$d) при включении \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Превышено максимальное число раскрытий макросов (%1$d) при раскрытии %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="few">Размер скрипта после препроцессинга (%1$d байта) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="many">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+        <item quantity="other">Размер скрипта после препроцессинга (%1$d байта) превышает лимит загрузки %2$d байт (64 КиБ)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Повторяющаяся метка default: в switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Ожидалась \'{\' после switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Незавершённый блок switch (отсутствует \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Незавершённое выражение switch(...)</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Незавершённое выражение switch(…)</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Неожиданная директива #elif без соответствующего #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Неожиданная директива #else без соответствующего #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Неожиданная директива #endif без соответствующего #if</string>

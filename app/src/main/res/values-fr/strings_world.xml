@@ -3019,11 +3019,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profondeur maximale de #include (%1$d) dépassée lors de l\'inclusion de \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Nombre maximal total d\'expansions #include (%1$d) dépassé lors de l\'inclusion de \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Nombre maximal d\'expansions de macro (%1$d) dépassé lors de l\'expansion de %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">La taille du script prétraité (%1$d octet) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+        <item quantity="many">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+        <item quantity="other">La taille du script prétraité (%1$d octets) dépasse la limite de téléversement de %2$d octets (64 Kio)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Étiquette default: en double dans switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' attendu après switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloc switch non terminé (\'}\' manquant)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expression switch(...) non terminée</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expression switch(…) non terminée</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inattendu sans #if correspondant</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inattendu sans #if correspondant</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inattendu sans #if correspondant</string>

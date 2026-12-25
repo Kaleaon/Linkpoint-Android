@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
+import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -236,6 +239,26 @@ internal fun formatOfflineColladaExportSuccess(
     return baseMessage + warningSuffix
 }
 
+internal fun queryColladaExportAllocatableSpaceBytes(
+    context: Context,
+    dir: File,
+): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    val resolved = target ?: context.cacheDir
+    val androidReported = runCatching {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+        } else {
+            StatFs(resolved.absolutePath).availableBytes
+        }
+    }.getOrElse {
+        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+    }
+    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+}
+
 internal fun formatOfflineColladaExportError(
     resources: Resources,
     error: Throwable,
@@ -245,6 +268,12 @@ internal fun formatOfflineColladaExportError(
         error.primName,
         error.faceCount,
         error.maxFaces,
+    )
+
+    is InsufficientColladaStorageException -> resources.getString(
+        R.string.offline_build_collada_insufficient_storage_error,
+        AssetCacheManager.formatBytes(error.requiredBytes),
+        AssetCacheManager.formatBytes(error.availableBytes),
     )
 
     else -> resources.getString(
@@ -276,6 +305,7 @@ internal fun OfflineBuildStudioScreen(
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     localAssetStore: StudioLocalAssetStore? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
+    colladaAvailableSpaceBytesProvider: ((File) -> Long)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -338,11 +368,11 @@ internal fun OfflineBuildStudioScreen(
     }
     var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
     var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
-    var fallbackRetainedAssetsVersion by remember { mutableStateOf(0) }
+    var fallbackRetainedAssetsVersion by remember { mutableIntStateOf(0) }
     val controllerRetainedAssetsVersion by if (controller != null) {
         controller.retainedAssetsVersion.collectAsStateWithLifecycle()
     } else {
-        remember { mutableStateOf(0) }
+        remember { mutableIntStateOf(0) }
     }
     val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
     val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
@@ -384,7 +414,6 @@ internal fun OfflineBuildStudioScreen(
             assetCacheManager = host?.caches,
             effectiveGridKeyProvider = { effectiveGrid },
             deviceTierProvider = { currentDeviceTier },
-            memoryBudgetProfile = memoryBudgetProfile,
         )
     }
 
@@ -438,11 +467,11 @@ internal fun OfflineBuildStudioScreen(
     var isExportingCollada by remember { mutableStateOf(false) }
     var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
-    var stagedExportPrimCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportGeometryCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportTriangleCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportFileCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportWarningCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportPrimCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportGeometryCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportTriangleCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportFileCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportWarningCount by rememberSaveable { mutableIntStateOf(0) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
@@ -721,6 +750,22 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    LaunchedEffect(stagedExportPath, host) {
+        val activePath = stagedExportPath?.takeIf { it.isNotBlank() }
+        if (activePath != null) {
+            OfflineColladaExportHelper.registerActiveStagedFile(activePath)
+            host?.activeColladaStagedExportPath = activePath
+        }
+    }
+
+    fun releaseActiveStagedExportProtection(path: String?) {
+        if (path.isNullOrBlank()) return
+        OfflineColladaExportHelper.unregisterActiveStagedFile(path)
+        if (host?.activeColladaStagedExportPath == path) {
+            host.activeColladaStagedExportPath = null
+        }
+    }
+
     fun clearStagedExport(deleteFile: Boolean) {
         val pathToDelete = stagedExportPath
         stagedExportPath = null
@@ -730,6 +775,7 @@ internal fun OfflineBuildStudioScreen(
         stagedExportFileCount = 0
         stagedExportWarningCount = 0
         if (deleteFile && !pathToDelete.isNullOrBlank()) {
+            releaseActiveStagedExportProtection(pathToDelete)
             val _ = scope.launch(Dispatchers.IO) {
                 val _ = File(pathToDelete).delete()
             }
@@ -759,6 +805,7 @@ internal fun OfflineBuildStudioScreen(
                         } catch (_: Exception) {
                             // Best-effort cleanup of empty SAF document when staged cache file is gone.
                         }
+                        releaseActiveStagedExportProtection(path)
                         Result.failure(
                             FileNotFoundException(
                                 ctx.getString(R.string.shell_saf_open_destination_failed),
@@ -777,6 +824,7 @@ internal fun OfflineBuildStudioScreen(
                                 summary
                             }
                         } finally {
+                            releaseActiveStagedExportProtection(path)
                             val _ = stagedFile.delete()
                         }
                     }
@@ -1048,6 +1096,8 @@ internal fun OfflineBuildStudioScreen(
                 isExportingCollada = true
                 statusBanner = null
                 val _ = scope.launch {
+                    val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
+                        ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
                     val stagedResult = try {
                         val staged = withContext(Dispatchers.IO) {
                             OfflineColladaExportHelper.stageExportToCacheFile(
@@ -1055,9 +1105,13 @@ internal fun OfflineBuildStudioScreen(
                                 format = format,
                                 cacheDir = ctx.cacheDir,
                                 faceLimitPolicy = policy,
-                                localTexturePngReader = effectiveLocalAssetStore::readPngBytes,
+                                localTextureExists = effectiveLocalAssetStore::hasPng,
+                                localTexturePngStreamer = effectiveLocalAssetStore::streamPngTo,
+                                availableSpaceBytesProvider = spaceProvider,
                             )
                         }
+                        OfflineColladaExportHelper.registerActiveStagedFile(staged.file)
+                        host?.activeColladaStagedExportPath = staged.file.absolutePath
                         Result.success(staged)
                     } catch (ce: CancellationException) {
                         throw ce
@@ -1659,7 +1713,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_toolbar_busy_indicator"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(
@@ -2659,7 +2713,7 @@ private fun OfflineColladaExportDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.offline_build_collada_inspecting_faces),
