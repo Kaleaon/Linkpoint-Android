@@ -131,8 +131,15 @@ internal data class PipBoyCompactInspectorBudget(
     val maxFieldsHeight: Dp,
 )
 
-internal fun computePipBoyCompactInspectorBudget(availableHeight: Dp): PipBoyCompactInspectorBudget {
-    val maxDockHeight = (availableHeight - DEFAULT_MIN_PANE_SIZE_DP.dp).coerceAtLeast(0.dp)
+internal fun computePipBoyCompactInspectorBudget(
+    availableHeight: Dp,
+    reservedSiblingHeight: Dp = 0.dp,
+): PipBoyCompactInspectorBudget {
+    val maxDockHeight = (
+        availableHeight -
+            DEFAULT_MIN_PANE_SIZE_DP.dp -
+            reservedSiblingHeight.coerceAtLeast(0.dp)
+        ).coerceAtLeast(0.dp)
     val remainingForFields = maxDockHeight - PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP.dp
     val canExpand = remainingForFields >= PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP.dp
     val maxFieldsHeight = remainingForFields
@@ -1891,6 +1898,7 @@ internal class InventoryUiState(
     var editingScript by mutableStateOf<InventoryItem?>(null)
     val editingScriptIsNewState = mutableStateOf(false)
     var editingGestureItem by mutableStateOf<InventoryItem?>(null)
+    var creatingGestureFolderId by mutableStateOf<UUID?>(null)
     var notecardEditorMode: NotecardEditMode?
         get() = getNotecardEditorMode()
         set(value) = setNotecardEditorMode(value)
@@ -2126,6 +2134,11 @@ internal fun PipBoyInventoryTerminalBody(
             val isWidePipBoy = !isSplitSecondaryPaneVisible && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
+                    pipBoyInspectorExpanded = false
+                }
+            }
+            LaunchedEffect(selectionState.isMultiSelectMode, isWidePipBoy) {
+                if (selectionState.isMultiSelectMode && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false
                 }
             }
@@ -2430,7 +2443,11 @@ internal fun PipBoyInventoryTerminalBody(
                                 .weight(1f)
                                 .fillMaxWidth(),
                         ) {
-                            val inspectorBudget = computePipBoyCompactInspectorBudget(maxHeight)
+                            var bulkBarHeight by remember { mutableStateOf(0.dp) }
+                            val inspectorBudget = computePipBoyCompactInspectorBudget(
+                                availableHeight = maxHeight,
+                                reservedSiblingHeight = bulkBarHeight,
+                            )
                             val effectiveInspectorExpanded =
                                 pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
                             Column(Modifier.fillMaxSize()) {
@@ -2465,6 +2482,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     items = items,
                                     handlePrimaryItemTap = onPipBoyItemFocus,
                                     focusedEntryId = focusedEntryId,
+                                    onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                 )
                                 if (!isSplitHostActive) {
                                     PipBoyInventoryInspectorPane(

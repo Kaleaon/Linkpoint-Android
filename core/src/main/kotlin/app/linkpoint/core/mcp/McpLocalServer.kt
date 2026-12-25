@@ -1,5 +1,7 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -75,6 +77,8 @@ class McpLocalServer(
     private val publicEndpointUrl: String? = null,
     private val requireTls: Boolean = false,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val workerKeepAliveMs: Long = WORKER_KEEP_ALIVE_MS,
 ) : Closeable {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -91,11 +95,18 @@ class McpLocalServer(
     @Volatile private var activeTlsIdentity: McpTlsServerIdentity? = null
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
-    private var workerPool: ExecutorService? = null
+    private var workerPool: ThreadPoolExecutor? = null
+
+    internal val activeWorkerPool: ThreadPoolExecutor?
+        get() = workerPool
+
+    internal val authFailureBucketCount: Int
+        get() = authFailures.size
 
     private data class AuthFailureBucket(
         val failures: Int,
         val blockedUntilMs: Long,
+        val lastFailureAtMs: Long,
     )
 
     val endpoint: McpServerEndpoint
@@ -124,15 +135,19 @@ class McpLocalServer(
         serverSocket = ss
         lastActivityAtMs = clock()
         running = true
+        val maxWorkers = maxWorkersFor(deviceTier)
+        val maxQueued = maxQueuedConnectionsFor(deviceTier)
         val pool = ThreadPoolExecutor(
-            MAX_WORKERS,
-            MAX_WORKERS,
-            0L,
+            maxWorkers,
+            maxWorkers,
+            workerKeepAliveMs.coerceAtLeast(1L),
             TimeUnit.MILLISECONDS,
-            ArrayBlockingQueue(MAX_QUEUED_CONNECTIONS),
+            ArrayBlockingQueue(maxQueued),
             { r -> Thread(r, "linkpoint-mcp-worker").apply { isDaemon = true } },
             ThreadPoolExecutor.AbortPolicy(),
-        )
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
         workerPool = pool
         val t = Thread({ acceptLoop(ss, pool) }, "linkpoint-mcp-accept").apply {
             isDaemon = true
@@ -140,6 +155,19 @@ class McpLocalServer(
         }
         acceptThread = t
         return this
+    }
+
+    /**
+     * Trims internal server caches in response to Android memory pressure without weakening
+     * active brute-force authentication lockouts.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val _ = tier
+        val now = clock()
+        val _ = authFailures.entries.removeIf { (_, bucket) ->
+            (bucket.blockedUntilMs in 1..now) ||
+                (bucket.blockedUntilMs == 0L && now - bucket.lastFailureAtMs >= AUTH_LOCKOUT_MS)
+        }
     }
 
     override fun close() {
@@ -310,7 +338,11 @@ class McpLocalServer(
         authFailures.compute(remoteIp) { _, prev ->
             val count = (prev?.failures ?: 0) + 1
             val blockedUntil = if (count >= MAX_AUTH_FAILURES) now + AUTH_LOCKOUT_MS else 0L
-            AuthFailureBucket(failures = count, blockedUntilMs = blockedUntil)
+            AuthFailureBucket(
+                failures = count,
+                blockedUntilMs = blockedUntil,
+                lastFailureAtMs = now,
+            )
         }
     }
 
@@ -638,9 +670,28 @@ class McpLocalServer(
         const val MAX_BODY_BYTES = 64 * 1024
         const val MAX_AUTH_FAILURES = 5
         const val AUTH_LOCKOUT_MS = 60_000L
-        internal const val MAX_WORKERS = 8
-        internal const val MAX_QUEUED_CONNECTIONS = 8
+        internal const val CONSTRAINED_MAX_WORKERS = 2
+        internal const val STANDARD_MAX_WORKERS = 4
+        internal const val HIGH_END_MAX_WORKERS = 8
+        internal const val CONSTRAINED_MAX_QUEUED_CONNECTIONS = 4
+        internal const val STANDARD_MAX_QUEUED_CONNECTIONS = 8
+        internal const val HIGH_END_MAX_QUEUED_CONNECTIONS = 8
+        internal const val MAX_WORKERS = STANDARD_MAX_WORKERS
+        internal const val MAX_QUEUED_CONNECTIONS = STANDARD_MAX_QUEUED_CONNECTIONS
+        internal const val WORKER_KEEP_ALIVE_MS = 30_000L
         private const val SOCKET_TIMEOUT_MS = 55_000
+
+        internal fun maxWorkersFor(deviceTier: DeviceTier): Int = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_WORKERS
+            DeviceTier.STANDARD -> STANDARD_MAX_WORKERS
+            DeviceTier.HIGH_END -> HIGH_END_MAX_WORKERS
+        }
+
+        internal fun maxQueuedConnectionsFor(deviceTier: DeviceTier): Int = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_QUEUED_CONNECTIONS
+            DeviceTier.STANDARD -> STANDARD_MAX_QUEUED_CONNECTIONS
+            DeviceTier.HIGH_END -> HIGH_END_MAX_QUEUED_CONNECTIONS
+        }
 
         /** Cryptographically strong 256-bit URL-safe Bearer token. */
         fun generateBearerToken(): String {

@@ -1340,6 +1340,119 @@ class PrimToColladaExporterTest {
         }
     }
 
+    @Test
+    fun scaledPrimPreservesBoundsAcrossColladaConverterGlbAndEncoder() {
+        val mesh = PrimVolume.build(PrimParams(), detail = 24)
+        val result = PrimToColladaExporter.exportPrimMesh(
+            mesh = mesh,
+            name = "ScaledBox",
+            scale = Vec3(2f, 3f, 4f),
+        )
+
+        // 1. Direct COLLADA parse (Z-up) preserves exact (2, 3, 4) meters.
+        val daeModel = MeshUploadEncoder.parseCollada(result.daeBytes, "ScaledBox.dae")
+        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        assertEquals(2f, daePkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, daePkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, daePkg.boundsSize[2], 1e-3f)
+
+        // 2. ColladaToGltfConverter (default Z-up -> Y-up) -> MeshUploadEncoder.parseGlb -> encodeMultiLodPackage.
+        // Z-up (2, 3, 4) rotates to Y-up (2, 4, 3) and must not be double-transformed on GLB re-parse.
+        val gltfYUp = ColladaToGltfConverter.convert(result.daeBytes, "ScaledBox.dae")
+        assertTrue(gltfYUp.diagnostics.isHealthy)
+        assertFalse(MeshAnomalyType.REVERSED_NORMALS in gltfYUp.diagnostics.anomalies)
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltfYUp.diagnostics.anomalies)
+        val glbYUpModel = MeshUploadEncoder.parseGlb(gltfYUp.glbBytes, "ScaledBox.glb")
+        val glbYUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbYUpModel)
+        assertEquals(2f, glbYUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(4f, glbYUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(3f, glbYUpPkg.boundsSize[2], 1e-3f)
+
+        // 3. ColladaToGltfConverter with convertToYUp = false preserves exact (2, 3, 4).
+        val gltfZUp = ColladaToGltfConverter.convert(
+            result.daeBytes,
+            "ScaledBox.dae",
+            options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = true),
+        )
+        val glbZUpModel = MeshUploadEncoder.parseGlb(gltfZUp.glbBytes, "ScaledBox.glb")
+        val glbZUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbZUpModel)
+        assertEquals(2f, glbZUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(3f, glbZUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, glbZUpPkg.boundsSize[2], 1e-3f)
+    }
+
+    @Test
+    fun multiPrimLinksetPreservesChildOffsetsAndRotationsAcrossParsers() {
+        val rootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val root = SimObject(
+            localId = 500L,
+            parentId = 0L,
+            position = Vec3(10f, 20f, 30f),
+            rotation = rootRot,
+            scale = Vec3(4f, 2f, 1f),
+            params = PrimParams(),
+        )
+        // Child at local offset (5, 0, 1) with +90 deg local yaw swaps its X/Y extents from (1, 3, 2) to (3, 1, 2).
+        // Combined root [-2, 2] x [-1, 1] x [-0.5, 0.5] and child [3.5, 6.5] x [-0.5, 0.5] x [0, 2]
+        // yields Z-up bounds [-2, 6.5] x [-1, 1] x [-0.5, 2] -> size (8.5, 2.0, 2.5).
+        val child = SimObject(
+            localId = 501L,
+            parentId = 500L,
+            position = Vec3(5f, 0f, 1f),
+            rotation = Quat.fromEulerDegrees(0f, 0f, 90f),
+            scale = Vec3(1f, 3f, 2f),
+            params = PrimParams(),
+        )
+
+        val linksetRes = PrimToColladaExporter.exportLinkset(
+            objects = listOf(root, child),
+            options = PrimToColladaExporter.ColladaExportOptions(
+                transformMode = PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY,
+                centerLinksetAtRoot = true,
+            ),
+        )
+
+        val daeModel = MeshUploadEncoder.parseCollada(linksetRes.daeBytes, "Linkset.dae")
+        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        assertEquals(8.5f, daePkg.boundsSize[0], 1e-3f)
+        assertEquals(2.0f, daePkg.boundsSize[1], 1e-3f)
+        assertEquals(2.5f, daePkg.boundsSize[2], 1e-3f)
+
+        // Verify child submeshes (second prim's 6 faces) are actually centered around (5, 0, 1), not origin.
+        val childSubs = daeModel.submeshes.drop(daeModel.submeshes.size / 2)
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (sm in childSubs) {
+            var i = 0
+            while (i + 2 < sm.positions.size) {
+                val x = sm.positions[i]
+                val z = sm.positions[i + 2]
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (z < minZ) minZ = z
+                if (z > maxZ) maxZ = z
+                i += 3
+            }
+        }
+        assertEquals(3.5f, minX, 1e-3f)
+        assertEquals(6.5f, maxX, 1e-3f)
+        assertEquals(0.0f, minZ, 1e-3f)
+        assertEquals(2.0f, maxZ, 1e-3f)
+
+        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb -> encodeMultiLodPackage.
+        val gltf = ColladaToGltfConverter.convert(linksetRes.daeBytes, "Linkset.dae")
+        assertTrue(
+            gltf.diagnostics.faceReports.all { it.windingMismatchTriangleCount == 0 && it.zeroOrNaNNormalCount == 0 },
+        )
+        assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltf.diagnostics.anomalies)
+        val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb"))
+        assertEquals(8.5f, glbPkg.boundsSize[0], 1e-3f)
+        assertEquals(2.5f, glbPkg.boundsSize[1], 1e-3f)
+        assertEquals(2.0f, glbPkg.boundsSize[2], 1e-3f)
+    }
+
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
         val out = FloatArray(16)
         for (r in 0 until 4) {

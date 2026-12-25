@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
@@ -20,9 +21,11 @@ import java.io.BufferedOutputStream
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -55,6 +58,47 @@ internal data class OfflineStagedColladaExport(
 )
 
 /**
+ * Thrown before COLLADA staging writes any files when allocatable cache storage is below the
+ * configured safety reserve.
+ */
+internal class InsufficientColladaStorageException(
+    val availableBytes: Long,
+    val requiredBytes: Long,
+) : IOException(
+    "Insufficient storage for COLLADA export (available=$availableBytes bytes, required=$requiredBytes bytes)",
+)
+
+/**
+ * [OutputStream] wrapper that opens a [ZipEntry] lazily on the first write call so streaming a
+ * missing or rejected local texture never emits an empty 0-byte ZIP entry.
+ */
+private class LazyZipEntryOutputStream(
+    private val zos: ZipOutputStream,
+    private val entryName: String,
+) : OutputStream() {
+    var entryOpened: Boolean = false
+        private set
+
+    private fun ensureEntryOpened() {
+        if (!entryOpened) {
+            zos.putNextEntry(ZipEntry(entryName))
+            entryOpened = true
+        }
+    }
+
+    override fun write(b: Int) {
+        ensureEntryOpened()
+        zos.write(b)
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len <= 0) return
+        ensureEntryOpened()
+        zos.write(b, off, len)
+    }
+}
+
+/**
  * [FilterOutputStream] wrapper that flushes the underlying stream on [close] without closing it,
  * allowing outer wrappers such as [ZipOutputStream] to be closed cleanly (releasing native
  * `Deflater` resources) while callers retain ownership of the wrapped stream lifecycle.
@@ -80,8 +124,47 @@ internal object OfflineColladaExportHelper {
     const val MIME_TYPE_DAE: String = "application/xml"
     const val MIME_TYPE_ZIP: String = "application/zip"
     const val DEFAULT_ASSET_NAME: String = "LinkpointOfflineBuild"
+    const val STAGE_DIR_NAME: String = "collada_export_stage"
+    const val STAGED_FILE_PREFIX: String = "collada_export_stage_"
+    const val LOD_TEMP_DIR_PREFIX: String = "collada_lod_"
+    const val DEFAULT_MIN_FREE_SPACE_BYTES: Long = 64L * 1024L * 1024L
     private const val SUGGESTED_DAE_FILENAME: String = "linkpoint-offline-build.dae"
     private const val SUGGESTED_LOD_ZIP_FILENAME: String = "linkpoint-offline-build-lod.zip"
+
+    private val stageLock = Any()
+    private val activeStagedFilePaths = HashSet<String>()
+    private val inFlightStagingPaths = HashSet<String>()
+
+    /** Dedicated managed staging directory under `cacheDir/collada_export_stage/`. */
+    fun stageDir(cacheDir: File): File = File(cacheDir, STAGE_DIR_NAME)
+
+    /** Marks [file] as an active staged export so background sweeps and reclaims never delete it. */
+    fun registerActiveStagedFile(file: File) {
+        synchronized(stageLock) {
+            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return
+            val _ = activeStagedFilePaths.add(canonical)
+        }
+    }
+
+    /** Marks [path] as an active staged export so background sweeps and reclaims never delete it. */
+    fun registerActiveStagedFile(path: String?) {
+        if (path.isNullOrBlank()) return
+        registerActiveStagedFile(File(path))
+    }
+
+    /** Clears active protection for [file] once SAF write finishes or the picker is dismissed. */
+    fun unregisterActiveStagedFile(file: File) {
+        synchronized(stageLock) {
+            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return
+            val _ = activeStagedFilePaths.remove(canonical)
+        }
+    }
+
+    /** Clears active protection for [path] once SAF write finishes or the picker is dismissed. */
+    fun unregisterActiveStagedFile(path: String?) {
+        if (path.isNullOrBlank()) return
+        unregisterActiveStagedFile(File(path))
+    }
 
     fun suggestedFilename(format: OfflineColladaExportFormat): String = when (format) {
         OfflineColladaExportFormat.SINGLE_DAE -> SUGGESTED_DAE_FILENAME
@@ -131,6 +214,7 @@ internal object OfflineColladaExportHelper {
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
         format: OfflineColladaExportFormat? = null,
         localTexturePngReader: ((UUID) -> ByteArray?)? = null,
+        localTextureExists: ((UUID) -> Boolean)? = null,
     ): List<String> {
         if (prims.isEmpty()) return emptyList()
         val resolverWarnings = ArrayList<String>()
@@ -168,6 +252,7 @@ internal object OfflineColladaExportHelper {
                 prims = prims,
                 pbrByLocalId = pbrByLocalId,
                 localTexturePngReader = localTexturePngReader,
+                localTextureExists = localTextureExists,
             )
         } else {
             null
@@ -194,6 +279,7 @@ internal object OfflineColladaExportHelper {
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
         localTexturePngReader: ((UUID) -> ByteArray?)? = null,
+        localTextureExists: ((UUID) -> Boolean)? = null,
         meshBytesProvider: ((UUID) -> ByteArray?)? = null,
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
@@ -239,6 +325,7 @@ internal object OfflineColladaExportHelper {
             prims = prims,
             pbrByLocalId = pbrByLocalId,
             localTexturePngReader = localTexturePngReader,
+            localTextureExists = localTextureExists,
         )
         val allWarnings = ArrayList<String>(resolverWarnings.size + summary.warnings.size + 1)
         val _ = allWarnings.addAll(resolverWarnings)
@@ -257,8 +344,13 @@ internal object OfflineColladaExportHelper {
 
     /**
      * Generates a 4-LOD + convex-hull physics `.dae` package in a temporary directory under
-     * [cacheDir], zips all 5 `.dae` files (plus any referenced local texture PNGs resolved via
-     * [localTexturePngReader]) into [output], and deletes the temporary directory in `finally`.
+     * `cacheDir/collada_export_stage/`, zips all 5 `.dae` files (plus any referenced local texture
+     * PNGs streamed one at a time via [localTexturePngStreamer] or [localTexturePngReader]) into
+     * [output], and deletes the temporary directory in `finally`.
+     *
+     * Performs a pre-flight free-space check via [availableSpaceBytesProvider] before creating any
+     * temporary files, throwing [InsufficientColladaStorageException] when allocatable storage is
+     * below [minFreeSpaceBytes].
      *
      * Closes the [ZipOutputStream] (releasing its native `Deflater` on both success and failure)
      * through a non-closing [FilterOutputStream] wrapper so callers such as `SafDocumentWriter`
@@ -272,6 +364,10 @@ internal object OfflineColladaExportHelper {
         assetName: String = DEFAULT_ASSET_NAME,
         zipStreamFactory: (OutputStream) -> ZipOutputStream = ::ZipOutputStream,
         localTexturePngReader: ((UUID) -> ByteArray?)? = null,
+        localTextureExists: ((UUID) -> Boolean)? = null,
+        localTexturePngStreamer: ((UUID, OutputStream) -> Boolean)? = null,
+        minFreeSpaceBytes: Long = DEFAULT_MIN_FREE_SPACE_BYTES,
+        availableSpaceBytesProvider: (File) -> Long = ::defaultUsableSpaceBytes,
         meshBytesProvider: ((UUID) -> ByteArray?)? = null,
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
@@ -280,8 +376,22 @@ internal object OfflineColladaExportHelper {
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
-        val _ = cacheDir.mkdirs()
-        val tempDir = Files.createTempDirectory(cacheDir.toPath(), "collada_lod_").toFile()
+        ensureSufficientFreeSpace(
+            cacheDir = cacheDir,
+            minFreeSpaceBytes = minFreeSpaceBytes,
+            availableSpaceBytesProvider = availableSpaceBytesProvider,
+        )
+        require(localTexturePngStreamer == null || localTextureExists != null || localTexturePngReader != null) {
+            "Streaming local textures requires an availability check"
+        }
+        val tempDir =
+            synchronized(stageLock) {
+                val stageRoot = ensureStageRoot(cacheDir)
+                Files.createTempDirectory(stageRoot.toPath(), LOD_TEMP_DIR_PREFIX).toFile().also {
+                    val _ = inFlightStagingPaths.add(it.canonicalPath)
+                }
+            }
+        val tempDirCanonical = tempDir.canonicalPath
         try {
             val resolverWarnings = ArrayList<String>()
             val meshResolver = buildGeometryResolver(
@@ -296,38 +406,48 @@ internal object OfflineColladaExportHelper {
                 materialOverridesProvider = materialOverridesProvider,
                 warnings = resolverWarnings,
             )
-            val bundledTextures = LinkedHashMap<UUID, Pair<String, ByteArray>>()
+            val bundledTexturePaths = LinkedHashMap<UUID, String>()
             val attemptedTextures = HashSet<UUID>()
-            val textureResolver: ((UUID) -> String?)? = if (localTexturePngReader == null) {
-                null
-            } else {
-                { textureId ->
-                    bundledTextures[textureId]?.first ?: if (attemptedTextures.add(textureId)) {
-                        val pngBytes = localTexturePngReader(textureId)?.takeIf { it.isNotEmpty() }
-                        if (pngBytes != null) {
-                            val relativePath = "textures/$textureId.png"
-                            bundledTextures[textureId] = relativePath to pngBytes
-                            relativePath
+            val hasTextureSource = localTexturePngStreamer != null || localTexturePngReader != null
+            val textureResolver: ((UUID) -> String?)? =
+                if (!hasTextureSource) {
+                    null
+                } else {
+                    { textureId ->
+                        bundledTexturePaths[textureId] ?: if (attemptedTextures.add(textureId)) {
+                            val available =
+                                when {
+                                    localTextureExists != null -> localTextureExists(textureId)
+                                    localTexturePngReader != null -> localTexturePngReader(textureId)?.isNotEmpty() == true
+                                    else -> true
+                                }
+                            if (available) {
+                                val relativePath = "textures/$textureId.png"
+                                bundledTexturePaths[textureId] = relativePath
+                                relativePath
+                            } else {
+                                null
+                            }
                         } else {
                             null
                         }
-                    } else {
-                        null
                     }
                 }
-            }
-            val lodPackage = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
-                objects = prims,
-                outputDirectory = tempDir,
-                options = PrimToColladaExporter.ColladaExportOptions(
-                    faceLimitPolicy = faceLimitPolicy,
-                    assetName = assetName,
-                    textureFileResolver = textureResolver,
-                ),
-                meshResolver = meshResolver,
-                pbrResolver = pbrResolver,
-            )
+            val lodPackage =
+                PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                    objects = prims,
+                    outputDirectory = tempDir,
+                    options =
+                    PrimToColladaExporter.ColladaExportOptions(
+                        faceLimitPolicy = faceLimitPolicy,
+                        assetName = assetName,
+                        textureFileResolver = textureResolver,
+                    ),
+                    meshResolver = meshResolver,
+                    pbrResolver = pbrResolver,
+                )
             val entries = lodPackage.entriesByName()
+            var bundledTextureCount = 0
             val nonClosingOutput = NonClosingOutputStream(output)
             zipStreamFactory(BufferedOutputStream(nonClosingOutput)).use { zos ->
                 for ((_, fileResult) in entries) {
@@ -337,10 +457,24 @@ internal object OfflineColladaExportHelper {
                     }
                     zos.closeEntry()
                 }
-                for ((relativePath, pngBytes) in bundledTextures.values) {
-                    zos.putNextEntry(ZipEntry(relativePath))
-                    zos.write(pngBytes)
-                    zos.closeEntry()
+                for ((textureId, relativePath) in bundledTexturePaths) {
+                    if (localTexturePngStreamer != null) {
+                        val entryOut = LazyZipEntryOutputStream(zos, relativePath)
+                        val streamed = localTexturePngStreamer(textureId, entryOut)
+                        if (!streamed || !entryOut.entryOpened) {
+                            throw IOException("Referenced local texture changed during export: $textureId")
+                        }
+                        zos.closeEntry()
+                        bundledTextureCount++
+                    } else if (localTexturePngReader != null) {
+                        val pngBytes =
+                            localTexturePngReader(textureId)?.takeIf { it.isNotEmpty() }
+                                ?: throw IOException("Referenced local texture changed during export: $textureId")
+                        zos.putNextEntry(ZipEntry(relativePath))
+                        zos.write(pngBytes)
+                        zos.closeEntry()
+                        bundledTextureCount++
+                    }
                 }
             }
 
@@ -351,18 +485,25 @@ internal object OfflineColladaExportHelper {
                 primCount = prims.size,
                 geometryCount = lodPackage.highLod.summary.geometryCount,
                 triangleCount = lodPackage.highLod.summary.triangleCount,
-                fileCount = entries.size + bundledTextures.size,
+                fileCount = entries.size + bundledTextureCount,
                 warnings = allWarnings,
             )
         } finally {
-            val _ = tempDir.deleteRecursively()
+            synchronized(stageLock) {
+                deleteSafeTree(tempDir)
+                val _ = inFlightStagingPaths.remove(tempDirCanonical)
+            }
         }
     }
 
     /**
-     * Stages a COLLADA export (`.dae` or 4-LOD `.zip`) into a temporary file under [cacheDir].
+     * Stages a COLLADA export (`.dae` or 4-LOD `.zip`) into a temporary file under
+     * `cacheDir/collada_export_stage/`.
      *
-     * Deletes the temporary file if staging throws so no orphaned partial files remain in cache.
+     * Performs a pre-flight free-space check via [availableSpaceBytesProvider] before creating any
+     * staging directories or files, throwing [InsufficientColladaStorageException] when allocatable
+     * storage is below [minFreeSpaceBytes]. Deletes the temporary file if staging throws so no
+     * orphaned partial files remain in cache.
      */
     fun stageExportToCacheFile(
         prims: List<SimObject>,
@@ -371,6 +512,10 @@ internal object OfflineColladaExportHelper {
         faceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL,
         assetName: String = DEFAULT_ASSET_NAME,
         localTexturePngReader: ((UUID) -> ByteArray?)? = null,
+        localTextureExists: ((UUID) -> Boolean)? = null,
+        localTexturePngStreamer: ((UUID, OutputStream) -> Boolean)? = null,
+        minFreeSpaceBytes: Long = DEFAULT_MIN_FREE_SPACE_BYTES,
+        availableSpaceBytesProvider: (File) -> Long = ::defaultUsableSpaceBytes,
         meshBytesProvider: ((UUID) -> ByteArray?)? = null,
         sculptBytesProvider: ((UUID) -> ByteArray?)? = null,
         decodedMeshProvider: ((UUID, String?) -> LlMesh.Decoded?)? = null,
@@ -379,50 +524,190 @@ internal object OfflineColladaExportHelper {
         materialOverridesProvider: ((Long) -> Map<Int, MaterialOverride>?)? = null,
     ): OfflineStagedColladaExport {
         require(prims.isNotEmpty()) { "No prims to export" }
-        val _ = cacheDir.mkdirs()
-        val suffix = when (format) {
-            OfflineColladaExportFormat.SINGLE_DAE -> ".dae"
-            OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> ".zip"
-        }
-        val stagedFile = File.createTempFile("collada_export_stage_", suffix, cacheDir)
-        try {
-            val summary = stagedFile.outputStream().use { out ->
-                when (format) {
-                    OfflineColladaExportFormat.SINGLE_DAE -> exportSingleDaeToStream(
-                        prims = prims,
-                        output = out,
-                        faceLimitPolicy = faceLimitPolicy,
-                        assetName = assetName,
-                        localTexturePngReader = localTexturePngReader,
-                        meshBytesProvider = meshBytesProvider,
-                        sculptBytesProvider = sculptBytesProvider,
-                        decodedMeshProvider = decodedMeshProvider,
-                        decodedSculptProvider = decodedSculptProvider,
-                        baseMaterialProvider = baseMaterialProvider,
-                        materialOverridesProvider = materialOverridesProvider,
-                    )
-
-                    OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> exportLodZipToStream(
-                        prims = prims,
-                        output = out,
-                        cacheDir = cacheDir,
-                        faceLimitPolicy = faceLimitPolicy,
-                        assetName = assetName,
-                        localTexturePngReader = localTexturePngReader,
-                        meshBytesProvider = meshBytesProvider,
-                        sculptBytesProvider = sculptBytesProvider,
-                        decodedMeshProvider = decodedMeshProvider,
-                        decodedSculptProvider = decodedSculptProvider,
-                        baseMaterialProvider = baseMaterialProvider,
-                        materialOverridesProvider = materialOverridesProvider,
-                    )
+        ensureSufficientFreeSpace(
+            cacheDir = cacheDir,
+            minFreeSpaceBytes = minFreeSpaceBytes,
+            availableSpaceBytesProvider = availableSpaceBytesProvider,
+        )
+        val suffix =
+            when (format) {
+                OfflineColladaExportFormat.SINGLE_DAE -> ".dae"
+                OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> ".zip"
+            }
+        val stagedFile =
+            synchronized(stageLock) {
+                File.createTempFile(STAGED_FILE_PREFIX, suffix, ensureStageRoot(cacheDir)).also {
+                    val _ = inFlightStagingPaths.add(it.canonicalPath)
                 }
+            }
+        val stagedCanonical = stagedFile.canonicalPath
+        try {
+            val summary =
+                stagedFile.outputStream().use { out ->
+                    when (format) {
+                        OfflineColladaExportFormat.SINGLE_DAE -> {
+                            exportSingleDaeToStream(
+                                prims = prims,
+                                output = out,
+                                faceLimitPolicy = faceLimitPolicy,
+                                assetName = assetName,
+                                localTexturePngReader = localTexturePngReader,
+                                localTextureExists = localTextureExists,
+                                meshBytesProvider = meshBytesProvider,
+                                sculptBytesProvider = sculptBytesProvider,
+                                decodedMeshProvider = decodedMeshProvider,
+                                decodedSculptProvider = decodedSculptProvider,
+                                baseMaterialProvider = baseMaterialProvider,
+                                materialOverridesProvider = materialOverridesProvider,
+                            )
+                        }
+
+                        OfflineColladaExportFormat.LOD_ZIP_PACKAGE -> {
+                            exportLodZipToStream(
+                                prims = prims,
+                                output = out,
+                                cacheDir = cacheDir,
+                                faceLimitPolicy = faceLimitPolicy,
+                                assetName = assetName,
+                                localTexturePngReader = localTexturePngReader,
+                                localTextureExists = localTextureExists,
+                                localTexturePngStreamer = localTexturePngStreamer,
+                                minFreeSpaceBytes = 0L,
+                                availableSpaceBytesProvider = availableSpaceBytesProvider,
+                                meshBytesProvider = meshBytesProvider,
+                                sculptBytesProvider = sculptBytesProvider,
+                                decodedMeshProvider = decodedMeshProvider,
+                                decodedSculptProvider = decodedSculptProvider,
+                                baseMaterialProvider = baseMaterialProvider,
+                                materialOverridesProvider = materialOverridesProvider,
+                            )
+                        }
+                    }
+                }
+            // Transfer protection before returning to the UI/caller, without a purge window.
+            synchronized(stageLock) {
+                val _ = activeStagedFilePaths.add(stagedCanonical)
             }
             return OfflineStagedColladaExport(file = stagedFile, summary = summary)
         } catch (t: Throwable) {
             val _ = stagedFile.delete()
             throw t
+        } finally {
+            synchronized(stageLock) {
+                val _ = inFlightStagingPaths.remove(stagedCanonical)
+            }
         }
+    }
+
+    /**
+     * Returns total bytes currently occupied by managed COLLADA staging files under
+     * `cacheDir/collada_export_stage/` plus any legacy root-level `collada_export_stage_*` files
+     * or `collada_lod_*` directories in [cacheDir].
+     */
+    fun stagedBytesUsed(cacheDir: File): Long = synchronized(stageLock) {
+        val (_, files) = managedEntries(cacheDir)
+        files.sumOf { it.length().coerceAtLeast(0L) }
+    }
+
+    /** Only exact managed staging filenames, never links or arbitrary restored paths. */
+    fun resolveStagedFile(cacheDir: File, path: String?): File? = synchronized(stageLock) {
+        if (path.isNullOrBlank()) return@synchronized null
+        runCatching {
+            val file = File(path)
+            if (!isLegacyStagedFile(file)) return@runCatching null
+            val parent = file.parentFile?.canonicalFile ?: return@runCatching null
+            val root = cacheDir.canonicalFile
+            val stage = safeStageRoot(cacheDir)
+            if (parent != root && parent != stage) return@runCatching null
+            file.canonicalFile.takeIf { it == File(parent, file.name) }
+        }.getOrNull()
+    }
+
+    fun discardStagedFile(
+        cacheDir: File,
+        path: String?,
+    ) {
+        synchronized(stageLock) {
+            val file = resolveStagedFile(cacheDir, path)
+            if (file != null) {
+                val _ = file.delete()
+            }
+            unregisterActiveStagedFile(path)
+        }
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes oldest-first from stale COLLADA staging files and
+     * `collada_lod_*` directories across both `cacheDir/collada_export_stage/` and legacy
+     * root-level leftovers in [cacheDir], preserving [keepFilePath], [activeStagedFilePaths], and
+     * any in-flight staging file or directory.
+     */
+    fun reclaimStaleBytes(
+        cacheDir: File,
+        bytesToFree: Long,
+        keepFilePath: String? = null,
+    ): PurgeResult = synchronized(stageLock) {
+        if (bytesToFree <= 0L) return@synchronized PurgeResult()
+        val keepCanonical =
+            keepFilePath
+                ?.takeIf { it.isNotBlank() }
+                ?.let { canonicalPathOrAbsolute(File(it)) }
+        val candidates = ArrayList<File>()
+        val staleDirs = ArrayList<File>()
+
+        collectStaleEntries(
+            cacheDir = cacheDir,
+            keepCanonical = keepCanonical,
+            candidates = candidates,
+            staleDirs = staleDirs,
+        )
+
+        candidates.sortBy { it.lastModified() }
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+        pruneEmptyDirectories(staleDirs)
+        PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    /**
+     * Sweeps all orphaned COLLADA staging files and `collada_lod_*` directories across both
+     * `cacheDir/collada_export_stage/` and legacy root-level leftovers in [cacheDir], preserving
+     * [keepFilePath], [activeStagedFilePaths], and any in-flight staging file or directory.
+     */
+    fun cleanupStaleFiles(
+        cacheDir: File,
+        keepFilePath: String? = null,
+    ): Int = synchronized(stageLock) {
+        val keepCanonical =
+            keepFilePath
+                ?.takeIf { it.isNotBlank() }
+                ?.let { canonicalPathOrAbsolute(File(it)) }
+        val candidates = ArrayList<File>()
+        val staleDirs = ArrayList<File>()
+
+        collectStaleEntries(
+            cacheDir = cacheDir,
+            keepCanonical = keepCanonical,
+            candidates = candidates,
+            staleDirs = staleDirs,
+        )
+
+        var deleted = 0
+        for (file in candidates) {
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+        pruneEmptyDirectories(staleDirs)
+        deleted
     }
 
     private fun primDisplayName(obj: SimObject, idx: Int = 0): String = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}"
@@ -555,8 +840,9 @@ internal object OfflineColladaExportHelper {
         prims: List<SimObject>,
         pbrByLocalId: Map<Long, Map<Int, ResolvedPbr>>,
         localTexturePngReader: ((UUID) -> ByteArray?)?,
+        localTextureExists: ((UUID) -> Boolean)? = null,
     ): String? {
-        if (localTexturePngReader == null) return null
+        if (localTextureExists == null && localTexturePngReader == null) return null
         val candidateIds = LinkedHashSet<UUID>()
         for (obj in prims) {
             val pbrFaces = pbrByLocalId[obj.localId].orEmpty()
@@ -580,7 +866,12 @@ internal object OfflineColladaExportHelper {
         }
         var localTextureCount = 0
         for (texId in candidateIds) {
-            if (localTexturePngReader(texId)?.isNotEmpty() == true) {
+            val available = when {
+                localTextureExists != null -> localTextureExists(texId)
+                localTexturePngReader != null -> localTexturePngReader(texId)?.isNotEmpty() == true
+                else -> false
+            }
+            if (available) {
                 localTextureCount++
             }
         }
@@ -588,4 +879,144 @@ internal object OfflineColladaExportHelper {
         return "Standalone .dae export cannot embed $localTextureCount local texture(s); " +
             "use 4-LOD + Physics .zip to bundle textures."
     }
+
+    private fun ensureSufficientFreeSpace(
+        cacheDir: File,
+        minFreeSpaceBytes: Long,
+        availableSpaceBytesProvider: (File) -> Long,
+    ) {
+        if (minFreeSpaceBytes <= 0L) return
+        val availableBytes = availableSpaceBytesProvider(cacheDir).coerceAtLeast(0L)
+        if (availableBytes < minFreeSpaceBytes) {
+            throw InsufficientColladaStorageException(
+                availableBytes = availableBytes,
+                requiredBytes = minFreeSpaceBytes,
+            )
+        }
+    }
+
+    private fun collectStaleEntries(
+        cacheDir: File,
+        keepCanonical: String?,
+        candidates: MutableList<File>,
+        staleDirs: MutableList<File>,
+    ) {
+        val (dirs, files) = managedEntries(cacheDir)
+        for (dir in dirs) {
+            val canonical = dir.canonicalPath
+            if (isProtectedPath(canonical, keepCanonical) || directoryContainsProtectedPath(dir, keepCanonical)) continue
+            val _ = staleDirs.add(dir)
+        }
+        for (file in files) {
+            val canonical = file.canonicalPath
+            if (isProtectedPath(canonical, keepCanonical)) continue
+            val containingDir = dirs.firstOrNull { canonical.startsWith(it.canonicalPath + File.separator) }
+            if (containingDir != null && containingDir !in staleDirs) continue
+            val _ = candidates.add(file)
+        }
+    }
+
+    private fun managedEntries(cacheDir: File): Pair<List<File>, List<File>> {
+        val dirs = ArrayList<File>()
+        val files = ArrayList<File>()
+        val roots = listOfNotNull(cacheDir.canonicalFile.takeIf(::isDirectoryNoFollow), safeStageRoot(cacheDir))
+        for (root in roots) {
+            for (entry in root.listFiles().orEmpty()) {
+                if (isLegacyStagedFile(entry)) {
+                    val _ = files.add(entry)
+                } else if (isLegacyLodTempDir(entry)) {
+                    val _ = dirs.add(entry)
+                    for (child in safeWalk(entry, bottomUp = false)) {
+                        if (isRegularFileNoFollow(child)) {
+                            val _ = files.add(child)
+                        }
+                    }
+                }
+            }
+        }
+        return dirs to files
+    }
+
+    private fun pruneEmptyDirectories(dirs: List<File>) {
+        for (dir in dirs) {
+            for (sub in safeWalk(dir, bottomUp = true)) {
+                if (isDirectoryNoFollow(sub) && sub.listFiles()?.isEmpty() == true) {
+                    val _ = runCatching { sub.delete() }
+                }
+            }
+        }
+    }
+
+    private fun deleteSafeTree(dir: File) {
+        for (entry in safeWalk(dir, bottomUp = true)) {
+            if (isRegularFileNoFollow(entry) || isDirectoryNoFollow(entry)) {
+                val _ = runCatching { entry.delete() }
+            }
+        }
+    }
+
+    private fun safeWalk(
+        dir: File,
+        bottomUp: Boolean,
+    ): Sequence<File> {
+        if (!isDirectoryNoFollow(dir)) return emptySequence()
+        val root = dir.canonicalPath
+        val walk = if (bottomUp) dir.walkBottomUp() else dir.walkTopDown()
+        return walk.onEnter {
+            isDirectoryNoFollow(it) && (it.canonicalPath == root || it.canonicalPath.startsWith(root + File.separator))
+        }
+    }
+
+    private fun isDirectoryNoFollow(file: File): Boolean = Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+
+    private fun isRegularFileNoFollow(file: File): Boolean = Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+
+    private fun safeStageRoot(cacheDir: File): File? {
+        val cacheRoot = cacheDir.canonicalFile
+        val stage = File(cacheRoot, STAGE_DIR_NAME)
+        return stage.takeIf { isDirectoryNoFollow(it) && it.canonicalFile == it }
+    }
+
+    private fun ensureStageRoot(cacheDir: File): File {
+        val stage = stageDir(cacheDir.canonicalFile)
+        val _ = stage.mkdirs()
+        return safeStageRoot(cacheDir) ?: throw IOException("Unsafe COLLADA staging directory")
+    }
+
+    private fun isProtectedPath(
+        canonicalPath: String,
+        keepCanonical: String?,
+    ): Boolean = (keepCanonical != null && canonicalPath == keepCanonical) ||
+        canonicalPath in activeStagedFilePaths ||
+        canonicalPath in inFlightStagingPaths
+
+    private fun directoryContainsProtectedPath(
+        dir: File,
+        keepCanonical: String?,
+    ): Boolean {
+        val prefix = canonicalPathOrAbsolute(dir) + File.separator
+        if (keepCanonical != null && keepCanonical.startsWith(prefix)) return true
+        return activeStagedFilePaths.any { it.startsWith(prefix) } ||
+            inFlightStagingPaths.any { it.startsWith(prefix) }
+    }
+
+    private fun isLegacyStagedFile(file: File): Boolean {
+        if (!isRegularFileNoFollow(file)) return false
+        val name = file.name
+        return name.startsWith(STAGED_FILE_PREFIX) && (name.endsWith(".dae") || name.endsWith(".zip"))
+    }
+
+    private fun isLegacyLodTempDir(file: File): Boolean = isDirectoryNoFollow(file) && file.name.startsWith(LOD_TEMP_DIR_PREFIX)
+
+    private fun defaultUsableSpaceBytes(dir: File): Long {
+        var candidate: File? = dir
+        while (candidate != null && !candidate.exists()) {
+            candidate = candidate.parentFile
+        }
+        val existing = candidate ?: return 0L
+        val fileStoreUsable = runCatching { Files.getFileStore(existing.toPath()).usableSpace }.getOrDefault(0L)
+        return if (fileStoreUsable > 0L) fileStoreUsable else existing.usableSpace.coerceAtLeast(0L)
+    }
+
+    private fun canonicalPathOrAbsolute(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
 }

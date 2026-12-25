@@ -266,7 +266,40 @@ class OfflineStudioShadowAndShTest {
         assertEquals(24f, matrix[0], 0.0001f)
         assertEquals(24f, matrix[5], 0.0001f)
         assertEquals(1f, matrix[10], 0.0001f)
+        assertEquals(0f, matrix[12], 0.0001f)
+        assertEquals(0f, matrix[13], 0.0001f)
         assertEquals(BUILD_STUDIO_SHADOW_FLOOR_Z, matrix[14], 0.0001f)
         assertEquals(1f, matrix[15], 0.0001f)
+
+        val anchoredMatrix = FloatArray(16)
+        buildStudioShadowFloorTransform(
+            sizeMeters = 24f,
+            floorZ = 24.749f,
+            out = anchoredMatrix,
+            centerX = 130f,
+            centerY = 125f,
+        )
+        assertEquals(24f, anchoredMatrix[0], 0.0001f)
+        assertEquals(24f, anchoredMatrix[5], 0.0001f)
+        assertEquals(1f, anchoredMatrix[10], 0.0001f)
+        assertEquals(130f, anchoredMatrix[12], 0.0001f)
+        assertEquals(125f, anchoredMatrix[13], 0.0001f)
+        assertEquals(24.749f, anchoredMatrix[14], 0.0001f)
+        assertEquals(1f, anchoredMatrix[15], 0.0001f)
+
+        val nonFiniteMatrix = FloatArray(16)
+        buildStudioShadowFloorTransform(
+            sizeMeters = Float.NaN,
+            floorZ = Float.POSITIVE_INFINITY,
+            out = nonFiniteMatrix,
+            centerX = Float.NaN,
+            centerY = Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(1f, nonFiniteMatrix[0], 0.0001f)
+        assertEquals(1f, nonFiniteMatrix[5], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[12], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[13], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[14], 0.0001f)
+        assertEquals(1f, nonFiniteMatrix[15], 0.0001f)
     }
 }
