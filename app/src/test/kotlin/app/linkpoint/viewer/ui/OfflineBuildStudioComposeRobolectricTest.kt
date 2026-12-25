@@ -38,6 +38,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
@@ -72,6 +73,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -720,6 +722,7 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
             composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().isNotEmpty()
         }
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()
@@ -1110,10 +1113,16 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
 
-            val stagedFilesBeforeRestore = app.cacheDir.listFiles { file ->
+            val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+            val stagedFilesBeforeRestore = stageDir.listFiles { file ->
                 file.name.startsWith("collada_export_stage_") && file.name.endsWith(".dae")
             }.orEmpty()
-            assertEquals("Expected one staged .dae file in cacheDir", 1, stagedFilesBeforeRestore.size)
+            assertEquals("Expected one staged .dae file in managed stage dir", 1, stagedFilesBeforeRestore.size)
+            assertEquals(
+                "Root cacheDir must not contain newly staged COLLADA files",
+                0,
+                app.cacheDir.listFiles { file -> file.name.startsWith("collada_export_stage_") }.orEmpty().size,
+            )
 
             // Simulate activity/state recreation while the document picker is open.
             restorationTester.emulateSavedInstanceStateRestore()
@@ -1189,7 +1198,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
 
             // Simulate cache eviction of the staged file while the picker is open.
-            val stagedFiles = app.cacheDir.listFiles { file ->
+            val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+            val stagedFiles = stageDir.listFiles { file ->
                 file.name.startsWith("collada_export_stage_")
             }.orEmpty()
             assertTrue("Expected staged file before eviction", stagedFiles.isNotEmpty())
@@ -1221,6 +1231,148 @@ class OfflineBuildStudioComposeRobolectricTest {
                 provider.deleteDocumentCalls.get(),
             )
         } finally {
+            val _ = outputFile.delete()
+        }
+    }
+
+    @Test
+    fun colladaExportShowsLowStorageBannerAndSkipsSafPickerWhenFreeSpaceTooLow() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        var pickerLaunched = false
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pickerLaunched = true
+                }
+            }
+        }
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir)
+        val _ = stageDir.deleteRecursively()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    OfflineBuildStudioScreen(
+                        state = state,
+                        host = host,
+                        colladaAvailableSpaceBytesProvider = { 2L * 1024L * 1024L },
+                    )
+                }
+            }
+        }
+
+        val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+        val _ = exportButton.performScrollTo()
+        val _ = exportButton.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val expectedError = app.getString(
+            R.string.offline_build_collada_insufficient_storage_error,
+            AssetCacheManager.formatBytes(OfflineColladaExportHelper.DEFAULT_MIN_FREE_SPACE_BYTES),
+            AssetCacheManager.formatBytes(2L * 1024L * 1024L),
+        )
+        val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+        val _ = banner.performScrollTo()
+        val _ = banner.assertIsDisplayed()
+        val _ = banner.assertTextContains(expectedError, substring = true)
+        assertFalse("SAF picker must not launch when pre-flight space check fails", pickerLaunched)
+        assertEquals(0L, OfflineColladaExportHelper.stagedBytesUsed(app.cacheDir))
+    }
+
+    @Test
+    fun activeStagedColladaExportSurvivesReclaimAndTrimMemoryWhileSafPickerOpen() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim(preset = OfflinePrimShapePreset.BOX)
+        val authority = "app.linkpoint.test.collada.active"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeColladaSafProvider::class.java)
+            .create(info)
+            .get()
+        val outputFile = File.createTempFile("collada_active_out_", ".dae", app.cacheDir)
+        provider.backingFile = outputFile
+        val outputUri = "content://$authority/document/active.dae".toUri()
+
+        val stageDir = OfflineColladaExportHelper.stageDir(app.cacheDir).apply { val _ = mkdirs() }
+        val orphanManaged = File(stageDir, "collada_export_stage_orphan_active_test.dae").apply {
+            writeBytes(ByteArray(2048) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+
+        var pendingRequestCode: Int? = null
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    pendingRequestCode = requestCode
+                }
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                        OfflineBuildStudioScreen(state = state, host = host)
+                    }
+                }
+            }
+
+            val exportButton = composeRule.onNodeWithTag("offline_build_export_dae_button")
+            val _ = exportButton.performScrollTo()
+            val _ = exportButton.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_build_collada_confirm").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { pendingRequestCode != null }
+
+            val activePath = requireNotNull(host.activeColladaStagedExportPath)
+            val activeFile = File(activePath)
+            assertTrue("Expected active staged file to exist", activeFile.isFile)
+
+            // Reclaim pass must remove the orphan while preserving the active staged file.
+            val freed = host.caches.reclaimBytes(bytesToFree = 100_000L)
+            assertTrue("Expected orphan bytes to be reclaimed", freed.bytesFreed >= 2048L)
+            assertFalse("Orphan COLLADA staging file must be reclaimed", orphanManaged.exists())
+            assertTrue("Active staged COLLADA file must survive reclaimBytes", activeFile.isFile)
+
+            // Direct sweep must also preserve the active staged file while SAF picker is open.
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = host.activeColladaStagedExportPath,
+            )
+            assertTrue("Active staged COLLADA file must survive sweep while SAF picker is open", activeFile.isFile)
+
+            val requestCode = requireNotNull(pendingRequestCode)
+            composeRule.runOnUiThread {
+                val _ = registryOwner.activityResultRegistry.dispatchResult(requestCode, outputUri)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("offline_build_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val banner = composeRule.onNodeWithTag("offline_build_status_banner")
+            val _ = banner.performScrollTo()
+            val _ = banner.assertIsDisplayed()
+            val _ = banner.assertTextContains("Exported 1 prim to COLLADA (.dae)", substring = true)
+            assertFalse("Staged file must be deleted after SAF write completes", activeFile.exists())
+            assertEquals(null, host.activeColladaStagedExportPath)
+        } finally {
+            val _ = orphanManaged.delete()
             val _ = outputFile.delete()
         }
     }
@@ -1441,7 +1593,6 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
             assertTrue(controller.persistenceState.value.hasUnsavedChanges)
-            val editedPrim = controller.state.primsSnapshot().single()
             // Persist the pending journal entry without advancing the 60-second autosave.
             composeRule.runOnUiThread { scheduler.runCurrent() }
             val persistedJournalCount = store.inspectRecovery().journalEntryCount
@@ -1457,8 +1608,9 @@ class OfflineBuildStudioComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("offline_build_pfs_overwrite_cancel").performClick()
             composeRule.waitForIdle()
             assertEquals(1, controller.state.primsSnapshot().size)
+            assertEquals(persistedJournalCount, store.inspectRecovery().journalEntryCount)
 
-            // Confirming restores the saved empty snapshot plus its durable edit journal.
+            // Confirming restores the saved empty snapshot, discarding this session's durable journal.
             val _ = recoverBtn.performScrollTo()
             val _ = recoverBtn.performClick()
             composeRule.waitForIdle()
@@ -1467,7 +1619,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             composeRule.runOnUiThread { scheduler.runCurrent() }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("offline_build_status_banner").assertIsDisplayed()
-            assertEquals(editedPrim.localId, controller.state.primsSnapshot().single().localId)
+            assertTrue(controller.state.primsSnapshot().isEmpty())
+            assertEquals(0, store.inspectRecovery().journalEntryCount)
             assertNull(controller.persistenceState.value.lastErrorMessage)
             assertFalse(controller.persistenceState.value.isWorking)
             assertFalse(controller.persistenceState.value.hasUnsavedChanges)

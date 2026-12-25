@@ -93,17 +93,44 @@ fun GroupsScreen(
     val isConnected = connectionState == ConnectionState.CONNECTED
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
     val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
+    val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()
+    val digestRefreshState by host.session.groupNoticeDigestRefresh.collectAsStateWithLifecycle()
+    val cachedDigest by host.cachedGroupNoticeDigest.collectAsStateWithLifecycle()
+    val digestReadNoticeIds by host.digestReadNoticeIds.collectAsStateWithLifecycle()
+    val digestAttachmentStates by host.digestAttachmentStates.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
+    val mergedDigestNotices = remember(
+        liveNotices,
+        noticesMap,
+        cachedDigest,
+        groups,
+        knownGroupNames,
+        digestReadNoticeIds,
+        digestAttachmentStates,
+    ) {
+        val groupNameLookup = buildMap {
+            knownGroupNames.forEach { (id, name) ->
+                if (name.isNotBlank() && name != "—") put(id, name)
+            }
+            groups.forEach { g ->
+                if (g.name.isNotBlank() && g.name != "—") put(g.id, g.name)
+            }
+        }
+        GroupNoticeSortFilter.mergeDigest(
+            liveNotices = liveNotices,
+            archivedByGroup = noticesMap,
+            cachedNotices = cachedDigest?.notices.orEmpty(),
+            groupNames = groupNameLookup,
+            readNoticeIds = digestReadNoticeIds,
+            attachmentStates = digestAttachmentStates,
+        )
+    }
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
     val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
-    var selectedGroupFilterId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedGroupFilter = remember(selectedGroupFilterId) {
-        selectedGroupFilterId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-    }
     val modals = remember { GroupsModalState() }
     val uiScope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -148,7 +175,18 @@ fun GroupsScreen(
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (groups.isEmpty() && liveNotices.isEmpty()) {
+            if (activeSubView == "notices") {
+                GroupsNoticesDigestSubView(
+                    host = host,
+                    groups = groups,
+                    mergedNotices = mergedDigestNotices,
+                    refreshState = digestRefreshState,
+                    cachedLastRefreshedAtMs = cachedDigest?.lastRefreshedAtMs,
+                    isConnected = isConnected,
+                    disconnectedMsg = disconnectedMsg,
+                    uiScope = uiScope,
+                )
+            } else if (groups.isEmpty() && liveNotices.isEmpty()) {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
                     maxWidth = 760.dp,
@@ -179,10 +217,6 @@ fun GroupsScreen(
                     CreateGroupDialog(host = host, onDismiss = { modals.showCreateGroup = false })
                 }
             } else {
-                val filteredLiveNotices = remember(liveNotices, selectedGroupFilter) {
-                    if (selectedGroupFilter == null) liveNotices else liveNotices.filter { it.groupId == selectedGroupFilter }
-                }
-
                 val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
 
                 if (activeSubView == "roles") {
@@ -249,27 +283,29 @@ fun GroupsScreen(
                         activeSessions = activeSessions,
                         groupChat = groupChat,
                         liveNotices = liveNotices,
-                        filteredLiveNotices = filteredLiveNotices,
                         chatUnread = chatUnread,
                         unreadGroupNotices = unreadGroupNotices,
                         activeGroupId = activeGroupId,
                         profiles = profiles,
                         titlesMap = titlesMap,
-                        activeSubView = activeSubView,
                         groupSearchQuery = groupSearchQuery,
                         onGroupSearchQueryChange = { groupSearchQuery = it },
                         groupSortMode = groupSortMode,
                         onGroupSortModeChange = { groupSortMode = it },
-                        selectedGroupFilter = selectedGroupFilter,
-                        onSelectedGroupFilterIdChange = { selectedGroupFilterId = it },
                         onSelectGroup = { selectedGroup = it },
                         onOpenGroupRoles = { group ->
                             rolesGroupId = group.id
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
                         },
+                        digestTotalCount = mergedDigestNotices.size,
+                        digestUnreadCount = mergedDigestNotices.count { !it.isRead },
+                        digestAttachmentCount = mergedDigestNotices.count { it.hasAttachment },
+                        onOpenNoticesDigest = {
+                            selectedGroup = null
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
+                        },
                         prefUpdateFailedMsg = prefUpdateFailedMsg,
                         runGroupInlineSessionAction = ::runGroupInlineSessionAction,
-                        uiScope = uiScope,
                         modals = modals,
                     )
                 }

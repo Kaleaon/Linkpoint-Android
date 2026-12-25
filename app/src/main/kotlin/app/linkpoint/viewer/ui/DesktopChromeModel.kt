@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 
 /**
@@ -221,15 +222,37 @@ internal data class DesktopChromeState(
 )
 
 /**
+ * Enumerates all canonical desktop floater definitions (non-`world_3d`, non-`bridgeExtra` entries
+ * from [LpLayoutModel.REGISTRY]) followed by any open secondary inventory panels
+ * (`inventory#2`..`inventory#4`) present in [layoutState], ordered by instance number.
+ */
+internal fun resolveDesktopFloaterDefinitions(
+    layoutState: LpLayoutState? = null,
+): List<LpPanelDef> {
+    val staticDefs = LpLayoutModel.REGISTRY.filter { !it.bridgeExtra && it.id != "world_3d" }
+    if (layoutState == null) return staticDefs
+    val secondaryInventoryDefs = layoutState.panels
+        .asSequence()
+        .filter { (id, panelState) ->
+            LpLayoutModel.isSecondaryInventoryPanelId(id) && panelState.open
+        }
+        .sortedBy { (id, _) -> LpLayoutModel.inventoryInstanceNumber(id) ?: Int.MAX_VALUE }
+        .mapNotNull { (id, _) -> LpLayoutModel.def(id) }
+        .toList()
+    if (secondaryInventoryDefs.isEmpty()) return staticDefs
+    return staticDefs + secondaryInventoryDefs
+}
+
+/**
  * Resolves the currently focused desktop floater ID from [layoutState] as the open,
- * non-minimized, non-`world_3d` canonical panel with the highest `stackIndex`.
+ * non-minimized, non-`world_3d` desktop floater (including open secondary inventory windows)
+ * with the highest `stackIndex`.
  */
 internal fun resolveFocusedDesktopFloaterId(layoutState: LpLayoutState?): String? {
     if (layoutState == null) return null
     var topId: String? = null
     var topStack = Int.MIN_VALUE
-    for (def in LpLayoutModel.REGISTRY) {
-        if (def.bridgeExtra || def.id == "world_3d") continue
+    for (def in resolveDesktopFloaterDefinitions(layoutState)) {
         val panelState = layoutState.panels[def.id] ?: continue
         if (!panelState.open || panelState.minimised) continue
         if (panelState.stackIndex >= topStack) {
@@ -241,14 +264,14 @@ internal fun resolveFocusedDesktopFloaterId(layoutState: LpLayoutState?): String
 }
 
 /**
- * Builds the 20 desktop floater entries from [LpLayoutModel.REGISTRY] (all non-`world_3d`
- * design panels) merged with live [LpLayoutState.panels] open/minimized flags and
- * `stackIndex`-derived focus state.
+ * Builds the desktop floater entries from [LpLayoutModel.REGISTRY] (all non-`world_3d`
+ * design panels) plus any open secondary inventory panels (`inventory#2`..`inventory#4`)
+ * merged with live [LpLayoutState.panels] open/minimized flags and `stackIndex`-derived focus state.
  */
 internal fun buildDesktopFloatersFromLayout(
     layoutState: LpLayoutState? = null,
 ): List<DesktopFloaterEntry> {
-    val definitions = LpLayoutModel.REGISTRY.filter { !it.bridgeExtra && it.id != "world_3d" }
+    val definitions = resolveDesktopFloaterDefinitions(layoutState)
     val focusedFloaterId = resolveFocusedDesktopFloaterId(layoutState)
     return definitions.map { def ->
         val panelState = layoutState?.panels?.get(def.id)
@@ -316,7 +339,7 @@ internal fun resolveDesktopDockActiveIds(
     if (aoEnabled) add(DesktopDockButtonId.AO)
     if (miniMapVisible) add(DesktopDockButtonId.MINI)
     val inventoryActive = if (desktopModeEnabled) {
-        desktopFloaters.any { it.id == "inventory" && it.isVisibleInViewMenu }
+        desktopFloaters.any { LpLayoutModel.isInventoryPanelId(it.id) && it.isVisibleInViewMenu }
     } else {
         destination == NavDestination.INVENTORY
     }
@@ -377,15 +400,18 @@ internal fun buildDesktopMenuItems(
         desktopMenuItem(id = "edit_gestures", labelRes = R.string.shell_desktop_menu_item_edit_gestures, action = DesktopMenuAction.OpenGestures),
     )
 
-    DesktopMenuId.VIEW -> floaters.map { floater ->
-        DesktopMenuItemSpec(
-            id = "view_floater_${floater.id}",
-            labelRes = floater.titleRes,
-            shortcutLabel = floater.shortcutLabel,
-            checked = floater.isVisibleInViewMenu,
-            action = DesktopMenuAction.ToggleFloater(floater.id),
-        )
-    }
+    DesktopMenuId.VIEW ->
+        floaters
+            .filterNot { LpLayoutModel.isSecondaryInventoryPanelId(it.id) }
+            .map { floater ->
+                DesktopMenuItemSpec(
+                    id = "view_floater_${floater.id}",
+                    labelRes = floater.titleRes,
+                    shortcutLabel = floater.shortcutLabel,
+                    checked = floater.isVisibleInViewMenu,
+                    action = DesktopMenuAction.ToggleFloater(floater.id),
+                )
+            }
 
     DesktopMenuId.WORLD -> listOf(
         desktopMenuItem(id = "world_teleport_home", labelRes = R.string.shell_desktop_menu_item_world_teleport_home, action = DesktopMenuAction.TeleportHome),
@@ -809,16 +835,15 @@ internal fun resolveDesktopChromeFallbackShortcutAction(
 
 /**
  * Resolves the next (or previous, when [reverse] is true) open non-minimized desktop floater
- * panel ID in deterministic [LpLayoutModel.REGISTRY] order. Returns `null` when fewer than two
- * open non-minimized floaters exist.
+ * panel ID in deterministic [resolveDesktopFloaterDefinitions] order (including open secondary
+ * inventory floaters). Returns `null` when fewer than two open non-minimized floaters exist.
  */
 internal fun resolveNextDesktopFloaterToFocus(
     layoutState: LpLayoutState,
     focusedFloaterId: String?,
     reverse: Boolean = false,
 ): String? {
-    val openVisible = LpLayoutModel.REGISTRY.mapNotNull { def ->
-        if (def.id == "world_3d") return@mapNotNull null
+    val openVisible = resolveDesktopFloaterDefinitions(layoutState).mapNotNull { def ->
         val panel = layoutState.panels[def.id] ?: return@mapNotNull null
         if (!panel.open || panel.minimised) return@mapNotNull null
         def.id to panel.stackIndex

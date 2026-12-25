@@ -570,6 +570,16 @@ object CatalogScreenRegistry {
             content = { host -> SoundScreen(host = host) },
         ),
         CatalogScreenEntry(
+            id = "performance_deck",
+            displayName = "Performance Deck",
+            tier = "android_only",
+            composableName = "PerformanceDeckScreen",
+            primaryRootTag = "performance_deck_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> PerformanceDeckScreen(host = host) },
+        ),
+        CatalogScreenEntry(
             id = "asset_blacklist",
             displayName = "Asset Blacklist",
             tier = "android_only",
@@ -1633,7 +1643,11 @@ object CatalogScreenRegistry {
                     if (wrapWithShellChrome) {
                         val layout = LocalLinkpointLayout.current
                         val look = LocalLinkpointLook.current
-                        val selectedDestination = splitDestination ?: NavDestination.WORLD
+                        val selectedDestination = splitDestination ?: if (isWorldEntry) {
+                            NavDestination.WORLD
+                        } else {
+                            NavDestination.MORE
+                        }
                         LinkpointNavChromeShell(
                             navChrome = resolveEffectiveNavChrome(
                                 requested = layout.navChrome,

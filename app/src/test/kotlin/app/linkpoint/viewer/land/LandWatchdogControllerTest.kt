@@ -2,7 +2,6 @@ package app.linkpoint.viewer.land
 
 import android.app.AlarmManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
@@ -164,7 +163,7 @@ class LandWatchdogControllerTest {
         val _ = controller.saveManualLease(lease)
 
         // Verify boot receiver schedules alarms for the persisted reminders
-        val alarmManager = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = app.getSystemService(AlarmManager::class.java)!!
         val shadowAlarm = shadowOf(alarmManager)
         shadowAlarm.scheduledAlarms.clear()
 
@@ -342,7 +341,7 @@ class LandWatchdogControllerTest {
         assertEquals(expectedSnoozeTrigger, snoozed24h.triggerAtUtcMs)
 
         // Switch locale to Japanese and refresh
-        val alarmManager = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = app.getSystemService(AlarmManager::class.java)!!
         val shadowAlarm = shadowOf(alarmManager)
 
         val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")

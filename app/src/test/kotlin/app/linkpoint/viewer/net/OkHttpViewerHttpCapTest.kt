@@ -180,7 +180,7 @@ class OkHttpViewerHttpCapTest {
         try {
             server.createContext("/eq") { ex ->
                 val _ = ex.requestBody.use { it.readBytes() }
-                val _ = serverReceived.complete(Unit)
+                serverReceived.complete(Unit)
                 val _ = releaseResponse.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 val body = "ok".toByteArray()
                 ex.sendResponseHeaders(200, body.size.toLong())
@@ -190,7 +190,7 @@ class OkHttpViewerHttpCapTest {
 
             val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val queuedCount = java.util.concurrent.atomic.AtomicInteger(0)
-            val queued = CompletableDeferred<Unit>()
+            val queuedGate = CompletableDeferred<Unit>()
             val postDeferred = async {
                 http.postWithQueuedHook(
                     url = "http://127.0.0.1:${server.address.port}/eq",
@@ -198,14 +198,12 @@ class OkHttpViewerHttpCapTest {
                     contentType = "application/llsd+xml",
                     onQueued = {
                         val _ = queuedCount.incrementAndGet()
-                        val _ = queued.complete(Unit)
+                        queuedGate.complete(Unit)
                     },
                 )
             }
 
-            // Suspend the test rather than block its event loop while the real server
-            // deliberately waits for release. Neither event requires a caller-side worker.
-            withTimeout(3_000L) { queued.await() }
+            withTimeout(3_000L) { queuedGate.await() }
             withTimeout(3_000L) { serverReceived.await() }
             assertTrue("POST must still be pending until the response is released", !postDeferred.isCompleted)
             assertEquals(1, queuedCount.get())

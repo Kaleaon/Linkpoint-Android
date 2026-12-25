@@ -11,13 +11,15 @@ import android.os.Build
 import android.os.LocaleList
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
+import app.linkpoint.viewer.ui.observeFutureResumes
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -79,7 +82,7 @@ import kotlin.coroutines.CoroutineContext
 class NotificationAndLocaleUiIpcOffloadRobolectricTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var app: TestLinkpointApp
     private lateinit var originalLocaleRefreshDispatcher: CoroutineDispatcher
@@ -137,6 +140,34 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
     }
 
     @Test
+    fun resumeObserverIgnoresOnlySynchronousCatchUpAndHandlesEveryFutureResume() {
+        composeRule.runOnUiThread {
+            for (initialState in listOf(Lifecycle.State.STARTED, Lifecycle.State.RESUMED)) {
+                val owner = object : LifecycleOwner {
+                    val registry = LifecycleRegistry(this)
+                    override val lifecycle: Lifecycle get() = registry
+                }
+                owner.registry.currentState = initialState
+                var checks = 0
+                val observer = owner.lifecycle.observeFutureResumes { checks++ }
+                try {
+                    assertEquals(0, checks)
+                    if (initialState == Lifecycle.State.RESUMED) {
+                        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    }
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(1, checks)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(2, checks)
+                } finally {
+                    owner.lifecycle.removeObserver(observer)
+                }
+            }
+        }
+    }
+
+    @Test
     fun notificationsSettingsPanelOffloadsOsStatusCheckOnCompositionResumeAndPermissionResult() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val sp = app.getSharedPreferences("notif_panel_io_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
@@ -155,46 +186,57 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "notif-settings-io-test") }
         val ioDispatcher = executor.asCoroutineDispatcher()
 
-        val testLifecycleOwner = object : LifecycleOwner {
-            val registry = LifecycleRegistry.createUnsafe(this).apply {
-                currentState = Lifecycle.State.STARTED
+        fun awaitOsCheck(expectedCount: Int, phase: String) {
+            // Lifecycle/permission key changes must reach Compose recomposition
+            // before produceState can dispatch its checker. A blocking latch
+            // wait on the Robolectric/UI scheduler can starve that dispatch.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                checkEntered.get().count == 0L
             }
-            override val lifecycle: Lifecycle get() = registry
+            assertEquals("$phase must start exactly one OS check", expectedCount, checkCount.get())
+            assertNotEquals("$phase check must not run on Main thread", mainThread, checkThreads.last())
+            assertTrue("$phase check must use injected IO executor", checkThreads.last().name.startsWith("notif-settings-io-test"))
+            assertEquals("$phase check must use applicationContext", app, checkContexts.last())
         }
 
+        val scenario = composeRule.activityRule.scenario
+        val composedLifecycle = AtomicReference<Lifecycle>()
+
         try {
+            // Compose's UI test registry only exposes roots of visible resumed activities.
+            // Keep the initial phase visible, then pause and resume between checks.
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
             composeRule.setContent {
-                CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
-                    LinkpointTheme(palette = Palettes.byKey("ink")) {
-                        NotificationsSettingsPanel(
-                            host = host,
-                            presetGroup = PaletteFamily.entries.first(),
-                            ioDispatcher = ioDispatcher,
-                            osNotificationsEnabledChecker = { ctx ->
-                                val _ = checkThreads.add(Thread.currentThread())
-                                val _ = checkContexts.add(ctx)
-                                val _ = checkCount.incrementAndGet()
-                                checkEntered.get().countDown()
-                                try {
-                                    assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
-                                    checkResult.get()
-                                } finally {
-                                    checkFinished.get().countDown()
-                                }
-                            },
-                        )
-                    }
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    SideEffect { composedLifecycle.set(lifecycle) }
+                    NotificationsSettingsPanel(
+                        host = host,
+                        presetGroup = PaletteFamily.entries.first(),
+                        ioDispatcher = ioDispatcher,
+                        osNotificationsEnabledChecker = { ctx ->
+                            val _ = checkThreads.add(Thread.currentThread())
+                            val _ = checkContexts.add(ctx)
+                            val _ = checkCount.incrementAndGet()
+                            checkEntered.get().countDown()
+                            try {
+                                assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
+                                checkResult.get()
+                            } finally {
+                                checkFinished.get().countDown()
+                            }
+                        },
+                    )
                 }
             }
+            assertEquals(composeRule.activity.lifecycle, composedLifecycle.get())
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
 
             // Before IO finishes, initialEnabled defaults to POST_NOTIFICATIONS granted (true),
             // so the blocked banner does not falsely flash.
             composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertDoesNotExist()
-            assertTrue("Initial OS check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(1, checkCount.get())
-            assertNotEquals("OS check must not run on Main thread", mainThread, checkThreads.last())
-            assertTrue(checkThreads.last().name.startsWith("notif-settings-io-test"))
-            assertEquals("OS check must use applicationContext", app, checkContexts.last())
+            awaitOsCheck(expectedCount = 1, phase = "Initial composition")
 
             // Release initial check returning false -> blocked banner appears.
             composeRule.mainClock.autoAdvance = false
@@ -210,19 +252,16 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             val _ = composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertIsDisplayed()
 
             // ON_RESUME triggers another off-main-thread check returning true -> banner hides.
+            val _ = scenario.moveToState(Lifecycle.State.STARTED)
+            assertEquals(Lifecycle.State.STARTED, scenario.state)
             checkResult.set(true)
             checkEntered.set(CountDownLatch(1))
             allowCheck.set(CountDownLatch(1))
             checkFinished.set(CountDownLatch(1))
-            composeRule.runOnUiThread {
-                testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-            }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("ON_RESUME check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(2, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            val _ = scenario.moveToState(Lifecycle.State.RESUMED)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
+            awaitOsCheck(expectedCount = 2, phase = "ON_RESUME")
 
             composeRule.mainClock.autoAdvance = false
             try {
@@ -244,12 +283,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             composeRule.runOnUiThread {
                 host.onNotificationPermissionResult(false)
             }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("Permission result check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(3, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            awaitOsCheck(expectedCount = 3, phase = "Permission result")
 
             composeRule.mainClock.autoAdvance = false
             try {
@@ -384,7 +418,8 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
 
         LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
             val _ = observedThreads.add(Thread.currentThread())
-            val _ = observedLocales.add(ctx.resources.configuration.locales.toLanguageTags())
+            val wrapped = AppLocaleController.wrapContext(ctx)
+            val _ = observedLocales.add(wrapped.resources.configuration.locales.toLanguageTags())
         }
 
         try {
@@ -439,11 +474,18 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
                     "ViewerHost.setAppLanguage on API 26-32 must not run refresh synchronously on Main",
                     observedThreads.isEmpty(),
                 )
+                currentGate.get().countDown()
+                runBlocking { app.awaitPendingLocaleRefreshForTesting() }
             }
-            currentGate.get().countDown()
-            runBlocking { app.awaitPendingLocaleRefreshForTesting() }
             assertEquals(1, observedThreads.size)
             assertNotEquals(mainThread, observedThreads.single())
+            assertTrue(observedThreads.single().name.startsWith("test-ui-locale-refresh-io"))
+            assertTrue(
+                "Expected legacy API 31 locale refresh to observe ja locale, got $observedLocales",
+                observedLocales.any { tagList ->
+                    tagList.split(',').any { tag -> tag.trim().equals("ja", ignoreCase = true) || tag.trim().startsWith("ja-") }
+                },
+            )
 
             // 4. ViewerHostSettingsBackupController.reloadPreferencesFromStore (via importSettingsBackup).
             val backupJson = """
@@ -663,6 +705,206 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             gate.countDown()
             val _ = controller.stop().destroy()
             val _ = host.session.voice.rejectIncomingCall(call.callId)
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun staleAsyncIncomingCallDismissalPreservesNewerIncomingCallNotification() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+
+        val host = app.host
+        runBlocking<Unit> {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.renderBackendProbeJob?.join()
+        }
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+        val currentGate = AtomicReference(CountDownLatch(1))
+        val (executor, gatedDispatcher) = newGatedDispatcher(
+            threadNamePrefix = "test-call-id-guard-io",
+            gateProvider = { currentGate.get() },
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val call1 = IncomingVoiceCall(
+            callId = "call-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Alice Resident",
+            sessionName = "Alice Resident",
+            isGroupCall = false,
+        )
+        val call2 = IncomingVoiceCall(
+            callId = "call-2",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Bob Resident",
+            sessionName = "Bob Resident",
+            isGroupCall = false,
+        )
+
+        try {
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call1))
+            assertEquals("call-1", VoiceCallNotifications.activeIncomingCall?.call?.callId)
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            // Queue stale dismissal for call-1 behind the gated IO dispatcher.
+            host.dismissIncomingVoiceCallNotificationAsync(expectedCallId = call1.callId)
+
+            // A newer call arrives and posts its notification before the stale dismissal executes.
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call2))
+            assertEquals("call-2", VoiceCallNotifications.activeIncomingCall?.call?.callId)
+
+            // Release the queued call-1 dismissal; call-2 must remain active.
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(
+                "Stale call-1 dismissal must not clear call-2 from activeIncomingCall",
+                "call-2",
+                VoiceCallNotifications.activeIncomingCall?.call?.callId,
+            )
+            assertNotNull(
+                "Stale call-1 dismissal must not cancel call-2 notification",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+
+            // Dismissing the active call-2 succeeds.
+            currentGate.set(CountDownLatch(1))
+            host.dismissIncomingVoiceCallNotificationAsync(expectedCallId = call2.callId)
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertNull(VoiceCallNotifications.activeIncomingCall)
+            assertNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+        } finally {
+            currentGate.get().countDown()
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.notificationIoDispatcher = originalNotificationIoDispatcher
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun voiceCallAcceptActivityOnStartAndHostActionsOffloadDismissalOntoNotificationIoDispatcher() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = shadowOf(nm)
+
+        val host = app.host
+        runBlocking<Unit> {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.renderBackendProbeJob?.join()
+        }
+        val originalNotificationIoDispatcher = host.notificationIoDispatcher
+        val mainThread = Looper.getMainLooper().thread
+        val currentGate = AtomicReference(CountDownLatch(1))
+        val dispatchedThreads = CopyOnWriteArrayList<Thread>()
+        val (executor, gatedDispatcher) = newGatedDispatcher(
+            threadNamePrefix = "test-accept-onstart-io",
+            gateProvider = { currentGate.get() },
+            onDispatchedThread = { thread ->
+                val _ = dispatchedThreads.add(thread)
+            },
+        )
+        host.notificationIoDispatcher = gatedDispatcher
+
+        val call = IncomingVoiceCall(
+            callId = "accept-onstart-call-1",
+            sessionId = UUID.randomUUID(),
+            callerId = UUID.randomUUID(),
+            callerName = "Dana Resident",
+            sessionName = "Dana Resident",
+            isGroupCall = false,
+        )
+        val controller = Robolectric.buildActivity(
+            VoiceCallAcceptActivity::class.java,
+            Intent(app, VoiceCallAcceptActivity::class.java).apply {
+                action = VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL
+                putExtra(VoiceCallNotifications.EXTRA_CALL_ID, call.callId)
+            },
+        )
+
+        try {
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
+            host.session.voice.onIncomingCallInvite(call)
+            assertTrue(VoiceCallNotifications.showIncomingCall(app, call))
+            assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+            val retiredChannelId = "voice_accept_onstart_retired_test_v1"
+            nm.createNotificationChannel(
+                NotificationChannel(retiredChannelId, "Retired Accept OnStart", NotificationManager.IMPORTANCE_LOW),
+            )
+            Prefs(app).setRetiredNotificationChannelIds(setOf(retiredChannelId))
+            assertNotNull(nm.getNotificationChannel(retiredChannelId))
+
+            // Keep the IO gate closed across BOTH onCreate and onStart (which calls host.acceptIncomingVoiceCall).
+            val activity = controller.create().start().get()
+            assertTrue(activity.isFinishing)
+            assertNotNull(
+                "VoiceCallAcceptActivity.onCreate/onStart must not cancel incoming call synchronously on Main",
+                shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+            )
+            assertNotNull(
+                "VoiceCallAcceptActivity.onCreate/onStart must not drain retired channels synchronously on Main",
+                nm.getNotificationChannel(retiredChannelId),
+            )
+
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+            assertNull(nm.getNotificationChannel(retiredChannelId))
+            assertTrue(dispatchedThreads.isNotEmpty())
+            assertTrue(dispatchedThreads.all { it != mainThread && it.name.startsWith("test-accept-onstart-io") })
+
+            // Verify silenceIncomingCallRingtone and rejectIncomingVoiceCall also offload onto notificationIoDispatcher.
+            for (actionName in listOf("silence", "reject")) {
+                dispatchedThreads.clear()
+                currentGate.set(CountDownLatch(1))
+                val nextCall = IncomingVoiceCall(
+                    callId = "host-$actionName-call",
+                    sessionId = UUID.randomUUID(),
+                    callerId = UUID.randomUUID(),
+                    callerName = "Eve Resident",
+                    sessionName = "Eve Resident",
+                    isGroupCall = false,
+                )
+                host.session.voice.onIncomingCallInvite(nextCall)
+                assertTrue(VoiceCallNotifications.showIncomingCall(app, nextCall))
+                assertNotNull(shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL))
+
+                if (actionName == "silence") {
+                    host.silenceIncomingCallRingtone()
+                } else {
+                    host.rejectIncomingVoiceCall(nextCall.callId)
+                }
+
+                assertNotNull(
+                    "$actionName must not cancel incoming call synchronously on Main",
+                    shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+                )
+
+                currentGate.get().countDown()
+                val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+
+                assertNull(
+                    "$actionName must cancel incoming call after IO completes",
+                    shadowNm.getNotification(VoiceCallNotifications.NOTIFICATION_ID_INCOMING_CALL),
+                )
+                assertTrue(dispatchedThreads.isNotEmpty())
+                assertTrue(dispatchedThreads.all { it != mainThread && it.name.startsWith("test-accept-onstart-io") })
+                val _ = host.session.voice.rejectIncomingCall(nextCall.callId)
+            }
+        } finally {
+            currentGate.get().countDown()
+            val _ = controller.stop().destroy()
+            val _ = host.session.voice.rejectIncomingCall(call.callId)
+            VoiceCallNotifications.clearTrackedNotificationsForTest()
             host.notificationIoDispatcher = originalNotificationIoDispatcher
             val _ = executor.shutdownNow()
         }

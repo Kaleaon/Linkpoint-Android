@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,11 +51,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -63,12 +74,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -103,6 +116,7 @@ import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -119,7 +133,9 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import java.util.Locale
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -132,10 +148,58 @@ internal val DESKTOP_CHAT_INPUT_MAX_WIDTH = 340.dp
 internal val DESKTOP_CHAT_INPUT_HEIGHT = 48.dp
 internal val DESKTOP_FLOATER_PILLS_MIN_WIDTH = 120.dp
 private val DESKTOP_FLOATER_PILLS_WIDE_RESERVE = 230.dp
-private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 960.dp
+private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 1200.dp
 private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
 private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 48.dp
 private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
+private val DESKTOP_DOCK_OVERFLOW_EDGE_FADE_WIDTH = 16.dp
+private val DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT = 960.dp
+private val DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT = 700.dp
+private val DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH = 96.dp
+private val DESKTOP_MENU_STARGATE_STRIP_MEDIUM_WIDTH = 76.dp
+private val DESKTOP_MENU_STARGATE_STRIP_COMPACT_WIDTH = 64.dp
+private val DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH = 224.dp
+
+internal data class DesktopMenuStargateTelemetryLayout(
+    val showChevronStrip: Boolean,
+    val showReadout: Boolean,
+    val stripWidth: Dp,
+    val readoutMaxWidth: Dp,
+)
+
+/**
+ * Computes responsive Stargate chevron telemetry visibility and widths inside [DesktopMenuBar]
+ * so `stargate_chevron_readout` collapses first on constrained widths or elevated font scales
+ * before balance, region, FPS, clock, or theme studio triggers can truncate or clip.
+ */
+internal fun resolveDesktopMenuStargateTelemetryLayout(
+    menuBarWidth: Dp,
+    fontScale: Float = 1f,
+): DesktopMenuStargateTelemetryLayout {
+    val effectiveWidth = (menuBarWidth.value / fontScale.coerceAtLeast(1f)).dp
+    return when {
+        effectiveWidth >= DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT -> DesktopMenuStargateTelemetryLayout(
+            showChevronStrip = true,
+            showReadout = true,
+            stripWidth = DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH,
+            readoutMaxWidth = DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH,
+        )
+
+        effectiveWidth >= DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT -> DesktopMenuStargateTelemetryLayout(
+            showChevronStrip = true,
+            showReadout = false,
+            stripWidth = DESKTOP_MENU_STARGATE_STRIP_MEDIUM_WIDTH,
+            readoutMaxWidth = 0.dp,
+        )
+
+        else -> DesktopMenuStargateTelemetryLayout(
+            showChevronStrip = true,
+            showReadout = false,
+            stripWidth = DESKTOP_MENU_STARGATE_STRIP_COMPACT_WIDTH,
+            readoutMaxWidth = 0.dp,
+        )
+    }
+}
 
 internal data class DesktopTaskbarWidthCaps(
     val chatMinWidth: Dp,
@@ -145,7 +209,9 @@ internal data class DesktopTaskbarWidthCaps(
 
 /**
  * Computes responsive width caps for the unweighted Nearby Chat form and dock buttons strip in
- * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width.
+ * [DesktopTaskbar] so the weighted floater-pills strip always retains visible width while all
+ * eight default dock buttons fit cleanly at `1024.dp` (including floating-margin themes such as
+ * Mac Aqua whose inner width is `1000.dp`).
  */
 internal fun resolveDesktopTaskbarWidthCaps(
     taskbarWidth: Dp,
@@ -156,15 +222,22 @@ internal fun resolveDesktopTaskbarWidthCaps(
     } else {
         (taskbarWidth * 0.24f).coerceIn(140.dp, DESKTOP_CHAT_INPUT_MIN_WIDTH)
     }
-    val chatMaxWidth = if (taskbarWidth >= DESKTOP_TASKBAR_WIDE_BREAKPOINT) {
-        (taskbarWidth * 0.25f).coerceIn(DESKTOP_CHAT_INPUT_MIN_WIDTH, DESKTOP_CHAT_INPUT_MAX_WIDTH)
-    } else {
-        (taskbarWidth * 0.28f).coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
-    }
-    val floaterPillsReserve = if (taskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT) {
-        DESKTOP_FLOATER_PILLS_WIDE_RESERVE
-    } else {
-        DESKTOP_FLOATER_PILLS_MIN_WIDTH
+    val chatWidthRatio = DESKTOP_CHAT_INPUT_MIN_WIDTH.value / DESKTOP_TASKBAR_WIDE_BREAKPOINT.value
+    val chatMaxWidth = (taskbarWidth * chatWidthRatio)
+        .coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
+    val floaterPillsReserve = when {
+        taskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_WIDE_RESERVE
+
+        taskbarWidth <= DESKTOP_TASKBAR_WIDE_BREAKPOINT -> DESKTOP_FLOATER_PILLS_MIN_WIDTH
+
+        else -> {
+            val fraction = (
+                (taskbarWidth - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value /
+                    (DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT - DESKTOP_TASKBAR_WIDE_BREAKPOINT).value
+                ).coerceIn(0f, 1f)
+            DESKTOP_FLOATER_PILLS_MIN_WIDTH +
+                (DESKTOP_FLOATER_PILLS_WIDE_RESERVE - DESKTOP_FLOATER_PILLS_MIN_WIDTH) * fraction
+        }
     }
     val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
         ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
@@ -180,6 +253,50 @@ internal fun resolveDesktopTaskbarWidthCaps(
         chatMaxWidth = chatMaxWidth,
         dockMaxWidth = dockMaxWidth,
     )
+}
+
+private fun Modifier.desktopDockEdgeFadeMask(
+    showStart: Boolean,
+    showEnd: Boolean,
+    fadeWidth: Dp = DESKTOP_DOCK_OVERFLOW_EDGE_FADE_WIDTH,
+): Modifier {
+    if (!showStart && !showEnd) return this
+    return this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fadeWidthPx = fadeWidth.toPx().coerceAtMost(size.width * 0.45f)
+            if (fadeWidthPx > 0f) {
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val fadeLeft = if (isRtl) showEnd else showStart
+                val fadeRight = if (isRtl) showStart else showEnd
+                if (fadeLeft) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            startX = 0f,
+                            endX = fadeWidthPx,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(fadeWidthPx, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                if (fadeRight) {
+                    val rightStartX = (size.width - fadeWidthPx).coerceAtLeast(0f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startX = rightStartX,
+                            endX = size.width,
+                        ),
+                        topLeft = Offset(rightStartX, 0f),
+                        size = Size(size.width - rightStartX, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+        }
 }
 
 private val DESKTOP_FROSTED_CAPSULE_RADIUS: Dp = 999.dp
@@ -427,17 +544,24 @@ internal fun DesktopMenuBar(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
+        flatOverlayChrome = state.look.flatOverlayChrome,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+    val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     val barContainerColor = if (isGlossTreatment || useFrostedGlass) {
         cs.surfaceContainerHigh
     } else {
         cs.surfaceContainer
+    }
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+    } else {
+        null
     }
     val aquaMenuColors = if (isAquaPorcelain) {
         resolveMacAquaMenuBarColors(cs)
@@ -515,27 +639,59 @@ internal fun DesktopMenuBar(
     val menuBarContentColor = barColors.primaryText
     val menuBarContainerColor = if (isAquaPorcelain || useFrostedGlass) Color.Transparent else barContainerColor
     val menuBarContent: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding())
-                .heightIn(min = menuBarChrome.height)
-                .padding(horizontal = if (isFrosted) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        FrostedBackdropScope(
+            active = useFrostedGlass,
+            containerTint = barContainerColor,
+            rawContentColor = barColors.primaryText,
+            glassAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
         ) {
-            DesktopMenuButtonsRow(
-                desktopChrome = state.desktopChrome,
-                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
-                barContentColor = barColors.primaryText,
-                barExpandedContentColor = barColors.expandedContent,
-                triggerMinHeight = triggerMinHeight,
-                modifier = Modifier.weight(1f),
-            )
-            DesktopMenuTelemetryStrip(
-                state = state,
-                barColors = barColors,
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding()),
+                ) {
+                    val stargateTelemetryLayout = if (isStargateCommand) {
+                        resolveDesktopMenuStargateTelemetryLayout(
+                            menuBarWidth = maxWidth,
+                            fontScale = currentEffectiveFontScale(),
+                        )
+                    } else {
+                        null
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = menuBarChrome.height)
+                            .padding(horizontal = if (isFrosted) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        DesktopMenuButtonsRow(
+                            desktopChrome = state.desktopChrome,
+                            isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                            barContentColor = barColors.primaryText,
+                            barExpandedContentColor = barColors.expandedContent,
+                            triggerMinHeight = triggerMinHeight,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DesktopMenuTelemetryStrip(
+                            state = state,
+                            barColors = barColors,
+                            surfaceBackground = barContainerColor,
+                            stargateTelemetryLayout = stargateTelemetryLayout,
+                        )
+                    }
+                }
+                if (stargateColors != null) {
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = stargateColors.divider,
+                        modifier = Modifier.testTag("desktop_menu_bar_stargate_divider"),
+                    )
+                }
+            }
         }
     }
     if (isFrosted) {
@@ -662,6 +818,7 @@ internal fun DesktopMenuButtonsRow(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
                     isChamfer = look.look.card == CardStyle.CHAMFER,
+                    flatOverlayChrome = look.flatOverlayChrome,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -731,12 +888,16 @@ internal fun DesktopMenuButtonsRow(
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
                     shape = menuBarChrome.dropdownShape,
-                    containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
-                    shadowElevation = menuBarChrome.dropdownShadowElevation,
+                    containerColor = when {
+                        isSharpBevel -> cs.surface
+                        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> look.panelSurface.copy(alpha = 1f)
+                        else -> look.panelSurface
+                    },
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
-                            if (isSharpBevel) {
+                            if (isSharpBevel || look.flatOverlayChrome) {
                                 Modifier
                             } else {
                                 Modifier.desktopShadow(
@@ -825,7 +986,10 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
-                            val itemSound = resolveDesktopDropdownItemSound(item.action)
+                            val itemSound = resolveDesktopDropdownItemSound(
+                                action = item.action,
+                                isDesktopFloatersMode = isDesktopFloatersMode,
+                            )
                             val itemToggleSound = resolveDesktopMenuItemToggleSound(
                                 action = item.action,
                                 isDesktopFloatersMode = isDesktopFloatersMode,
@@ -868,10 +1032,13 @@ internal fun DesktopMenuButtonsRow(
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
     barColors: DesktopBarForegroundColors? = null,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainer,
+    stargateTelemetryLayout: DesktopMenuStargateTelemetryLayout? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val telemetry = state.telemetry
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
@@ -898,6 +1065,51 @@ internal fun DesktopMenuTelemetryStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
+        if (isStargateCommand) {
+            val resolvedStargateLayout = stargateTelemetryLayout ?: DesktopMenuStargateTelemetryLayout(
+                showChevronStrip = true,
+                showReadout = true,
+                stripWidth = DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH,
+                readoutMaxWidth = DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH,
+            )
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = surfaceBackground)
+            val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
+            val sectorLabelUpper = stringResource(activeSector.labelRes).uppercase(Locale.getDefault())
+            val destinationLabel = localizedTabLabel(
+                destination = state.selectedDestination,
+                casing = ShellTabLabelCasing.DEFAULT,
+                useRailLabel = true,
+            )
+            if (resolvedStargateLayout.showChevronStrip) {
+                StargateChevronStrip(
+                    activeSector = activeSector,
+                    destinationLabel = destinationLabel,
+                    surfaceBackground = surfaceBackground,
+                    modifier = Modifier
+                        .width(resolvedStargateLayout.stripWidth)
+                        .height(10.dp),
+                )
+            }
+            if (resolvedStargateLayout.showReadout && resolvedStargateLayout.readoutMaxWidth > 0.dp) {
+                Text(
+                    text = stringResource(
+                        R.string.shell_design_pack_chv_0_locked,
+                        activeSector.chevronNumber,
+                        sectorLabelUpper,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = stargateColors.labelColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = resolvedStargateLayout.readoutMaxWidth)
+                        .testTag("stargate_chevron_readout"),
+                )
+            }
+        }
         DesktopStatusActionButton(
             onClick = state.onOpenBalance,
             shape = controlShape,
@@ -1017,11 +1229,17 @@ internal fun DesktopTaskbar(
     val isFloatingDock = isAquaPorcelain || isFrosted
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
+    val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
     val barContainerColor = when {
         isSharpBevel -> cs.surface
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
+    }
+    val stargateColors = if (isStargateCommand) {
+        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+    } else {
+        null
     }
     val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
@@ -1126,212 +1344,275 @@ internal fun DesktopTaskbar(
         modifier = outerDockModifier,
         surfaceModifier = taskbarSurfaceModifier,
     ) {
-        BoxWithConstraints(
-            modifier = innerContentModifier,
+        FrostedBackdropScope(
+            active = useFrostedGlass,
+            containerTint = barContainerColor,
+            rawContentColor = barColors.primaryText,
+            glassAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
         ) {
-            val fontScale = currentEffectiveFontScale()
-            val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
-            val taskbarVerticalPadding = 2.dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = taskbarMinHeight)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = taskbarVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
-                if (leadingContent != null) {
-                    leadingContent()
-                } else if (isFrutigerAero) {
-                    FrutigerAeroStartOrb(
-                        selected = state.isDestinationActive(NavDestination.MORE),
-                        glassEnabled = glassEnabled,
-                        rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
-                        onClick = { state.onSelectDestination(NavDestination.MORE) },
-                        size = 32.dp,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (stargateColors != null) {
+                    ThemedHorizontalDivider(
+                        thickness = chromeRuleWidth,
+                        color = stargateColors.divider,
+                        modifier = Modifier.testTag("desktop_taskbar_stargate_divider"),
                     )
-                } else if (isWin95Classic) {
-                    val startSelected = if (state.isWide) {
-                        state.isDestinationActive(NavDestination.MORE)
-                    } else {
-                        state.selectedDestination.compactSelection() == NavDestination.MORE
-                    }
-                    val startInteractionSource = remember { MutableInteractionSource() }
+                }
+                BoxWithConstraints(
+                    modifier = innerContentModifier,
+                ) {
+                    val fontScale = currentEffectiveFontScale()
+                    val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
+                    val taskbarVerticalPadding = 2.dp
                     Row(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(RectangleShape)
-                            .background(cs.surface)
-                            .bevel3DFrame(sunken = startSelected)
-                            .shellTabFocusRing(startInteractionSource, RectangleShape)
-                            .audioClickable(
-                                interactionSource = startInteractionSource,
-                                indication = ripple(),
-                                role = Role.Button,
-                                sound = null,
-                                onClick = { state.onSelectDestination(NavDestination.MORE) },
-                            )
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .testTag("win95_start_button"),
+                            .fillMaxWidth()
+                            .heightIn(min = taskbarMinHeight)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = taskbarVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.TilesGrid,
-                            contentDescription = stringResource(R.string.shell_classic_start_menu),
-                            tint = cs.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.shell_classic_start),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)
-                DesktopInlineChatInput(
-                    value = chatDraft,
-                    onValueChange = { chatDraft = it },
-                    onSubmit = submitNearbyChat,
-                    onFocusChanged = { focused ->
-                        state.host.worldInput.textInputFocused = focused
-                    },
-                    minWidth = widthCaps.chatMinWidth,
-                    maxWidth = widthCaps.chatMaxWidth,
-                    height = DESKTOP_CHAT_INPUT_HEIGHT,
-                    shape = quickChatShape,
-                    submitFrameModifier = when {
-                        isSharpBevel -> Modifier.bevel3DFrame(
-                            sunken = false,
-                            doubleBevel = false,
-                            cornerRadius = 0.dp,
-                        )
-
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = state.layout.cornerSmall,
-                            raised = true,
-                            drawRim = true,
-                            rimColor = cs.primary,
-                        )
-
-                        else -> Modifier
-                    },
-                )
-
-                // 2. Open & minimized floater window pills
-                val openFloaters = remember(desktop.floaters) {
-                    desktop.floaters.filter { it.isOpen }
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("desktop_taskbar_floater_pills"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = dockHorizontalArrangement,
-                ) {
-                    openFloaters.forEach { floater ->
-                        val stateKey = when {
-                            floater.isFocused -> "active"
-                            floater.isMinimized -> "minimized"
-                            else -> "unfocused"
+                        // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
+                        if (leadingContent != null) {
+                            leadingContent()
+                        } else if (isFrutigerAero) {
+                            FrutigerAeroStartOrb(
+                                selected = state.isDestinationActive(NavDestination.MORE),
+                                glassEnabled = glassEnabled,
+                                rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
+                                onClick = { state.onSelectDestination(NavDestination.MORE) },
+                                size = DESKTOP_MIN_TARGET_SIZE,
+                            )
+                        } else if (isWin95Classic) {
+                            val startSelected = if (state.isWide) {
+                                state.isDestinationActive(NavDestination.MORE)
+                            } else {
+                                state.selectedDestination.compactSelection() == NavDestination.MORE
+                            }
+                            val startInteractionSource = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RectangleShape)
+                                    .background(cs.surface)
+                                    .bevel3DFrame(sunken = startSelected)
+                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
+                                    .audioClickable(
+                                        interactionSource = startInteractionSource,
+                                        indication = ripple(),
+                                        role = Role.Button,
+                                        sound = null,
+                                        onClick = { state.onSelectDestination(NavDestination.MORE) },
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("win95_start_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.TilesGrid,
+                                    contentDescription = stringResource(R.string.shell_classic_start_menu),
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.shell_classic_start),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        val pillSound = if (!floater.isFocused && isDestinationBackedDesktopFloater(floater.id)) {
-                            null
-                        } else {
-                            UiInteractionSound.BUTTON_TAP
+
+                        // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)
+                        DesktopInlineChatInput(
+                            value = chatDraft,
+                            onValueChange = { chatDraft = it },
+                            onSubmit = submitNearbyChat,
+                            onFocusChanged = { focused ->
+                                state.host.worldInput.textInputFocused = focused
+                            },
+                            minWidth = widthCaps.chatMinWidth,
+                            maxWidth = widthCaps.chatMaxWidth,
+                            height = DESKTOP_CHAT_INPUT_HEIGHT,
+                            shape = quickChatShape,
+                            submitFrameModifier = when {
+                                isSharpBevel -> Modifier.bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = false,
+                                    cornerRadius = 0.dp,
+                                )
+
+                                isRoundedBevel -> Modifier.roundedTactileBevel(
+                                    cornerRadius = state.layout.cornerSmall,
+                                    raised = true,
+                                    drawRim = true,
+                                    rimColor = cs.primary,
+                                )
+
+                                else -> Modifier
+                            },
+                        )
+
+                        // 2. Open & minimized floater window pills
+                        val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                        val openFloaters = remember(desktop.floaters) {
+                            desktop.floaters.filter { it.isOpen }
                         }
-                        DesktopTaskbarWindowPill(
-                            title = stringResource(floater.titleRes),
-                            isFocused = floater.isFocused,
-                            isMinimized = floater.isMinimized,
-                            onClick = { desktop.onFloaterPillClick(floater.id) },
-                            shape = controlShape,
-                            sound = pillSound,
+                        Row(
                             modifier = Modifier
-                                .linkpointBringIntoViewOnFocus()
-                                .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
-                        )
-                    }
-                }
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("desktop_taskbar_floater_pills"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = dockHorizontalArrangement,
+                        ) {
+                            openFloaters.forEach { floater ->
+                                val stateKey = when {
+                                    floater.isFocused -> "active"
+                                    floater.isMinimized -> "minimized"
+                                    else -> "unfocused"
+                                }
+                                val pillSound = resolveDesktopFloaterPillSound(
+                                    floater = floater,
+                                    isDesktopFloatersMode = isDesktopFloatersMode,
+                                )
+                                DesktopTaskbarWindowPill(
+                                    title = desktopTaskbarFloaterTitle(floater),
+                                    isFocused = floater.isFocused,
+                                    isMinimized = floater.isMinimized,
+                                    onClick = { desktop.onFloaterPillClick(floater.id) },
+                                    shape = controlShape,
+                                    sound = pillSound,
+                                    useStargateLockBar = isStargateCommand,
+                                    lockBarTestTag = if (isStargateCommand) "desktop_floater_pill_stargate_lock_${floater.id}" else null,
+                                    modifier = Modifier
+                                        .linkpointBringIntoViewOnFocus()
+                                        .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                                )
+                            }
+                        }
 
-                // 3. CAM HUD toggle
-                DesktopTaskbarToggleButton(
-                    accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
-                    active = desktop.camHudActive,
-                    enabled = true,
-                    onClick = desktop.onToggleCamHud,
-                    shape = controlShape,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-                    activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
-                    sound = { nextVisible ->
-                        if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
-                    },
-                    modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
-                ) { contentColor ->
-                    Icon(
-                        imageVector = LinkpointIcons.Media.Video,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.shell_desktop_cam_hud),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // 4. 8 default dock buttons from the 12-item CBTN palette
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = widthCaps.dockMaxWidth)
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("desktop_taskbar_dock_buttons"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = dockHorizontalArrangement,
-                ) {
-                    val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
-                    desktop.dockButtons.forEach { btn ->
-                        val dockSound = resolveDesktopDockButtonSound(
-                            buttonId = btn.id,
-                            isDesktopFloatersMode = isDesktopFloatersMode,
-                        )
+                        // 3. CAM HUD toggle
                         DesktopTaskbarToggleButton(
-                            accessibleLabel = stringResource(btn.id.contentDescriptionRes),
-                            active = btn.active,
-                            enabled = btn.enabled,
-                            onClick = { desktop.onDockButtonClick(btn.id) },
+                            accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
+                            active = desktop.camHudActive,
+                            enabled = true,
+                            onClick = desktop.onToggleCamHud,
                             shape = controlShape,
-                            activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
-                            sound = dockSound,
-                            modifier = Modifier
-                                .linkpointBringIntoViewOnFocus()
-                                .testTag("desktop_dock_btn_${btn.id.id}"),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                            activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+                            sound = { nextVisible ->
+                                if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
+                            },
+                            modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
                         ) { contentColor ->
+                            Icon(
+                                imageVector = LinkpointIcons.Media.Video,
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(14.dp),
+                            )
                             Text(
-                                text = stringResource(btn.id.labelRes),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = look.monoFontFamily,
-                                    fontSize = metadataFontSize(10.sp),
-                                    lineHeight = metadataLineHeight(10.sp, 14.sp),
-                                ),
-                                fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
+                                text = stringResource(R.string.shell_desktop_cam_hud),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = contentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+
+                        // 4. 8 default dock buttons from the 12-item CBTN palette
+                        val dockScrollState = rememberScrollState()
+                        val canScrollDockBackward by remember(dockScrollState) {
+                            derivedStateOf { dockScrollState.canScrollBackward }
+                        }
+                        val canScrollDockForward by remember(dockScrollState) {
+                            derivedStateOf { dockScrollState.canScrollForward }
+                        }
+                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        val dockOverflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
+                            colorScheme = cs,
+                            look = look,
+                            surfaceTreatment = state.look.surfaceTreatment,
+                            fadeColor = barContainerColor,
+                            glassEnabled = glassEnabled,
+                        )
+                        Box(
+                            modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .desktopDockEdgeFadeMask(
+                                        showStart = canScrollDockBackward,
+                                        showEnd = canScrollDockForward,
+                                    )
+                                    .horizontalScroll(dockScrollState)
+                                    .testTag("desktop_taskbar_dock_buttons"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = dockHorizontalArrangement,
+                            ) {
+                                desktop.dockButtons.forEach { btn ->
+                                    val dockSound = resolveDesktopDockButtonSound(
+                                        buttonId = btn.id,
+                                        isDesktopFloatersMode = isDesktopFloatersMode,
+                                    )
+                                    DesktopTaskbarToggleButton(
+                                        accessibleLabel = stringResource(btn.id.contentDescriptionRes),
+                                        active = btn.active,
+                                        enabled = btn.enabled,
+                                        onClick = { desktop.onDockButtonClick(btn.id) },
+                                        shape = controlShape,
+                                        activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
+                                        sound = dockSound,
+                                        modifier = Modifier
+                                            .linkpointBringIntoViewOnFocus()
+                                            .testTag("desktop_dock_btn_${btn.id.id}"),
+                                    ) { contentColor ->
+                                        Text(
+                                            text = stringResource(btn.id.labelRes),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = look.monoFontFamily,
+                                                fontSize = metadataFontSize(10.sp),
+                                                lineHeight = metadataLineHeight(10.sp, 14.sp),
+                                            ),
+                                            fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                            if (canScrollDockBackward) {
+                                Icon(
+                                    imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
+                                    contentDescription = null,
+                                    tint = dockOverflowChevronTint,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .size(14.dp)
+                                        .testTag("desktop_taskbar_dock_overflow_start"),
+                                )
+                            }
+                            if (canScrollDockForward) {
+                                Icon(
+                                    imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
+                                    contentDescription = null,
+                                    tint = dockOverflowChevronTint,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .size(14.dp)
+                                        .testTag("desktop_taskbar_dock_overflow_end"),
+                                )
+                            }
                         }
                     }
                 }
@@ -1383,6 +1664,16 @@ private fun DesktopTaskbarFrame(
     }
 }
 
+@Composable
+private fun desktopTaskbarFloaterTitle(floater: DesktopFloaterEntry): String {
+    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(floater.id)?.takeIf { it >= 2 }
+    return if (secondaryNumber != null) {
+        stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+    } else {
+        stringResource(floater.titleRes)
+    }
+}
+
 private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when (floaterId) {
     "chat",
     "radar",
@@ -1403,6 +1694,66 @@ internal fun shouldSuppressDesktopFloaterOpenSound(
     floaterId: String,
     isDesktopFloatersMode: Boolean,
 ): Boolean = !isDesktopFloatersMode && isDestinationBackedDesktopFloater(floaterId)
+
+/**
+ * Resolves the semantic [UiInteractionSound] for a taskbar window pill in [DesktopTaskbar].
+ * Minimizing the focused pill emits [UiInteractionSound.DRAWER_CLOSE]; unfocused destination
+ * pills stay silent only outside desktop floaters mode (where `onSelectDestination` emits
+ * [UiInteractionSound.TAB_SWITCH]); restoring a minimized pill emits
+ * [UiInteractionSound.DRAWER_OPEN]; and focusing an open unfocused pill emits
+ * [UiInteractionSound.SELECTION_TICK].
+ */
+internal fun resolveDesktopFloaterPillSound(
+    floater: DesktopFloaterEntry,
+    isDesktopFloatersMode: Boolean,
+): UiInteractionSound? = when {
+    floater.isFocused -> UiInteractionSound.DRAWER_CLOSE
+    shouldSuppressDesktopFloaterOpenSound(floater.id, isDesktopFloatersMode) -> null
+    floater.isMinimized -> UiInteractionSound.DRAWER_OPEN
+    else -> UiInteractionSound.SELECTION_TICK
+}
+
+/**
+ * Shared classifier indicating whether [action] suppresses pre-transition click/toggle audio
+ * because its downstream destination, world-tool effect, modal sheet, or mode-dependent `More`
+ * subscreen already owns interface audio.
+ */
+internal fun shouldSuppressDesktopMenuActionSound(
+    action: DesktopMenuAction,
+    isDesktopFloatersMode: Boolean,
+): Boolean = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
+    DesktopMenuAction.TakeSnapshot,
+    DesktopMenuAction.OpenAo,
+    DesktopMenuAction.OpenEnvironment,
+    DesktopMenuAction.OpenVoice,
+    DesktopMenuAction.ToggleBuildTools,
+    DesktopMenuAction.BuildModeFocus,
+    DesktopMenuAction.BuildModeMove,
+    DesktopMenuAction.BuildModeRotate,
+    DesktopMenuAction.BuildModeStretch,
+    DesktopMenuAction.OpenScriptDebug,
+    DesktopMenuAction.OpenAvatarHealth,
+    DesktopMenuAction.OpenAppearance,
+    DesktopMenuAction.UploadAsset,
+    DesktopMenuAction.OpenAbout,
+    DesktopMenuAction.OpenGestures,
+    DesktopMenuAction.ShowKeyboardShortcuts,
+    -> true
+
+    DesktopMenuAction.OpenPreferences,
+    DesktopMenuAction.OpenMyProfile,
+    DesktopMenuAction.OpenPlaces,
+    DesktopMenuAction.OpenAreaSearch,
+    DesktopMenuAction.OpenDiagnostics,
+    DesktopMenuAction.OpenCache,
+    -> !isDesktopFloatersMode
+
+    else -> false
+}
 
 /**
  * Resolves the [Modifier.audioToggleable] sound lambda for a View menu item in
@@ -1428,63 +1779,58 @@ internal fun resolveDesktopMenuItemToggleSound(
 
 /**
  * Resolves the [Modifier.audioToggleable] sound lambda for a taskbar dock button in
- * [DesktopTaskbar] from [resolveDesktopDockAction]. Direct destination actions (such as
- * [DesktopDockButtonId.MAP]) remain suppressed in all modes, while destination-backed floater
- * toggles (`INV`, `RADAR`) suppress their open cue only outside desktop floaters mode.
+ * [DesktopTaskbar] from [resolveDesktopDockAction]. Downstream-owned world-tool and destination
+ * actions are suppressed via [shouldSuppressDesktopMenuActionSound]; stateful toggles (`FLY`,
+ * `SIT`, `MINI`, `INV`, `RADAR`) use default `TOGGLE_ON` / `TOGGLE_OFF` cues (with mode-aware
+ * open suppression for destination-backed floaters); and one-shot actions (`HOME`) emit
+ * [UiInteractionSound.BUTTON_TAP].
  */
 internal fun resolveDesktopDockButtonSound(
     buttonId: DesktopDockButtonId,
     isDesktopFloatersMode: Boolean,
 ): ((Boolean) -> UiInteractionSound?)? = when (val action = resolveDesktopDockAction(buttonId)) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    -> { _ -> null }
-
     is DesktopMenuAction.ToggleFloater ->
         resolveDesktopMenuItemToggleSound(
             action = action,
             isDesktopFloatersMode = isDesktopFloatersMode,
         )
 
-    else -> null
+    else -> when {
+        shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode) -> { _ -> null }
+
+        buttonId == DesktopDockButtonId.FLY ||
+            buttonId == DesktopDockButtonId.SIT ||
+            buttonId == DesktopDockButtonId.MINI -> null
+
+        else -> { _ -> UiInteractionSound.BUTTON_TAP }
+    }
 }
 
 /**
  * Resolves the pointer-click [UiInteractionSound] for a [DesktopDropdownMenuItemRow],
- * suppressing `BUTTON_TAP` for actions whose destination or world-tool transition already owns
- * interface audio.
+ * suppressing `BUTTON_TAP` when [shouldSuppressDesktopMenuActionSound] indicates that a
+ * downstream destination, world-tool effect, modal, or `More` subscreen owns interface audio.
  */
 internal fun resolveDesktopDropdownItemSound(
     action: DesktopMenuAction?,
-): UiInteractionSound? = when (action) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    DesktopMenuAction.OpenCommandPalette,
-    -> null
-
+    isDesktopFloatersMode: Boolean = false,
+): UiInteractionSound? = when {
+    action == null -> UiInteractionSound.BUTTON_TAP
+    shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode) -> null
     else -> UiInteractionSound.BUTTON_TAP
 }
 
 /**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
- * staying aligned with pointer deduplication rules so destination-backed actions routed through
- * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) and
- * `OpenCommandPalette` (whose `activeTool` transition owns [UiInteractionSound.DRAWER_OPEN])
- * do not double-fire.
+ * staying aligned with pointer deduplication rules via [shouldSuppressDesktopMenuActionSound]
+ * so downstream destination, world-tool, modal, and `More` subscreen transitions do not
+ * double-fire.
  */
 internal fun resolveDesktopMenuActionSound(
     action: DesktopMenuAction,
     floaters: List<DesktopFloaterEntry>,
     isDesktopFloatersMode: Boolean,
 ): UiInteractionSound? = when (action) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    DesktopMenuAction.OpenCommandPalette,
-    -> null
-
     is DesktopMenuAction.ToggleFloater -> {
         val isCurrentlyOpen = floaters
             .firstOrNull { it.id == action.floaterId }
@@ -1499,7 +1845,11 @@ internal fun resolveDesktopMenuActionSound(
         }
     }
 
-    else -> UiInteractionSound.BUTTON_TAP
+    else -> if (shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode)) {
+        null
+    } else {
+        UiInteractionSound.BUTTON_TAP
+    }
 }
 
 internal fun navigateForDesktopFloater(
@@ -1625,10 +1975,28 @@ internal fun clickDesktopFloaterPillInWorkspace(
         onPinWorldDestination()
         val panel = host.layoutState.value.panels[floaterId]
         when {
-            panel == null || !panel.open -> host.floatLayoutPanel(floaterId)
-            panel.minimised -> host.unminimiseLayoutPanel(floaterId)
+            panel == null || !panel.open -> {
+                host.floatLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
+            panel.minimised -> {
+                host.unminimiseLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
             topFocusedId == floaterId -> host.minimiseLayoutPanel(floaterId)
-            else -> host.focusLayoutPanel(floaterId)
+
+            else -> {
+                host.focusLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
         }
         return
     }
@@ -1644,6 +2012,9 @@ internal fun clickDesktopFloaterPillInWorkspace(
     val nextPanel = updated.panels[floaterId]
     if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
         host.focusLayoutPanel(floaterId)
+        if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+            host.inventoryPaneCoordinator.markFocused(floaterId)
+        }
         navigateForDesktopFloater(
             floaterId = floaterId,
             host = host,

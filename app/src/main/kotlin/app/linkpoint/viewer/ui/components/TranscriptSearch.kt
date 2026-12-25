@@ -306,11 +306,6 @@ class TranscriptSearchState(
 }
 
 @Composable
-fun rememberTranscriptSearchState(conversationKey: Any?): TranscriptSearchState = remember(conversationKey) {
-    TranscriptSearchState()
-}
-
-@Composable
 fun rememberPersistedTranscriptSearchState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
