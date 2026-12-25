@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,11 +127,11 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
-import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -2007,101 +2005,98 @@ fun WorldChatBar(
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
-        val chatBarModifier = when (look.worldChatChrome.barChromeStyle) {
-            WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(
-                    cornerRadius = 999.dp,
-                    alpha = 0.80f,
-                    refractionStrength = 0.9f,
-                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
-                )
-            } else {
-                Modifier.fillMaxWidth()
+        val chatBarModifier = if (worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
+            Modifier.fillMaxWidth()
+        } else {
+            when (look.worldChatChrome.barChromeStyle) {
+                WorldChatBarChromeStyle.FROSTED_GLASS -> if (glassEnabled) {
+                    Modifier.fillMaxWidth().themedLiquidGlass(
+                        cornerRadius = 999.dp,
+                        alpha = 0.80f,
+                        refractionStrength = 0.9f,
+                        borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                    )
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
+                // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
+                WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier.fillMaxWidth()
+
+                WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    Modifier.fillMaxWidth().themedLiquidGlass(
+                        cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
+                        alpha = 0.72f,
+                        refractionStrength = 0.85f,
+                        borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                    )
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
+                WorldChatBarChromeStyle.TOP_PIVOT_ACCENT ->
+                    Modifier
+                        .fillMaxWidth()
+                        .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
+
+                // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+                WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
+
+                WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
+                    Modifier
+                        .fillMaxWidth()
+                        .roundedTactileBevel(
+                            cornerRadius = pack.cornerSmall,
+                            raised = true,
+                            drawRim = false,
+                        )
+
+                WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
+                    Modifier
+                        .fillMaxWidth()
+                        .pipBoyCornerBrackets(
+                            color = resolvePipBoyTacticalAccentColor(
+                                accentColor = cs.primary,
+                                surfaceBackground = chatBarSurfaceConfig.containerColor,
+                            ),
+                        )
+
+                WorldChatBarChromeStyle.STARGATE_FRAME -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = if (inputFocused) cs.primary else cs.secondary,
+                        surfaceBackground = chatBarSurfaceConfig.containerColor,
+                    )
+                    Modifier
+                        .fillMaxWidth()
+                        .stargateTacticalFrame(
+                            borderColor = tactical.border,
+                            chevronColor = tactical.chevronActive,
+                            chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+                        )
+                }
+
+                WorldChatBarChromeStyle.CYBERPUNK_TICKS ->
+                    Modifier
+                        .fillMaxWidth()
+                        .cyberpunkCornerTicks(
+                            color = resolveWorldChatBarCyberpunkTickColor(
+                                colorScheme = cs,
+                                surfaceBackground = chatBarSurfaceConfig.containerColor,
+                                inputFocused = inputFocused,
+                            ),
+                        )
+
+                WorldChatBarChromeStyle.ART_DECO_STEPPED ->
+                    Modifier
+                        .fillMaxWidth()
+                        .artDecoSteppedFrame(
+                            fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                            isFocused = inputFocused,
+                        )
+
+                WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
             }
-
-            WorldChatBarChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
-                Modifier.fillMaxWidth().frutigerAeroGloss(
-                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
-                    tint = cs.surfaceContainerHigh,
-                    drawRim = !inputFocused,
-                )
-            } else {
-                Modifier.fillMaxWidth()
-            }
-
-            WorldChatBarChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(
-                    cornerRadius = pack.cornerMedium.coerceAtLeast(10.dp),
-                    alpha = 0.72f,
-                    refractionStrength = 0.85f,
-                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
-                )
-            } else {
-                Modifier.fillMaxWidth()
-            }
-
-            WorldChatBarChromeStyle.TOP_PIVOT_ACCENT ->
-                Modifier
-                    .fillMaxWidth()
-                    .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
-
-            // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
-            WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
-
-            WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
-                Modifier
-                    .fillMaxWidth()
-                    .roundedTactileBevel(
-                        cornerRadius = pack.cornerSmall,
-                        raised = true,
-                        drawRim = false,
-                    )
-
-            WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
-                Modifier
-                    .fillMaxWidth()
-                    .pipBoyCornerBrackets(
-                        color = resolvePipBoyTacticalAccentColor(
-                            accentColor = cs.primary,
-                            surfaceBackground = chatBarSurfaceConfig.containerColor,
-                        ),
-                    )
-
-            WorldChatBarChromeStyle.STARGATE_FRAME -> {
-                val tactical = stargateTacticalColors(
-                    colorScheme = cs,
-                    accentColor = if (inputFocused) cs.primary else cs.secondary,
-                    surfaceBackground = chatBarSurfaceConfig.containerColor,
-                )
-                Modifier
-                    .fillMaxWidth()
-                    .stargateTacticalFrame(
-                        borderColor = tactical.border,
-                        chevronColor = tactical.chevronActive,
-                        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
-                    )
-            }
-
-            WorldChatBarChromeStyle.CYBERPUNK_TICKS ->
-                Modifier
-                    .fillMaxWidth()
-                    .cyberpunkCornerTicks(
-                        color = resolveWorldChatBarCyberpunkTickColor(
-                            colorScheme = cs,
-                            surfaceBackground = chatBarSurfaceConfig.containerColor,
-                            inputFocused = inputFocused,
-                        ),
-                    )
-
-            WorldChatBarChromeStyle.ART_DECO_STEPPED ->
-                Modifier
-                    .fillMaxWidth()
-                    .artDecoSteppedFrame(
-                        fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
-                        isFocused = inputFocused,
-                    )
-
-            WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
         }
 
         val surfaceModifier = chatBarModifier
@@ -2627,15 +2622,18 @@ private fun WorldChatTrailingActions(
                 )
             }
             if (onDictateLongClick != null) {
-                @OptIn(ExperimentalFoundationApi::class)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .clip(look.buttonShape)
-                        .combinedClickable(
+                        .audioCombinedClickable(
                             role = Role.Button,
+                            onClickLabel = dictateActionLabel,
+                            onLongClickLabel = stringResource(R.string.world_command_palette_voice_cd),
+                            sound = null,
+                            longClickSound = null,
                             onClick = onDictateClick,
                             onLongClick = onDictateLongClick,
                         )
@@ -2776,112 +2774,128 @@ private fun NearbyChatOverlayStrip(
                 borderAlpha = borderAlpha,
                 surfaceBackground = pillContainerColor,
             )
+            val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
-            val pillChromeModifier = when (look.worldChatChrome.toastChromeStyle) {
-                NearbyChatToastChromeStyle.BEVEL_3D ->
-                    Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+            val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
+                Modifier
+            } else {
+                when (look.worldChatChrome.toastChromeStyle) {
+                    NearbyChatToastChromeStyle.BEVEL_3D ->
+                        Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
 
-                NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
-                    Modifier.roundedTactileBevel(
-                        cornerRadius = pack.cornerMedium,
-                        raised = true,
-                        drawRim = false,
-                    )
+                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
+                        Modifier.roundedTactileBevel(
+                            cornerRadius = pack.cornerMedium,
+                            raised = true,
+                            drawRim = false,
+                        )
 
-                NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> if (glassEnabled) {
-                    Modifier.frutigerAeroGloss(
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                        tint = pillContainerColor,
-                        drawRim = false,
-                    )
-                } else {
-                    Modifier
-                }
+                    // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
+                    NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier
 
-                NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
-                    Modifier.themedLiquidGlass(
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                        alpha = pillContainerAlpha,
-                        refractionStrength = 0.85f,
-                        drawRim = false,
-                    )
-                } else {
-                    Modifier
-                }
+                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                        Modifier.themedLiquidGlass(
+                            cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                            alpha = pillContainerAlpha,
+                            refractionStrength = 0.85f,
+                            drawRim = false,
+                        )
+                    } else {
+                        Modifier
+                    }
 
-                NearbyChatToastChromeStyle.MAC_AQUA_GEL ->
-                    Modifier.macAquaGel(
-                        tint = pillContainerColor,
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
-                    )
+                    NearbyChatToastChromeStyle.MAC_AQUA_GEL -> {
+                        val aquaGel = resolveNearbyChatToastAquaGelStyle(
+                            containerColor = pillContainerColor,
+                            colorScheme = cs,
+                            extra = lp,
+                            cornerRadius = pack.cornerMedium,
+                        )
+                        Modifier.macAquaGel(
+                            base = aquaGel.base,
+                            highlight = aquaGel.highlight,
+                            cornerRadius = aquaGel.cornerRadius,
+                        )
+                    }
 
-                NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
-                    Modifier.pipBoyCornerBrackets(
-                        color = resolvePipBoyTacticalAccentColor(
+                    NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
+                        Modifier.pipBoyCornerBrackets(
+                            color = resolvePipBoyTacticalAccentColor(
+                                accentColor = cs.primary,
+                                surfaceBackground = pillContainerColor,
+                            ),
+                            armLength = 6.dp,
+                            strokeWidth = 1.5.dp,
+                        )
+
+                    NearbyChatToastChromeStyle.STARGATE_FRAME -> {
+                        val tactical = stargateTacticalColors(
+                            colorScheme = cs,
                             accentColor = cs.primary,
                             surfaceBackground = pillContainerColor,
-                        ),
-                        armLength = 6.dp,
-                        strokeWidth = 1.5.dp,
-                    )
+                        )
+                        Modifier.stargateTacticalFrame(
+                            borderColor = tactical.border,
+                            chevronColor = tactical.chevronActive,
+                            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                            strokeWidth = 1.25.dp,
+                            showChevronNotches = false,
+                        )
+                    }
 
-                NearbyChatToastChromeStyle.STARGATE_FRAME -> {
-                    val tactical = stargateTacticalColors(
-                        colorScheme = cs,
-                        accentColor = cs.primary,
-                        surfaceBackground = pillContainerColor,
-                    )
-                    Modifier.stargateTacticalFrame(
-                        borderColor = tactical.border,
-                        chevronColor = tactical.chevronActive,
-                        chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
-                        strokeWidth = 1.25.dp,
-                        showChevronNotches = false,
-                    )
+                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
+                        Modifier.cyberpunkCornerTicks(
+                            color = resolveWorldChatBarCyberpunkTickColor(
+                                colorScheme = cs,
+                                surfaceBackground = look.panelSurface,
+                                inputFocused = false,
+                            ),
+                            cutSize = 5.dp,
+                            armLength = 6.dp,
+                            strokeWidth = 1.5.dp,
+                        )
+
+                    NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
+                        Modifier.artDecoSteppedFrame(
+                            fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                            outerStrokeWidth = 1.dp,
+                            bracketStrokeWidth = 1.25.dp,
+                            stepOuterLength = 7.dp,
+                            stepInnerLength = 3.5.dp,
+                            stepInset = 2.dp,
+                            isFocused = false,
+                        )
+
+                    NearbyChatToastChromeStyle.STANDARD -> Modifier
                 }
-
-                NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
-                    Modifier.cyberpunkCornerTicks(
-                        color = resolveWorldChatBarCyberpunkTickColor(
-                            colorScheme = cs,
-                            surfaceBackground = look.panelSurface,
-                            inputFocused = false,
-                        ),
-                        cutSize = 5.dp,
-                        armLength = 6.dp,
-                        strokeWidth = 1.5.dp,
-                    )
-
-                NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
-                    Modifier.artDecoSteppedFrame(
-                        fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                        outerStrokeWidth = 1.dp,
-                        bracketStrokeWidth = 1.25.dp,
-                        stepOuterLength = 7.dp,
-                        stepInnerLength = 3.5.dp,
-                        stepInset = 2.dp,
-                        isFocused = false,
-                    )
-
-                NearbyChatToastChromeStyle.STANDARD -> Modifier
             }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = pillContainerColor,
+                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
-                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+                applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
+                    navChrome = pack.navChrome,
+                    toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
-                    .then(pillChromeModifier)
-                    .clip(shape)
+                    .then(
+                        if (isMacAquaGel) {
+                            Modifier
+                                .clip(shape)
+                                .then(pillChromeModifier)
+                        } else {
+                            pillChromeModifier.clip(shape)
+                        },
+                    )
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,

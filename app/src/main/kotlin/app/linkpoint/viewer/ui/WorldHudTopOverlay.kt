@@ -136,7 +136,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val singleRowTopEssentials = maxWidth < 360.dp ||
             maxHeight < 520.dp ||
-            density.fontScale > 1.3f ||
+            currentEffectiveFontScale() > 1.3f ||
             (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
@@ -526,6 +526,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -539,7 +540,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
         captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
         worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
-        tryOnSandboxActive = !zenMode && tryOnSession != null,
+        tryOnSandboxActive = !zenMode && (tryOnSession != null || tryOnHandoff != null),
         hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
         cameraDecoupled = !zenMode && isCameraDecoupled,
     )

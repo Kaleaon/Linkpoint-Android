@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
@@ -229,6 +230,35 @@ class SharedRenderResourcePoolTest {
                     ),
                 )
                 assertNull(pool.streamState(bomId))
+                // Direct streamer reads/requeue fail closed too, not just
+                // the pool wrapper: no track, no ready-for-GPU entry.
+                assertNull(pool.textureStreamer.streamState(bomId))
+                assertFalse(pool.textureStreamer.isVisibleTrack(bomId))
+                assertNull(pool.textureStreamer.peekReadyEntry(bomId))
+                pool.textureStreamer.requeueReadyForGpu(
+                    PriorityTextureLoadQueue.Request(
+                        id = bomId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 1f,
+                        targetMaxDimension = 128,
+                        highPriority = false,
+                        generation = 1L,
+                    ),
+                )
+                assertNull(pool.textureStreamer.pollNextReadyForGpu())
+                assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
+                assertEquals(0, pool.stats().readyForGpuCount)
+                // The load queue itself refuses sentinel ids too, not
+                // just its guarded callers; a real id still queues.
+                val loadQueue = PriorityTextureLoadQueue()
+                loadQueue.enqueue(bomId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                loadQueue.enqueue(FaceAppearance.NULL_ID, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(0, loadQueue.pendingCount)
+                assertNull(loadQueue.pollNext())
+                val realId = java.util.UUID.fromString("11111111-2222-3333-4444-555555555555")
+                loadQueue.enqueue(realId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(1, loadQueue.pendingCount)
+                assertEquals(realId, loadQueue.pollNext()?.id)
                 // Fetcher peeks fail closed for sentinel ids too.
                 assertNull(fetcher.peek(bomId))
                 assertNull(fetcher.peekMip(bomId))
@@ -238,6 +268,31 @@ class SharedRenderResourcePoolTest {
             }
             assertEquals(0, pool.textureCount)
             assertEquals(0, pool.stats().streamingQueued)
+            // BoM-asset geometry keys likewise never pool or serve.
+            val faces = listOf(sampleTriangleFace())
+            val geometryKeys =
+                listOf(
+                    SharedGeometryKey.Mesh(AvatarTextureSlots.BOM_HEAD, "high_lod", mirrorMask = 0),
+                    SharedGeometryKey.Sculpt(AvatarTextureSlots.BOM_UPPER, type = 1, mirrorMask = 0),
+                    SharedGeometryKey.RiggedMesh(AvatarTextureSlots.BOM_LOWER, "high_lod", maxBoneIndex = 31),
+                )
+            for (key in geometryKeys) {
+                val entry = pool.putGeometry(key, faces)
+                assertSame(faces, entry.faces)
+                assertNull(pool.getGeometry(key))
+            }
+            var builds = 0
+            val built =
+                pool.getOrPutFaces(geometryKeys[0]) {
+                    builds++
+                    faces
+                }
+            assertSame(faces, built)
+            assertEquals(1, builds)
+            assertEquals(0, pool.geometryCount)
+            assertEquals(0L, pool.geometryPoolBytes)
+            assertEquals(0L, pool.geometryHits)
+            assertEquals(0L, pool.geometryMisses)
         } finally {
             pool.shutdown()
             scope.cancel()

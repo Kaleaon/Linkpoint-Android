@@ -63,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
@@ -758,11 +759,12 @@ internal fun SettingsScreen(
         host.openSettingsTargetKey.value = null
     }
 
+    val rootBackground = if (activeLayout.navChrome == NavChrome.PSP_XMB) Color.Transparent else cs.background
     ResponsiveScreenContainer(
         modifier =
         Modifier
             .fillMaxSize()
-            .background(cs.background)
+            .background(rootBackground)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets

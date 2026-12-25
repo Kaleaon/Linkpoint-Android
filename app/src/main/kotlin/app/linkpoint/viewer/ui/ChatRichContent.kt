@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -117,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -465,7 +464,7 @@ private fun LandmarkMapFallbackPanel(
             }
             .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("landmark_card_fallback_panel"),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -562,7 +561,7 @@ internal fun LandmarkCard(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = destination.region,
@@ -583,7 +582,7 @@ internal fun LandmarkCard(
                                     modifier = Modifier
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .background(cs.surfaceContainerLow)
-                                        .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall)
+                                        .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )
@@ -649,7 +648,7 @@ internal fun LandmarkCard(
                             } else {
                                 null
                             },
-                            border = if (isSaved) BorderStroke(1.dp, cs.primary) else null,
+                            border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1777,6 +1776,19 @@ internal fun ConferenceParticipantPickerSheet(
     var searchQuery by remember { mutableStateOf("") }
     var selectedMap by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     val trimmedQuery = searchQuery.trim()
+    val eligibleSelection = remember(selectedMap, excludedIds) {
+        if (excludedIds.isEmpty()) {
+            selectedMap
+        } else {
+            selectedMap.filterKeys { it !in excludedIds }
+        }
+    }
+
+    LaunchedEffect(excludedIds) {
+        if (excludedIds.isNotEmpty() && selectedMap.keys.any { it in excludedIds }) {
+            selectedMap = selectedMap - excludedIds
+        }
+    }
 
     LaunchedEffect(friends, nearby) {
         val unknownIds = buildList {
@@ -1820,10 +1832,10 @@ internal fun ConferenceParticipantPickerSheet(
 
     fun toggleResident(id: UUID, name: String) {
         if (isSubmitting) return
-        selectedMap = if (id in selectedMap) {
-            selectedMap - id
-        } else {
-            selectedMap + (id to name)
+        if (id in selectedMap) {
+            selectedMap = selectedMap - id
+        } else if (id !in excludedIds) {
+            selectedMap = selectedMap + (id to name)
         }
     }
 
@@ -1841,15 +1853,15 @@ internal fun ConferenceParticipantPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
             ThemedButton(
-                onClick = { onConfirm(selectedMap.keys.toList()) },
-                enabled = selectedMap.isNotEmpty() && !isSubmitting,
+                onClick = { onConfirm(eligibleSelection.keys.toList()) },
+                enabled = eligibleSelection.isNotEmpty() && !isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("conference_picker_confirm_button"),
             ) {
                 Text(
-                    text = confirmLabel(selectedMap.size),
+                    text = confirmLabel(eligibleSelection.size),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1908,8 +1920,8 @@ internal fun ConferenceParticipantPickerSheet(
                     .testTag("conference_picker_search_input"),
             )
 
-            if (selectedMap.isNotEmpty()) {
-                val selectedEntries = selectedMap.entries.toList()
+            if (eligibleSelection.isNotEmpty()) {
+                val selectedEntries = eligibleSelection.entries.toList()
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1972,7 +1984,7 @@ internal fun ConferenceParticipantPickerSheet(
                         .testTag("conference_picker_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
-                        val isSelected = suggestion.agentId in selectedMap
+                        val isSelected = suggestion.agentId in eligibleSelection
                         ThemedClickableSurface(
                             onClick = { toggleResident(suggestion.agentId, suggestion.name) },
                             color = Color.Transparent,

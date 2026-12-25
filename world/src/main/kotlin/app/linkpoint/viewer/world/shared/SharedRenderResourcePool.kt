@@ -27,6 +27,7 @@ fun effectiveVramBudgetMb(
     maxHeapBytes: Long,
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = DeviceMemoryProfile(
@@ -34,6 +35,7 @@ fun effectiveVramBudgetMb(
         isLowRamDevice = isLowRamDevice,
         maxJavaHeapBytes = maxHeapBytes,
     ),
+    deviceTier = deviceTier,
 )
 
 /**
@@ -41,9 +43,14 @@ fun effectiveVramBudgetMb(
  * and [DeviceMemoryProfile.isLowRamDevice] when available so `android:largeHeap="true"` cannot
  * inflate low-RAM devices past safe LMK ceilings.
  */
-fun effectiveVramBudgetMb(requestedMb: Int, memoryProfile: DeviceMemoryProfile?): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+fun effectiveVramBudgetMb(
+    requestedMb: Int,
+    memoryProfile: DeviceMemoryProfile?,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = memoryProfile,
+    deviceTier = deviceTier,
 )
 
 /**
@@ -265,21 +272,30 @@ class SharedRenderResourcePool(
     private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
-    // asset: texture paths fail closed for them exactly like the null UUID
-    // (geometry keys keep the null-only rule). Blank/invisible stay fetchable.
-    private fun isNonFetchableTextureId(id: UUID): Boolean =
-        isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
+    // asset: texture paths fail closed for them exactly like the null UUID.
+    // Blank/invisible stay fetchable.
+    private fun isNonFetchableTextureId(id: UUID): Boolean = isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
 
-    private fun isNullGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
-        is SharedGeometryKey.Mesh -> isNullUuid(key.assetId)
-        is SharedGeometryKey.Sculpt -> isNullUuid(key.assetId)
-        is SharedGeometryKey.RiggedMesh -> isNullUuid(key.assetId)
+    // Geometry asset ids follow the same rule (mesh/sculpt fetchers already
+    // refuse BoM ids): a sentinel-keyed Mesh/Sculpt/RiggedMesh entry must
+    // never pool or be served. Prim/Foliage keys carry no asset id.
+    private fun isNonFetchableGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
+        is SharedGeometryKey.Mesh -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.Sculpt -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
     }
 
     /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
     val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+        initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
+            if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        ),
+    )
+
+    /** Shared bounded LRU background cache for CPU-packed linear RG transmission/thickness textures. */
+    val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache = SplitTransmissionThicknessPackCache(
         initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
             if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
         ),
@@ -405,6 +421,11 @@ class SharedRenderResourcePool(
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
         splitSpecularPackCache.updateWorkerConcurrency(profile.deviceTier)
+        splitTransmissionThicknessPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
+        splitTransmissionThicknessPackCache.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
@@ -460,8 +481,7 @@ class SharedRenderResourcePool(
     }
 
     /** Peek without mutating hit/miss stats (useful for preload checks). */
-    fun peekTexture(id: UUID): SharedTextureEntry? =
-        if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
+    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
 
     /**
      * Store decoded [TextureData] in the cross-backend LRU pool.
@@ -718,12 +738,11 @@ class SharedRenderResourcePool(
     ): Boolean = !isNonFetchableTextureId(id) &&
         textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint)
 
-    fun streamState(id: UUID): TextureStreamState? =
-        if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
+    fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
 
     /** Look up a cached geometry entry and update LRU order. */
     fun getGeometry(key: SharedGeometryKey): SharedGeometryEntry? {
-        if (isNullGeometryKey(key)) return null
+        if (isNonFetchableGeometryKey(key)) return null
         return synchronized(geometryLock) {
             val entry = geometryLru[key]
             if (entry != null) {
@@ -750,7 +769,7 @@ class SharedRenderResourcePool(
         filamentPacked: List<PackedFilamentMeshFace>? = null,
     ): SharedGeometryEntry {
         val cpuBytes = estimateGeometryBytes(faces)
-        if (isNullGeometryKey(key)) {
+        if (isNonFetchableGeometryKey(key)) {
             return SharedGeometryEntry(
                 key = key,
                 faces = faces,
@@ -859,6 +878,7 @@ class SharedRenderResourcePool(
         textureStagingPool.clear()
         geometryScratchPool.clear()
         splitSpecularPackCache.trimMemory(aggressive)
+        splitTransmissionThicknessPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -889,6 +909,7 @@ class SharedRenderResourcePool(
             _texturePoolBytes = 0L
         }
         splitSpecularPackCache.clear()
+        splitTransmissionThicknessPackCache.clear()
         textureStreamer.clear()
         textureStagingPool.clear()
         geometryScratchPool.clear()
@@ -901,6 +922,7 @@ class SharedRenderResourcePool(
     /** Shut down background streaming worker threads cleanly. */
     fun shutdown() {
         splitSpecularPackCache.close()
+        splitTransmissionThicknessPackCache.close()
         textureStreamer.shutdown()
         clear()
     }

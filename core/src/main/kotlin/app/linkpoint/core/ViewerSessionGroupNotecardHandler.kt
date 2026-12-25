@@ -110,6 +110,103 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
+    /**
+     * Sequentially request archived notice summaries (`GroupNoticesListRequest`) for all joined
+     * groups where [GroupInfo.acceptNotices] is enabled, pacing consecutive UDP packets by at
+     * least [UDP_BULK_THROTTLE_MS]. Cancels any prior in-flight digest refresh before starting
+     * and stops cleanly on disconnect or cancellation.
+     *
+     * @return `true` when the refresh started (or completed immediately with zero eligible groups),
+     *   or `false` when the session is disconnected.
+     */
+    fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean {
+        with(session) {
+            cancelGroupNoticeDigestRefresh()
+            if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+                return false
+            }
+            val eligibleGroups = _groups.value.filter { it.acceptNotices }
+            if (eligibleGroups.isEmpty()) {
+                _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
+                    isRefreshing = false,
+                    completedGroups = 0,
+                    totalGroups = 0,
+                    lastRefreshedAtMs = clock(),
+                )
+                return true
+            }
+            val pacingMs = throttleMs.coerceAtLeast(UDP_BULK_THROTTLE_MS)
+            val previousTimestamp = _groupNoticeDigestRefresh.value.lastRefreshedAtMs
+            _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
+                isRefreshing = true,
+                completedGroups = 0,
+                totalGroups = eligibleGroups.size,
+                lastRefreshedAtMs = previousTimestamp,
+            )
+            lateinit var launchedJob: Job
+            launchedJob = scope.launch(start = CoroutineStart.LAZY) {
+                var completed = 0
+                var finishedAll = false
+                try {
+                    for ((index, group) in eligibleGroups.withIndex()) {
+                        currentCoroutineContext().ensureActive()
+                        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
+                            break
+                        }
+                        if (index > 0 && pacingMs > 0L) {
+                            delay(pacingMs)
+                        }
+                        currentCoroutineContext().ensureActive()
+                        val activeCircuit = circuit
+                        if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) {
+                            break
+                        }
+                        activeCircuit.send(Messages.groupNoticesListRequest(agentId, sessionId, group.id))
+                        completed = index + 1
+                        if (groupNoticeDigestJob.get() === launchedJob) {
+                            _groupNoticeDigestRefresh.update { cur ->
+                                cur.copy(
+                                    isRefreshing = true,
+                                    completedGroups = completed,
+                                    totalGroups = eligibleGroups.size,
+                                )
+                            }
+                        }
+                    }
+                    finishedAll = completed == eligibleGroups.size &&
+                        _state.value == ConnectionState.CONNECTED &&
+                        circuit != null
+                } catch (ce: CancellationException) {
+                    throw ce
+                } finally {
+                    if (groupNoticeDigestJob.compareAndSet(launchedJob, null)) {
+                        _groupNoticeDigestRefresh.update { cur ->
+                            cur.copy(
+                                isRefreshing = false,
+                                completedGroups = completed,
+                                totalGroups = eligibleGroups.size,
+                                lastRefreshedAtMs = if (finishedAll) clock() else cur.lastRefreshedAtMs,
+                            )
+                        }
+                    }
+                }
+            }
+            groupNoticeDigestJob.getAndSet(launchedJob)?.cancel()
+            val _ = launchedJob.start()
+            return true
+        }
+    }
+
+    /** Cancel any in-flight cross-group notice digest refresh immediately. */
+    fun cancelGroupNoticeDigestRefresh() {
+        with(session) {
+            groupNoticeDigestJob.getAndSet(null)?.cancel()
+            _groupNoticeDigestRefresh.update { cur ->
+                if (cur.isRefreshing) cur.copy(isRefreshing = false) else cur
+            }
+        }
+    }
+
     fun requestGroupNoticeBody(noticeId: UUID) {
         with(session) {
             requireConnected()

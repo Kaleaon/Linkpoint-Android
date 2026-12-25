@@ -529,7 +529,7 @@ fun AppearanceBottomSheet(
                         ) {
                             Row(
                                 modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                    vertical = 8.dp,
                                     horizontal = if (compactTabLayout) 2.dp else 4.dp,
                                 ),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1152,7 +1152,7 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
     colorScheme: androidx.compose.material3.ColorScheme,
-    activeLayout: LayoutPack,
+    @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
     PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
@@ -1160,6 +1160,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1181,9 +1182,6 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
         previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
-
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
@@ -2672,6 +2670,16 @@ internal fun computeTerminalWireframeGeometry(
     )
 }
 
+/** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
+private fun DrawScope.drawWireframeRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+) {
+    drawRoundRect(color = color, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 internal fun LayoutWireframePreview(
@@ -2695,8 +2703,8 @@ internal fun LayoutWireframePreview(
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
-                drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawWireframeRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
+                drawWireframeRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
             }
 
             NavChrome.ORBITAL_HUD -> {

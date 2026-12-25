@@ -672,7 +672,7 @@ internal fun GroupRoleAbilityChips(
                 modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
             ) {
                 Text(
-                    text = stringResource(R.string.group_role_abilities_overflow_chip, overflowCount),
+                    text = pluralStringResource(R.plurals.group_role_abilities_overflow_chip, overflowCount, overflowCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
@@ -1158,8 +1158,9 @@ internal fun RoleEditorDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = stringResource(
-                        R.string.group_role_abilities_count,
+                    text = pluralStringResource(
+                        R.plurals.group_role_abilities_count,
+                        totalEnabledCount,
                         totalEnabledCount,
                         EDITABLE_GROUP_ABILITIES.size,
                     ),
@@ -1185,8 +1186,9 @@ internal fun RoleEditorDialog(
                     onValueChange = { abilitySearchQuery = it },
                     placeholder = {
                         Text(
-                            text = stringResource(
-                                R.string.group_role_abilities_search_placeholder,
+                            text = pluralStringResource(
+                                R.plurals.group_role_abilities_search_placeholder,
+                                EDITABLE_GROUP_ABILITIES.size,
                                 EDITABLE_GROUP_ABILITIES.size,
                             ),
                             maxLines = 1,

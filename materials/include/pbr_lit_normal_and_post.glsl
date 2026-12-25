@@ -12,7 +12,7 @@
 #else
             float projDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
 #endif
-#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)
             vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
 #else
             vec3 projDielectricF0 = vec3(projDielectricBaseF0);
@@ -147,7 +147,11 @@
 #else
                 float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
 #endif
+#ifdef PBR_LIT_SUBSURFACE
+                vec3 probeDielectricF0 = vec3(probeDielectricBaseF0);
+#else
                 vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#endif
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
 #else

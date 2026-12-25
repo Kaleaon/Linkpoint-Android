@@ -983,7 +983,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
-                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+                            modifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }

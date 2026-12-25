@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Comprobando límites de caras de prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">No hay suficiente espacio libre para exportar COLLADA (se necesitan al menos %1$s libres, %2$s disponibles). Libera espacio en el dispositivo o borra la caché de la app e inténtalo de nuevo.</string>
     <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
     <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
     <string name="offline_build_collada_policy_split">Dividir mallas</string>
@@ -530,13 +531,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">En blanco</string>
-    <string name="offline_build_studio_clear_texture">Borrar</string>
     <string name="offline_build_studio_create_prim">Crear prim</string>
     <string name="offline_build_studio_delete">Eliminar</string>
     <string name="offline_build_studio_empty_scene">Aún no hay prims en la escena local. Toca Crear prim para empezar.</string>
-    <string name="offline_build_studio_position_section">Posición (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d seleccionado</item>
         <item quantity="many">%1$d prims · %2$d seleccionados</item>
@@ -544,7 +541,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleccionar todo</string>
     <string name="offline_build_studio_subtitle">Espacio local de prims · Sin cuenta ni red</string>
-    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_cd">Visor 3D del Estudio de construcción sin conexión</string>
     <string name="offline_build_studio_viewport_fallback_body">La vista previa 3D está en pausa o no está disponible en este dispositivo. Los controles numéricos de Objeto, Textura y Alineación siguen totalmente activos.</string>
@@ -600,6 +596,8 @@
     <string name="offline_grid_iar_limit_folders">El archivo supera el límite de carpetas (%1$s)</string>
     <string name="offline_grid_iar_limit_items">El archivo supera el límite de objetos (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidad del almacén local de recursos alcanzada (%1$s); se conservan los recursos existentes</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Límite de recursos locales alcanzado (%1$s); se conservan los recursos existentes</string>
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
     <string name="offline_grid_iar_open_failed">No se pudo abrir el archivo .iar seleccionado.</string>
     <string name="offline_grid_iar_select_folders">Selecciona carpetas para importar</string>
@@ -1353,6 +1351,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
     <string name="shell_crystal_loader_content_description">Cargando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d IPS</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Sin conexión</string>
+    <string name="shell_cyberpunk_telemetry_status_online">En línea</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconectando</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulador con retraso</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulador estable</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Advertencia del simulador</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Conectando</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frecuencia de fotogramas: %1$s, Estado: %2$s, Región: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">No disponible</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>

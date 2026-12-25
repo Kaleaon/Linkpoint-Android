@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -848,6 +850,22 @@ private fun liquidGlassSpecularCapBrush(
     ),
 )
 
+/** Shared glass-surface round rect (fill or rim stroke) for the fallback/shader paths below. */
+private fun DrawScope.drawGlassRoundRect(
+    color: Color,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    drawRoundRect(color = color, cornerRadius = cornerRadius, style = style)
+}
+
+private fun DrawScope.drawGlassRoundRect(
+    brush: Brush,
+    cornerRadius: CornerRadius,
+) {
+    drawRoundRect(brush = brush, cornerRadius = cornerRadius)
+}
+
 private fun DrawScope.drawOpaqueGlassFallback(
     fillColor: Color,
     topCorner: CornerRadius,
@@ -862,12 +880,12 @@ private fun DrawScope.drawOpaqueGlassFallback(
             drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
-        drawRoundRect(
+        drawGlassRoundRect(
             color = opaqueFill,
             cornerRadius = topCorner,
         )
         if (rimStroke != null) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
@@ -944,13 +962,13 @@ private fun DrawScope.drawLiquidGlassSurface(
                 drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
             }
         } else {
-            drawRoundRect(
+            drawGlassRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
             )
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-                drawRoundRect(
+                drawGlassRoundRect(
                     color = borderColor,
                     cornerRadius = topCorner,
                     style = rimStroke,
@@ -964,11 +982,11 @@ private fun DrawScope.drawLiquidGlassSurface(
             drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
-        drawRoundRect(
+        drawGlassRoundRect(
             brush = fallbackFillBrush,
             cornerRadius = topCorner,
         )
-        drawRoundRect(
+        drawGlassRoundRect(
             brush = specularCapBrush,
             cornerRadius = topCorner,
         )
@@ -1650,13 +1668,17 @@ private class ThemedFrutigerAeroGlossNode(
 
 /**
  * Renders classic Mac OS X Jaguar/Panther horizontal brushed pinstripe texture over [base].
+ *
+ * When [base] or [stripeColor] is omitted, resolves the active theme's `surfaceContainerHigh`
+ * and `onSurface` tokens dynamically from [LocalLinkpointColorScheme].
  */
 fun Modifier.macAquaPinstripe(
-    base: Color,
-    stripeColor: Color,
-): Modifier = drawBehind {
-    drawMacAquaPinstripe(base = base, stripeColor = stripeColor)
-}
+    base: Color? = null,
+    stripeColor: Color? = null,
+): Modifier = this then ThemedMacAquaPinstripeElement(
+    base = base,
+    stripeColor = stripeColor,
+)
 
 private fun DrawScope.drawMacAquaPinstripe(
     base: Color,
@@ -1676,31 +1698,41 @@ private fun DrawScope.drawMacAquaPinstripe(
     }
 }
 
-/**
- * Theme-aware convenience overload for [macAquaPinstripe] using the active surfaceContainerHigh
- * and onSurface tokens.
- */
-fun Modifier.macAquaPinstripe(): Modifier = this then ThemedMacAquaPinstripeElement
+private data class ThemedMacAquaPinstripeElement(
+    val base: Color? = null,
+    val stripeColor: Color? = null,
+) : ModifierNodeElement<ThemedMacAquaPinstripeNode>() {
 
-private data object ThemedMacAquaPinstripeElement : ModifierNodeElement<ThemedMacAquaPinstripeNode>() {
+    override fun create(): ThemedMacAquaPinstripeNode = ThemedMacAquaPinstripeNode(
+        base = base,
+        stripeColor = stripeColor,
+    )
 
-    override fun create(): ThemedMacAquaPinstripeNode = ThemedMacAquaPinstripeNode()
-
-    override fun update(node: ThemedMacAquaPinstripeNode) = Unit
+    override fun update(node: ThemedMacAquaPinstripeNode) {
+        node.base = base
+        node.stripeColor = stripeColor
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "macAquaPinstripe"
+        properties["base"] = base
+        properties["stripeColor"] = stripeColor
     }
 }
 
-private class ThemedMacAquaPinstripeNode :
-    Modifier.Node(),
+private class ThemedMacAquaPinstripeNode(
+    var base: Color?,
+    var stripeColor: Color?,
+) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
 
     override fun ContentDrawScope.draw() {
         val cs = currentValueOf(LocalLinkpointColorScheme)
-        drawMacAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface)
+        drawMacAquaPinstripe(
+            base = base ?: cs.surfaceContainerHigh,
+            stripeColor = stripeColor ?: cs.onSurface,
+        )
         drawContent()
     }
 }
