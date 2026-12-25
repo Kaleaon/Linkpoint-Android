@@ -4148,7 +4148,13 @@ class ViewerSession(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
-    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(attachmentItems, inv, recordOptimisticCofAdds)
+        attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(
+        attachmentItems = attachmentItems,
+        inv = inv,
+        recordOptimisticCofAdds = recordOptimisticCofAdds,
+        attachmentPointByItemId = attachmentPointByItemId,
+    )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = shapeAppearanceHandler.playSoundInWorld(soundId, gain)
@@ -4534,6 +4540,7 @@ class ViewerSession(
         override: Boolean = false,
     ) = buildStudioHandler.updateObjectPermissions(localId, field, set, mask, override)
     fun updateObjectClickAction(localId: Long, clickAction: Int) = buildStudioHandler.updateObjectClickAction(localId, clickAction)
+    fun updateObjectMaterial(localId: Long, material: Int) = buildStudioHandler.updateObjectMaterial(localId, material)
     fun setObjectGroup(localId: Long, groupId: UUID) = buildStudioHandler.setObjectGroup(localId, groupId)
     fun deedObjectToGroup(localId: Long, groupId: UUID) = buildStudioHandler.deedObjectToGroup(localId, groupId)
     fun setObjectPermissionMask(

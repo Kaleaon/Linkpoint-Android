@@ -922,9 +922,14 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             "PIP_BOY must keep inner surface treatment",
             shouldApplySegmentedSubViewBarSurfaceTreatment(resolveLook("pip_boy", dark = true)),
         )
+        val orbitalLook = resolveLook("orbital", dark = true)
         assertTrue(
-            "ORBITAL (FROSTED) must keep inner surface treatment",
-            shouldApplySegmentedSubViewBarSurfaceTreatment(resolveLook("orbital", dark = true)),
+            "ORBITAL (FROSTED) must keep inner surface treatment when not nested in a frosted host",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(orbitalLook),
+        )
+        assertFalse(
+            "ORBITAL (FROSTED) must disable inner surface treatment when nested in a frosted host",
+            shouldApplySegmentedSubViewBarSurfaceTreatment(orbitalLook, nestedInFrostedHost = true),
         )
 
         // Non-FILL SegStyle values must keep inner surface treatment even on bevel looks
