@@ -12,10 +12,14 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -495,9 +499,10 @@ class DozeExitRecoveryTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun companionOnlyDozeExitEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun companionOnlyDozeExitEvictsHttpAndProbesCompanionsWithoutPrimaryVoiceOrParcelAudio() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val primaryState = ConnectionState.DISCONNECTED
         val companionState = ConnectionState.CONNECTED
         val events = CopyOnWriteArrayList<String>()
@@ -543,13 +548,15 @@ class DozeExitRecoveryTest {
 
         try {
             coordinator.onDozeExited()
-            withTimeout(2_000L) { probeCompleted.await() }
+            runCurrent()
+            assertTrue("Expected companion recovery to complete", probeCompleted.isCompleted)
             assertEquals(
                 listOf("wake_reconnect", "wake_lock_enter", "evict_http", "companion_probe", "wake_lock_exit"),
                 events,
             )
         } finally {
             sc.cancel()
+            runCurrent()
         }
     }
 }
