@@ -43,12 +43,10 @@ import java.util.UUID
  * across every nil-id group and identify nothing (the Android
  * analogue of iOS omitting the identifier for a blank group id).
  */
-internal fun groupIdTestTag(prefix: String, id: UUID): String? =
-    uuidIdTestTag(prefix, id)
+internal fun groupIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(prefix, id)
 
 /** Applies [groupIdTestTag] as a test tag, or no tag for a nil-UUID group. */
-internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier =
-    groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier = groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
 
 /**
  * Id-derived test tag for a person/participant row, or null for the nil UUID.
@@ -57,15 +55,12 @@ internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier =
  * tag, and `group_roster_row_00000000-0000-0000-0000-000000000000` would
  * collide across every nil-id person.
  */
-internal fun personIdTestTag(prefix: String, id: UUID): String? =
-    uuidIdTestTag(prefix, id)
+internal fun personIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(prefix, id)
 
 /** Applies [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
-internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier =
-    personIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier = personIdTestTag(prefix, id)?.let { testTag(it) } ?: this
 
-private fun uuidIdTestTag(prefix: String, id: UUID): String? =
-    if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
         null
     } else {
         "${prefix}_$id"

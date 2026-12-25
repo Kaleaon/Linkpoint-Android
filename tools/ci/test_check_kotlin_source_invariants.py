@@ -1832,6 +1832,16 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
+        routines = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
+        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
         link_manager = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
         ).read_text(encoding="utf-8")
