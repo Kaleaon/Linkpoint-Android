@@ -3561,7 +3561,8 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripAtNormalScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(10f, stripAtNormalScale.getUnclippedBoundsInRoot().height.value, 1f)
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
 
         // Narrower wide viewport hides readout first while keeping strip and telemetry controls
@@ -3580,7 +3581,8 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripAtHighScale = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        assertEquals(15f, stripAtHighScale.getUnclippedBoundsInRoot().height.value, 1f)
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
