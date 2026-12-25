@@ -95,6 +95,8 @@ internal data class XmbSwitchColors(
 
 private fun resolveWinampNativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
 
+internal fun resolveWin95NativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WIN95)
+
 internal data class XmbCheckboxColors(
     val boxFill: Color,
     val border: Color,
@@ -587,10 +589,15 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.WIN95_BEVEL -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("skin_switch_win95"),
@@ -1485,11 +1492,12 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.WIN95_INSET -> {
+            val retroBevel = resolveWin95NativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = 1.5.dp)
+                    .bevel3DFrame(raised = false, thickness = retroBevel.thickness)
                     .background(cs.surface)
                     .testTag("skin_checkbox_win95"),
                 contentAlignment = Alignment.Center,
@@ -1984,11 +1992,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WIN95_INSET -> {
-            val bevelThickness = if (resolved.retroControlBevel.enabled) {
-                resolved.retroControlBevel.thickness
-            } else {
-                2.dp
-            }
+            val bevelThickness = resolveWin95NativeBevel(resolved).thickness
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2547,11 +2551,12 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.WIN95_BEVEL -> {
+                            val retroBevel = resolveWin95NativeBevel(resolved)
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .bevel3DFrame(raised = true, thickness = retroBevel.thickness)
                                     .background(cs.surfaceContainer),
                             )
                         }
