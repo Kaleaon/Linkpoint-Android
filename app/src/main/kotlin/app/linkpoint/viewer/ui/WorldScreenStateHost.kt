@@ -60,6 +60,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SpatialPinRenderScope
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -2065,23 +2066,48 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
     val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val activePinRegion by host.session.region.collectAsStateWithLifecycle()
-    val activeRegionName = activePinRegion?.name?.trim().orEmpty()
-    val activePinAccountScope = host.activeSpatialPinAccountScope()
-    val activePinGridKey = host.activeSpatialPinGridKey()
-    LaunchedEffect(renderer, activePinAccountScope, activePinGridKey, activeRegionName, spatialPinRevision) {
-        val pins = if (activeRegionName.isEmpty()) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) {
-                host.spatialPinStore.loadPinsForRegion(
-                    accountScope = activePinAccountScope,
-                    regionName = activeRegionName,
-                )
-            }
+    val activePinGrid by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val activePinConnection by host.session.state.collectAsStateWithLifecycle()
+    val activePinAccountEpoch by host.spatialPinAccountEpoch.collectAsStateWithLifecycle()
+    val pinScope = remember(activePinRegion, activePinGrid, activePinConnection, activePinAccountEpoch) {
+        host.currentSpatialPinRenderScope()
+    }
+    var publishedPinScope by remember(renderer) { mutableStateOf<SpatialPinRenderScope?>(null) }
+    LaunchedEffect(renderer, pinScope, spatialPinRevision) {
+        if (publishedPinScope != pinScope || pinScope == null) {
+            // Clear the previous account/region immediately, before an off-main disk read.
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+        }
+        if (pinScope == null) return@LaunchedEffect
+        if (host.currentSpatialPinRenderScope() != pinScope) {
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+            return@LaunchedEffect
+        }
+        val pins = withContext(Dispatchers.IO) {
+            host.spatialPinStore.loadPinsForRegion(
+                accountScope = pinScope.accountScope,
+                regionName = pinScope.regionName,
+                gridScope = pinScope.gridScope,
+            )
+        }
+        // Login, grid or region may change before Compose observes its latest StateFlow value.
+        if (host.currentSpatialPinRenderScope() != pinScope) {
+            activeRegionSpatialPins = emptyList()
+            renderer.spatialPins = emptyList()
+            host.updateMiniMapRegionPins(emptyList())
+            publishedPinScope = null
+            return@LaunchedEffect
         }
         activeRegionSpatialPins = pins
         renderer.spatialPins = pins
         host.updateMiniMapRegionPins(pins)
+        publishedPinScope = pinScope
     }
     LaunchedEffect(renderer, privacyShield.isActive) {
         renderer.showSpatialPinLabels = !privacyShield.isActive

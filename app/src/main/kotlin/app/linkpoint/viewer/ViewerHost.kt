@@ -2631,6 +2631,10 @@ class ViewerHost(
 
     @Volatile private var activeSessionResidentName: String = prefs.rememberedName
 
+    /** Bumps even when two consecutive logins reach the same named region/grid. */
+    internal val spatialPinAccountEpoch = MutableStateFlow(0L)
+    @Volatile private var spatialPinLoginResidentId: UUID? = null
+
     /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
     val cachedFavoritesRevision = MutableStateFlow(0L)
 
@@ -8800,8 +8804,10 @@ class ViewerHost(
                 if (clearTransientForRelog) {
                     parcelAudio.resetMeteredAudioOverride()
                 }
+                spatialPinLoginResidentId = nextSelfId
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+                spatialPinAccountEpoch.update { it + 1L }
                 switchActiveGridCache(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
@@ -14916,6 +14922,18 @@ class ViewerHost(
             .ifEmpty { "Resident" }
         return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
     }
+
+    /** Only a currently connected account and matching grid namespace may publish world pins. */
+    internal fun currentSpatialPinRenderScope(): SpatialPinRenderScope? = resolveSpatialPinRenderScope(
+        connected = session.state.value == ConnectionState.CONNECTED,
+        expectedResidentId = spatialPinLoginResidentId,
+        residentId = session.selfId,
+        accountScope = resolveActiveAccountScopeOrNull(),
+        sessionGrid = prefs.canonicalGridCacheKey(activeSessionGridKey, prefs.loadCustomGrids()),
+        activeGrid = activeGridCacheKey.value,
+        region = session.region.value,
+        accountEpoch = spatialPinAccountEpoch.value,
+    )
 
     fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
         val mapped = pins.map { pin ->
