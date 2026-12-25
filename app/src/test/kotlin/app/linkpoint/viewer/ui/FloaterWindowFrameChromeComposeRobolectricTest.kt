@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -69,8 +70,11 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,7 +188,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .assertTextEquals("LCARS")
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
@@ -435,7 +439,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // Shaded + glass disabled: opaque titlebar fallback clips cleanly inside 14dp capsule
         composeRule.runOnIdle {
@@ -1047,7 +1051,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(RoundedCornerShape(skeuoWc.panelRadius * 0.8f), activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_skeuo_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_skeuo_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -1147,7 +1151,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(RectangleShape, activeShaded.shape)
         composeRule.onNodeWithTag("floater_body_win95_radar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_win95_radar")
-            .assertHeightIsEqualTo(maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight))
+            .assertHeightIsEqualTo(maxOf(activeShaded.actionButtonSize, activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -1267,7 +1271,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_aqua_traffic_lights_aqua_chat").assertIsDisplayed()
         composeRule.onNodeWithTag("floater_body_aqua_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_aqua_chat")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -1637,7 +1641,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertPressEditorialInvariants(activeShaded, resolvedLook, shaded = true)
         composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_press_notes")
-            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+            .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
 
         // State 4: Inactive + Shaded
         composeRule.runOnIdle { isFocused = false }
@@ -2174,6 +2178,233 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun shouldCollapseFloaterCaptionActions_countsExtraActionWidthOnCanonical346dpInventoryFloater() {
+        val palette = Palettes.ALL.first()
+        val polishedLayout = LayoutPacks.byKey("polished")
+        val polishedLook = LookResolver.resolve(
+            layout = polishedLayout,
+            colorScheme = buildLinkpointColorScheme(palette, polishedLayout),
+            extra = buildLinkpointExtraColors(palette, polishedLayout),
+        )
+        val polishedChrome = polishedLook.resolveFloaterChrome(isActive = true, isShaded = false)
+
+        // Without extra action, 346dp fits 4 caption buttons (192dp) + 64dp title + padding/gaps.
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 0.dp,
+            ),
+        )
+
+        // With New Window extra action chip (~112dp), 346dp must collapse caption actions to preserve >= 64dp title.
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+
+        // Wide enough inventory floater (460dp) keeps all caption actions inline even with extra action.
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 460.dp,
+                chrome = polishedChrome,
+                minTouchTarget = polishedLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = polishedLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+
+        // Mac Aqua traffic-light floaters stay uncollapsed without extraAction, and collapse at 346dp with extraAction.
+        val aquaLayout = LayoutPacks.MAC_AQUA
+        val aquaLook = LookResolver.resolve(
+            layout = aquaLayout,
+            colorScheme = buildLinkpointColorScheme(palette, aquaLayout),
+            extra = buildLinkpointExtraColors(palette, aquaLayout),
+        )
+        val aquaChrome = aquaLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertFalse(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 0.dp,
+            ),
+        )
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+    }
+
+    @Test
+    fun canonical346dpInventoryFloaterPreserves64dpTitleAndNewWindowChipInStandardAndMacAquaPacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.byKey("polished"))
+        var newWindowClicks = 0
+        var shaded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "inventory",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 346, 400),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = {},
+                        onClose = {},
+                        titleBarExtraAction = {
+                            ThemedHudChip(
+                                label = "New Window",
+                                icon = LinkpointIcons.Action.Add,
+                                onClick = { newWindowClicks++ },
+                                modifier = Modifier.testTag("floater_inventory_new_window"),
+                            )
+                        },
+                    ) {
+                        Text(text = "Inventory Body", modifier = Modifier.testTag("inventory_body_text"))
+                    }
+                }
+            }
+        }
+
+        for (layoutPack in listOf(LayoutPacks.byKey("polished"), LayoutPacks.MAC_AQUA)) {
+            composeRule.runOnIdle { activeLayout = layoutPack }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithTag("floater_title_inventory")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${layoutPack.key}: floater_title_inventory must be >= 64dp wide at 346dp (was ${titleBounds.width})",
+                titleBounds.width >= FLOATER_TITLE_MIN_RESERVATION_DP.dp,
+            )
+
+            val chipBounds = composeRule.onNodeWithTag("floater_inventory_new_window")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${layoutPack.key}: floater_inventory_new_window must have >= 48dp touch height (was ${chipBounds.height})",
+                chipBounds.height >= 47.5.dp,
+            )
+            val _ = composeRule.onNodeWithTag("floater_inventory_new_window").performClick()
+
+            for (tag in listOf("floater_overflow_inventory", "floater_close_inventory")) {
+                val btnBounds = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "${layoutPack.key}: $tag width must be >= 48dp (was ${btnBounds.width})",
+                    btnBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "${layoutPack.key}: $tag height must be >= 48dp (was ${btnBounds.height})",
+                    btnBounds.height >= 47.5.dp,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, newWindowClicks)
+    }
+
+    @Test
+    fun macAquaCaptionAndTrafficLightButtonsEnforce48dpTouchBoundsAcrossAllFontScales() {
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aqua_pinstripe"),
+                    layout = LayoutPacks.MAC_AQUA,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "aqua_targets",
+                            title = "Friends",
+                            rect = LpRect(40, 40, 340, 320),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Friends Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle { fontScale = scale }
+            composeRule.waitForIdle()
+            for (action in listOf("close", "minimise", "shade", "geometry")) {
+                val btnBounds = composeRule.onNodeWithTag("floater_${action}_aqua_targets")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Mac Aqua $action width must be >= 48dp at ${scale}x (was ${btnBounds.width})",
+                    btnBounds.width >= 47.5.dp,
+                )
+                assertTrue(
+                    "Mac Aqua $action height must be >= 48dp at ${scale}x (was ${btnBounds.height})",
+                    btnBounds.height >= 47.5.dp,
+                )
+            }
+            for (orbAction in listOf("close", "minimise", "shade")) {
+                val orbBounds = composeRule.onNodeWithTag("floater_${orbAction}_chrome_aqua_targets", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertEquals("Mac Aqua $orbAction orb width must remain 12dp at ${scale}x", 12f, orbBounds.width.value, 1f)
+                assertEquals("Mac Aqua $orbAction orb height must remain 12dp at ${scale}x", 12f, orbBounds.height.value, 1f)
+            }
         }
     }
 

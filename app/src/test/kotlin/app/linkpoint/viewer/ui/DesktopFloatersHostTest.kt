@@ -611,11 +611,11 @@ class DesktopFloatersHostTest {
         assertTrue(resolvedActive.actionButtonUseBevel)
         assertNotEquals(resolvedActive.titleBarBackground, resolvedInactive.titleBarBackground)
 
-        // Titlebar renders at 32dp (not hardcoded 48dp).
+        // Titlebar accommodates 48dp caption touch targets while resolvedActive.titleBarHeight stays 32dp.
         val friendsTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, friendsTitlebarBounds.height.value, 1f)
+        assertEquals(48f, friendsTitlebarBounds.height.value, 1f)
 
-        // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp horizontal hit target.
+        // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp x 48dp hit targets.
         for (action in listOf("geometry", "shade", "minimise", "close")) {
             val chromeBounds = composeRule
                 .onNodeWithTag("floater_${action}_chrome_friends", useUnmergedTree = true)
@@ -624,6 +624,7 @@ class DesktopFloatersHostTest {
             assertEquals(28f, chromeBounds.height.value, 1f)
             val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
             assertTrue("Caption button $action must preserve >= 48dp hit target width", hitBounds.width.value >= 47.5f)
+            assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
         // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
@@ -645,12 +646,12 @@ class DesktopFloatersHostTest {
         assertColorClose("Focused Win95 titlebar must transition to active background", resolvedActive.titleBarBackground, friendsFillAfter)
         assertColorClose("Unfocused Win95 titlebar must transition to inactive background", resolvedInactive.titleBarBackground, radarFillAfter)
 
-        // Shading collapses the floater height to the 32dp titleBarHeight.
+        // Shading collapses the floater height to the titlebar height (48dp for caption touch targets).
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, shadedBounds.height.value, 1f)
+        assertEquals(48f, shadedBounds.height.value, 1f)
     }
 
     @Test
@@ -815,12 +816,12 @@ class DesktopFloatersHostTest {
             composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot(),
         )
 
-        // Shading collapses friends to titleBarHeight while keeping chamfered caption buttons usable.
+        // Shading collapses friends to titlebar height (>= 48dp for caption touch targets) while keeping chamfered caption buttons usable.
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(resolvedShaded.titleBarHeight.value, shadedBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedShaded.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
         assertEquals(360f, shadedBounds.width.value, 1f)
 
         // Unshading restores body and resize handle cleanly.

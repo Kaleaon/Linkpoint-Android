@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -99,7 +100,6 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -134,11 +134,14 @@ import kotlin.math.roundToInt
 private const val KEYBOARD_STEP_DP = 16
 private const val KEYBOARD_FAST_STEP_DP = 48
 internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
+internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
 
 /**
- * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
- * inline caption buttons at [minTouchTarget], titlebar gaps/padding, and a minimum [minTitleWidth]
- * reservation for the title text. Mac Aqua traffic-light titlebars never collapse.
+ * Computes whether a floating window's titlebar is too narrow to fit its leading controls (elbow
+ * badge or Mac Aqua traffic lights), all visible inline caption buttons at [minTouchTarget],
+ * optional [extraActionWidth], titlebar gaps/padding, and a minimum [minTitleWidth] reservation
+ * for the title text. Mac Aqua traffic-light titlebars collapse only when an extra titlebar action
+ * is present and inline controls would crowd the title below [minTitleWidth].
  */
 internal fun shouldCollapseFloaterCaptionActions(
     floaterWidthDp: Dp,
@@ -150,20 +153,42 @@ internal fun shouldCollapseFloaterCaptionActions(
     canClose: Boolean,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     minTitleWidth: Dp = FLOATER_TITLE_MIN_RESERVATION_DP.dp,
+    extraActionWidth: Dp = 0.dp,
 ): Boolean {
-    if (useTrafficLightControls) return false
-    val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
-    val buttonsWidth = minTouchTarget * inlineButtonCount
+    val hasExtraAction = extraActionWidth > 0.dp
     val elbowBadgeWidth = if (chrome.elbowBadge.visible) {
         chrome.elbowBadge.elbowWidth + (elbowBadgeHorizontalPadding * 2)
     } else {
         0.dp
     }
-    val rowChildCount = (if (chrome.elbowBadge.visible) 1 else 0) + 2
-    val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
         chrome.titleBarPadding.calculateRightPadding(layoutDirection)
-    val requiredInlineWidth = horizontalPadding + elbowBadgeWidth + gapsWidth + minTitleWidth + buttonsWidth
+    if (useTrafficLightControls) {
+        if (!hasExtraAction) return false
+        val trafficLightCount = 1 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
+        val trafficLightsWidth = minTouchTarget * trafficLightCount
+        val trailingGeometryWidth = minTouchTarget
+        val rowChildCount = 1 + (if (chrome.elbowBadge.visible) 1 else 0) + 1 + 1 + 1
+        val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
+        val requiredInlineWidth = horizontalPadding +
+            trafficLightsWidth +
+            elbowBadgeWidth +
+            gapsWidth +
+            minTitleWidth +
+            extraActionWidth +
+            trailingGeometryWidth
+        return floaterWidthDp < requiredInlineWidth
+    }
+    val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
+    val buttonsWidth = minTouchTarget * inlineButtonCount
+    val rowChildCount = (if (chrome.elbowBadge.visible) 1 else 0) + 2 + (if (hasExtraAction) 1 else 0)
+    val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
+    val requiredInlineWidth = horizontalPadding +
+        elbowBadgeWidth +
+        gapsWidth +
+        minTitleWidth +
+        extraActionWidth +
+        buttonsWidth
     return floaterWidthDp < requiredInlineWidth
 }
 
@@ -350,6 +375,13 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val hasExtraAction = titleBarExtraAction != null
+    var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
+    val extraActionReservedWidth = if (hasExtraAction) {
+        measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp
+    } else {
+        0.dp
+    }
     val useCompactOverflow = shouldCollapseFloaterCaptionActions(
         floaterWidthDp = clampedRect.widthDp.dp,
         chrome = chrome,
@@ -359,6 +391,7 @@ internal fun FloaterWindowFrame(
         canMinimise = canMinimise,
         canClose = canClose,
         layoutDirection = layoutDirection,
+        extraActionWidth = extraActionReservedWidth,
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
@@ -800,13 +833,14 @@ internal fun FloaterWindowFrame(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                 ) {
-                    if (useTrafficLightControls) {
+                    if (useTrafficLightControls && (!useCompactOverflow || canClose)) {
                         FloaterAquaTrafficLightsRow(
                             panelId = panelId,
                             chrome = chrome,
                             isFocused = isFocused,
                             canClose = canClose,
-                            canMinimise = canMinimise,
+                            canMinimise = canMinimise && !useCompactOverflow,
+                            showShade = !useCompactOverflow,
                             closeCd = closeCd,
                             minimiseCd = minimiseCd,
                             shadeCd = shadeCd,
@@ -854,7 +888,20 @@ internal fun FloaterWindowFrame(
                             .linkpointHeading()
                             .testTag("floater_title_$panelId"),
                     )
-                    titleBarExtraAction?.invoke()
+                    if (titleBarExtraAction != null) {
+                        Box(
+                            modifier = Modifier.onSizeChanged { size ->
+                                if (size.width > 0) {
+                                    val measured = with(density) { size.width.toDp() }
+                                    if (measuredExtraActionWidthDp != measured) {
+                                        measuredExtraActionWidthDp = measured
+                                    }
+                                }
+                            },
+                        ) {
+                            titleBarExtraAction()
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -973,7 +1020,7 @@ internal fun FloaterWindowFrame(
                                     )
                                 }
                             }
-                            if (canClose) {
+                            if (canClose && !useTrafficLightControls) {
                                 FloaterCaptionButton(
                                     chrome = chrome,
                                     icon = LinkpointIcons.Action.Close,
@@ -1164,6 +1211,7 @@ private fun FloaterAquaTrafficLightsRow(
     isFocused: Boolean,
     canClose: Boolean,
     canMinimise: Boolean,
+    showShade: Boolean,
     closeCd: String,
     minimiseCd: String,
     shadeCd: String,
@@ -1201,19 +1249,21 @@ private fun FloaterAquaTrafficLightsRow(
                 modifier = Modifier.testTag("floater_minimise_$panelId"),
             )
         }
-        MacAquaTrafficLightButton(
-            chrome = chrome,
-            dotColor = if (isFocused) lp.ok else cs.outlineVariant,
-            contentDescription = shadeCd,
-            stateDescription = shadeStateDescription,
-            chromeTestTag = "floater_shade_chrome_$panelId",
-            sound = UiInteractionSound.SELECTION_TICK,
-            onClick = {
-                onFocus()
-                onToggleShade()
-            },
-            modifier = Modifier.testTag("floater_shade_$panelId"),
-        )
+        if (showShade) {
+            MacAquaTrafficLightButton(
+                chrome = chrome,
+                dotColor = if (isFocused) lp.ok else cs.outlineVariant,
+                contentDescription = shadeCd,
+                stateDescription = shadeStateDescription,
+                chromeTestTag = "floater_shade_chrome_$panelId",
+                sound = UiInteractionSound.SELECTION_TICK,
+                onClick = {
+                    onFocus()
+                    onToggleShade()
+                },
+                modifier = Modifier.testTag("floater_shade_$panelId"),
+            )
+        }
     }
 }
 
@@ -1283,7 +1333,6 @@ private fun MacAquaTrafficLightButton(
 ) {
     val look = LocalLinkpointLook.current
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     MacAquaTrafficLightOrbButton(
         dotColor = dotColor,
@@ -1292,12 +1341,8 @@ private fun MacAquaTrafficLightButton(
         onClick = onClick,
         modifier = modifier,
         minWidth = minTouchTarget,
-        minHeight = if (enforceFullTouchHeight) {
-            minTouchTarget
-        } else {
-            maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
-        },
-        enforceMinimumInteractiveSize = enforceFullTouchHeight,
+        minHeight = minTouchTarget,
+        enforceMinimumInteractiveSize = true,
         stateDescription = stateDescription,
         chromeTestTag = chromeTestTag,
         sound = sound,
@@ -1438,25 +1483,13 @@ private fun FloaterCaptionButton(
         14.dp
     }
 
-    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
-
     Box(
         modifier = modifier
             .defaultMinSize(
                 minWidth = minTouchTarget,
-                minHeight = if (enforceFullTouchHeight) {
-                    minTouchTarget
-                } else {
-                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
-                },
+                minHeight = minTouchTarget,
             )
-            .then(
-                if (enforceFullTouchHeight) {
-                    Modifier.minimumInteractiveComponentSize()
-                } else {
-                    Modifier
-                },
-            )
+            .minimumInteractiveComponentSize()
             .then(
                 if (stateDescription != null) {
                     Modifier.semantics { this.stateDescription = stateDescription }
