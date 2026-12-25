@@ -3393,6 +3393,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn(":app:testDebugUnitTest", app_unit_runs)
         self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", app_unit_runs)
         self.assertIn("-Plinkpoint.testShardCount=3", app_unit_runs)
+        self.assertIn("-Plinkpoint.excludeRoborazzi=true", app_unit_runs)
         self.assertNotIn(":app:verifyRoborazziDebug", app_unit_runs)
         self.assertNotIn(":app:lintDebug", app_unit_runs)
         self.assertNotIn(":app:lintRelease", app_unit_runs)

@@ -759,6 +759,7 @@ jobs:
             -Plinkpoint.testShardIndex=${{ matrix.shard_index }} \
             -Plinkpoint.testShardCount=3 \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.excludeRoborazzi=true \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
