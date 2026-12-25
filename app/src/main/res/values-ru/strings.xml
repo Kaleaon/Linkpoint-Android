@@ -738,10 +738,8 @@
     <string name="chat_im_compose_action_pending_cd">Отправка запроса в друзья %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Очистить поиск жителей</string>
     <string name="chat_im_compose_disconnected_add_friend">Подключитесь к сетке, чтобы отправить запрос в друзья.</string>
-    <string name="chat_im_compose_empty">Подходящие жители не найдены. Попробуйте другое имя или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_friends">Пока нет друзей. Перейдите на вкладку «Поиск» или «Рядом», чтобы написать жителю.</string>
     <string name="chat_im_compose_empty_friends_filtered">Подходящие друзья не найдены.</string>
-    <string name="chat_im_compose_empty_initial">Пока нет друзей или жителей рядом. Введите имя для поиска в каталоге или вставьте UUID жителя.</string>
     <string name="chat_im_compose_empty_nearby">Сейчас рядом никого нет.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Подходящие жители рядом не найдены.</string>
     <string name="chat_im_compose_empty_search_no_results">Подходящие жители в каталоге сетки не найдены.</string>
@@ -752,7 +750,6 @@
     <string name="chat_im_compose_meta_friend_online">Друг · В сети</string>
     <string name="chat_im_compose_meta_nearby_resident">Житель рядом</string>
     <string name="chat_im_compose_search_people_placeholder">Имя жителя (мин. 2 символа)</string>
-    <string name="chat_im_compose_search_placeholder">Поиск друзей, рядом, в каталоге или по UUID</string>
     <string name="chat_im_compose_searching">Поиск в каталоге сетки…</string>
     <string name="chat_im_compose_subtitle">Выберите друга, жителя рядом или найдите в каталоге сетки</string>
     <string name="chat_im_compose_tab_friends">ДРУЗЬЯ</string>
@@ -6302,7 +6299,7 @@
     <string name="roleplay_dice_roll_action">Бросить</string>
     <string name="roleplay_dice_tray_toggle_cd">Показать или скрыть панель броска костей</string>
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
-    <string name="roleplay_ooc_placeholder">OOC-сообщение...</string>
+    <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
@@ -11181,10 +11178,8 @@
     <string name="social_voice_captions_copied">Стенограмма скопирована</string>
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
-    <string name="social_voice_captions_cycle_position_cd">Переключить положение живых субтитров</string>
     <string name="social_voice_captions_display_bilingual">Двуязычный</string>
     <string name="social_voice_captions_display_translated_only">Только перевод</string>
-    <string name="social_voice_captions_drag_cd">Перетащить окно живых субтитров</string>
     <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
     <string name="social_voice_captions_error_language_unavailable">Языковой пакет распознавания речи на устройстве недоступен.</string>
     <string name="social_voice_captions_error_recognizer_busy">Распознавание речи на устройстве занято.</string>
@@ -14720,7 +14715,12 @@
     <string name="world_inspector_linkset_owner_value">Владелец: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Корень</string>
-    <string name="world_inspector_linkset_show_more">Показать ещё (осталось %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Показать ещё (осталось %1$d)</item>
+        <item quantity="few">Показать ещё (осталось %1$d)</item>
+        <item quantity="many">Показать ещё (осталось %1$d)</item>
+        <item quantity="other">Показать ещё (осталось %1$d)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Свернуть части связки</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Развернуть части связки</string>
     <string name="world_inspector_perm_copy_short">КОП</string>
@@ -15122,7 +15122,6 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
     <string name="world_map_mini_recenter">По центру</string>

@@ -690,10 +690,8 @@
     <string name="chat_im_compose_action_pending_cd">Freundschaftsanfrage an %1$s wird gesendet</string>
     <string name="chat_im_compose_clear_search_cd">Bewohnersuche leeren</string>
     <string name="chat_im_compose_disconnected_add_friend">Verbinde dich mit dem Grid, um eine Freundschaftsanfrage zu senden.</string>
-    <string name="chat_im_compose_empty">Keine passenden Bewohner gefunden. Versuche einen anderen Namen oder füge eine Bewohner-UUID ein.</string>
     <string name="chat_im_compose_empty_friends">Noch keine Freunde. Wechsle zu Suche oder In der Nähe, um einem Bewohner zu schreiben.</string>
     <string name="chat_im_compose_empty_friends_filtered">Keine passenden Freunde gefunden.</string>
-    <string name="chat_im_compose_empty_initial">Noch keine Freunde oder Bewohner in der Nähe. Gib einen Namen für die Verzeichnissuche ein oder füge eine Bewohner-UUID ein.</string>
     <string name="chat_im_compose_empty_nearby">Gerade ist niemand in der Nähe.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Keine passenden Bewohner in der Nähe gefunden.</string>
     <string name="chat_im_compose_empty_search_no_results">Keine passenden Bewohner im Grid-Verzeichnis gefunden.</string>
@@ -704,7 +702,6 @@
     <string name="chat_im_compose_meta_friend_online">Freund · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Bewohner in der Nähe</string>
     <string name="chat_im_compose_search_people_placeholder">Bewohnername (mind. 2 Zeichen)</string>
-    <string name="chat_im_compose_search_placeholder">Freunde, Umgebung, Verzeichnis oder UUID suchen</string>
     <string name="chat_im_compose_searching">Grid-Verzeichnis wird durchsucht…</string>
     <string name="chat_im_compose_subtitle">Wähle einen Freund, einen Bewohner in der Nähe oder durchsuche das Grid-Verzeichnis</string>
     <string name="chat_im_compose_tab_friends">FREUNDE</string>
@@ -5952,7 +5949,7 @@
     <string name="roleplay_dice_roll_action">Würfeln</string>
     <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
-    <string name="roleplay_ooc_placeholder">OOC-Nachricht...</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>
@@ -10561,10 +10558,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_copied">Transkript kopiert</string>
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
-    <string name="social_voice_captions_cycle_position_cd">Position der Live-Untertitel wechseln</string>
     <string name="social_voice_captions_display_bilingual">Zweisprachig</string>
     <string name="social_voice_captions_display_translated_only">Nur übersetzt</string>
-    <string name="social_voice_captions_drag_cd">Live-Untertitel-Overlay verschieben</string>
     <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>
     <string name="social_voice_captions_error_language_unavailable">Lokales Sprachpaket für Spracherkennung nicht verfügbar.</string>
     <string name="social_voice_captions_error_recognizer_busy">Lokale Spracherkennung ist ausgelastet.</string>
@@ -13834,7 +13829,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Stamm</string>
-    <string name="world_inspector_linkset_show_more">Mehr anzeigen (%1$d verbleibend)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (%1$d verbleibend)</item>
+        <item quantity="other">Mehr anzeigen (%1$d verbleibend)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>
@@ -14212,7 +14210,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>

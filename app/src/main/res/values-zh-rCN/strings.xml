@@ -666,10 +666,8 @@
     <string name="chat_im_compose_action_pending_cd">正在向 %1$s 发送好友请求</string>
     <string name="chat_im_compose_clear_search_cd">清除居民搜索</string>
     <string name="chat_im_compose_disconnected_add_friend">连接到网格后即可发送好友请求。</string>
-    <string name="chat_im_compose_empty">未找到匹配的居民。请尝试其他名称或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_friends">暂无好友。切换到“搜索”或“附近”即可向居民发送消息。</string>
     <string name="chat_im_compose_empty_friends_filtered">未找到匹配的好友。</string>
-    <string name="chat_im_compose_empty_initial">暂无好友或附近居民。请输入名称搜索目录或粘贴居民 UUID。</string>
     <string name="chat_im_compose_empty_nearby">当前附近无人。</string>
     <string name="chat_im_compose_empty_nearby_filtered">未找到匹配的附近居民。</string>
     <string name="chat_im_compose_empty_search_no_results">网格目录中未找到匹配的居民。</string>
@@ -680,7 +678,6 @@
     <string name="chat_im_compose_meta_friend_online">好友 · 在线</string>
     <string name="chat_im_compose_meta_nearby_resident">附近居民</string>
     <string name="chat_im_compose_search_people_placeholder">居民名称（至少 2 个字符）</string>
-    <string name="chat_im_compose_search_placeholder">搜索好友、附近、目录或 UUID</string>
     <string name="chat_im_compose_searching">正在搜索网格目录…</string>
     <string name="chat_im_compose_subtitle">选择好友、附近居民或搜索网格目录</string>
     <string name="chat_im_compose_tab_friends">好友</string>
@@ -5777,7 +5774,7 @@
     <string name="roleplay_dice_roll_action">投掷</string>
     <string name="roleplay_dice_tray_toggle_cd">切换自定义骰子面板</string>
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
-    <string name="roleplay_ooc_placeholder">OOC 消息...</string>
+    <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
@@ -10251,10 +10248,8 @@
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
-    <string name="social_voice_captions_cycle_position_cd">切换实时字幕位置</string>
     <string name="social_voice_captions_display_bilingual">双语</string>
     <string name="social_voice_captions_display_translated_only">仅译文</string>
-    <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
     <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
     <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>
@@ -13391,7 +13386,9 @@
     <string name="world_inspector_linkset_owner_value">所有者：%1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">根部</string>
-    <string name="world_inspector_linkset_show_more">显示更多（剩余 %1$d 项）</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">显示更多（剩余 %1$d 项）</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
     <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
     <string name="world_inspector_perm_copy_short">复制</string>
@@ -13757,7 +13754,6 @@
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
     <string name="world_map_mini_recenter">近期</string>

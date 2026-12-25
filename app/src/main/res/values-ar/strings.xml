@@ -786,10 +786,8 @@
     <string name="chat_im_compose_action_pending_cd">جارٍ إرسال طلب صداقة إلى %1$s</string>
     <string name="chat_im_compose_clear_search_cd">مسح بحث السكان</string>
     <string name="chat_im_compose_disconnected_add_friend">اتصل بالشبكة لإرسال طلب صداقة.</string>
-    <string name="chat_im_compose_empty">لم يتم العثور على سكان مطابقين. جرّب اسمًا آخر أو الصق UUID الخاص بالساكن.</string>
     <string name="chat_im_compose_empty_friends">لا يوجد أصدقاء بعد. انتقل إلى البحث أو القريبون لمراسلة ساكن.</string>
     <string name="chat_im_compose_empty_friends_filtered">لم يتم العثور على أصدقاء مطابقين.</string>
-    <string name="chat_im_compose_empty_initial">لا يوجد أصدقاء أو سكان قريبون بعد. اكتب اسمًا للبحث في الدليل أو الصق UUID الخاص بالساكن.</string>
     <string name="chat_im_compose_empty_nearby">لا يوجد أحد بالقرب منك الآن.</string>
     <string name="chat_im_compose_empty_nearby_filtered">لم يتم العثور على سكان قريبين مطابقين.</string>
     <string name="chat_im_compose_empty_search_no_results">لم يتم العثور على سكان مطابقين في دليل الشبكة.</string>
@@ -800,7 +798,6 @@
     <string name="chat_im_compose_meta_friend_online">صديق · متصل</string>
     <string name="chat_im_compose_meta_nearby_resident">ساكن قريب</string>
     <string name="chat_im_compose_search_people_placeholder">اسم الساكن (حرفان على الأقل)</string>
-    <string name="chat_im_compose_search_placeholder">ابحث في الأصدقاء أو القريبين أو الدليل أو UUID</string>
     <string name="chat_im_compose_searching">جارٍ البحث في دليل الشبكة…</string>
     <string name="chat_im_compose_subtitle">اختر صديقًا أو ساكنًا قريبًا أو ابحث في دليل الشبكة</string>
     <string name="chat_im_compose_tab_friends">الأصدقاء</string>
@@ -6652,7 +6649,7 @@
     <string name="roleplay_dice_roll_action">رمي</string>
     <string name="roleplay_dice_tray_toggle_cd">تبديل درج النرد المخصص</string>
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
-    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية...</string>
+    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
@@ -11801,10 +11798,8 @@
     <string name="social_voice_captions_copied">تم نسخ النص</string>
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
-    <string name="social_voice_captions_cycle_position_cd">نقل موضع الترجمة المباشرة</string>
     <string name="social_voice_captions_display_bilingual">ثنائي اللغة</string>
     <string name="social_voice_captions_display_translated_only">المترجمة فقط</string>
-    <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>
     <string name="social_voice_captions_error_language_unavailable">حزمة لغة التعرّف على الكلام على الجهاز غير متوفرة.</string>
     <string name="social_voice_captions_error_recognizer_busy">مُعرّف الكلام على الجهاز مشغول.</string>
@@ -15606,7 +15601,14 @@
     <string name="world_inspector_linkset_owner_value">المالك: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">الجذر</string>
-    <string name="world_inspector_linkset_show_more">عرض المزيد (يتبقى %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="zero">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="one">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="two">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="few">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="many">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="other">عرض المزيد (يتبقى %1$d)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">طي أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_linkset_toggle_expand_cd">توسيع أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_perm_copy_short">نسخ</string>
@@ -16032,7 +16034,6 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
     <string name="world_map_mini_recenter">أحدث</string>

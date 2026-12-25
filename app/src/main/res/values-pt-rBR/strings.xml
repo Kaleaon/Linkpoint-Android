@@ -714,10 +714,8 @@
     <string name="chat_im_compose_action_pending_cd">Enviando pedido de amizade para %1$s</string>
     <string name="chat_im_compose_clear_search_cd">Limpar busca de residentes</string>
     <string name="chat_im_compose_disconnected_add_friend">Conecte-se à grade para enviar um pedido de amizade.</string>
-    <string name="chat_im_compose_empty">Nenhum residente correspondente encontrado. Tente outro nome ou cole um UUID de residente.</string>
     <string name="chat_im_compose_empty_friends">Nenhum amigo ainda. Mude para Buscar ou Próximos para enviar mensagem a um residente.</string>
     <string name="chat_im_compose_empty_friends_filtered">Nenhum amigo correspondente encontrado.</string>
-    <string name="chat_im_compose_empty_initial">Ainda não há amigos nem residentes por perto. Digite um nome para buscar no diretório ou cole um UUID de residente.</string>
     <string name="chat_im_compose_empty_nearby">Ninguém por perto no momento.</string>
     <string name="chat_im_compose_empty_nearby_filtered">Nenhum residente próximo correspondente encontrado.</string>
     <string name="chat_im_compose_empty_search_no_results">Nenhum residente correspondente encontrado no diretório da grade.</string>
@@ -728,7 +726,6 @@
     <string name="chat_im_compose_meta_friend_online">Amigo · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Residente próximo</string>
     <string name="chat_im_compose_search_people_placeholder">Nome do residente (mín. 2 caracteres)</string>
-    <string name="chat_im_compose_search_placeholder">Buscar amigos, próximos, diretório ou UUID</string>
     <string name="chat_im_compose_searching">Pesquisando no diretório da grade…</string>
     <string name="chat_im_compose_subtitle">Escolha um amigo, um residente próximo ou pesquise no diretório da grade</string>
     <string name="chat_im_compose_tab_friends">AMIGOS</string>
@@ -6127,7 +6124,7 @@
     <string name="roleplay_dice_roll_action">Rolar</string>
     <string name="roleplay_dice_tray_toggle_cd">Alternar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensagem OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
@@ -10871,10 +10868,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_captions_copied">Transcrição copiada</string>
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
-    <string name="social_voice_captions_cycle_position_cd">Alternar posição das legendas ao vivo</string>
     <string name="social_voice_captions_display_bilingual">Bilíngue</string>
     <string name="social_voice_captions_display_translated_only">Somente tradução</string>
-    <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
     <string name="social_voice_captions_error_recognizer_busy">O reconhecedor de fala no dispositivo está ocupado.</string>
@@ -14277,7 +14272,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inspector_linkset_owner_value">Proprietário: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Raiz</string>
-    <string name="world_inspector_linkset_show_more">Mostrar mais (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostrar mais (%1$d restante)</item>
+        <item quantity="many">Mostrar mais (%1$d restantes)</item>
+        <item quantity="other">Mostrar mais (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Recolher peças do linkset</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expandir peças do linkset</string>
     <string name="world_inspector_perm_copy_short">COPIAR</string>
@@ -14667,7 +14666,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_reset">Redefinir</string>
     <string name="world_map_legend_title">Legenda e camadas do mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransporte para casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Mais recente.</string>
