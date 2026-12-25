@@ -1170,6 +1170,20 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             required_gradle_step_id="benchmark-tests",
         )
 
+    def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
+        jobs = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)["jobs"]
+        steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
+        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        self.assertIn("set -euo pipefail", capture)
+        self.assertIn("--strict-budgets", capture)
+        self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
+        self.assertNotIn("if python3 tools/opensim/live.py", capture)
+        self.assertNotIn("for attempt", capture)
+        self.assertIn("--require-max-spread", aggregate)
+        self.assertIn("--require-run-provenance", aggregate)
+        self.assertNotIn("--warn-on-spread", aggregate)
+
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         self.assertNotIn("app-test-and-lint", self._jobs)
 
