@@ -890,7 +890,7 @@ private fun ArInspectorBottomDock(
                 val trueScaleCd = stringResource(R.string.ar_inspector_scale_true_cd)
 
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.segShape,
                     containerColor = look.segInactiveContainer,
                     borderColor = cs.hudOverlayBorderColor(look),

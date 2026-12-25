@@ -1620,6 +1620,7 @@ fun <T> applyUploadedTexturesToDrawItems(
 class GlesPendingTextureIndex {
     private val textureToObjects = HashMap<UUID, HashSet<Long>>()
     private val objectToTextures = HashMap<Long, HashSet<UUID>>()
+    private val recordedUploadedTextures = HashSet<UUID>()
 
     val isNotEmpty: Boolean
         get() = textureToObjects.isNotEmpty()
@@ -1651,6 +1652,25 @@ class GlesPendingTextureIndex {
     fun clear() {
         textureToObjects.clear()
         objectToTextures.clear()
+        recordedUploadedTextures.clear()
+    }
+
+    /**
+     * Record a successful asset upload regardless of which renderer pass triggered it.
+     * Only remember textures currently awaited by retained draw items; unrelated uploads
+     * need no object patch and cannot grow this set.
+     */
+    fun recordUploadedTexture(textureId: UUID) {
+        if (textureId in textureToObjects) {
+            val _ = recordedUploadedTextures.add(textureId)
+        }
+    }
+
+    /** Consume pending upload notifications once, after their GPU uploads have completed. */
+    fun collectRecordedUploads(outLocalIds: MutableSet<Long>): Boolean {
+        val matched = collectAffectedObjects(recordedUploadedTextures, outLocalIds)
+        recordedUploadedTextures.clear()
+        return matched
     }
 
     /**
