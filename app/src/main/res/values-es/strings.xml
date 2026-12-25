@@ -1800,7 +1800,7 @@
     <string name="offline_grid_accounts_empty">Aún no se han creado cuentas de residentes locales.</string>
     <string name="offline_grid_active_resident_label">Residente activo: %1$s</string>
     <string name="offline_grid_asset_add_btn">AÑADIR</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Subir %1$s (%2$s) a Second Life cobrará L$%3$d mediante NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Subir %1$s (%2$s) a Second Life cobrará L$%3$d mediante el servicio de subida de inventario.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Subir %1$s (%2$s) a Second Life es gratis en esta red (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmar subida a Second Life</string>
     <string name="offline_grid_asset_quoting">Solicitando tarifa de subida a Second Life…</string>
@@ -1815,7 +1815,7 @@
     <string name="offline_grid_asset_type_sound">Sonido</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">SUBIR A SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La región actual no anuncia la capacidad de subida NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La región actual no anuncia la capacidad de subida de inventario.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara recursos locales y súbelos a una sesión activa de Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro de recursos locales y subida a SL</string>
     <string name="offline_grid_asset_upload_failed">Error al subir el recurso: %1$s</string>
