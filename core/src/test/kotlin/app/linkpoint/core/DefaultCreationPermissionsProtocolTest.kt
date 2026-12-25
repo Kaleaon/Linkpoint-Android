@@ -70,14 +70,13 @@ class DefaultCreationPermissionsProtocolTest {
 
         val port: Int get() = socket.localPort
 
-        suspend fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> =
-            packetSignal.awaitValue(
-                timeoutMs = timeoutMs,
-                what = "UDP packet $messageId x$minCount",
-            ) {
-                val matches = packets.filter { it.first == messageId }.map { it.second }
-                matches.takeIf { it.size >= minCount }
-            }
+        suspend fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> = packetSignal.awaitValue(
+            timeoutMs = timeoutMs,
+            what = "UDP packet $messageId x$minCount",
+        ) {
+            val matches = packets.filter { it.first == messageId }.map { it.second }
+            matches.takeIf { it.size >= minCount }
+        }
 
         override fun close() {
             running = false

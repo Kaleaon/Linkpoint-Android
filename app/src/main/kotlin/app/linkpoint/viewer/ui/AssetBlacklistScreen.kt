@@ -321,7 +321,7 @@ internal fun AssetBlacklistScreen(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = density.sectionSpacing + density.textButtonHorizontalPadding),
                     )
                 }
             } else {
