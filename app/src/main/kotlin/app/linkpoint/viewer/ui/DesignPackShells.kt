@@ -190,7 +190,7 @@ fun CrtScanlineOverlay(
 }
 
 private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
-private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 128.dp
+private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
 
 /**
  * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
@@ -333,7 +333,7 @@ internal fun PipBoyConsoleShell(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .railItemModifier(selected = active)
+                                .railItemModifier(selected = active, destination = dest)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
                                 .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp), shape = navShape)
@@ -948,6 +948,7 @@ private fun PipBoyRailTelemetryBlock(
             value = positionValue,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
+            stacked = true,
         )
         PipBoyLinkGaugeCell(
             status = status,
@@ -961,12 +962,14 @@ private fun PipBoyRailTelemetryBlock(
             value = balanceValue,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
+            stacked = true,
         )
         PipBoyTelemetryCell(
             label = stringResource(R.string.shell_pipboy_telemetry_crt),
             value = crtStateLabel,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
+            stacked = true,
         )
     }
 }
@@ -977,6 +980,7 @@ private fun PipBoyTelemetryCell(
     value: String,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
+    stacked: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
@@ -986,36 +990,65 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
-    Row(
-        modifier = modifier
-            .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
-            .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
-            .semantics(mergeDescendants = true) {
-                contentDescription = cellDescription
-            }
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = cs.primary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+    val cellModifier = modifier
+        .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
+        .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
+        .semantics(mergeDescendants = true) {
+            contentDescription = cellDescription
+        }
+        .padding(horizontal = 6.dp, vertical = if (stacked) 3.dp else 4.dp)
+    if (stacked) {
+        Column(
+            modifier = cellModifier,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            modifier = cellModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.primary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -1269,7 +1302,7 @@ internal fun StargateCommandShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -1510,7 +1543,7 @@ internal fun StargateCommandShell(
 }
 
 @Composable
-private fun StargateChevronLockBar(
+internal fun StargateChevronLockBar(
     active: Boolean,
     activeColor: Color,
     inactiveColor: Color,
@@ -1643,9 +1676,10 @@ internal fun StargateChevronStrip(
     destinationLabel: String,
     modifier: Modifier = Modifier,
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = cs.surfaceContainerLow)
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(
@@ -2016,7 +2050,7 @@ internal fun LiquidGlassShell(
                                 val itemModifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .railItemModifier(selected = active)
+                                    .railItemModifier(selected = active, destination = dest)
                                     .then(
                                         if (active) {
                                             Modifier
@@ -2436,6 +2470,7 @@ internal fun M3ExpressiveShell(
                     val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
+                        destination = dest,
                         onClick = { state.onSelectDestination(dest) },
                         icon = {
                             ShellBadgedTabIcon(
