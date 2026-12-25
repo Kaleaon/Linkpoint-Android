@@ -3453,7 +3453,7 @@
     <string name="hud_layout_padding_top_label">Margine superiore</string>
     <string name="hud_layout_panel_subtitle">Scala %1$d%% · Margine O %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Ridimensiona globalmente gli HUD indossati e regola i margini dei bordi della vista così gli overlay restano lontani da notch, bordi curvi e controlli inferiori.</string>
-    <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD (%1$s, %2$d/6 visibili) con scala %3$d%% e margine orizzontale %4$d%%, superiore %5$d%%, inferiore %6$d%%</string>
+    <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD (%1$s, %2$d/%7$d visibili) con scala %3$d%% e margine orizzontale %4$d%%, superiore %5$d%%, inferiore %6$d%%</string>
     <string name="hud_layout_reset_button">Ripristina tutte le scale, margini e posizioni</string>
     <string name="hud_layout_reset_undo">Tutte le scale, i margini e le posizioni verticali e orizzontali HUD ripristinati ai valori predefiniti</string>
     <string name="hud_layout_section_title">Overlay HUD e margini</string>

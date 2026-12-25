@@ -3305,7 +3305,7 @@
     <string name="hud_layout_padding_top_label">상단 여백</string>
     <string name="hud_layout_panel_subtitle">배율 %1$d%% · 여백 가로 %2$d%% · 상단 %3$d%% · 하단 %4$d%%</string>
     <string name="hud_layout_panel_summary">착용 중인 HUD 크기를 전체적으로 조절하고 화면 가장자리 여백을 설정해 노치, 곡면 베젤 및 하단 컨트롤과 겹치지 않게 합니다.</string>
-    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(%2$d/6 표시), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(%2$d/%7$d 표시), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
     <string name="hud_layout_reset_button">모든 배율, 여백 및 위치 초기화</string>
     <string name="hud_layout_reset_undo">모든 HUD 배율, 여백, 세로 및 가로 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
