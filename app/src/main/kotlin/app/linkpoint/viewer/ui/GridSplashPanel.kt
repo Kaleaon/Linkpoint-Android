@@ -16,7 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -567,7 +567,6 @@ internal fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -877,7 +876,6 @@ internal fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
         borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(

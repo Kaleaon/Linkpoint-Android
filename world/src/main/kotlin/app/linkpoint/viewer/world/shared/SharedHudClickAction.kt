@@ -15,9 +15,9 @@ internal fun resolveEffectiveHudClickAction(
     obj: SimObject,
     scene: SceneStore,
     fallbackRoot: SimObject? = null,
-): Int = resolveEffectiveHudClickAction(
+): Int = ClickAction.resolveEffective(
     obj = obj,
-    linksetRootProvider = scene::linksetRoot,
+    scene = scene,
     fallbackRoot = fallbackRoot,
 )
 

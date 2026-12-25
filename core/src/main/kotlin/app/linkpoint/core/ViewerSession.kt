@@ -1291,6 +1291,9 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
+    val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
+
     internal val _simulatorAnimationEpoch = MutableStateFlow(0L)
 
     /**
@@ -5189,6 +5192,12 @@ class ViewerSession(
     fun dismissDialog(dialog: ScriptDialog) = mapLandmarkHandler.dismissDialog(dialog)
     internal val touchGrabLock = Any()
     internal var activeTouchGrab: ActiveTouchGrab? = null
+
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
+
+    internal fun releaseActiveTouchGrab() = mapLandmarkHandler.releaseActiveTouchGrab()
 
     fun queryRlvaTouchReach(
         localId: Long,
