@@ -3184,7 +3184,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = LinkpointIcons.System.Fingerprint,
+                imageVector = LinkpointIcons.System.AuthKey,
                 contentDescription = null,
                 tint = if (biometricReadiness == LoginBiometricReadiness.READY) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -4359,6 +4359,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
@@ -4369,6 +4370,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            spatialPinRevision,
             inventorySnapshotRevision,
         ),
     ) {
@@ -4381,6 +4383,7 @@ private fun rememberHasOfflineCompanionData(
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
                 offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
+                spatialPinStore = host.spatialPinStore,
             )
         }
     }

@@ -54,7 +54,7 @@ class ImportBuildGuardrailModeTest {
             assertTrue(nested.mkdirs())
             assertTrue(isExplicitSlimExport(nested))
             val workflow = File(root, ".github/workflows/ci.yml")
-            assertTrue(workflow.parentFile!!.mkdirs())
+            assertTrue(requireNotNull(workflow.parentFile).mkdirs())
             workflow.writeText("")
             assertFalse(isExplicitSlimExport(nested))
             assertTrue(workflow.delete())

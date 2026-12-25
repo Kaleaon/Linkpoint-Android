@@ -552,6 +552,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 main_args = gradle_calls[0].split()
                 for expected in (
                     "spotlessCheck",
+                    ":build-logic:test",
                     ":core:test",
                     ":core:settingsTest",
                     ":core:compileBenchmarkTestKotlin",
@@ -754,6 +755,9 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "app/src/test/snapshots/example_snapshot.png",
             "app/build.gradle.kts",
             "gradle/libs.versions.toml",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/contracts/ExampleContract.kt",
+            "world/src/main/kotlin/app/linkpoint/world/ExampleWorld.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/data/ExampleData.kt",
         )
         for rel_path in trigger_paths:
             with self.subTest(staged_path=rel_path):
@@ -777,6 +781,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(len(gradle_calls), 2)
                 self.assertIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
+                self.assertNotIn("-Plinkpoint.roborazziOnly=true", gradle_calls[0].split())
                 self.assertNotIn(":app:verifyRoborazziDebug", gradle_calls[1].split())
 
     def test_roborazzi_skipped_for_non_ui_staged_changes(self) -> None:
@@ -811,7 +816,10 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
 
         result = self._run_pre_commit_without_matc(repo)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("./gradlew :app:recordRoborazziDebug", result.stderr)
+        self.assertIn(
+            "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true --dependency-verification=strict",
+            result.stderr,
+        )
 
 
 if __name__ == "__main__":

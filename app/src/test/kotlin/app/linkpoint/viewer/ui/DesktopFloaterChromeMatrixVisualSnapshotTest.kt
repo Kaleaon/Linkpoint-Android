@@ -65,6 +65,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "winamp",
         "cyberpunk",
         "stargate",
+        "swiss",
         "brutalist",
         "press",
         "skeuomorph",
@@ -156,8 +157,8 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 12 representative desktop floater chrome packs",
-            12,
+            "Expected 13 representative desktop floater chrome packs",
+            13,
             packs.size,
         )
 

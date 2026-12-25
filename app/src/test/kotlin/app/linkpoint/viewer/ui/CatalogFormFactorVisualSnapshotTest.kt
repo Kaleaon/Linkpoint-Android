@@ -110,6 +110,17 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "map",
         "groups",
         "world",
+        "asset_upload",
+        "avatar_render_settings",
+        "offline_build_studio",
+        "destinations",
+        "gestures",
+        "offline_companion_hub",
+        "asset_blacklist",
+        "sound",
+        "calendar",
+        "routines_and_rules",
+        "mcp_agent",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(
@@ -201,6 +212,7 @@ class CatalogFormFactorVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -294,8 +306,8 @@ class CatalogFormFactorVisualSnapshotTest {
     }
 
     private fun representativeEntries(): List<CatalogScreenEntry> = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.map { id ->
-        val entry = CatalogScreenRegistry.BY_ID[id]
-        assertNotNull("Representative screen '$id' missing from CatalogScreenRegistry.BY_ID", entry)
+        val entry = CatalogScreenRegistry.ALL_BY_ID[id]
+        assertNotNull("Representative screen '$id' missing from CatalogScreenRegistry.ALL_BY_ID", entry)
         entry!!
     }
 
