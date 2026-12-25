@@ -7404,20 +7404,36 @@ private fun OrbitalHudShell(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
                 topBar = {
-                    orbitalCanopy(
+                    val canopyBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
                         Modifier
-                            .then(
-                                if (compactPolicy.useStartRail) {
-                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                                } else {
-                                    Modifier.safeTopBarPadding()
-                                },
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = canopyBookModifier) {
+                            orbitalCanopy(
+                                Modifier
+                                    .then(
+                                        if (compactPolicy.useStartRail) {
+                                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                        } else {
+                                            Modifier.safeTopBarPadding()
+                                        },
+                                    )
+                                    .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                             )
-                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
-                    )
+                        }
+                    }
                 },
                 bottomBar = {
-                    orbitalDock(Modifier)
+                    val dockBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
+                        Modifier
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        orbitalDock(dockBookModifier)
+                    }
                 },
                 content = content,
             )
