@@ -826,6 +826,62 @@ class SessionFlightStateTest {
             AvatarAnimations.InferredPostureState(),
             AvatarAnimations.inferPostureState(listOf(sit, crouch)),
         )
+
+        // Custom AO typing override UUID sets isTyping = true alongside built-in TYPE_IDS.
+        val customTyping = UUID.randomUUID()
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(customTyping), customTypingAnimationId = customTyping),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(stand, customTyping), customTypingAnimationId = customTyping),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(sit, customTyping), customTypingAnimationId = customTyping),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isFlyingSlow = true, isTyping = true),
+            AvatarAnimations.inferPostureState(
+                listOf(UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6"), customTyping),
+                customTypingAnimationId = customTyping,
+            ),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = false),
+            AvatarAnimations.inferPostureState(listOf(stand), customTypingAnimationId = customTyping),
+        )
+        assertNull(
+            AvatarAnimations.inferPostureState(listOf(UUID.randomUUID()), customTypingAnimationId = customTyping),
+        )
+    }
+
+    @Test
+    fun customAoTypingOverrideSetsSessionLocomotionIsTypingTrueAndClearsWhenStopped() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            val customTypingUuid = UUID.randomUUID()
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            try {
+                s.typingAnimationOverrideProvider = { customTypingUuid }
+                s.connect(login(sim.socket.localPort, sim.agent))
+
+                s.setLocalChatTyping(true)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid, customTypingUuid))
+                val _ = s.locomotion.awaitState(what = "locomotion.isTyping true for custom AO typing clip") { it.isTyping }
+                assertTrue(customTypingUuid in s.selfActiveAnimations.value)
+
+                s.setLocalChatTyping(false)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s.locomotion.awaitState(what = "locomotion.isTyping false after custom AO typing stop") { !it.isTyping }
+                assertFalse(customTypingUuid in s.selfActiveAnimations.value)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
     }
 
     @Test

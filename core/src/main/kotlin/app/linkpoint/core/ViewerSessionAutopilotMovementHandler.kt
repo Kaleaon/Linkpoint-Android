@@ -1547,7 +1547,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 seated = _isSeated.value,
                 groundSitting = _isGroundSitting.value,
             )
-            val posture = AvatarAnimations.inferPostureState(animations)
+            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+            val posture = AvatarAnimations.inferPostureState(
+                activeAnimations = animations,
+                customTypingAnimationId = customTypingAnimId,
+            )
             if (posture == null) {
                 _locomotion.update { cur ->
                     val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
