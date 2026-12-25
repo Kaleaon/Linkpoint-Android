@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-compile-debug", "app-checks", "app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-checks"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -423,12 +423,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and str(s.get("uses") or "").startswith("gradle/actions/setup-gradle@")
                 ]
                 self.assertEqual(len(setup_gradle_steps), 1, f"{job_id}: expected 1 setup-gradle step")
-                cache_ro = setup_gradle_steps[0].get("with", {}).get("cache-read-only")
+                setup_gradle_with = setup_gradle_steps[0].get("with", {})
+                cache_ro = setup_gradle_with.get("cache-read-only")
                 if job_id in CANONICAL_SETUP_GRADLE_WRITERS:
                     self.assertEqual(
                         cache_ro,
                         "${{ github.event_name == 'pull_request' }}",
                         f"{job_id}: canonical setup-gradle writer must allow non-PR cache writes",
+                    )
+                    self.assertEqual(
+                        setup_gradle_with.get("cache-cleanup"),
+                        "never",
+                        f"{job_id}: canonical setup-gradle writer must set cache-cleanup: never to preserve plugin POMs",
                     )
                 else:
                     self.assertIs(
@@ -579,8 +585,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(restore_with.get("scope"), expected_scope)
                 self.assertEqual(restore_with.get("key-version"), "v3")
                 self.assertEqual(
-                    restore_with.get("key-suffix"),
-                    "${{ github.sha }}-${{ github.run_attempt }}",
+                    str(restore_with.get("key-suffix") or "").strip(),
+                    "",
+                    f"{job_id}: config-cache restore must omit per-SHA key-suffix for content-addressed reuse",
                 )
                 if job_id == "import-build-compile":
                     self.assertEqual(str(restore_with.get("include-import-build-scripts")), "true")
@@ -950,8 +957,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(restore_with.get("scope"), config_scope)
         self.assertEqual(restore_with.get("key-version"), "v3")
         self.assertEqual(
-            restore_with.get("key-suffix"),
-            "${{ github.sha }}-${{ github.run_attempt }}",
+            str(restore_with.get("key-suffix") or "").strip(),
+            "",
+            f"{job_label}: config-cache restore must omit per-SHA key-suffix for content-addressed reuse",
         )
         self.assertEqual(
             _cache_paths(config_restore),
@@ -2670,8 +2678,8 @@ fi
         self.assertEqual(sync_config_restores[0]["with"]["scope"], "import-build-sync")
         self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v3")
         self.assertEqual(
-            sync_config_restores[0]["with"]["key-suffix"],
-            "${{ github.sha }}-${{ github.run_attempt }}",
+            str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
+            "",
         )
         self.assertEqual(
             _sync_cache_paths(sync_config_restores[0]),
@@ -3387,7 +3395,8 @@ fi
                     if not uses.startswith("gradle/actions/setup-gradle@"):
                         continue
                     setup_gradle_count += 1
-                    cache_ro = (step.get("with") or {}).get("cache-read-only")
+                    setup_gradle_with = step.get("with") or {}
+                    cache_ro = setup_gradle_with.get("cache-read-only")
                     location = f"{wf_path.name}:{job_id}[step {step_idx}]"
                     with self.subTest(location=location):
                         if (wf_path.name, job_id) in canonical_writers:
@@ -3396,6 +3405,11 @@ fi
                                 cache_ro,
                                 "${{ github.event_name == 'pull_request' }}",
                                 f"{location}: canonical setup-gradle writer must only allow non-PR cache writes",
+                            )
+                            self.assertEqual(
+                                setup_gradle_with.get("cache-cleanup"),
+                                "never",
+                                f"{location}: canonical setup-gradle writer must set cache-cleanup: never",
                             )
                         else:
                             self.assertIs(
@@ -3473,19 +3487,26 @@ fi
             if missing:
                 return [f"Canonical setup-gradle writer(s) missing from workflow: {missing}"]
 
-            gradle_jobs = {job_id for job_id, job in jobs.items() if _is_gradle_job(job)}
             ancestors = _compute_ancestors(jobs)
 
-            ungated_writers = [
-                writer
-                for writer in sorted(writers)
-                if ancestors.get(writer, set()).isdisjoint(gradle_jobs)
-            ]
-            if not ungated_writers:
-                violations.append(
-                    "At least one canonical setup-gradle writer must have no Gradle job in its "
-                    f"needs: graph (writers={sorted(writers)})"
-                )
+            for writer in sorted(writers):
+                setup_steps = [
+                    step
+                    for step in jobs[writer].get("steps") or []
+                    if isinstance(step, dict)
+                    and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+                ]
+                if not setup_steps:
+                    violations.append(
+                        f"Canonical setup-gradle writer '{writer}' is missing a setup-gradle step"
+                    )
+                    continue
+                for step in setup_steps:
+                    if (step.get("with") or {}).get("cache-cleanup") != "never":
+                        violations.append(
+                            f"Canonical setup-gradle writer '{writer}' must set cache-cleanup: never "
+                            "so post-job cleanup never removes plugin POMs"
+                        )
 
             ordered_writers = sorted(writers)
             for idx, writer_a in enumerate(ordered_writers):
@@ -3499,39 +3520,44 @@ fi
                         )
             return violations
 
+        self.assertEqual(
+            CANONICAL_SETUP_GRADLE_WRITERS,
+            {"app-checks"},
+            "Expected app-checks to be the sole canonical setup-gradle writer",
+        )
         violations = _find_canonical_writer_contract_violations(
             self._jobs,
             CANONICAL_SETUP_GRADLE_WRITERS,
         )
         self.assertEqual(violations, [], "\n".join(violations))
 
-        # Negative regression: fail if every canonical writer depends on another Gradle job.
-        mutated_all_gated = copy.deepcopy(self._jobs)
-        mutated_all_gated["app-compile-debug"]["needs"] = [
-            "detect-changes",
-            "repo-guardrails",
-            "core-and-mockgrid",
-        ]
-        mutated_all_gated["app-checks"]["needs"] = [
-            "detect-changes",
-            "repo-guardrails",
-            "core-and-mockgrid",
-        ]
-        gated_violations = _find_canonical_writer_contract_violations(
-            mutated_all_gated,
+        # Negative regression: fail if the canonical writer omits cache-cleanup: never.
+        mutated_cleanup = copy.deepcopy(self._jobs)
+        for step in mutated_cleanup["app-checks"]["steps"]:
+            if isinstance(step, dict) and str(step.get("uses") or "").startswith(
+                "gradle/actions/setup-gradle@"
+            ):
+                step["with"]["cache-cleanup"] = "on-success"
+        cleanup_violations = _find_canonical_writer_contract_violations(
+            mutated_cleanup,
             CANONICAL_SETUP_GRADLE_WRITERS,
         )
         self.assertTrue(
-            any("no Gradle job in its needs: graph" in err for err in gated_violations),
-            f"Expected contract check to flag all-gated canonical writers, got {gated_violations}",
+            any("cache-cleanup: never" in err for err in cleanup_violations),
+            f"Expected contract check to flag missing cache-cleanup: never, got {cleanup_violations}",
         )
 
         # Negative regression: fail if two canonical writers can run in parallel.
         mutated_parallel = copy.deepcopy(self._jobs)
         mutated_parallel["app-build"]["needs"] = ["detect-changes", "repo-guardrails"]
+        for step in mutated_parallel["app-build"]["steps"]:
+            if isinstance(step, dict) and str(step.get("uses") or "").startswith(
+                "gradle/actions/setup-gradle@"
+            ):
+                step["with"]["cache-cleanup"] = "never"
         parallel_violations = _find_canonical_writer_contract_violations(
             mutated_parallel,
-            CANONICAL_SETUP_GRADLE_WRITERS,
+            {"app-checks", "app-build"},
         )
         self.assertTrue(
             any("strictly ordered by needs:" in err for err in parallel_violations),
