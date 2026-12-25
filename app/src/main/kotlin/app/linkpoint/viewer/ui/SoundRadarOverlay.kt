@@ -1513,12 +1513,20 @@ private fun SoundRadarQuickMutePopover(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val muteStateDescription = stringResource(
+                    if (isMuted) {
+                        R.string.world_sound_live_mixer_unmute_session
+                    } else {
+                        R.string.world_sound_live_mixer_mute_session
+                    },
+                )
                 ThemedButton(
                     onClick = onToggleSessionMute,
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = muteStateDescription }
                         .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
                 ) {
                     Icon(

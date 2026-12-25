@@ -808,6 +808,7 @@ internal fun InventoryPropertiesSheet(
             null
         },
         modifier = Modifier.testTag("inventory_properties_sheet"),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
