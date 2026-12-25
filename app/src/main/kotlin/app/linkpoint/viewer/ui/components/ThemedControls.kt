@@ -6,8 +6,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +112,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
@@ -168,6 +171,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
+import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
 
 /**
@@ -516,6 +520,14 @@ fun ThemedButton(
     val sizedModifier = modifier
         .then(if (stateSemantics != null) Modifier.semantics(properties = stateSemantics) else Modifier)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = resolvedShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !applyRetroBevel && !isBevelButton,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
@@ -737,6 +749,7 @@ fun ThemedTextField(
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
+        readOnly = readOnly,
         textStyle = textStyle,
         label = label,
         supportingText = supportingText,
@@ -845,6 +858,7 @@ fun ThemedTextField(
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
+        readOnly = readOnly,
         textStyle = textStyle,
         label = label,
         supportingText = supportingText,
@@ -953,6 +967,7 @@ private typealias RetroTextFieldDecorationRenderer = @Composable (
 private fun ThemedTextFieldShell(
     modifier: Modifier,
     enabled: Boolean,
+    readOnly: Boolean,
     textStyle: TextStyle,
     label: (@Composable () -> Unit)?,
     supportingText: (@Composable () -> Unit)?,
@@ -1015,7 +1030,7 @@ private fun ThemedTextFieldShell(
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
         val retroModifier = modifier
-            .autoWorldTextInputFocus()
+            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .semantics(mergeDescendants = true) {}
@@ -1053,7 +1068,7 @@ private fun ThemedTextFieldShell(
         }
     } else {
         val resolvedModifier = modifier
-            .autoWorldTextInputFocus()
+            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .themedTextFieldChromeModifier(
@@ -1896,6 +1911,14 @@ fun ThemedChip(
                 else -> Modifier
             },
         )
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = resolvedShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !applyRetroBevel && !isSkeuomorphBevel,
+        )
     val densityPaddedLabel: @Composable () -> Unit = {
         Box(
             modifier = Modifier.padding(
@@ -1918,7 +1941,13 @@ fun ThemedChip(
         ThemedHairlineChipTab(
             onClick = onClick,
             label = densityPaddedLabel,
-            modifier = modifier,
+            modifier = modifier.themedInteractiveState(
+                interactionSource = resolvedInteractionSource,
+                enabled = enabled,
+                shape = resolvedShape,
+                pointerIcon = PointerIcon.Hand,
+                stateTokens = stateTokens,
+            ),
             selected = selected,
             enabled = enabled,
             playInteractionSound = playInteractionSound,
@@ -2194,12 +2223,19 @@ fun ThemedSwitch(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     CompositionLocalProvider(LocalFocusRingShape provides look.controlTrackShape) {
         Box(
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Switch,
                     onValueChange = { next ->
@@ -2210,7 +2246,12 @@ fun ThemedSwitch(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            SkinSwitchIndicator(checked = checked, enabled = enabled)
+            SkinSwitchIndicator(
+                checked = checked,
+                enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
+            )
         }
     }
 }
@@ -2235,12 +2276,19 @@ fun ThemedCheckbox(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     CompositionLocalProvider(LocalFocusRingShape provides look.checkboxShape) {
         Box(
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Checkbox,
                     onValueChange = { next ->
@@ -2251,7 +2299,12 @@ fun ThemedCheckbox(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            SkinCheckboxIndicator(checked = checked, enabled = enabled)
+            SkinCheckboxIndicator(
+                checked = checked,
+                enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
+            )
         }
     }
 }
@@ -2727,6 +2780,7 @@ fun ThemedTab(
         MaterialTheme.typography.labelLarge
     }
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val stateTokens = rememberThemedControlStateTokens()
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -2801,6 +2855,14 @@ fun ThemedTab(
             },
             modifier = modifier
                 .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
+                .themedInteractiveState(
+                    interactionSource = resolvedInteractionSource,
+                    enabled = enabled,
+                    shape = look.navIndicatorShape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+                )
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
                 .retroBevelChrome(
                     look = look,
@@ -2881,6 +2943,7 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val configuration = LocalConfiguration.current
+    val windowWidthDp = rememberWindowWidthDp()
     val currentLocale = configuration.locales.get(0) ?: Locale.getDefault()
     val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
         label.lowercase(currentLocale)
@@ -2906,7 +2969,7 @@ fun ThemedTab(
                     displayLabel,
                     displayCompactLabel,
                     textStyle,
-                    configuration.screenWidthDp,
+                    windowWidthDp,
                     configuration.fontScale,
                 ) {
                     mutableStateOf(false)
@@ -4256,6 +4319,14 @@ fun ThemedIconButton(
         )
         .defaultMinSize(minWidth = minSize, minHeight = minSize)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = buttonShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
         .then(
             if (containerStyle.containerColor != Color.Transparent) {
@@ -4534,6 +4605,14 @@ fun ThemedFilledTonalIconButton(
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
         .then(frostedModifier)
         .then(aquaModifier)
@@ -4764,7 +4843,13 @@ private fun Modifier.popupOverlayPreviewKeyEvent(
     canDismiss: Boolean,
     onDismiss: () -> Unit,
 ): Modifier = onPreviewKeyEvent { keyEvent ->
-    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = focusedView) == true) {
+    if (
+        softKeyRegistry?.dispatchComposeKeyEvent(
+            keyEvent,
+            focusedView = focusedView,
+            ignoreTextInputLock = true,
+        ) == true
+    ) {
         true
     } else if (
         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -4877,15 +4962,7 @@ fun ThemedDropdownMenu(
                 handleDismissRequest()
             }
         },
-        modifier = modifier
-            .then(surfaceModifier)
-            .popupOverlayPreviewKeyEvent(
-                softKeyRegistry = softKeyRegistry,
-                focusedView = LocalView.current,
-                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                canDismiss = properties.dismissOnBackPress,
-                onDismiss = handleDismissRequest,
-            ),
+        modifier = modifier.then(surfaceModifier),
         offset = offset,
         scrollState = scrollState,
         properties = properties,
@@ -4895,7 +4972,7 @@ fun ThemedDropdownMenu(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
-        val columnScope = this
+        val popupView = LocalView.current
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = properties.dismissOnBackPress,
@@ -4909,7 +4986,17 @@ fun ThemedDropdownMenu(
                 glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ) {
-                columnScope.content()
+                Column(
+                    modifier = Modifier.popupOverlayPreviewKeyEvent(
+                        softKeyRegistry = softKeyRegistry,
+                        focusedView = popupView,
+                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                        canDismiss = properties.dismissOnBackPress,
+                        onDismiss = handleDismissRequest,
+                    ),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -5097,14 +5184,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         },
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
-            .then(surfaceModifier)
-            .popupOverlayPreviewKeyEvent(
-                softKeyRegistry = softKeyRegistry,
-                focusedView = LocalView.current,
-                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                canDismiss = true,
-                onDismiss = handleDismissRequest,
-            ),
+            .then(surfaceModifier),
         scrollState = scrollState,
         matchTextFieldWidth = matchTextFieldWidth,
         shape = shape,
@@ -5113,14 +5193,24 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
-        val columnScope = this
+        val popupView = LocalView.current
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = true,
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            columnScope.content()
+            Column(
+                modifier = Modifier.popupOverlayPreviewKeyEvent(
+                    softKeyRegistry = softKeyRegistry,
+                    focusedView = popupView,
+                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                    canDismiss = true,
+                    onDismiss = handleDismissRequest,
+                ),
+            ) {
+                content()
+            }
         }
     }
 }
