@@ -850,7 +850,7 @@ internal object BenchmarkConfig {
             throw AssertionError(
                 "Timed out waiting for benchmark teleport transition and initial asset streaming " +
                     "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = "teleport=")}; " +
-                        "$context; uiTeleportState=${teleportUiState(device)})",
+                    "$context; uiTeleportState=${teleportUiState(device)})",
             )
         }
     }
