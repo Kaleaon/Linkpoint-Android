@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTint
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -47,6 +48,33 @@ import java.util.UUID
 class ViewportCanvasLiquidGlassContrastTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun lowOpacityDarkCanvasTintCalibratesActualSeparateSpecularLayer() {
+        val initial = ColorContrast.resolveLiquidGlassTint(
+            baseTint = Color.Black,
+            alpha = 0.56f,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+        fun actualTop(tint: Color, scene: Color): Color = ColorContrast.compositeOver(
+            Color.White.copy(alpha = 0.06f),
+            ColorContrast.compositeOver(tint, scene),
+        )
+        assertTrue(ColorContrast.contrastRatio(Color.White, actualTop(initial, Color.White)) < ColorContrast.WCAG_AA_TEXT)
+        val corrected = resolveLiquidGlassCanvasTint(
+            baseTint = Color.Black,
+            alpha = 0.56f,
+            highlight = Color.White,
+            isLight = false,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        )
+        for (scene in listOf(Color.Black, Color.White)) {
+            assertTrue(ColorContrast.contrastRatio(Color.White, actualTop(corrected, scene)) >= ColorContrast.WCAG_AA_TEXT)
+        }
+        assertTrue(corrected.alpha > initial.alpha)
+    }
 
     @Test
     fun hudOverlaySurfaceAndBorderCollapseToOpaqueWhenGlassDisabled() {
