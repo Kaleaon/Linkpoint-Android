@@ -576,6 +576,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 cancelVoiceRegionEntryJob()
                 voice.onDisconnected(preserveIntent = preserveVoiceIntent)
                 appearanceBakeCoordinator.onDisconnected()
+                localOneShotAnimationCoordinator.reset()
                 lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
                 pendingOutgoingVoiceCall = null
                 if (!preserveVoiceIntent) {

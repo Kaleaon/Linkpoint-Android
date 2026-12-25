@@ -565,6 +565,7 @@ internal class ViewerSessionMediaVoiceHandler(
             }
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
+            localOneShotAnimationCoordinator.reset()
             advanceSimulatorAnimationEpoch()
         }
     }

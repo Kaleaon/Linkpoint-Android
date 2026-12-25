@@ -702,6 +702,33 @@ object AvatarAnimations {
     )
     private val TYPE_IDS = setOf(TYPE_ANIM_ID)
 
+    private val BUILT_IN_IDS: Set<UUID> = buildSet {
+        addAll(STAND_IDS)
+        addAll(LAND_IDS)
+        addAll(SOFT_LAND_IDS)
+        addAll(WALK_IDS)
+        addAll(RUN_IDS)
+        addAll(SIT_IDS)
+        addAll(SIT_GROUND_IDS)
+        addAll(FLY_IDS)
+        addAll(FLY_SLOW_IDS)
+        addAll(HOVER_IDS)
+        addAll(CROUCH_IDS)
+        addAll(CROUCH_WALK_IDS)
+        addAll(FALL_IDS)
+        addAll(PRE_JUMP_IDS)
+        addAll(JUMP_IDS)
+        addAll(TYPE_IDS)
+        addAll(BundledAnims.MANIFEST.keys)
+    }
+
+    /**
+     * True when [animationId] is a built-in Second Life locomotion, posture, typing, turn, or
+     * presence animation managed by the simulator or viewer locomotion/presence systems rather
+     * than a one-shot clip that should be automatically stopped on completion.
+     */
+    fun isBuiltIn(animationId: UUID): Boolean = animationId in BUILT_IN_IDS
+
     /**
      * Simulator-reported airborne, landing, flight-speed, crouch, and typing posture flags
      * inferred from built-in locomotion animation UUIDs in an `AvatarAnimation` packet.
