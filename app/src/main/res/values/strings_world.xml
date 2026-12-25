@@ -2208,11 +2208,11 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Fix eligible item permissions?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Updated next-owner permissions on %1$d item in %2$s</item>
-        <item quantity="other">Updated next-owner permissions on %1$d items in %2$s</item>
+        <item quantity="one">Requested next-owner permission update for %1$d item in %2$s; verify after contents refresh.</item>
+        <item quantity="other">Requested next-owner permission update for %1$d items in %2$s; verify after contents refresh.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Fix</string>
-    <string name="world_build_studio_preflight_fix_item_status">Updated next-owner permissions for %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Requested next-owner permission update for %1$s; verify after contents refresh.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Copy+Transfer leak</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Preset mismatch</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Read-only</string>

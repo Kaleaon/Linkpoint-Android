@@ -2553,15 +2553,15 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">إصلاح صلاحيات العناصر المؤهلة؟</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="zero">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
-        <item quantity="one">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
-        <item quantity="two">تم تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s</item>
-        <item quantity="few">تم تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s</item>
-        <item quantity="many">تم تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s</item>
-        <item quantity="other">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="zero">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="one">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="two">أُرسل طلب تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="few">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="many">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s؛ تحقق بعد تحديث المحتويات.</item>
+        <item quantity="other">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s؛ تحقق بعد تحديث المحتويات.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">إصلاح</string>
-    <string name="world_build_studio_preflight_fix_item_status">تم تحديث صلاحيات المالك التالي لـ %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">أُرسل طلب تحديث صلاحيات المالك التالي لـ %1$s؛ تحقق بعد تحديث المحتويات.</string>
     <string name="world_build_studio_preflight_item_leak_tag">تسرب نسخ+تحويل</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">عدم تطابق الإعداد</string>
     <string name="world_build_studio_preflight_item_read_only_tag">للقراءة فقط</string>

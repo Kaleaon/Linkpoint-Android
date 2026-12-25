@@ -2286,12 +2286,12 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">¿Corregir permisos de elementos elegibles?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Permisos del siguiente propietario actualizados en %1$d elemento de %2$s</item>
-        <item quantity="many">Permisos del siguiente propietario actualizados en %1$d elementos de %2$s</item>
-        <item quantity="other">Permisos del siguiente propietario actualizados en %1$d elementos de %2$s</item>
+        <item quantity="one">Se solicitó actualizar los permisos del siguiente propietario para %1$d elemento de %2$s; comprueba el contenido tras actualizarlo.</item>
+        <item quantity="many">Se solicitó actualizar los permisos del siguiente propietario para %1$d elementos de %2$s; comprueba el contenido tras actualizarlo.</item>
+        <item quantity="other">Se solicitó actualizar los permisos del siguiente propietario para %1$d elementos de %2$s; comprueba el contenido tras actualizarlo.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Corregir</string>
-    <string name="world_build_studio_preflight_fix_item_status">Permisos de siguiente propietario actualizados para %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Se solicitó actualizar los permisos del siguiente propietario para %1$s; comprueba el contenido tras actualizarlo.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Fuga Copiar+Transferir</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">No coincide con ajuste</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Solo lectura</string>

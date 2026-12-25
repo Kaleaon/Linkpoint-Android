@@ -2197,11 +2197,11 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">Geeignete Elementrechte korrigieren?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="one">Rechte für nächsten Besitzer für %1$d Element in %2$s aktualisiert</item>
-        <item quantity="other">Rechte für nächsten Besitzer für %1$d Elemente in %2$s aktualisiert</item>
+        <item quantity="one">Änderung der Rechte des nächsten Besitzers für %1$d Element in %2$s angefordert; nach Inhaltsaktualisierung prüfen.</item>
+        <item quantity="other">Änderung der Rechte des nächsten Besitzers für %1$d Elemente in %2$s angefordert; nach Inhaltsaktualisierung prüfen.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">Korrigieren</string>
-    <string name="world_build_studio_preflight_fix_item_status">Rechte für nächsten Besitzer aktualisiert: %1$s</string>
+    <string name="world_build_studio_preflight_fix_item_status">Änderung der Rechte des nächsten Besitzers für %1$s angefordert; nach Inhaltsaktualisierung prüfen.</string>
     <string name="world_build_studio_preflight_item_leak_tag">Kopier+Transfer-Leck</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">Vorgabe weicht ab</string>
     <string name="world_build_studio_preflight_item_read_only_tag">Schreibgeschützt</string>

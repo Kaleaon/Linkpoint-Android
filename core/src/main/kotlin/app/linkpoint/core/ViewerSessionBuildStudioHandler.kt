@@ -1571,7 +1571,7 @@ internal class ViewerSessionBuildStudioHandler(
                 reqAgentId = reqAgentId,
                 reqSessionId = reqSessionId,
             )
-            system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
+            system("Requested next-owner permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
         }
     }
 
