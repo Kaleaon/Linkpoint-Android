@@ -3037,11 +3037,15 @@
     <string name="group_notice_no_subject">(件名なし)</string>
     <string name="group_notices_digest_banner_action">通知を開く</string>
     <string name="group_notices_digest_banner_empty">参加しているすべてのグループのアーカイブ通知やグループギフトを閲覧します。</string>
-    <string name="group_notices_digest_banner_summary">通知 %1$d 件 · 未読 %2$d 件 · 添付あり %3$d 件</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">通知 %1$d 件 · 未読 %2$d 件 · 添付あり %3$d 件</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">グループ通知ダイジェスト</string>
     <string name="group_notices_digest_cached_status">キャッシュされた通知を表示中</string>
     <string name="group_notices_digest_empty">グループ通知はまだありません。更新をタップしてグループの最新通知を読み込みます。</string>
-    <string name="group_notices_digest_refresh_progress">%2$d 件中 %1$d 件のグループを更新中…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">%2$d 件中 %1$d 件のグループを更新中…</item>
+    </plurals>
     <string name="group_notices_digest_title">すべてのグループ通知 (%1$d)</string>
     <string name="group_notices_digest_unread_badge">未読</string>
     <string name="group_notices_digest_updated_at">更新日時 %1$s</string>
@@ -4188,6 +4192,8 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
+    <string name="more_performance_deck_label">パフォーマンスデッキ</string>
+    <string name="more_performance_deck_subtitle">DJアナウンス、チップジャー、ホストキュー、会場ストリーム</string>
     <string name="more_profile_label">マイプロフィール</string>
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
@@ -5105,6 +5111,57 @@
     <string name="parcel_shared_media_title">共有メディア</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
+    <string name="performance_deck_announce_now">今の曲をアナウンス</string>
+    <string name="performance_deck_announcer_settings">設定</string>
+    <string name="performance_deck_auto_announce_summary">チャンネル %1$d · クールダウン %2$d秒</string>
+    <string name="performance_deck_auto_announce_title">自動アナウンス</string>
+    <string name="performance_deck_bookmarks_empty">サウンドでストリームをブックマークすると、ここで会場ストリームを切り替えられます。</string>
+    <string name="performance_deck_channel_label">チャットチャンネル</string>
+    <string name="performance_deck_cooldown_label">クールダウン (最小15秒)</string>
+    <string name="performance_deck_cue_label_field">ボタン名</string>
+    <string name="performance_deck_cue_message_field">チャットメッセージ</string>
+    <string name="performance_deck_cue_pad_title">ホストキューパッド</string>
+    <string name="performance_deck_done">完了</string>
+    <string name="performance_deck_edit_cues">編集</string>
+    <string name="performance_deck_end_set_timer">セット終了 · %1$s</string>
+    <string name="performance_deck_feedback_cue_sent">キュー送信: %1$s</string>
+    <string name="performance_deck_feedback_invalid_url">このストリームURLはパーセル音声に許可されていません。</string>
+    <string name="performance_deck_feedback_no_track">アナウンスできる再生中の曲名がありません。</string>
+    <string name="performance_deck_feedback_not_connected">チャット送信にはグリッドへの接続が必要です。</string>
+    <string name="performance_deck_feedback_parcel_push_failed">パーセルの音楽ストリームを更新できませんでした。</string>
+    <string name="performance_deck_feedback_parcel_pushed">パーセルにストリームを設定: %1$s</string>
+    <string name="performance_deck_feedback_supporter_thanked">%1$s に感謝を送信</string>
+    <string name="performance_deck_feedback_track_announced">曲名をチャットにアナウンスしました。</string>
+    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_location_hidden">場所を非表示</string>
+    <string name="performance_deck_no_station">アクティブなステーションなし</string>
+    <string name="performance_deck_notif_summary_desc">フォアグラウンド通知にライブセットの状態を表示</string>
+    <string name="performance_deck_notif_summary_title">通知ステータス</string>
+    <string name="performance_deck_now_playing_title">再生中とアナウンサー</string>
+    <string name="performance_deck_parcel_readonly_hint">ブックマークのローカル再生は可能ですが、パーセルへ適用するには管理権限が必要です。</string>
+    <string name="performance_deck_play_local">ローカル再生</string>
+    <string name="performance_deck_push_to_parcel">パーセルに適用</string>
+    <string name="performance_deck_rlva_chat_blocked">RLVaによりチャンネル0の公開チャットが制限されています。カスタムチャンネルへ切り替えてください。</string>
+    <string name="performance_deck_save_cue">キューを保存</string>
+    <string name="performance_deck_save_settings">設定を保存</string>
+    <string name="performance_deck_start_set">セット開始</string>
+    <string name="performance_deck_status_idle">待機中</string>
+    <string name="performance_deck_status_live">ライブ</string>
+    <string name="performance_deck_stream_switcher_title">会場ストリーム切替</string>
+    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_thank_action">お礼</string>
+    <string name="performance_deck_thank_template_label">お礼テンプレート ({supporter}, {amount})</string>
+    <string name="performance_deck_thanked_action">お礼済み</string>
+    <string name="performance_deck_time_just_now">たった今</string>
+    <string name="performance_deck_time_minutes_ago">%1$d分前</string>
+    <plurals name="performance_deck_tip_count">
+        <item quantity="other">チップ %1$d件</item>
+    </plurals>
+    <string name="performance_deck_tip_jar_empty">セットを開始すると、受信したチップがここに記録されます。</string>
+    <string name="performance_deck_tip_jar_title">ライブセット・チップジャー</string>
+    <string name="performance_deck_tip_reset">リセット</string>
+    <string name="performance_deck_title">パフォーマンスデッキ</string>
+    <string name="performance_deck_track_template_label">曲名テンプレート ({track}, {station})</string>
     <string name="persistent_map_mini_footer">北上表示 · 描画距離 %1$dm</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>
     <string name="phototools_action_360_pano">360°パノ</string>
@@ -6669,6 +6726,10 @@
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">空、反射、IBLライティングがリージョンのEEP日中サイクルに連動します</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">オフ — 単色の空と従来の環境光</string>
+    <string name="settings_graphics_avatar_physics_label">アバター物理</string>
+    <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
+    <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">有効 — 省電力または温度制限時に自動的にスケールダウンされます。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">読み込み完了時に足元から滑らかに現れる発光3Dリム輪郭</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">フレネル表示</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">アバターのパーツや装着物を読み込み次第そのまま表示します</string>
@@ -7250,6 +7311,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">胸の上下の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">胸の寄せと左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">臀部の上下・左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s を折りたたむ</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s を展開</string>
+    <string name="settings_outfits_appearance_physics_reset_status">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_search_empty">「%1$s」に一致する物理スライダーはありません。</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">%1$d 件の物理スライダーを検索…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">%1$d スライダー</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">ピックアップ</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$sを選ぶ</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (変更なし)</string>
@@ -14581,6 +14657,19 @@
     </plurals>
     <string name="world_sound_explorer_title">サウンドエクスプローラー</string>
     <string name="world_sound_head_tracked_spatial_audio">ヘッドトラッキング空間オーディオ</string>
+    <string name="world_sound_live_mixer_activity_high">高レベル</string>
+    <string name="world_sound_live_mixer_activity_moderate">中レベル</string>
+    <string name="world_sound_live_mixer_activity_muted">ミュート中</string>
+    <string name="world_sound_live_mixer_activity_quiet">小音量</string>
+    <string name="world_sound_live_mixer_empty">近くにアクティブな3D音源はありません。</string>
+    <string name="world_sound_live_mixer_loudness_label">現在の音量レベル</string>
+    <string name="world_sound_live_mixer_mute_session">セッションミュート</string>
+    <string name="world_sound_live_mixer_muted_badge">セッションミュート中</string>
+    <string name="world_sound_live_mixer_reset_all">すべてリセット</string>
+    <string name="world_sound_live_mixer_session_note">このセッション限定の設定です。恒久的なミュートは下のサウンドエクスプローラーで行えます。</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s の音量</string>
+    <string name="world_sound_live_mixer_title">ライブ空間ミキサー</string>
+    <string name="world_sound_live_mixer_unmute_session">ミュート解除</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">有効チャンネル %1$d · 短音と30秒ループ</item>
     </plurals>
@@ -14595,6 +14684,7 @@
     <string name="world_sound_mute_world_audio">ワールドオーディオをミュート</string>
     <string name="world_sound_no_music_stream_hint">この区画には音楽ストリームURLがありません。下にカスタムURLを入力するといつでも再生できます。</string>
     <string name="world_sound_open_externally">外部に開く</string>
+    <string name="world_sound_open_performance_deck">パフォーマンスデッキ</string>
     <string name="world_sound_parcel_media_none_subtitle">区画にメディアなし</string>
     <string name="world_sound_parcel_media_panel_title">区画メディア (音声と動画)</string>
     <string name="world_sound_parcel_media_volume_label">区画メディア音量</string>
@@ -14603,6 +14693,10 @@
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_play_stream">プレイストリーム</string>
+    <string name="world_sound_radar_blip_cd">%1$s、距離 %2$s。タップしてクイック音量・ミュート操作を開きます。</string>
+    <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
+    <string name="world_sound_radar_popover_close_cd">クイック音量コントロールを閉じる</string>
+    <string name="world_sound_radar_popover_hint">セッション音声のみ · 外側をタップして閉じる</string>
     <string name="world_sound_recent_tracks_clear">履歴を消去</string>
     <string name="world_sound_recent_tracks_clear_message">この端末に保存されている曲履歴がすべて削除されます。</string>
     <string name="world_sound_recent_tracks_clear_title">最近の再生曲を消去しますか？</string>

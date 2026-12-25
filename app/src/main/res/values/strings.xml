@@ -3112,11 +3112,17 @@
     <string name="group_notice_no_subject">(No Subject)</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
-    <string name="group_notices_digest_banner_summary" tools:ignore="PluralsCandidate">%1$d notices · %2$d unread · %3$d with attachments</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d notice · %2$d unread · %3$d with attachments</item>
+        <item quantity="other">%1$d notices · %2$d unread · %3$d with attachments</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Group Notice Digest</string>
     <string name="group_notices_digest_cached_status">Showing cached notices</string>
     <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
-    <string name="group_notices_digest_refresh_progress" tools:ignore="PluralsCandidate">Refreshing %1$d of %2$d groups…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Refreshing %1$d of %2$d group…</item>
+        <item quantity="other">Refreshing %1$d of %2$d groups…</item>
+    </plurals>
     <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Unread</string>
     <string name="group_notices_digest_updated_at">Updated %1$s</string>
@@ -4323,6 +4329,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_performance_deck_label">Performance Deck</string>
+    <string name="more_performance_deck_subtitle">DJ announcer, tip jar, host cues &amp; venue stream</string>
     <string name="more_profile_label">My Profile</string>
     <string name="more_profile_subtitle">Bio, picks, groups, and resident details</string>
     <string name="more_report_abuse_label">Report Abuse</string>
@@ -5282,6 +5290,58 @@
     <string name="parcel_shared_media_title">Shared Media</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
+    <string name="performance_deck_announce_now">Announce Track Now</string>
+    <string name="performance_deck_announcer_settings">Settings</string>
+    <string name="performance_deck_auto_announce_summary">Channel %1$d · Cooldown %2$ds</string>
+    <string name="performance_deck_auto_announce_title">Auto-Announce</string>
+    <string name="performance_deck_bookmarks_empty">Save stream bookmarks in Sound to switch venue streams here.</string>
+    <string name="performance_deck_channel_label">Chat channel</string>
+    <string name="performance_deck_cooldown_label">Cooldown (min 15s)</string>
+    <string name="performance_deck_cue_label_field">Button label</string>
+    <string name="performance_deck_cue_message_field">Chat message</string>
+    <string name="performance_deck_cue_pad_title">Host Cue Pad</string>
+    <string name="performance_deck_done">Done</string>
+    <string name="performance_deck_edit_cues">Edit</string>
+    <string name="performance_deck_end_set_timer">End Set · %1$s</string>
+    <string name="performance_deck_feedback_cue_sent">Sent cue: %1$s</string>
+    <string name="performance_deck_feedback_invalid_url">Stream URL is not allowed for parcel audio.</string>
+    <string name="performance_deck_feedback_no_track">No active track title to announce yet.</string>
+    <string name="performance_deck_feedback_not_connected">Connect to a grid to broadcast in chat.</string>
+    <string name="performance_deck_feedback_parcel_push_failed">Could not update the parcel music stream.</string>
+    <string name="performance_deck_feedback_parcel_pushed">Pushed stream to parcel: %1$s</string>
+    <string name="performance_deck_feedback_supporter_thanked">Thanked %1$s</string>
+    <string name="performance_deck_feedback_track_announced">Track announced in chat.</string>
+    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_location_hidden">Location hidden</string>
+    <string name="performance_deck_no_station">No active station</string>
+    <string name="performance_deck_notif_summary_desc">Show live set status in the foreground notification</string>
+    <string name="performance_deck_notif_summary_title">Notification status</string>
+    <string name="performance_deck_now_playing_title">Now Playing &amp; Announcer</string>
+    <string name="performance_deck_parcel_readonly_hint">You can play bookmarks locally, but parcel management rights are required to push a stream.</string>
+    <string name="performance_deck_play_local">Play Locally</string>
+    <string name="performance_deck_push_to_parcel">Push to Parcel</string>
+    <string name="performance_deck_rlva_chat_blocked">RLVa blocks public chat on channel 0. Switch to a custom channel to broadcast cues.</string>
+    <string name="performance_deck_save_cue">Save Cue</string>
+    <string name="performance_deck_save_settings">Save Settings</string>
+    <string name="performance_deck_start_set">Start Set</string>
+    <string name="performance_deck_status_idle">Standby</string>
+    <string name="performance_deck_status_live">Live</string>
+    <string name="performance_deck_stream_switcher_title">Venue Stream Switcher</string>
+    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_thank_action">Thank</string>
+    <string name="performance_deck_thank_template_label">Thank-you template ({supporter}, {amount})</string>
+    <string name="performance_deck_thanked_action">Thanked</string>
+    <string name="performance_deck_time_just_now">just now</string>
+    <string name="performance_deck_time_minutes_ago">%1$dm ago</string>
+    <plurals name="performance_deck_tip_count">
+        <item quantity="one">%1$d tip</item>
+        <item quantity="other">%1$d tips</item>
+    </plurals>
+    <string name="performance_deck_tip_jar_empty">Start a set to track incoming resident tips here.</string>
+    <string name="performance_deck_tip_jar_title">Live Set Tip Jar</string>
+    <string name="performance_deck_tip_reset">Reset</string>
+    <string name="performance_deck_title">Performance Deck</string>
+    <string name="performance_deck_track_template_label">Track template ({track}, {station})</string>
     <string name="persistent_map_mini_footer">North-up · draw %1$dm</string>
     <string name="phototools_action_2d_photo">2D Photo</string>
     <string name="phototools_action_360_pano">360° Pano</string>
@@ -6891,6 +6951,10 @@
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
+    <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
+    <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Active — automatically scaled down under battery saver or thermal limits.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel Reveal</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Show avatar parts and attachments directly as they arrive</string>
@@ -7504,6 +7568,23 @@
     <string name="settings_outfits_appearance_no_inventory_textures">No textures loaded in inventory yet. Open your Textures folder or paste a texture UUID below.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Belly Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Breast Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Breast Cleavage &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Butt Bounce &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Collapse %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expand %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Reset physics sliders to defaults</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Physics sliders reset to defaults</string>
+    <string name="settings_outfits_appearance_physics_search_empty">No physics sliders match “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Search %1$d physics slider…</item>
+        <item quantity="other">Search %1$d physics sliders…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d slider</item>
+        <item quantity="other">%1$d sliders</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Pick</string>
     <string name="settings_outfits_appearance_pick_texture_title">Pick %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modify)</string>
@@ -14046,6 +14127,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Minimap · North up · %1$d resident nearby</item>
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Minimap · north up</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
@@ -14133,6 +14215,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_tile_current_region">%1$s, current region</string>
     <string name="world_map_tile_named">%1$s, grid %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Offline water tile at %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">Tile CDN unreachable · grid fallback</string>
+    <string name="world_map_tile_status_live">Live SL map tile · z%1$d</string>
     <string name="world_map_tile_unnamed">Region at grid %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Waiting for region data.</string>
     <string name="world_media_filter_action_add">Add</string>
@@ -15137,6 +15221,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_explorer_title">Sound Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Head-Tracked Spatial Audio</string>
     <string name="world_sound_https_stream_example_com_listen" translatable="false">https://stream.example.com/listen.pls</string>
+    <string name="world_sound_live_mixer_activity_high">High Activity</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderate</string>
+    <string name="world_sound_live_mixer_activity_muted">Muted</string>
+    <string name="world_sound_live_mixer_activity_quiet">Quiet</string>
+    <string name="world_sound_live_mixer_empty">No active 3D sound emitters nearby.</string>
+    <string name="world_sound_live_mixer_loudness_label">Live Loudness</string>
+    <string name="world_sound_live_mixer_mute_session">Mute Session</string>
+    <string name="world_sound_live_mixer_muted_badge">Session muted</string>
+    <string name="world_sound_live_mixer_reset_all">Reset All</string>
+    <string name="world_sound_live_mixer_session_note">Session-only controls. Permanent simulator mute stays in Sound Explorer below.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volume for %1$s</string>
+    <string name="world_sound_live_mixer_title">Live Spatial Mixer</string>
+    <string name="world_sound_live_mixer_unmute_session">Unmute Session</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d active channel · Short &amp; 30s loops</item>
         <item quantity="other">%1$d active channels · Short &amp; 30s loops</item>
@@ -15152,6 +15249,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_mute_world_audio">Mute world audio</string>
     <string name="world_sound_no_music_stream_hint">This parcel has no music stream URL. Enter a custom stream below to listen anytime.</string>
     <string name="world_sound_open_externally">Open Externally</string>
+    <string name="world_sound_open_performance_deck">Performance Deck</string>
     <string name="world_sound_parcel_media_none_subtitle">None on parcel</string>
     <string name="world_sound_parcel_media_panel_title">Parcel Media (Audio &amp; Video)</string>
     <string name="world_sound_parcel_media_volume_label">Parcel media volume</string>
@@ -15160,6 +15258,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_parcel_video_stream_title">Parcel Video Stream</string>
     <string name="world_sound_play_media">Play Media</string>
     <string name="world_sound_play_stream">Play Stream</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s away. Tap for quick volume and mute controls.</string>
+    <string name="world_sound_radar_open_mixer">Open Mixer</string>
+    <string name="world_sound_radar_popover_close_cd">Close quick sound controls</string>
+    <string name="world_sound_radar_popover_hint">Session audio only · Tap outside to dismiss</string>
     <string name="world_sound_recent_tracks_clear">Clear History</string>
     <string name="world_sound_recent_tracks_clear_message">This removes all saved song history from this device.</string>
     <string name="world_sound_recent_tracks_clear_title">Clear recent tracks?</string>
