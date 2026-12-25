@@ -270,6 +270,8 @@ jobs:
               echo "Running Spotless (ratcheted from ${RATCHET_FROM})"
             fi
             GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
+          else
+            GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)
           fi
           if [ "${RUN_CORE}" = "true" ]; then
             GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
@@ -444,6 +446,7 @@ jobs:
             :media-audio:testDebugUnitTest \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -576,6 +579,7 @@ jobs:
           ./gradlew \
             :app:testDebugUnitTest \
             :app:verifyRoborazziDebug \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -697,6 +701,7 @@ jobs:
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
             :app:lintDebug \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -801,6 +806,7 @@ jobs:
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
             :app:lintRelease \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -916,6 +922,7 @@ jobs:
             :app:assembleRelease \
             -x lintVitalRelease \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -1096,6 +1103,7 @@ jobs:
             -Plinkpoint.debugAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1346,6 +1354,7 @@ jobs:
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.benchmarkAbis=x86_64 \
             "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1396,6 +1405,7 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5 \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }} \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -1619,6 +1629,7 @@ jobs:
           DEBUG_RC=0
           ./gradlew "${DEBUG_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -1637,6 +1648,7 @@ jobs:
             echo "Running Gradle release tasks: ${RELEASE_ARGS[*]}"
             ./gradlew "${RELEASE_ARGS[@]}" \
               --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+              -Plinkpoint.enableSpotless=false \
               --dependency-verification=strict \
               --continue \
               --build-cache \
@@ -1945,6 +1957,7 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
+            -Plinkpoint.enableSpotless=false \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -2091,6 +2104,7 @@ jobs:
 
           ./gradlew \
             "${GRADLE_ARGS[@]}" \
+            -Plinkpoint.enableSpotless=false \
             --rerun-tasks \
             --continue \
             --dependency-verification=strict \
