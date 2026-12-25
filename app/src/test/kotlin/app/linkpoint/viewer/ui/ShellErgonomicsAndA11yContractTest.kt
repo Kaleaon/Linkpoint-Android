@@ -722,6 +722,16 @@ class ShellErgonomicsAndA11yContractTest {
                 assertTrue("$sig wide rail must use ScrollableShellRail", body.contains("ScrollableShellRail("))
             }
         }
+        val railItemDestinationRegex =
+            Regex("""(?:railItemModifier|AdaptiveM3NavigationRailItem)\([^)]*\bdestination\s*=""")
+        for ((sig, body) in allShellBodies) {
+            if (body.contains("useRailLabel = true")) {
+                assertTrue(
+                    "$sig renders useRailLabel = true and must wire destination = on railItemModifier or call railTabFullLabelSemantics",
+                    railItemDestinationRegex.containsMatchIn(body) || body.contains("railTabFullLabelSemantics("),
+                )
+            }
+        }
         val m3Body = sliceFunction(designPackSrc, "internal fun M3ExpressiveShell(")
         assertTrue(
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
@@ -924,7 +934,7 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, railItemModifier, and activeHaloShape",
             Regex(
-                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active,\s*destination\s*=\s*dest\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
             ).find(pspBody) != null,
         )
         assertTrue(
