@@ -1536,6 +1536,8 @@ class GlesPreparedTextureUploadTest {
                 isEs3 = true,
                 sharedPool = pool,
                 blockCompressor = null,
+                // This test isolates GL error handling, not wall-clock upload budgeting.
+                clockNs = { 0L },
                 glOps = glOps,
                 strictPerTextureGlErrorCheck = false,
             )
