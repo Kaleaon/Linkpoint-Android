@@ -68,6 +68,11 @@ if (hasTestFixtures) {
         compileClasspath += mcpSchema.output
         runtimeClasspath += mcpSchema.output
     }
+    tasks.named<Copy>("processTestFixturesResources") {
+        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+            into("app/linkpoint/core/benchmark")
+        }
+    }
 }
 
 kotlin.target.compilations.getByName("main").associateWith(

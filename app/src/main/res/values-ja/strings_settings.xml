@@ -1503,6 +1503,16 @@
     <string name="settings_graphics_status_preset">プリセット: %1$s</string>
     <string name="settings_graphics_subtitle_custom">カスタム (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 省電力</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">描画距離、オブジェクト数、VRAM、Ping（ms）などの生カウンター。</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">詳細（技術向け）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">描画 %1$dm · 1,420 オブジェクト · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">ワールド表示プレビュー</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">ヘリオトロープ（中央）</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">表示距離 %1$d m · 快適（34 フレーム/秒）</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">「表示距離」「フレームレート」「快適」などの平易なラベル。</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">シンプル（分かりやすい）</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">ワールドオーバーレイに分かりやすい表示を使うか、プロトコル生データを使うか選択します。</string>
+    <string name="settings_graphics_telemetry_verbosity_title">テレメトリの表示詳細</string>
     <string name="settings_graphics_tier_budget">エントリー</string>
     <string name="settings_graphics_tier_high_end">ハイエンド</string>
     <string name="settings_graphics_tier_low_ram">低RAM</string>
