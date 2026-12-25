@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -1177,7 +1178,10 @@ private fun CyberpunkRailTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val display = formatCyberpunkRailTelemetry(state.telemetry)
-    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryAccessibility(
+        LocalContext.current.resources,
+        state.telemetry,
+    )
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,

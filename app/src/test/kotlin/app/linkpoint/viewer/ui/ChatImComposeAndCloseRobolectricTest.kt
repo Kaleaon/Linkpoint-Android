@@ -234,7 +234,7 @@ class ChatImComposeAndCloseRobolectricTest {
 
         // Direct UUID fallback works and opens IM on tap.
         composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
-            it(AnnotatedString(directUuid.toString()))
+            val _ = it(AnnotatedString(directUuid.toString()))
         }
         composeRule.waitForIdle()
         val directRow = composeRule.onNodeWithTag("im_compose_resident_row_$directUuid")
