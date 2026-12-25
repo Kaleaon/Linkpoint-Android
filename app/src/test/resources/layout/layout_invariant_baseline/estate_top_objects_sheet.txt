@@ -1,3 +1,0 @@
-estate_top_objects_sheet|overlay_matrix_foldable_tabletop_600dp|collapsed_node|tag='estate_top_objects_empty'
-estate_top_objects_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|tag='estate_top_objects_empty'
-estate_top_objects_sheet|overlay_matrix_landscape_640x360dp|text_visual_overflow|text='Name'
