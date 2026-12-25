@@ -312,6 +312,22 @@ class GroupNoticeDigestCacheStoreTest {
     }
 
     @Test
+    fun clearedSnapshotCannotBePublishedAfterDiskLoad() {
+        val store = GroupNoticeDigestCacheStore(rootDir = tempFolder.newFolder("publish_epoch"))
+        val beforeClear = store.currentWriteEpoch(scopeAgniA)
+        val unrelated = store.currentWriteEpoch(scopeAditiA)
+        var published = false
+        val _ = store.clearGrid("agni")
+        assertFalse(store.publishIfEpochCurrent(scopeAgniA, beforeClear) { published = true })
+        assertFalse(published)
+        assertTrue(store.publishIfEpochCurrent(scopeAditiA, unrelated) { published = true })
+        assertTrue(published)
+        published = false
+        assertTrue(store.publishIfEpochCurrent(scopeAgniA, store.currentWriteEpoch(scopeAgniA)) { published = true })
+        assertTrue(published)
+    }
+
+    @Test
     fun matchesGridRecognizesCanonicalScopesAndRejectsFallbackScopes() {
         assertTrue(GroupNoticeDigestCacheStore.matchesGrid(scopeAgniA, "agni"))
         assertTrue(GroupNoticeDigestCacheStore.matchesGrid("  $scopeAgniA  ", "AGNI"))
