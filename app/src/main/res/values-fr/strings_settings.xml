@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambiants 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Spatialisation stéréo fixe sans suivi de la tête</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
-    <string name="settings_audio_voice_listen_only_summary">Écouter les canaux vocaux sans transmettre votre microphone</string>
-    <string name="settings_audio_voice_listen_only_title">Mode écoute seule</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
@@ -2675,6 +2673,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Autoriser en mode NPD</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorer Ne pas déranger : Désactivé — activer dans les paramètres de canal Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorer Ne pas déranger : Activé</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorer Ne pas déranger : —</string>
     <string name="sound_ui_categories_section">Catégories sonores</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_category_camera_title">Caméra et interface</string>

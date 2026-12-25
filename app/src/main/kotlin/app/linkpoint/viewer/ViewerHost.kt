@@ -16114,7 +16114,7 @@ class ViewerHost(
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
-    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: activeRenderEngineRegistry.currentWorldRenderEngine()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
@@ -18561,6 +18561,42 @@ class ViewerHost(
             is CompanionStartResult.AlreadyActive -> {
                 selectedCompanionAccountScope.value = result.accountScope
                 altMonitorSheetOpen.value = true
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.LimitReached,
+            CompanionStartResult.MissingSavedPassword,
+            CompanionStartResult.TermsNotAccepted,
+            CompanionStartResult.MatchesPrimaryAccount,
+            -> Unit
+        }
+        return result
+    }
+
+    /**
+     * Reconnects a disconnected headless companion alt session for [profile] in place while
+     * preserving its inbox history. Callers must run [BiometricGatePolicy] before invoking this
+     * method when biometric saved-account unlock is enabled.
+     */
+    fun reconnectCompanionAccount(profile: SavedAccountProfile): CompanionStartResult {
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+        val result = companionSessionManager.reconnectCompanion(
+            profile = profile,
+            grid = targetGrid,
+            password = pwd,
+            mfaHash = mfaHash,
+            tosAccepted = prefs.tosAccepted(targetGrid.key),
+        )
+        when (result) {
+            is CompanionStartResult.Started -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.AlreadyActive -> {
+                selectedCompanionAccountScope.value = result.accountScope
                 syncForegroundService()
             }
 

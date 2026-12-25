@@ -76,10 +76,11 @@ class SwapChainLifecycleCoordinator<T : Any>(
      * window) SwapChain with bounded flush waits, opportunistically drains pending destructions,
      * and creates the new window SwapChain.
      *
-     * When replacing an active [windowSwapChain] in place (or coalescing onto an already-pending
-     * replacement), creation is deferred until prior teardown destroys and flushes on the backend
-     * so two producers are never connected to the same live `ANativeWindow`. Returns `null` when
-     * creation is deferred or when [createWindowSwapChain] declines creation.
+     * When replacing an active [windowSwapChain] in place, coalescing onto an already-pending
+     * replacement, or when prior teardown is still pending ([hasPendingDestroy]), creation is
+     * deferred until prior teardown destroys and flushes on the backend so two producers are never
+     * connected to the same live `ANativeWindow`. Returns `null` when creation is deferred or when
+     * [createWindowSwapChain] declines creation.
      */
     fun onSurfaceCreated(createWindowSwapChain: () -> T?): T? {
         val _ = retireHeadlessSwapChain()
@@ -97,13 +98,10 @@ class SwapChainLifecycleCoordinator<T : Any>(
             pendingWindowCreate = null
             return createWindowSwapChain()?.also { windowSwapChain = it }
         }
-        if (pendingWindowCreate != null) {
+        if (pendingWindowCreate != null || hasPendingDestroy) {
             pendingWindowCreate = createWindowSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return windowSwapChain
-        }
-        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
-            val _ = drainPending(probeFlushTimeoutNanos)
         }
         return createWindowSwapChain()?.also { windowSwapChain = it }
     }
@@ -129,9 +127,10 @@ class SwapChainLifecycleCoordinator<T : Any>(
      * Retires any active headless (or live external) SwapChain with bounded flush waits,
      * opportunistically drains pending destructions, and creates the new [externalSwapChain].
      *
-     * When replacing an active [externalSwapChain] in place (or coalescing onto an already-pending
-     * replacement), creation is deferred until prior teardown destroys and flushes on the backend.
-     * Returns `null` when creation is deferred or when [createExternalSwapChain] declines creation.
+     * When replacing an active [externalSwapChain] in place, coalescing onto an already-pending
+     * replacement, or when prior teardown is still pending ([hasPendingDestroy]), creation is
+     * deferred until prior teardown destroys and flushes on the backend. Returns `null` when
+     * creation is deferred or when [createExternalSwapChain] declines creation.
      */
     fun onExternalSurfaceCreated(createExternalSwapChain: () -> T?): T? {
         val _ = retireHeadlessSwapChain()
@@ -149,13 +148,10 @@ class SwapChainLifecycleCoordinator<T : Any>(
             pendingExternalCreate = null
             return createExternalSwapChain()?.also { externalSwapChain = it }
         }
-        if (pendingExternalCreate != null) {
+        if (pendingExternalCreate != null || hasPendingDestroy) {
             pendingExternalCreate = createExternalSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return externalSwapChain
-        }
-        if (pendingDestroy.isNotEmpty() || pendingPostDestroyFlush) {
-            val _ = drainPending(probeFlushTimeoutNanos)
         }
         return createExternalSwapChain()?.also { externalSwapChain = it }
     }

@@ -708,13 +708,15 @@ class OfflineDressingRoomRendererTest {
             val uploadedTextures = linkedMapOf(UUID.randomUUID() to "tex")
             var teardownAbandoned = false
             var coreHandlesCleared = false
+            var backendDrained = true
             val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
-                flushAndWait = { false },
+                flushAndWait = { backendDrained },
                 destroySwapChain = { events += "destroySwapChain:${it.id}" },
             )
-            val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-pending") }
-            val _ = coordinator.onSurfaceDestroyed()
             val _ = coordinator.onSurfaceCreated { FakeSwapChain("dressing-window") }
+            val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("dressing-pending") }
+            backendDrained = false
+            val _ = coordinator.onExternalSurfaceDestroyed()
 
             val completed = destroyFilamentRendererBounded(
                 timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,

@@ -65,6 +65,7 @@ object GlesShaderCatalog {
     /** ES 3.0 shader programs whose generated GLSL varies between [GlesShaderProfile.STANDARD] and [GlesShaderProfile.CONSTRAINED]. */
     val PROFILE_SENSITIVE_PROGRAM_IDS: Set<GlesShaderProgramId> =
         setOf(
+            GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.RIGGED_MESH,
@@ -79,6 +80,9 @@ object GlesShaderCatalog {
         profile == GlesShaderProfile.CONSTRAINED -> MAX_POINT_LIGHTS_ES3_CONSTRAINED
         else -> MAX_POINT_LIGHTS_ES3
     }
+
+    /** Returns `true` when [label] identifies a GLSL ES 3.0 dialect (`"gles30"` or `"gles30_*"`). */
+    fun isEs3VersionLabel(label: String): Boolean = label == "gles30" || label.startsWith("gles30_")
 
     // Canonical vertex attribute locations bound prior to linking so a single VAO works across programs.
     const val ATTR_POSITION: Int = 0
@@ -3153,6 +3157,12 @@ object GlesShaderCatalog {
             } else {
                 "\n            uniform vec2 uClearCoatParams;\n            uniform vec4 uSheenParams;"
             }
+        val subsurfaceUniformDecls =
+            if (constrained) {
+                ""
+            } else {
+                "\n            uniform vec2 uSubsurfaceParams;\n            uniform vec3 uSubsurfaceColor;"
+            }
         val probeAndMirrorUniformDecls =
             if (constrained) {
                 ""
@@ -3393,6 +3403,104 @@ object GlesShaderCatalog {
             } else {
                 "\n                    ${GlesSkyIblShaderSnippets.legacyPlanarMirrorCompositeSnippet("                    ")}"
             }
+        val subsurfaceHelpers =
+            if (constrained) {
+                ""
+            } else {
+                "\n\n" +
+                    indentBlock(
+                        """
+            vec3 evalSkinSubsurface(
+                vec3 N,
+                vec3 V,
+                vec3 L,
+                vec3 lightColor,
+                vec3 albedo,
+                vec3 sssColor,
+                float thickness,
+                float power
+            ) {
+                float rawNdotL = dot(N, L);
+                float wrap = 0.5 * thickness;
+                float wrappedNdotL = clamp((rawNdotL + wrap) / (1.0 + wrap), 0.0, 1.0);
+                float standardNdotL = max(rawNdotL, 0.0);
+                float wrapDelta = max(wrappedNdotL - standardNdotL, 0.0);
+                vec3 wrapTerm = sssColor * albedo * (wrapDelta * thickness);
+                float backScatter = pow(clamp(dot(V, -L), 0.0, 1.0), max(power, 1.0)) * (1.0 - thickness);
+                float rimScatter = pow(1.0 - max(dot(N, V), 0.0), 2.0) * wrappedNdotL * thickness * 0.25;
+                vec3 backlitTerm = sssColor * ((backScatter + rimScatter) * thickness * 0.65);
+                return lightColor * (wrapTerm + backlitTerm);
+            }
+                        """,
+                        "            ",
+                    ).let { "            $it" }
+            }
+        val pbrSunSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (uSubsurfaceParams.x > 0.001) {
+                        float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+                        float sssPower = max(uSubsurfaceParams.y, 1.0);
+                        vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+                        direct += evalSkinSubsurface(
+                            n,
+                            viewDir,
+                            lDir,
+                            sunRadiance,
+                            albedoLin,
+                            sssColor,
+                            sssThickness,
+                            sssPower
+                        ) * (1.0 - metallic);
+                    }
+                    """.trimIndent().prependIndent("                    ")
+            }
+        val pbrPointLightSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                            if (uSubsurfaceParams.x > 0.001) {
+                                direct += evalSkinSubsurface(
+                                    n,
+                                    viewDir,
+                                    pDir,
+                                    uLightColorInt[i].rgb * (att * 2.2),
+                                    albedoLin,
+                                    max(uSubsurfaceColor, vec3(0.0)),
+                                    clamp(uSubsurfaceParams.x, 0.0, 1.0),
+                                    max(uSubsurfaceParams.y, 1.0)
+                                ) * (1.0 - metallic);
+                            }
+                    """.trimIndent().prependIndent("                            ")
+            }
+        val nonPbrSunSubsurfaceBlock =
+            if (constrained) {
+                ""
+            } else {
+                "\n" +
+                    """
+                    if (uSubsurfaceParams.x > 0.001) {
+                        float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+                        float sssPower = max(uSubsurfaceParams.y, 1.0);
+                        vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+                        shaded += evalSkinSubsurface(
+                            n,
+                            viewDir,
+                            lDir,
+                            uLightColor * shadow,
+                            base.rgb,
+                            sssColor,
+                            sssThickness,
+                            sssPower
+                        );
+                    }
+                    """.trimIndent().prependIndent("                    ")
+            }
         val fragMaterialWrite =
             if (constrained) {
                 ""
@@ -3431,7 +3539,7 @@ object GlesShaderCatalog {
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
-            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls
+            uniform vec4 uGltfSpecular;$clearcoatSheenUniformDecls$subsurfaceUniformDecls
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -3498,7 +3606,7 @@ object GlesShaderCatalog {
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
-            }$clearcoatSheenHelpers
+            }$clearcoatSheenHelpers$subsurfaceHelpers
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 
@@ -3627,7 +3735,7 @@ object GlesShaderCatalog {
                         emissive += albedoLin * tex.a;
                     }
                     vec3 sunRadiance = uLightColor * (2.2 * shadow);
-                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);$sunClearcoatSheenBlock
+                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);$sunClearcoatSheenBlock$pbrSunSubsurfaceBlock
                     for (int i = 0; i < $maxEs3PointLights; i++) {
                         if (i >= uLightCount) break;
                         highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -3636,7 +3744,7 @@ object GlesShaderCatalog {
                         if (d < radius) {
                             float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);
                             vec3 pDir = toLight / max(d, 0.001);
-                            $pointLightPbrEval
+                            $pointLightPbrEval$pbrPointLightSubsurfaceBlock
                         }
                     }
                     direct += evalSpotProjectorsPbr(
@@ -3669,7 +3777,7 @@ object GlesShaderCatalog {
                     ${GlesSkyIblShaderSnippets.iblDiffuseAmbientSnippet("                    ")}
                     vec3 accum = legacyAmb + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ")}
-                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$legacyMirrorBlock
+                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$nonPbrSunSubsurfaceBlock$legacyMirrorBlock
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}$fragMaterialWrite
@@ -3687,6 +3795,7 @@ class GlesProgram(
     val usesFrameUbo: Boolean = false,
     val usesBoneUbo: Boolean = false,
     val usesInstanceUbo: Boolean = false,
+    val isEs3Shader: Boolean = GlesShaderCatalog.isEs3VersionLabel(glslVersionLabel),
 ) {
     private val uniformCache = HashMap<String, Int>()
     private val attribCache = HashMap<String, Int>()
@@ -3713,6 +3822,10 @@ class GlesProgram(
     var uClearCoatParamsLoc: Int = -1
         private set
     var uSheenParamsLoc: Int = -1
+        private set
+    var uSubsurfaceParamsLoc: Int = -1
+        private set
+    var uSubsurfaceColorLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -3820,6 +3933,8 @@ class GlesProgram(
         uGltfSpecularLoc = uniformLookup("uGltfSpecular")
         uClearCoatParamsLoc = uniformLookup("uClearCoatParams")
         uSheenParamsLoc = uniformLookup("uSheenParams")
+        uSubsurfaceParamsLoc = uniformLookup("uSubsurfaceParams")
+        uSubsurfaceColorLoc = uniformLookup("uSubsurfaceColor")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -3891,6 +4006,8 @@ class GlesProgram(
         uGltfSpecularLoc = -1
         uClearCoatParamsLoc = -1
         uSheenParamsLoc = -1
+        uSubsurfaceParamsLoc = -1
+        uSubsurfaceColorLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1
@@ -3946,7 +4063,7 @@ class GlesShaderLibrary(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     shadowDetail: Int = 1,
     private val compilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
-    private val useEs3TerrainShader: Boolean = preferEs3 && deviceTier != DeviceTier.CONSTRAINED,
+    private val allowTerrainPbrArrays: Boolean = true,
     private val instancedCompilerDelegate: ((GlesShaderProgramId) -> Pair<GlesProgram?, MaterialCompileRecord>)? = null,
     private val programDestroyer: ((GlesProgram) -> Unit)? = null,
 ) {
@@ -3962,6 +4079,14 @@ class GlesShaderLibrary(
     /** Active ES 3.0 shader complexity profile derived from [DeviceTier]. */
     var shaderProfile: GlesShaderProfile = GlesShaderProfile.forDeviceTier(deviceTier)
         private set
+
+    /** True when the ES 3.0 4-array PBR terrain shader should be compiled for the active profile. */
+    internal val useEs3TerrainShader: Boolean
+        get() = shouldUseGlesEs3TerrainShader(
+            isEs3 = preferEs3,
+            allowTerrainPbrArrays = allowTerrainPbrArrays,
+            deviceTier = if (shaderProfile == GlesShaderProfile.CONSTRAINED) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        )
 
     /** Current deferred shader warmup eligibility policy for this GL context. */
     var warmupPolicy: GlesShaderWarmupPolicy =
@@ -4028,8 +4153,9 @@ class GlesShaderLibrary(
 
     /**
      * Switch the active ES 3.0 [shaderProfile] to [nextProfile], destroying and evicting any
-     * compiled profile-sensitive programs (`PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`, `PARTICLE`,
-     * and their instanced variants) so subsequent draws or warmups compile the new profile cleanly.
+     * compiled profile-sensitive programs (`TERRAIN`, `PRIM_LIT`, `PRIM_UNLIT`, `RIGGED_MESH`,
+     * `PARTICLE`, and their instanced variants) so subsequent draws or warmups compile the new
+     * profile cleanly.
      */
     fun updateShaderProfile(nextProfile: GlesShaderProfile): Boolean {
         if (nextProfile == shaderProfile) return false
@@ -4105,7 +4231,7 @@ class GlesShaderLibrary(
     }
 
     /** True when [id] should compile its GLSL ES 3.0 variant rather than the lightweight ES 2.0 variant. */
-    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || useEs3TerrainShader)
+    internal fun shouldUseEs3Program(id: GlesShaderProgramId): Boolean = preferEs3 && (id != GlesShaderProgramId.TERRAIN || (useEs3TerrainShader && shaderProfile != GlesShaderProfile.CONSTRAINED))
 
     /** Non-compiling lookup for capability checks or diagnostics. */
     fun peek(id: GlesShaderProgramId): GlesProgram? = programs[id]
@@ -4243,6 +4369,7 @@ class GlesShaderLibrary(
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = false,
                         usesInstanceUbo = true,
+                        isEs3Shader = true,
                     )
                 program.resolveDrawLocations()
                 instancedPrograms[id] = program
@@ -4314,6 +4441,7 @@ class GlesShaderLibrary(
                         maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES3,
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = usesBoneUbo,
+                        isEs3Shader = true,
                     )
                 program.resolveDrawLocations()
                 programs[id] = program
@@ -4333,10 +4461,11 @@ class GlesShaderLibrary(
             if (fallbackHandle != 0) {
                 val fallbackProgram =
                     GlesProgram(
-                        id,
-                        fallbackHandle,
-                        "${es2.glslVersionLabel}_fallback",
-                        GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                        id = id,
+                        handle = fallbackHandle,
+                        glslVersionLabel = "${es2.glslVersionLabel}_fallback",
+                        maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                        isEs3Shader = false,
                     )
                 fallbackProgram.resolveDrawLocations()
                 programs[id] = fallbackProgram
@@ -4364,7 +4493,14 @@ class GlesShaderLibrary(
         val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
         val (handle, err) = linkPair(id, es2)
         if (handle != 0) {
-            val program = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
+            val program =
+                GlesProgram(
+                    id = id,
+                    handle = handle,
+                    glslVersionLabel = es2.glslVersionLabel,
+                    maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                    isEs3Shader = false,
+                )
             program.resolveDrawLocations()
             programs[id] = program
         }
