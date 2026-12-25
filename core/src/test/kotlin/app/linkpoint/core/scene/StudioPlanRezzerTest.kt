@@ -2611,7 +2611,7 @@ class StudioPlanRezzerTest {
                 localId = idx.toLong(),
                 name = "Prim $idx",
                 parentId = if (idx == 1) 0L else 1L,
-            )
+            ).let { prim -> if (idx == 256) prim.copy(x = 256f) else prim }
         }
         val oversizedProject = PrimforgeProject(
             manifest = PfsManifest(projectId = "proj-oversized", projectName = "Oversized Linkset"),
@@ -2631,6 +2631,9 @@ class StudioPlanRezzerTest {
             "Expected LinksetLimitExceeded(256, 255), got ${blocked.blockers}",
             blocked.blockers.contains(StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = 256, maxPrims = 255)),
         )
+
+        // An already-blocked oversized group must not enter the quadratic distance check.
+        assertTrue(blocked.blockers.none { it is StudioPlanPreflightBlocker.LinksetDistanceExceeded })
 
         // Two independent 150-prim linksets (300 prims total) stay under 255 per linkset and pass.
         val twoLinksets = buildList {
