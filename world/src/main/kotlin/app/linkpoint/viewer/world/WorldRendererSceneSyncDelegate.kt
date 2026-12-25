@@ -403,7 +403,7 @@ internal class WorldRendererSceneSyncDelegate(
                     config = rippleConfig,
                 )
             }
-            val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null) {
+            val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
                 UnderwaterCausticsPolicy.resolve(
                     deviceTier = deviceTier,
                     presetLevel = waterPresetLevel,
@@ -426,8 +426,16 @@ internal class WorldRendererSceneSyncDelegate(
                     causticsTintScratch[0] > 1e-4f ||
                         causticsTintScratch[1] > 1e-4f ||
                         causticsTintScratch[2] > 1e-4f
+                val effectiveStrength = if (hasCausticLight) causticsConfig.strength else 0f
                 terrain.updateUnderwaterCaustics(
-                    strength = if (hasCausticLight) causticsConfig.strength else 0f,
+                    strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
+                    timeSeconds = envTimeSeconds,
+                    colorR = causticsTintScratch[0],
+                    colorG = causticsTintScratch[1],
+                    colorB = causticsTintScratch[2],
+                )
+                materials.updateUnderwaterCaustics(
+                    strength = effectiveStrength,
                     timeSeconds = envTimeSeconds,
                     colorR = causticsTintScratch[0],
                     colorG = causticsTintScratch[1],
@@ -435,6 +443,7 @@ internal class WorldRendererSceneSyncDelegate(
                 )
             } else {
                 terrain.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
+                materials.updateUnderwaterCaustics(0f, 0f, 0f, 0f, 0f)
             }
             if (!frozen) {
                 waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
