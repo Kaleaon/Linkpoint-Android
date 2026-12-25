@@ -4505,23 +4505,27 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
     } else {
         0.dp
     }
-    val border = look.panelBorder
-        ?: look.viewportOverlayBorder
-        ?: if (look.look.card == CardStyle.CAP) {
-            val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
-                look.cardAccentBarColor
+    val border = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+        null
+    } else {
+        look.panelBorder
+            ?: look.viewportOverlayBorder
+            ?: if (look.look.card == CardStyle.CAP) {
+                val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
+                    look.cardAccentBarColor
+                } else {
+                    look.outlinedButtonBorder
+                }
+                val contrastBorderColor = ColorContrast.ensureMinContrast(
+                    rawBorderColor,
+                    look.viewportOverlaySurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                BorderStroke(1.dp, contrastBorderColor)
             } else {
-                look.outlinedButtonBorder
+                null
             }
-            val contrastBorderColor = ColorContrast.ensureMinContrast(
-                rawBorderColor,
-                look.viewportOverlaySurface,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            BorderStroke(1.dp, contrastBorderColor)
-        } else {
-            null
-        }
+    }
     val containerColor = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         look.viewportOverlaySurface.copy(alpha = 1f)
     } else {
@@ -4616,6 +4620,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
     )
+    val surfaceCornerFrame = LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame
     val decorated = when {
         style.showCrtBrackets -> treatmentModifier.pipBoyCornerBrackets(
             color = resolvePipBoyTacticalAccentColor(
@@ -4624,7 +4629,25 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
             ),
         )
 
-        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
+        surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            )
+            treatmentModifier.stargateTacticalFrame(
+                borderColor = tactical.border,
+                chevronColor = tactical.chevronActive,
+                chamferSize = 8.dp,
+                cornerRadii = resolveStargateChromeCornerRadii(
+                    cornerRadii = asymmetricCornerRadii,
+                    cornerRadius = effectiveCornerRadius,
+                    bottomCornerRadius = effectiveBottomCornerRadius,
+                ),
+            )
+        }
+
+        surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
             treatmentModifier.cyberpunkTacticalFrameForSurface(
                 accentColor = cs.primary,
                 containerColor = containerColor,

@@ -708,8 +708,12 @@ JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-0}"
 EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
 PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
 PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
+PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"
 THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
+PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
+OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 
 baseline_has_calibrated_metadata() {
     python3 - "$1" "$2" <<'PY'
@@ -743,6 +747,14 @@ if kind == "macrobenchmark":
     )
     sys.exit(0 if (has_provenance or has_renderer) else 1)
 
+if kind == "commit_provenance":
+    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+    has_provenance = any(
+        bool(str(commit.get(k) or "").strip())
+        for k in ("workflow", "runId")
+    )
+    sys.exit(0 if has_provenance else 1)
+
 provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
 has_provenance = any(
     bool(str(provenance.get(k) or "").strip())
@@ -764,11 +776,17 @@ python3 ./tools/ci/report_benchmarks.py \
   --check-suites-root "$REPO_ROOT" \
   --require-static-benchmark-metrics \
   "${JVM_BENCHMARK_ARGS[@]}"
+
+OPENSIM_WORKLOAD_ARGS=()
+if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
+    OPENSIM_WORKLOAD_ARGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/opensim_workload_baseline.json \
   --require-commit \
   --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  "${OPENSIM_WORKLOAD_ARGS[@]}"
 
 EMULATOR_MACRO_ARGS=()
 if [ "$EMULATOR_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline.json macrobenchmark; then
@@ -809,9 +827,37 @@ python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
   "${THERMAL_ARGS[@]}"
+
+if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+    PHYSICAL_PSS_SOAK_ARGS=()
+    if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline_physical.json provenance; then
+        PHYSICAL_PSS_SOAK_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/report_pss_soak.py \
+      --validate-baseline tools/ci/pss_soak_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_PSS_SOAK_ARGS[@]}"
+fi
+
+if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+    PHYSICAL_THERMAL_ARGS=()
+    if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline_physical.json provenance; then
+        PHYSICAL_THERMAL_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/verify_thermal_stability_report.py \
+      --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_THERMAL_ARGS[@]}"
+fi
+
+OPENSIM_LIVE_LATENCY_ARGS=()
+if [ "$OPENSIM_LIVE_LATENCY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_live_latency_baseline.json commit_provenance; then
+    OPENSIM_LIVE_LATENCY_ARGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
-  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
+  "${OPENSIM_LIVE_LATENCY_ARGS[@]}"
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).

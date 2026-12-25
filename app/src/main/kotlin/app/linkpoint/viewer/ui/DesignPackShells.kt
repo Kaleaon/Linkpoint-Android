@@ -332,7 +332,7 @@ internal fun PipBoyConsoleShell(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .railItemModifier(selected = active)
+                                .railItemModifier(selected = active, destination = dest)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
                                 .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp), shape = navShape)
@@ -1268,7 +1268,7 @@ internal fun StargateCommandShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -1509,7 +1509,7 @@ internal fun StargateCommandShell(
 }
 
 @Composable
-private fun StargateChevronLockBar(
+internal fun StargateChevronLockBar(
     active: Boolean,
     activeColor: Color,
     inactiveColor: Color,
@@ -1642,9 +1642,10 @@ internal fun StargateChevronStrip(
     destinationLabel: String,
     modifier: Modifier = Modifier,
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = cs.surfaceContainerLow)
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(
@@ -2008,7 +2009,7 @@ internal fun LiquidGlassShell(
                             val itemModifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .railItemModifier(selected = active)
+                                .railItemModifier(selected = active, destination = dest)
                                 .then(
                                     if (active) {
                                         Modifier
@@ -2410,6 +2411,7 @@ internal fun M3ExpressiveShell(
                     val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
+                        destination = dest,
                         onClick = { state.onSelectDestination(dest) },
                         icon = {
                             ShellBadgedTabIcon(

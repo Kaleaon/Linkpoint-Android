@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import promote_device_baselines
 import report_benchmarks
+import report_junit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VALID_COMMIT_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
@@ -158,22 +159,28 @@ def _build_valid_macrobenchmark_candidate(
 
 def _build_valid_pss_soak_candidate(
     *,
-    workflow: str = "PSS Soak Baseline Refresh",
+    physical: bool = False,
+    workflow: str | None = None,
     run_id: str = "234567890",
 ) -> dict:
+    resolved_workflow = workflow or (
+        "Physical Device Lab (Vulkan & OpenGL ES)"
+        if physical
+        else "PSS Soak Baseline Refresh"
+    )
     return {
         "schemaVersion": 1,
         "provenance": {
             "commitSha": VALID_COMMIT_SHA,
             "timestampUtc": "2026-12-23T18:05:00Z",
-            "deviceProfile": "pixel6Api34Atd",
-            "gpuMode": "swiftshader_indirect",
-            "workflow": workflow,
+            "deviceProfile": "panther-api34" if physical else "pixel6Api34Atd",
+            "gpuMode": "hardware_vulkan_gles" if physical else "swiftshader_indirect",
+            "workflow": resolved_workflow,
             "runId": run_id,
         },
         "defaults": {
-            "softThresholdPct": 20.0,
-            "hardThresholdPct": 50.0,
+            "softThresholdPct": 15.0 if physical else 20.0,
+            "hardThresholdPct": 35.0 if physical else 50.0,
             "minDeltaAbs": {
                 "peakTotalPssKb": 16384.0,
                 "peakNativeAndGraphicsPssKb": 16384.0,
@@ -200,9 +207,15 @@ def _build_valid_pss_soak_candidate(
 
 def _build_valid_thermal_candidate(
     *,
-    workflow: str = "Thermal Stability Baseline Refresh",
+    physical: bool = False,
+    workflow: str | None = None,
     run_id: str = "345678901",
 ) -> dict:
+    resolved_workflow = workflow or (
+        "Physical Device Lab (Vulkan & OpenGL ES)"
+        if physical
+        else "Thermal Stability Baseline Refresh"
+    )
     phase = {
         "finalEmaFrameTimeMs": 64.2,
         "maxEmaFrameTimeMs": 98.7,
@@ -216,14 +229,14 @@ def _build_valid_thermal_candidate(
         "provenance": {
             "commitSha": VALID_COMMIT_SHA,
             "timestampUtc": "2026-12-23T18:10:00Z",
-            "deviceProfile": "pixel6Api34Atd",
-            "gpuMode": "swiftshader_indirect",
-            "workflow": workflow,
+            "deviceProfile": "panther-api34" if physical else "pixel6Api34Atd",
+            "gpuMode": "hardware_vulkan_gles" if physical else "swiftshader_indirect",
+            "workflow": resolved_workflow,
             "runId": run_id,
         },
         "defaults": {
-            "softThresholdPct": 20.0,
-            "hardThresholdPct": 30.0,
+            "softThresholdPct": 15.0 if physical else 20.0,
+            "hardThresholdPct": 35.0 if physical else 30.0,
             "minDeltaAbs": {
                 "finalEmaFrameTimeMs": 5.0,
                 "maxEmaFrameTimeMs": 8.0,
@@ -276,6 +289,116 @@ def _build_valid_startup_profile_text() -> str:
     ) + "\n"
 
 
+def _build_valid_opensim_live_latency_candidate(
+    *,
+    workflow: str = "OpenSim Live Latency Baseline Refresh",
+    run_id: str = "51525520576",
+) -> dict:
+    return {
+        "schemaVersion": 1,
+        "generatedAtUtc": "2026-12-24T06:15:00Z",
+        "commit": {
+            "sha": VALID_COMMIT_SHA,
+            "branch": "main",
+            "workflow": workflow,
+            "runId": run_id,
+        },
+        "environment": {
+            "os": "Linux",
+            "opensimVersion": "0.9.3.0",
+        },
+        "defaults": {
+            "softThresholdPct": 50.0,
+            "hardThresholdPct": 150.0,
+            "minDeltaMs": 250.0,
+            "minDeltaRelCap": 0.15,
+            "p50SoftThresholdPct": 50.0,
+            "p50HardThresholdPct": 150.0,
+            "p95SoftThresholdPct": 50.0,
+            "p95HardThresholdPct": 150.0,
+            "pingRttSoftThresholdPct": 50.0,
+            "pingRttHardThresholdPct": 150.0,
+            "pingRttMinDeltaMs": 25.0,
+            "packetLossWarnDelta": 0.005,
+            "packetLossFailDelta": 0.01,
+            "assetCompletionWarnDelta": 0.02,
+            "assetCompletionFailDelta": 0.10,
+        },
+        "metrics": {
+            "OpenSimLiveTest.logsInAndStreamsTheRegion::login": {
+                "elapsedMs": 78.4,
+            },
+            "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake": {
+                "elapsedMs": 1.25,
+            },
+            "OpenSimLiveTest.logsInAndStreamsTheRegion::capabilities": {
+                "elapsedMs": 0.45,
+            },
+        },
+        "telemetry": {
+            "OpenSimLiveTest.logsInAndStreamsTheRegion": {
+                "lastPingRttMs": 12.3,
+                "packetLossRatio": 0.0,
+                "assetCompletionRatio": 1.0,
+            },
+        },
+    }
+
+
+def _build_valid_opensim_workload_candidate(
+    *,
+    workflow: str = "Benchmark Baseline Refresh",
+    run_id: str = "51530001234",
+) -> dict:
+    benchmarks: dict[str, dict] = {
+        "sparse-baseline::loginDurationMs": {
+            "suite": "sparse-baseline",
+            "metric": "loginDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 1820.5,
+            "p95": 2040.0,
+        },
+        "dense-pbr::materialDecodeTotalMs": {
+            "suite": "dense-pbr",
+            "metric": "materialDecodeTotalMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 142.3,
+            "p95": 175.8,
+        },
+    }
+    digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+    return {
+        "schemaVersion": 1,
+        "defaults": {
+            "softThresholdPct": 35.0,
+            "hardThresholdPct": 100.0,
+            "p95SoftThresholdPct": 50.0,
+            "p95HardThresholdPct": 125.0,
+            "minDeltaAbs": 150.0,
+            "minDeltaRelCap": 0.25,
+            "minDeltaAbsByUnit": {
+                "ms": 150.0,
+                "MiB": 2.0,
+            },
+            "minSamples": 5,
+            "maxP95ToMedianRatio": 4.0,
+        },
+        "commit": {
+            "sha": VALID_COMMIT_SHA,
+            "ref": "main",
+            "timestampUtc": "2026-12-24T07:30:00Z",
+            "workflow": workflow,
+            "runId": run_id,
+            "benchmarksSha256": digest,
+        },
+        "benchmarks": benchmarks,
+    }
+
+
 class PromoteDeviceBaselinesTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
@@ -290,6 +413,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ".github/workflows/pss-soak-baseline-refresh.yml",
             ".github/workflows/thermal-stability-baseline-refresh.yml",
             ".github/workflows/physical-device-lab.yml",
+            ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+            ".github/workflows/benchmark-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
             "tools/ci/benchmark_baseline.json",
@@ -297,6 +422,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
             "tools/ci/thermal_stability_baseline.json",
+            "tools/ci/opensim_live_latency_baseline.json",
+            "tools/ci/opensim_workload_baseline.json",
             "app/src/main/baseline-prof.txt",
         )
         for rel in rel_files:
@@ -349,13 +476,39 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             _build_valid_startup_profile_text(),
         )
         self._write_candidate(
-            "physical",
+            "physical-macrobenchmark",
             "macrobenchmark_baseline_physical_candidate.json",
             _build_valid_macrobenchmark_candidate(
                 physical=True,
                 workflow="Physical Device Lab (Vulkan & OpenGL ES)",
                 run_id="456789012",
             ),
+        )
+        self._write_candidate(
+            "physical-instrumentation",
+            "pss_soak_baseline_physical_candidate.json",
+            _build_valid_pss_soak_candidate(
+                physical=True,
+                run_id="456789012",
+            ),
+        )
+        self._write_candidate(
+            "physical-instrumentation",
+            "thermal_stability_baseline_physical_candidate.json",
+            _build_valid_thermal_candidate(
+                physical=True,
+                run_id="456789012",
+            ),
+        )
+        self._write_candidate(
+            "opensim-live-latency",
+            "opensim_live_latency_baseline_candidate.json",
+            _build_valid_opensim_live_latency_candidate(),
+        )
+        self._write_candidate(
+            "opensim-workload",
+            "opensim_workload_baseline_candidate.json",
+            _build_valid_opensim_workload_candidate(),
         )
 
     def test_emulator_scope_promotes_three_baselines_and_activates_emulator_ratchets(self) -> None:
@@ -398,6 +551,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-1}"', guardrails)
         self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-1}"', guardrails)
         self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"', guardrails)
         self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
 
         reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
@@ -448,16 +603,32 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self._populate_all_valid_candidates()
         original_emulator = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
 
-        validated, ratchets, _ = promote_device_baselines.promote_baselines(
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
             repo_root=self.root,
             scope="physical",
             artifacts_dir=self.artifacts_dir,
         )
 
-        self.assertEqual([v.artifact_key for v in validated], ["physical_macrobenchmark"])
+        self.assertEqual(
+            [v.artifact_key for v in validated],
+            [
+                "physical_macrobenchmark",
+                "physical_pss_soak",
+                "physical_thermal_stability",
+            ],
+        )
+        self.assertIn("456789012", summary)
+        self.assertTrue((self.root / "tools/ci/macrobenchmark_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
+
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-1}"', guardrails)
+        self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-1}"', guardrails)
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
 
         pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
         self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '1'", pdl)
@@ -465,7 +636,189 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
             original_emulator,
         )
-        self.assertEqual(len(ratchets), 2)
+        self.assertEqual(len(ratchets), 4)
+
+    def test_physical_scope_atomic_validation_leaves_repo_untouched_when_one_candidate_fails(self) -> None:
+        self._populate_all_valid_candidates()
+        bad_physical_thermal = _build_valid_thermal_candidate(physical=True, run_id="456789012")
+        del bad_physical_thermal["provenance"]["runId"]
+        self._write_candidate(
+            "physical-instrumentation",
+            "thermal_stability_baseline_physical_candidate.json",
+            bad_physical_thermal,
+        )
+
+        original_physical_macro = (
+            self.root / "tools/ci/macrobenchmark_baseline_physical.json"
+        ).read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
+
+        with self.assertRaises(promote_device_baselines.PromotionValidationError):
+            promote_device_baselines.promote_baselines(
+                repo_root=self.root,
+                scope="physical",
+                artifacts_dir=self.artifacts_dir,
+            )
+
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
+            original_physical_macro,
+        )
+        self.assertFalse((self.root / "tools/ci/pss_soak_baseline_physical.json").exists())
+        self.assertFalse((self.root / "tools/ci/thermal_stability_baseline_physical.json").exists())
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
+            original_pdl,
+        )
+
+    def test_opensim_scope_promotes_both_baselines_and_activates_opensim_ratchets(self) -> None:
+        self._populate_all_valid_candidates()
+        original_macro = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        summary_path = self.root / "build/reports/opensim-summary.md"
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="opensim",
+            artifacts_dir=self.artifacts_dir,
+            summary_out=summary_path,
+        )
+
+        self.assertEqual(
+            [v.artifact_key for v in validated],
+            ["opensim_live_latency", "opensim_workload"],
+        )
+        self.assertTrue(summary_path.is_file())
+        self.assertIn("51525520576", summary)
+        self.assertIn("51530001234", summary)
+
+        promoted_latency = json.loads(
+            (self.root / "tools/ci/opensim_live_latency_baseline.json").read_text(encoding="utf-8")
+        )
+        report_junit.validate_latency_baseline_document(
+            promoted_latency,
+            require_run_provenance=True,
+        )
+        promoted_workload = json.loads(
+            (self.root / "tools/ci/opensim_workload_baseline.json").read_text(encoding="utf-8")
+        )
+        report_benchmarks.validate_baseline_document(
+            promoted_workload,
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+            require_renderer_trace_baselines=False,
+        )
+
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
+        self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
+            original_macro,
+        )
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: OPENSIM_LIVE_LATENCY_STRICT=1",
+                "check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1",
+            ],
+        )
+
+    def test_opensim_dry_run_validates_without_modifying_repo(self) -> None:
+        self._populate_all_valid_candidates()
+        original_latency = (self.root / "tools/ci/opensim_live_latency_baseline.json").read_text(encoding="utf-8")
+        original_workload = (self.root / "tools/ci/opensim_workload_baseline.json").read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+
+        rc = promote_device_baselines.main(
+            [
+                "--repo-root",
+                str(self.root),
+                "--scope",
+                "opensim",
+                "--artifacts-dir",
+                str(self.artifacts_dir),
+                "--dry-run",
+            ]
+        )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            (self.root / "tools/ci/opensim_live_latency_baseline.json").read_text(encoding="utf-8"),
+            original_latency,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/opensim_workload_baseline.json").read_text(encoding="utf-8"),
+            original_workload,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+
+    def test_rejects_opensim_live_latency_zero_elapsed_ms_and_missing_provenance(self) -> None:
+        zero_candidate = _build_valid_opensim_live_latency_candidate()
+        zero_candidate["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["elapsedMs"] = 0.0
+        zero_path = self._write_candidate(
+            "bad-opensim-zero",
+            "opensim_live_latency_baseline_candidate.json",
+            zero_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_live_latency_candidate(
+                zero_path, repo_root=self.root
+            )
+        self.assertIn("elapsedMs", str(ctx.exception))
+
+        for field in ("workflow", "runId"):
+            with self.subTest(missing_field=field):
+                missing_candidate = _build_valid_opensim_live_latency_candidate()
+                del missing_candidate["commit"][field]
+                missing_path = self._write_candidate(
+                    f"bad-opensim-missing-{field}",
+                    "opensim_live_latency_baseline_candidate.json",
+                    missing_candidate,
+                )
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.validate_opensim_live_latency_candidate(
+                        missing_path, repo_root=self.root
+                    )
+                self.assertIn(field, str(ctx.exception))
+
+    def test_rejects_opensim_workload_missing_provenance_or_tampered_digest(self) -> None:
+        for field in ("workflow", "runId", "benchmarksSha256"):
+            with self.subTest(missing_field=field):
+                candidate = _build_valid_opensim_workload_candidate()
+                del candidate["commit"][field]
+                path = self._write_candidate(
+                    f"bad-workload-missing-{field}",
+                    "opensim_workload_baseline_candidate.json",
+                    candidate,
+                )
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.validate_opensim_workload_candidate(
+                        path, repo_root=self.root
+                    )
+                self.assertIn(field, str(ctx.exception))
+
+        tampered = _build_valid_opensim_workload_candidate()
+        tampered["benchmarks"]["sparse-baseline::loginDurationMs"]["median"] = 9999.0
+        tampered_path = self._write_candidate(
+            "bad-workload-tampered",
+            "opensim_workload_baseline_candidate.json",
+            tampered,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_candidate(
+                tampered_path, repo_root=self.root
+            )
+        self.assertIn("benchmarksSha256", str(ctx.exception))
 
     def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
         self._populate_all_valid_candidates()
@@ -589,9 +942,15 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             artifacts_dir=self.artifacts_dir,
         )
 
-        self.assertEqual(len(validated), 7)
-        self.assertEqual(len(ratchets), 8)
+        self.assertEqual(len(validated), 11)
+        self.assertEqual(len(ratchets), 12)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
+        self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
+        self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
 
     def test_rejects_missing_commit_workflow_run_id_or_digest(self) -> None:
         for field in ("workflow", "runId", "benchmarksSha256"):
@@ -744,6 +1103,29 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
         self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
 
+    def test_rejects_physical_pss_and_thermal_missing_provenance(self) -> None:
+        pss = _build_valid_pss_soak_candidate(physical=True, run_id="456789012")
+        del pss["provenance"]["workflow"]
+        pss_path = self._write_candidate(
+            "bad-phys-pss", "pss_soak_baseline_physical_candidate.json", pss
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError):
+            promote_device_baselines.validate_pss_soak_candidate(
+                pss_path, repo_root=self.root, artifact_key="physical_pss_soak"
+            )
+
+        thermal = _build_valid_thermal_candidate(physical=True, run_id="456789012")
+        del thermal["provenance"]["runId"]
+        thermal_path = self._write_candidate(
+            "bad-phys-thermal", "thermal_stability_baseline_physical_candidate.json", thermal
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError):
+            promote_device_baselines.validate_thermal_stability_candidate(
+                thermal_path,
+                repo_root=self.root,
+                artifact_key="physical_thermal_stability",
+            )
+
     def test_emulator_macrobenchmark_scope_promotes_independently_and_flips_only_emulator_macro_ratchets(self) -> None:
         # Only populate the emulator macrobenchmark candidate — no pss_soak, thermal_stability,
         # baseline_profile, startup_profile, or physical_macrobenchmark artifacts exist.
@@ -788,6 +1170,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
         self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
         self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"', guardrails)
         self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
 
         reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
@@ -866,6 +1250,16 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'sha256sum -c -',
             'Candidate provenance does not match verified run',
             'Unsafe candidate archive entry',
+            'physical-lab-macrobenchmark-reports-',
+            'physical-lab-instrumentation-reports-',
+            'tools/ci/pss_soak_baseline_physical.json',
+            'tools/ci/thermal_stability_baseline_physical.json',
+            'opensim_latency_run_id',
+            'opensim_workload_run_id',
+            'opensim-live-latency-baseline-candidate-',
+            'opensim-workload-baseline-candidate-',
+            'tools/ci/opensim_live_latency_baseline.json',
+            'tools/ci/opensim_workload_baseline.json',
             'success() &&',
             '--draft',
         ):

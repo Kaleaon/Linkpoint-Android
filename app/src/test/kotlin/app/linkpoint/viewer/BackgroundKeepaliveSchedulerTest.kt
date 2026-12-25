@@ -1416,4 +1416,85 @@ class BackgroundKeepaliveSchedulerTest {
             locks.releaseAll()
         }
     }
+
+    @Test
+    fun companionOnlySessionArmsKeepaliveAlarmAndFansOutHeartbeatWhenPrimaryDisconnected() = runBlocking {
+        val sc = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(200_000L)
+        val primaryState = ConnectionState.DISCONNECTED
+        var companionState = ConnectionState.CONNECTED
+        val companionsAllPaused = true
+        val online = true
+        val inForeground = false
+        val primaryHeartbeats = AtomicInteger(0)
+        val companionHeartbeats = AtomicInteger(0)
+        val wakeLock = TrackingWakeLock()
+        val locks = PowerAndWifiLockManager(wifiLockFactory = { null }, wakeLockFactory = { wakeLock.handle })
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = primaryState,
+                    companionState = companionState,
+                )
+            },
+            isAgentPausedProvider = {
+                resolveKeepaliveAgentPaused(
+                    primaryState = primaryState,
+                    primaryAgentPaused = false,
+                    companionState = companionState,
+                    companionsAllPaused = companionsAllPaused,
+                )
+            },
+            isOnlineProvider = { online },
+            autoReconnectStateProvider = { AutoReconnectState.Idle },
+            isInForegroundProvider = { inForeground },
+            withWakeLock = { reason, timeoutMs, block ->
+                locks.withWakeLock(reason, timeoutMs) { block() }
+            },
+            onHeartbeat = {
+                if (primaryState != ConnectionState.DISCONNECTED && primaryState != ConnectionState.LOGGING_OUT) {
+                    val _ = primaryHeartbeats.incrementAndGet()
+                }
+                if (companionState == ConnectionState.CONNECTED || companionState == ConnectionState.RECONNECTING) {
+                    val _ = companionHeartbeats.incrementAndGet()
+                }
+            },
+            wakeAutoReconnect = {},
+            elapsedRealtimeMs = { elapsed.get() },
+        )
+
+        try {
+            scheduler.sync()
+            assertTrue("Companion-only background session must arm keepalive alarm", scheduler.isArmed)
+            assertEquals(1, backend.exactSchedules.size)
+            assertEquals(
+                200_000L + BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
+                backend.exactSchedules.single(),
+            )
+
+            val done = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = done.complete(Unit) })
+            withTimeout(2_000L) { done.await() }
+
+            assertEquals(0, primaryHeartbeats.get())
+            assertEquals(1, companionHeartbeats.get())
+            assertEquals(listOf(BACKGROUND_KEEPALIVE_WAKE_LOCK_TIMEOUT_MS), wakeLock.acquiredTimeouts)
+            assertFalse(locks.isWakeLockHeld)
+            assertTrue("Alarm should re-arm while companion stays connected", scheduler.isArmed)
+
+            // Disconnecting the last companion cancels the keepalive alarm.
+            companionState = ConnectionState.DISCONNECTED
+            scheduler.sync()
+            assertFalse(scheduler.isArmed)
+            assertTrue(backend.cancelCalls.get() >= 1)
+        } finally {
+            scheduler.stop()
+            locks.releaseAll()
+            sc.cancel()
+        }
+    }
 }
