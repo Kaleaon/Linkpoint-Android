@@ -11672,6 +11672,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="unpack_banner_working_label">Déballage de la boîte…</string>
     <string name="unpack_banner_working_title">Déballage de %1$s</string>
     <string name="unpack_box_did_not_rez">La boîte n\'est pas apparue ici. Vérifiez que cette parcelle autorise la construction ou rendez-vous dans un bac à sable.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s copié(s) et %2$s déplacé(s) dans « %3$s ».</string>
+    <string name="unpack_copied_and_moved_returned">%1$s copié(s) et %2$s déplacé(s) dans « %3$s », et boîte renvoyée dans l\'inventaire.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s copié(s) et %2$s déplacé(s) vers « %3$s » et %4$s porté(s).</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d élément copié dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
         <item quantity="many">%1$d éléments copiés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
@@ -11710,6 +11713,17 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d élément déplacé dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
+        <item quantity="many">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
+        <item quantity="other">%1$d éléments déplacés dans « %2$s » et boîte renvoyée dans l\'inventaire.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s déplacé(s) vers « %2$s » et %3$s porté(s).</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d élément déplacé dans « %2$s ».</item>
+        <item quantity="many">%1$d éléments déplacés dans « %2$s ».</item>
+        <item quantity="other">%1$d éléments déplacés dans « %2$s ».</item>
+    </plurals>
     <string name="unpack_no_copyable">Aucun élément copiable trouvé dans « %1$s » (il utilise peut-être un script au toucher — essayez de le toucher).</string>
     <string name="unpack_no_copyable_returned">Aucun élément copiable trouvé dans « %1$s » (il utilise peut-être un script au toucher — essayez de le porter ou le toucher). Boîte renvoyée dans l\'inventaire.</string>
     <plurals name="unpack_no_items_arrived">
@@ -11728,6 +11742,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="unpack_reading_named_box_contents">Lecture du contenu de « %1$s »…</string>
     <string name="unpack_returning_box">Renvoi de la boîte dans l\'inventaire…</string>
     <string name="unpack_rezzing_box">Apparition de la boîte devant l\'avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d élément ignoré</item>
+        <item quantity="many">%1$d éléments ignorés</item>
+        <item quantity="other">%1$d éléments ignorés</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Délai dépassé lors de la lecture de « %1$s ».</string>
     <string name="unpack_timeout_reading_returned">Délai dépassé lors de la lecture de « %1$s ». Boîte renvoyée dans l\'inventaire.</string>
     <string name="unpack_triage_action_button">Trier et classer</string>
@@ -13015,12 +13035,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_copy_size_cd">Copier la taille</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossible de copier %1$s dans l\'inventaire.</string>
     <string name="world_build_studio_copy_wear_failed">Contenu copié dans \"%1$s\", mais impossible de porter les éléments de la tenue.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copie de %1$s et déplacement de %2$s vers l\'inventaire…</string>
     <string name="world_build_studio_copying_contents">Copie du contenu vers l\'inventaire…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copie de %1$d élément dans l\'inventaire…</item>
         <item quantity="many">Copie de %1$d éléments dans l\'inventaire…</item>
         <item quantity="other">Copie de %1$d éléments dans l\'inventaire…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copie de %1$s, déplacement de %2$s et port…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copie et port de %1$d élément…</item>
         <item quantity="many">Copie et port de %1$d éléments…</item>
@@ -13271,6 +13293,16 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" n\'est pas copiable. Le déplacer dans cet objet le retirera de votre inventaire.</string>
     <string name="world_build_studio_move_no_copy_confirm">Déplacer dans l\'objet</string>
     <string name="world_build_studio_move_no_copy_title">Déplacer l\'objet sans copie ?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Déplacement de %1$d élément vers l\'inventaire…</item>
+        <item quantity="many">Déplacement de %1$d éléments vers l\'inventaire…</item>
+        <item quantity="other">Déplacement de %1$d éléments vers l\'inventaire…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Déplacement et port de %1$d élément…</item>
+        <item quantity="many">Déplacement et port de %1$d éléments…</item>
+        <item quantity="other">Déplacement et port de %1$d éléments…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Sélection multiple</string>
     <string name="world_build_studio_name">Dénomination</string>
     <string name="world_build_studio_new_script">Nouveau scénario</string>

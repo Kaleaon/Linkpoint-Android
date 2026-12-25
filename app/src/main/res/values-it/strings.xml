@@ -11672,6 +11672,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="unpack_banner_working_label">Scompattamento scatola…</string>
     <string name="unpack_banner_working_title">Scompattamento di %1$s</string>
     <string name="unpack_box_did_not_rez">La scatola non si è materializzata qui. Controlla che questa parcella consenta la costruzione o spostati in una sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">Copiati %1$s e spostati %2$s in \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">Copiati %1$s e spostati %2$s in \"%3$s\", e restituita la scatola all\'inventario.</string>
+    <string name="unpack_copied_and_moved_wearing">Copiati %1$s e spostati %2$s in \"%3$s\" e indossati %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Copiato %1$d elemento in \"%2$s\" e scatola restituita all\'inventario.</item>
         <item quantity="many">Copiati %1$d elementi in \"%2$s\" e scatola restituita all\'inventario.</item>
@@ -11710,6 +11713,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Spostato %1$d elemento in \"%2$s\" e restituita la scatola all\'inventario.</item>
+        <item quantity="many">Spostati %1$d elementi in \"%2$s\" e restituita la scatola all\'inventario.</item>
+        <item quantity="other">Spostati %1$d elementi in \"%2$s\" e restituita la scatola all\'inventario.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Spostati %1$s in \"%2$s\" e indossati %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Spostato %1$d elemento in \"%2$s\".</item>
+        <item quantity="many">Spostati %1$d elementi in \"%2$s\".</item>
+        <item quantity="other">Spostati %1$d elementi in \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">Nessun elemento copiabile trovato in \"%1$s\" (potrebbe usare uno script al tocco — prova a toccarlo nel mondo).</string>
     <string name="unpack_no_copyable_returned">Nessun elemento copiabile trovato in \"%1$s\" (potrebbe usare uno script al tocco — prova a indossarlo o toccarlo nel mondo). Scatola restituita all\'inventario.</string>
     <plurals name="unpack_no_items_arrived">
@@ -11728,6 +11742,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="unpack_reading_named_box_contents">Lettura del contenuto di \"%1$s\"…</string>
     <string name="unpack_returning_box">Restituzione della scatola all\'inventario…</string>
     <string name="unpack_rezzing_box">Materializzazione della scatola davanti all\'avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d elemento ignorato</item>
+        <item quantity="many">%1$d elementi ignorati</item>
+        <item quantity="other">%1$d elementi ignorati</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Timeout durante la lettura di \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Timeout durante la lettura di \"%1$s\". Scatola restituita all\'inventario.</string>
     <string name="unpack_triage_action_button">Riordina e archivia</string>
@@ -13015,12 +13035,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_copy_size_cd">Copia dimensione</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossibile copiare %1$s nell\'inventario.</string>
     <string name="world_build_studio_copy_wear_failed">Contenuti copiati in \"%1$s\", ma impossibile indossare gli elementi dell\'abbigliamento.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copia di %1$s e spostamento di %2$s nell\'inventario…</string>
     <string name="world_build_studio_copying_contents">Copia contenuti nell\'inventario…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copia di %1$d elemento nell\'inventario…</item>
         <item quantity="many">Copia di %1$d elementi nell\'inventario…</item>
         <item quantity="other">Copia di %1$d elementi nell\'inventario…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copia di %1$s, spostamento di %2$s e applicazione…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copia e indosso di %1$d elemento…</item>
         <item quantity="many">Copia e indosso di %1$d elementi…</item>
@@ -13271,6 +13293,16 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" non è copiabile. Spostarlo in questo oggetto lo rimuoverà dal tuo Inventario.</string>
     <string name="world_build_studio_move_no_copy_confirm">Sposta nell\'oggetto</string>
     <string name="world_build_studio_move_no_copy_title">Spostare elemento non copiabile?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Spostamento di %1$d elemento nell\'inventario…</item>
+        <item quantity="many">Spostamento di %1$d elementi nell\'inventario…</item>
+        <item quantity="other">Spostamento di %1$d elementi nell\'inventario…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Spostamento e applicazione di %1$d elemento…</item>
+        <item quantity="many">Spostamento e applicazione di %1$d elementi…</item>
+        <item quantity="other">Spostamento e applicazione di %1$d elementi…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Selezione multipla</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_new_script">Nuovo script</string>
