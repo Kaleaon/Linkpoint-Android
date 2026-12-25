@@ -2213,6 +2213,7 @@ private fun DecoratedChromeSurface(
                     drawRim = border == null && !isRectangularEdgeChrome,
                     glassEnabled = glassEnabled,
                     cornerRadii = resolvedCornerRadii,
+                    frameSurfaceBackground = surfaceStyle.containerColor,
                 )
         } else {
             Modifier

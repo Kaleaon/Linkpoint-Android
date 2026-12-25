@@ -37,6 +37,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -165,6 +166,38 @@ class ArtDecoChromeTest {
             Color(0xFFD4AF37),
             highContrast.subtleColor,
         )
+    }
+
+    @Test
+    fun functionalPerimeterIsOpaqueAndContrastSafeEvenOnMatchingMetallicSurface() {
+        val metallic = Palettes.byKey("deco").effects?.metallic
+        val gold = Color(0xFFD4AF37)
+        for (highContrast in listOf(false, true)) {
+            val raw = resolveArtDecoMetallicStyle(
+                metallic = metallic,
+                fallbackAccent = gold,
+                highContrast = highContrast,
+            )
+            for (surface in listOf(gold, gold.copy(alpha = 0.96f), Color.Black, Color.White)) {
+                val calibrated = calibrateArtDecoFramePerimeter(raw, surface, highContrast)
+                val perimeter = requireNotNull(calibrated.perimeterColor)
+                assertEquals(1f, perimeter.alpha, 0.0001f)
+                for (scene in listOf(Color.Black, Color.White)) {
+                    val background = ColorContrast.compositeOver(surface, scene)
+                    assertTrue(
+                        "Frame boundary must contrast with actual surface",
+                        ColorContrast.contrastRatio(perimeter, background) >= (if (highContrast) 4.5 else 3.0) - 0.01,
+                    )
+                }
+                if (highContrast) {
+                    assertEquals(perimeter, calibrated.solidColor)
+                    assertFalse(calibrated.useGradient)
+                } else {
+                    assertEquals(raw.gradientStops, calibrated.gradientStops)
+                    assertEquals(raw.useGradient, calibrated.useGradient)
+                }
+            }
+        }
     }
 
     @Test

@@ -2108,6 +2108,7 @@ internal fun resolveHudSurfaceTopStripColor(
 internal fun rememberChromeArtDecoMetallicStyle(
     pack: LayoutPack,
     accentColor: Color,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ): ArtDecoMetallicStyle? {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
         return null
@@ -2115,11 +2116,15 @@ internal fun rememberChromeArtDecoMetallicStyle(
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    return remember(metallic, accentColor, reducedMotion, highContrast) {
-        resolveArtDecoMetallicStyle(
-            metallic = metallic,
-            fallbackAccent = accentColor,
-            reducedMotion = reducedMotion,
+    return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
+        calibrateArtDecoFramePerimeter(
+            style = resolveArtDecoMetallicStyle(
+                metallic = metallic,
+                fallbackAccent = accentColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
+            ),
+            surfaceBackground = surfaceBackground,
             highContrast = highContrast,
         )
     }
@@ -2144,10 +2149,12 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
 ): Modifier {
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
+        surfaceBackground = frameSurfaceBackground,
     )
     return themedChromeSurfaceDecoration(
         pack = pack,
@@ -2636,6 +2643,7 @@ fun ThemedHudSurface(
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
+            frameSurfaceBackground = effectiveContainerColor,
         )
 
     val elevation = chromeElevationFor(
@@ -2891,6 +2899,11 @@ fun ThemedToolPanel(
         glassAlpha = 0.82f,
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
+        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
+            pack = pack,
+            fallbackContainerColor = resolvedLook.panelSurface,
+            glassEnabled = glassEnabled,
+        ),
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -4920,6 +4933,8 @@ data class ArtDecoMetallicStyle(
     val gradientStops: List<Color>,
     val variant: MetallicVariant?,
     val intensity: Float,
+    // Calibrated solid perimeter when the frame replaces a functional surface border.
+    val perimeterColor: Color? = null,
 ) {
     /** Builds a linear [Brush] across `(0, 0) -> (width, height)` or a [SolidColor] fallback. */
     fun strokeBrush(size: Size): Brush = if (useGradient && gradientStops.size >= 2) {
@@ -4998,6 +5013,42 @@ fun resolveArtDecoMetallicStyle(
         variant = active.variant,
         intensity = clampedIntensity,
     )
+}
+
+/**
+ * A frame that owns the surface boundary must not use translucent, uncalibrated metallic
+ * stops for its perimeter. Keep the decorative gradient in the corner brackets; use one
+ * opaque contrast-safe stroke for the functional perimeter.
+ */
+internal fun calibrateArtDecoFramePerimeter(
+    style: ArtDecoMetallicStyle,
+    surfaceBackground: Color,
+    highContrast: Boolean,
+): ArtDecoMetallicStyle {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    val perimeter = ColorContrast.ensureMinContrastAgainstAll(
+        fg = style.solidColor.copy(alpha = 1f),
+        backgrounds = backgrounds,
+        minRatio = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME,
+    ).copy(alpha = 1f)
+    return if (highContrast) {
+        style.copy(
+            solidColor = perimeter,
+            subtleColor = perimeter,
+            useGradient = false,
+            gradientStops = listOf(perimeter),
+            perimeterColor = perimeter,
+        )
+    } else {
+        style.copy(perimeterColor = perimeter)
+    }
 }
 
 /**
@@ -5099,7 +5150,7 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val outerPx = outerStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val brush = style.strokeBrush(size)
-    val subtleBrush = if (style.useGradient) brush else SolidColor(style.subtleColor)
+    val subtleBrush = style.perimeterColor?.let { SolidColor(it) } ?: if (style.useGradient) brush else SolidColor(style.subtleColor)
 
     // 1. Thin outer hairline perimeter
     if (drawOuterPerimeter) {
@@ -5108,7 +5159,7 @@ private fun DrawScope.drawArtDecoSteppedFrame(
             brush = subtleBrush,
             topLeft = Offset(halfOuter, halfOuter),
             size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
-            alpha = if (style.useGradient) 0.72f else 1f,
+            alpha = if (style.perimeterColor == null && style.useGradient) 0.72f else 1f,
             style = Stroke(width = outerPx),
         )
     }
