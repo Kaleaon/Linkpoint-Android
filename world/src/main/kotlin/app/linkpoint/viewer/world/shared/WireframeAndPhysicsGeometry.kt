@@ -271,3 +271,19 @@ object PhysicsOverlayCollector {
         return sqrt(dx * dx + dy * dy + dz * dz)
     }
 }
+
+/**
+ * The Filament overlay retains renderables until its next rebuild, unlike the immediate GLES pass.
+ * Its access-ordered cache must retain at least one entry per collected object: every cache hit
+ * or upload is touched before that object's renderable is added, so only prior-frame entries can
+ * be evicted during a rebuild. Both the collector and cache use the same maximum.
+ */
+internal fun <K, V> LinkedHashMap<K, V>.trimPhysicsOverlayGpuCache(onEvict: (V) -> Unit) {
+    while (size > PhysicsOverlayCollector.DEFAULT_MAX_OBJECTS) {
+        val iterator = entries.iterator()
+        val eldest = iterator.next()
+        val value = eldest.value
+        iterator.remove()
+        onEvict(value)
+    }
+}

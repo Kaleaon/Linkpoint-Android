@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.PhysicsOverlayCollector
 import app.linkpoint.viewer.world.shared.PhysicsShapeOverlayPalette
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
+import app.linkpoint.viewer.world.shared.trimPhysicsOverlayGpuCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -121,5 +122,30 @@ class WireframeAndPhysicsGeometryTest {
         assertEquals(ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL, plan.targets[1].physicsShapeType)
         assertEquals(meshAssetId, plan.targets[1].meshAssetId)
         assertEquals(listOf(nearMeshId), plan.missingPhysicsDataIds)
+    }
+    @Test
+    fun filamentPhysicsCacheDoesNotEvictGeometryBoundDuringFullOverlayRebuild() {
+        val limit = PhysicsOverlayCollector.DEFAULT_MAX_OBJECTS
+        val cache = LinkedHashMap<Int, Int>(32, 0.75f, true)
+        val active = HashSet<Int>()
+        val destroyed = HashSet<Int>()
+
+        // A previous frame has filled the cache; a new frame mixes hits and new meshes.
+        for (key in 0 until limit) cache[key] = key
+        for (key in (limit / 2) until (limit + limit / 2)) {
+            if (cache[key] == null) {
+                cache[key] = key
+                cache.trimPhysicsOverlayGpuCache { evicted ->
+                    assertTrue("Geometry still attached to a current renderable: $evicted", evicted !in active)
+                    destroyed.add(evicted)
+                }
+            }
+            active.add(key)
+        }
+
+        assertEquals(limit, active.size)
+        assertEquals(limit, cache.size)
+        assertEquals(active, cache.keys)
+        assertEquals((0 until limit / 2).toSet(), destroyed)
     }
 }
