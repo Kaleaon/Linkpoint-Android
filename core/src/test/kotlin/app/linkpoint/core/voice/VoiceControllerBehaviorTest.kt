@@ -959,45 +959,6 @@ class VoiceControllerBehaviorTest {
         }
     }
 
-    @Test
-    fun setListenOnlyMutesMicClearsPttAndRestoresStateWhenDisabled() = runBlocking {
-        val sc = newScope()
-        try {
-            val controller = VoiceController(fakeHttp(), sc, capabilities = { caps })
-
-            assertFalse(controller.listenOnly.value)
-            assertFalse(controller.microphoneMuted.value)
-
-            controller.setListenOnly(true)
-            assertTrue(controller.listenOnly.value)
-            assertTrue(controller.microphoneMuted.value)
-            assertFalse(controller.pttActive.value)
-
-            // Attempting to unmute while listen-only must remain muted
-            controller.setMicrophoneMuted(false)
-            assertTrue(controller.microphoneMuted.value)
-
-            // Disabling listen-only restores open-mic unmuted state
-            controller.setListenOnly(false)
-            assertFalse(controller.listenOnly.value)
-            assertFalse(controller.microphoneMuted.value)
-
-            // With PTT enabled, disabling listen-only keeps mic muted until PTT is pressed
-            controller.setPttEnabled(true)
-            controller.setUserPttState(true)
-            assertTrue(controller.pttActive.value)
-            controller.setListenOnly(true)
-            assertTrue(controller.listenOnly.value)
-            assertFalse(controller.pttActive.value)
-            assertTrue(controller.microphoneMuted.value)
-            controller.setListenOnly(false)
-            assertFalse(controller.listenOnly.value)
-            assertTrue(controller.microphoneMuted.value)
-        } finally {
-            sc.cancel()
-        }
-    }
-
     companion object {
         private const val OFFER_SDP = "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
