@@ -16114,7 +16114,7 @@ class ViewerHost(
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
-    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: activeRenderEngineRegistry.currentWorldRenderEngine()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
