@@ -842,12 +842,13 @@ internal fun computeActionClusterFallbackHeightDp(
     return rowHeight * rows + rowSpacing * (rows - 1).coerceAtLeast(0)
 }
 
-/** Resolved bottom-end padding offsets for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]. */
+/** Resolved bottom-end padding offsets and width cap for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]. */
 internal data class DesktopCameraHudPlacement(
     val panelEndPaddingDp: Dp,
     val panelBottomPaddingDp: Dp,
     val taskbarEndPaddingDp: Dp,
     val taskbarBottomPaddingDp: Dp,
+    val maxPanelWidthDp: Dp = DESKTOP_CAMERA_HUD_MAX_WIDTH,
 ) {
     /** Resolves the axis-aligned [HudRect] of [DesktopCameraHud] in viewport dp coordinates. */
     fun panelBounds(
@@ -856,8 +857,9 @@ internal data class DesktopCameraHudPlacement(
         panelWidthDp: Dp = DESKTOP_CAMERA_HUD_WIDTH,
         panelHeightDp: Dp = DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT,
     ): HudRect {
+        val clampedPanelWidth = panelWidthDp.coerceAtMost(maxPanelWidthDp)
         val right = (viewportWidthDp - panelEndPaddingDp).coerceAtLeast(0.dp)
-        val left = (right - panelWidthDp).coerceAtLeast(0.dp)
+        val left = (right - clampedPanelWidth).coerceAtLeast(0.dp)
         val bottom = (viewportHeightDp - panelBottomPaddingDp).coerceAtLeast(0.dp)
         val top = (bottom - panelHeightDp).coerceAtLeast(0.dp)
         return HudRect(
@@ -1020,7 +1022,8 @@ internal fun computeDesktopCameraHudPlacement(
     minimapBounds: HudRect? = null,
     topBannerBounds: HudRect? = null,
 ): DesktopCameraHudPlacement {
-    val endOffset = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp, trailingDrawerClearance)
+    val startEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
+    val endOffset = maxOf(startEdgePadding, trailingDrawerClearance)
     val taskbarBottomOffset = 6.dp + extraBottomInsetDp
     val minPanelBottom = if (hasDesktopTaskbar) {
         HUD_HIDDEN_BOTTOM_CLEARANCE + extraBottomInsetDp
@@ -1051,7 +1054,29 @@ internal fun computeDesktopCameraHudPlacement(
     } else {
         fallbackBottomEndClusterWidth
     }
-    val maxSafeEnd = (viewportWidthDp - (HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp) - panelWidthDp)
+    val maxPanelWidthDp = if (viewportWidthDp > 0.dp) {
+        var budget = minOf(
+            DESKTOP_CAMERA_HUD_MAX_WIDTH,
+            (viewportWidthDp - startEdgePadding - endOffset).coerceAtLeast(DESKTOP_CAMERA_HUD_WIDTH),
+        )
+        if (bottomEndClusterVisible && effectiveClusterWidth > 0.dp) {
+            val clusterClearBudget = (
+                viewportWidthDp - startEdgePadding - endOffset - effectiveClusterWidth - horizontalGutter
+                ).coerceAtLeast(DESKTOP_CAMERA_HUD_WIDTH)
+            budget = minOf(budget, clusterClearBudget)
+        }
+        if (minimapBounds != null) {
+            val minimapClearBudget = (
+                minimapBounds.left.dp - startEdgePadding - horizontalGutter
+                ).coerceAtLeast(DESKTOP_CAMERA_HUD_WIDTH)
+            budget = minOf(budget, minimapClearBudget)
+        }
+        budget
+    } else {
+        DESKTOP_CAMERA_HUD_MAX_WIDTH
+    }
+    val effectivePanelWidthDp = panelWidthDp.coerceAtMost(maxPanelWidthDp)
+    val maxSafeEnd = (viewportWidthDp - startEdgePadding - effectivePanelWidthDp)
         .coerceAtLeast(endOffset)
 
     var panelEnd = if (collidesWithBottomEndClusterVertically && effectiveClusterWidth > 0.dp) {
@@ -1064,7 +1089,7 @@ internal fun computeDesktopCameraHudPlacement(
 
     fun panelRectAt(endPadding: Dp, bottomPadding: Dp): HudRect {
         val right = (viewportWidthDp - endPadding).coerceAtLeast(0.dp)
-        val left = (right - panelWidthDp).coerceAtLeast(0.dp)
+        val left = (right - effectivePanelWidthDp).coerceAtLeast(0.dp)
         val bottom = (viewportHeightDp - bottomPadding).coerceAtLeast(0.dp)
         val top = (bottom - panelHeightDp).coerceAtLeast(0.dp)
         return HudRect(left.value, top.value, right.value, bottom.value)
@@ -1121,6 +1146,7 @@ internal fun computeDesktopCameraHudPlacement(
         panelBottomPaddingDp = panelBottom,
         taskbarEndPaddingDp = endOffset,
         taskbarBottomPaddingDp = taskbarBottomOffset,
+        maxPanelWidthDp = maxPanelWidthDp,
     )
 }
 
