@@ -32,13 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,9 +67,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
 
-internal fun recompileLogMaxHeight(windowHeightPx: Int, density: Density): Dp = with(density) {
-    if (windowHeightPx.toDp() < 480.dp) 160.dp else 320.dp
-}
+internal fun recompileLogMaxHeight(windowHeight: Dp): Dp = if (windowHeight < 480.dp) 160.dp else 320.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -309,10 +304,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     target = selectedTarget,
                 )
             }
-            val maxLogHeight = recompileLogMaxHeight(
-                windowHeightPx = LocalWindowInfo.current.containerSize.height,
-                density = LocalDensity.current,
-            )
+            val maxLogHeight = recompileLogMaxHeight(rememberWindowHeightDp())
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
