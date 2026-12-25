@@ -3992,13 +3992,13 @@ internal fun formatLslPreprocessorDiagnostic(
             context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
-            val actualBytes = arg0.toIntOrNull() ?: 0
-            val maxBytes = arg1.toIntOrNull() ?: 0
+            val count = arg0.toIntOrNull() ?: 0
+            val limit = arg1.toIntOrNull() ?: 0
             context.resources.getQuantityString(
                 R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
-                actualBytes,
-                actualBytes,
-                maxBytes,
+                count,
+                count,
+                limit,
             )
         }
     }

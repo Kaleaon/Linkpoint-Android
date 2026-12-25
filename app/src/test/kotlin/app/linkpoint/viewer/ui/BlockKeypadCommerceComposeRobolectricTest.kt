@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -59,13 +60,14 @@ class BlockKeypadCommerceComposeRobolectricTest {
             }
         }
 
-        // Tapping custom L$ amount opens the in-app FIN-01-SEND keypad
+        // Tapping custom L$ amount opens the in-app Send L$ keypad without raw internal codes
         val customTrigger = composeRule.onNodeWithTag("payment_custom_amount_input")
         val _ = customTrigger.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("block_keypad_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_system_code").assertTextContains("FIN-01-SEND")
+        composeRule.onNodeWithTag("block_keypad_system_code").assertDoesNotExist()
+        composeRule.onNodeWithText("FIN-01-SEND", substring = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("block_keypad_unit").assertTextContains("L$")
 
         // Verify touch targets >= 48.dp on presets, digits, and actions
@@ -125,17 +127,19 @@ class BlockKeypadCommerceComposeRobolectricTest {
         composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("transactions_buy_linden_system_code").assertTextContains("FIN-01-BUY")
+        composeRule.onNodeWithTag("transactions_buy_linden_system_code").assertDoesNotExist()
+        composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("transactions_buy_package_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("transactions_buy_package_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("transactions_buy_custom_amount").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        // Choose custom L$ amount -> opens generalized BlockKeypadDialog with FIN-01-BUY & LindeX presets
+        // Choose custom L$ amount -> opens generalized BlockKeypadDialog with LindeX presets and no raw internal codes
         composeRule.onNodeWithTag("transactions_buy_custom_amount").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("block_keypad_dialog").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_system_code").assertTextContains("FIN-01-BUY")
+        composeRule.onNodeWithTag("block_keypad_system_code").assertDoesNotExist()
+        composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("block_keypad_preset_500").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("block_keypad_preset_1000").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("block_keypad_preset_2500").assertIsDisplayed()

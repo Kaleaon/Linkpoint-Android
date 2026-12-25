@@ -1139,8 +1139,8 @@ private fun GridSearchScreenState.FilterControlsSection(
                         horizontalSpacing = 6.dp,
                     ) {
                         ThemedHudChip(
-                            label = stringResource(R.string.commerce_grid_search_event_day_yesterday),
-                            selected = eventDayOffset == -1,
+                            label = stringResource(R.string.commerce_grid_search_event_day_previous),
+                            selected = false,
                             enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, -1)
@@ -1153,7 +1153,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_yesterday"),
+                                .testTag("grid_search_event_day_previous"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.commerce_grid_search_event_day_today),
@@ -1172,8 +1172,8 @@ private fun GridSearchScreenState.FilterControlsSection(
                                 .testTag("grid_search_event_day_today"),
                         )
                         ThemedHudChip(
-                            label = stringResource(R.string.commerce_grid_search_event_day_tomorrow),
-                            selected = eventDayOffset == 1,
+                            label = stringResource(R.string.commerce_grid_search_event_day_next),
+                            selected = false,
                             enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, 1)
@@ -1186,7 +1186,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_tomorrow"),
+                                .testTag("grid_search_event_day_next"),
                         )
                     }
                 }
@@ -1823,6 +1823,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                     }
                 }
             }
+
         }
     }
 }
