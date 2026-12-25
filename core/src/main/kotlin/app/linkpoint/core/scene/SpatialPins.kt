@@ -73,14 +73,17 @@ data class SpatialPin(
     val linkedSnapshotId: UUID? = null,
 ) {
     /** Formatted integer coordinate string matching Second Life region coordinates. */
-    fun coordinatesLabel(): String = "$regionName · ${x.roundToInt()}, ${y.roundToInt()}, ${z.roundToInt()}"
+    fun coordinatesLabel(): String =
+        "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+            "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+            "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
 
     /** Converts this pin into a standard [SlurlDestination] for teleport or World Map handoff. */
     fun toSlurlDestination(gridHost: String? = null): SlurlDestination = SlurlDestination(
         region = regionName,
-        x = x.roundToInt().coerceIn(0, 255),
-        y = y.roundToInt().coerceIn(0, 255),
-        z = z.roundToInt().coerceIn(0, 4095),
+        x = SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY),
+        y = SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY),
+        z = SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, 4095f),
         gridHost = gridHost,
     )
 
@@ -132,7 +135,10 @@ data class SharedSpatialPinEntry(
     val color: SpatialPinColor = SpatialPinColor.defaultForCategory(category),
     val gridHost: String? = null,
 ) {
-    fun coordinatesLabel(): String = "$regionName · ${x.roundToInt()}, ${y.roundToInt()}, ${z.roundToInt()}"
+    fun coordinatesLabel(): String =
+        "$regionName · ${SpatialPinLimits.roundedCoordinate(x, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+            "${SpatialPinLimits.roundedCoordinate(y, 128f, SpatialPinLimits.MIN_XY, SpatialPinLimits.MAX_XY)}, " +
+            "${SpatialPinLimits.roundedCoordinate(z, 25f, SpatialPinLimits.MIN_Z, SpatialPinLimits.MAX_Z)}"
 
     fun toSpatialPin(
         gridScope: String,
@@ -174,22 +180,50 @@ object SpatialPinLimits {
         ch in '\u202A'..'\u202E' ||
         ch in '\u2066'..'\u2069'
 
+    /** Rounds a coordinate for display/teleport, substituting [default] for non-finite values. */
+    fun roundedCoordinate(
+        value: Float,
+        default: Float,
+        min: Float,
+        max: Float,
+    ): Int = (if (value.isFinite()) value else default).coerceIn(min, max).roundToInt()
+
     fun sanitizeSingleLine(raw: String, maxLength: Int): String {
         val sb = StringBuilder(minOf(raw.length, maxLength))
         var pendingSpace = false
-        for (ch in raw) {
-            if (isBidiControl(ch)) continue
-            if (ch.isISOControl() || ch == '\r' || ch == '\n' || ch == '\t' || ch.isWhitespace()) {
-                if (sb.isNotEmpty()) pendingSpace = true
+        var index = 0
+        while (index < raw.length) {
+            val ch = raw[index]
+            if (isBidiControl(ch)) {
+                index++
                 continue
             }
+            if (ch.isISOControl() || ch == '\r' || ch == '\n' || ch == '\t' || ch.isWhitespace()) {
+                if (sb.isNotEmpty()) pendingSpace = true
+                index++
+                continue
+            }
+            // Keep surrogate pairs atomic: never truncate between a high and low
+            // surrogate (a lone surrogate corrupts to U+FFFD in UTF-8 storage/SLURLs),
+            // and drop unpaired surrogates from the input entirely.
+            val pairLength = when {
+                ch.isHighSurrogate() ->
+                    if (index + 1 < raw.length && raw[index + 1].isLowSurrogate()) 2 else 0
+                ch.isLowSurrogate() -> 0
+                else -> 1
+            }
+            if (pairLength == 0) {
+                index++
+                continue
+            }
+            val spaceLength = if (pendingSpace) 1 else 0
+            if (sb.length + spaceLength + pairLength > maxLength) break
             if (pendingSpace) {
-                if (sb.length + 1 >= maxLength) break
                 sb.append(' ')
                 pendingSpace = false
             }
-            if (sb.length >= maxLength) break
-            sb.append(ch)
+            sb.append(raw, index, index + pairLength)
+            index += pairLength
         }
         return sb.toString().trim()
     }
@@ -197,7 +231,10 @@ object SpatialPinLimits {
     fun sanitizeMultiline(raw: String, maxLength: Int): String {
         val sb = StringBuilder(minOf(raw.length, maxLength))
         var prevWasCr = false
-        for (ch in raw) {
+        var index = 0
+        while (index < raw.length) {
+            val ch = raw[index]
+            index++
             if (isBidiControl(ch)) continue
             if (ch == '\r') {
                 if (sb.length >= maxLength) break
@@ -216,6 +253,16 @@ object SpatialPinLimits {
             }
             prevWasCr = false
             if (ch.isISOControl() && ch != '\t') continue
+            if (ch.isHighSurrogate()) {
+                // Atomic pair or nothing: see sanitizeSingleLine.
+                if (index >= raw.length || !raw[index].isLowSurrogate()) continue
+                if (sb.length + 2 > maxLength) break
+                sb.append(ch)
+                sb.append(raw[index])
+                index++
+                continue
+            }
+            if (ch.isLowSurrogate()) continue
             if (sb.length >= maxLength) break
             sb.append(if (ch == '\t') ' ' else ch)
         }
