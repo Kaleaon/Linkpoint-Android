@@ -74,6 +74,22 @@ object ActiveForegroundAlphaScanner {
         """\b(?:color|tint|contentColor)\s*=""",
     )
 
+    private val DIRECT_FOREGROUND_PARAM_IF_REGEX = Regex(
+        """\b(?:color|tint|contentColor)\s*=\s*if\b""",
+    )
+
+    private val DIRECT_FOREGROUND_PARAM_WHEN_REGEX = Regex(
+        """\b(?:color|tint|contentColor)\s*=\s*when\b""",
+    )
+
+    private val NAMED_PARAM_IF_REGEX = Regex(
+        """\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*if\b""",
+    )
+
+    private val NAMED_PARAM_WHEN_REGEX = Regex(
+        """\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*when\b""",
+    )
+
     private val WHEN_BRANCH_REGEX = Regex("""->""")
 
     private val FOREGROUND_VAR_WHEN_REGEX = Regex(
@@ -269,7 +285,13 @@ object ActiveForegroundAlphaScanner {
             if (FOREGROUND_VAR_WHEN_REGEX.containsMatchIn(code)) {
                 return true
             }
+            if (DIRECT_FOREGROUND_PARAM_WHEN_REGEX.containsMatchIn(code)) {
+                return isInsideForegroundComposableCall(lines, i)
+            }
             if (code.trimStart().startsWith("val ") && code.contains("= when")) {
+                return false
+            }
+            if (NAMED_PARAM_WHEN_REGEX.containsMatchIn(code)) {
                 return false
             }
         }
@@ -283,7 +305,20 @@ object ActiveForegroundAlphaScanner {
             if (FOREGROUND_VAR_IF_REGEX.containsMatchIn(code)) {
                 return true
             }
+            if (DIRECT_FOREGROUND_PARAM_IF_REGEX.containsMatchIn(code)) {
+                return isInsideForegroundComposableCall(lines, i)
+            }
+            val trimmed = code.trim()
+            if (DIRECT_FOREGROUND_PARAM_REGEX.containsMatchIn(code) && trimmed.endsWith("=")) {
+                val nextNonBlank = ((i + 1)..lineIdx).firstOrNull { lines[it].substringBefore("//").isNotBlank() }
+                if (nextNonBlank != null && lines[nextNonBlank].substringBefore("//").trimStart().startsWith("if")) {
+                    return isInsideForegroundComposableCall(lines, i)
+                }
+            }
             if (code.trimStart().startsWith("val ") && code.contains("= if")) {
+                return false
+            }
+            if (NAMED_PARAM_IF_REGEX.containsMatchIn(code)) {
                 return false
             }
         }
