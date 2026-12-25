@@ -89,7 +89,6 @@ object BulkUploadSpooler {
         }
         if (writeResult.isFailure) {
             val _ = runCatching { targetFile.delete() }
-            val err = writeResult.exceptionOrNull()
             // No Context here: never surface the raw exception message; the
             // caller renders its own localized spool-failure copy.
             return BulkSpoolWriteResult.Error(null)
