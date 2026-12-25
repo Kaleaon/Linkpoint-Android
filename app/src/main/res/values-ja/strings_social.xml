@@ -455,6 +455,10 @@
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>
+    <string name="notif_companion_disconnected_kicked">シミュレーターによりセッションが切断されました。</string>
+    <string name="notif_companion_reconnect_auth_refused">サインインを一時停止しました：アカウント認証情報またはグリッド規約の確認が必要です。</string>
+    <string name="notif_companion_reconnect_exhausted">再接続の再試行後にセッションが切断されました。タップして再接続してください。</string>
+    <string name="notif_companion_reconnect_mfa_required">サインインを一時停止しました：多要素認証が必要です。</string>
     <plurals name="notif_conversations_count">
         <item quantity="other">%1$d 件の会話</item>
     </plurals>

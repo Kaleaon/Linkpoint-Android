@@ -497,6 +497,10 @@
     <string name="notif_channel_vip_friend_im_name">IM amici VIP</string>
     <string name="notif_channel_world_alerts_desc">Inviti di teletrasporto, richieste di amicizia, inviti di gruppo, finestre script e avvisi del simulatore in background</string>
     <string name="notif_channel_world_alerts_name">Avvisi del mondo</string>
+    <string name="notif_companion_disconnected_kicked">Sessione disconnessa dal simulatore.</string>
+    <string name="notif_companion_reconnect_auth_refused">Accesso in pausa: le credenziali dell\'account o i termini della grid richiedono attenzione.</string>
+    <string name="notif_companion_reconnect_exhausted">Sessione disconnessa dopo i tentativi di riconnessione. Tocca per riconnettere.</string>
+    <string name="notif_companion_reconnect_mfa_required">Accesso in pausa: autenticazione a più fattori richiesta.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversazione</item>
         <item quantity="many">%1$d conversazioni</item>

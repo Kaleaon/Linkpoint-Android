@@ -477,6 +477,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP Friend IMs</string>
     <string name="notif_channel_world_alerts_desc">Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background</string>
     <string name="notif_channel_world_alerts_name">World Alerts</string>
+    <string name="notif_companion_disconnected_kicked">Session disconnected by simulator.</string>
+    <string name="notif_companion_reconnect_auth_refused">Sign-in paused: account credentials or grid terms need attention.</string>
+    <string name="notif_companion_reconnect_exhausted">Session disconnected after reconnect retries. Tap to reconnect.</string>
+    <string name="notif_companion_reconnect_mfa_required">Sign-in paused: multi-factor authentication required.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversation</item>
         <item quantity="other">%1$d conversations</item>

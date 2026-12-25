@@ -476,6 +476,10 @@
     <string name="notif_channel_vip_friend_im_name">VIP-Freundes-IMs</string>
     <string name="notif_channel_world_alerts_desc">Teleport-Einladungen, Freundschaftsanfragen, Gruppeneinladungen, Skriptdialoge und Simulatorwarnungen im Hintergrund</string>
     <string name="notif_channel_world_alerts_name">Weltwarnungen</string>
+    <string name="notif_companion_disconnected_kicked">Sitzung vom Simulator getrennt.</string>
+    <string name="notif_companion_reconnect_auth_refused">Anmeldung pausiert: Kontodaten oder Grid-Bedingungen erfordern Aufmerksamkeit.</string>
+    <string name="notif_companion_reconnect_exhausted">Sitzung nach Wiederverbindungsversuchen getrennt. Tippen Sie zum erneuten Verbinden.</string>
+    <string name="notif_companion_reconnect_mfa_required">Anmeldung pausiert: Multi-Faktor-Authentifizierung erforderlich.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d Unterhaltung</item>
         <item quantity="other">%1$d Unterhaltungen</item>

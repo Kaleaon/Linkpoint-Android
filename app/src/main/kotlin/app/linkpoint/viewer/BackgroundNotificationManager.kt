@@ -2718,6 +2718,54 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
+    internal fun onCompanionDisconnectAlert(
+        accountScope: String,
+        companionResidentName: String,
+        reason: CompanionDisconnectReason,
+        detail: String? = null,
+    ) {
+        if (appInForeground.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+        }
+        val line = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            val baseMessage = when (reason) {
+                CompanionDisconnectReason.RETRY_EXHAUSTED -> strings.companionReconnectExhausted
+                CompanionDisconnectReason.MFA_REQUIRED -> strings.companionReconnectMfaRequired
+                CompanionDisconnectReason.AUTH_REFUSED -> strings.companionReconnectAuthRefused
+                CompanionDisconnectReason.KICKED -> strings.companionDisconnectedKicked
+            }
+            val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanDetail != null && reason == CompanionDisconnectReason.AUTH_REFUSED) {
+                "$baseMessage — $cleanDetail"
+            } else {
+                baseMessage
+            }
+        }
+        val timestampMs = clock()
+        val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
+        val snapshot = store.appendMessage(
+            conversationKey = companionStatusKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs,
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false), bypassCooldown = true)
+        syncSummary()
+    }
+
     internal fun clearCompanionNotifications(accountScope: String) {
         val prefix = companionPrefix(accountScope)
         val idsToCancel = store.clearConversationsWithPrefix(prefix)
@@ -3182,6 +3230,7 @@ class BackgroundNotificationManager internal constructor(
         fun companionGroupNoticeKey(accountScope: String, groupId: UUID): String = "companion:$accountScope:group:$groupId"
         fun companionInventoryOfferKey(accountScope: String): String = "companion:$accountScope:inventory_offers"
         fun companionPaymentKey(accountScope: String): String = "companion:$accountScope:payments"
+        fun companionStatusKey(accountScope: String): String = "companion:$accountScope:status"
 
         fun prefixCompanionTitle(companionResidentName: String, title: String): String {
             val cleanResident = companionResidentName.trim()
