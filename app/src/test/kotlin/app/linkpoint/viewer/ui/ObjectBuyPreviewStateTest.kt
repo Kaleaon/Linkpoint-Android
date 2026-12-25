@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -72,6 +73,7 @@ class ObjectBuyPreviewStateTest {
         return field.get(session) as MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun awaitFreshTaskInventoryStateIgnoresStaleCachedLoadedAndSurfacesFailuresImmediately() = runTest {
         val targetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
@@ -193,7 +195,7 @@ class ObjectBuyPreviewStateTest {
         assertEquals(listOf(rootObj.localId), requestedLocalIds)
         // Stale cached entry must NOT unlock Contents confirmation
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText("Stale Cached Item").assertDoesNotExist()
+        composeRule.onNodeWithText("Stale Cached Item").assertDoesNotExist()
 
         // Fresh Loaded state unlocks confirmation and displays fresh contents
         taskInventoryStatesFlow(session).value = mapOf(rootId to TaskInventoryLoadState.Loaded(listOf(freshItem)))
