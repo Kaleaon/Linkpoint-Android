@@ -68,15 +68,14 @@ class WaterFogMaterialTest {
         "terrain.mat" to terrain,
     )
 
-    // The NoClip core (waterFogF.glsl:40-73) — the same six lines in all
-    // fogged materials; a changed constant moves a pinned value.
+    // The signed NoClip inscatter core (waterFogF.glsl:40-73) stays
+    // identical across scalar unlit and spectral lit water fog.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
         "float t2 = kd + ks * es;",
         "float t3 = pow(0.98, t2 * l) - 1.0;",
         "float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;",
         "float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);",
-        "float D = pow(0.98, l * kd);",
     )
 
     @Test fun fogParametersDeclaredInAllFoggedMaterials() {
@@ -94,6 +93,27 @@ class WaterFogMaterialTest {
         for ((name, src) in foggedMaterials) {
             for (line in noClipLines) {
                 assertTrue("$name: $line", src.contains(line))
+            }
+        }
+    }
+
+    @Test fun transmittanceMatchesTheMaterialLightingContract() {
+        for ((name, src) in foggedMaterials) {
+            val scalarTransmittance = "float D = pow(0.98, l * kd);"
+            if (name == "prim_blend.mat" || name == "prim_blend_2pass.mat") {
+                assertTrue("$name: retains scalar unlit fog transmittance", scalarTransmittance in src)
+                assertFalse("$name: unlit material must not inherit the lit spectral term", "vec3 beerTrans" in src)
+            } else {
+                assertFalse("$name: no scalar-only lit fog transmittance", scalarTransmittance in src)
+                assertTrue(
+                    "$name: Beer-Lambert red/green/blue extinction",
+                    "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));" in src,
+                )
+                assertTrue("$name: scalar compositing transmittance", "float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));" in src)
+                assertTrue("$name: spectral tint normalization", "vec3 spectralTint = beerTrans / max(D, 1e-4);" in src)
+                assertTrue("$name: filtered diffuse", "material.baseColor.rgb *= spectralTint;" in src)
+                assertTrue("$name: filtered emissive", "material.emissive.rgb *= spectralTint;" in src)
+                assertTrue("$name: filtered post-light contribution", "postAdd *= spectralTint;" in src)
             }
         }
     }
