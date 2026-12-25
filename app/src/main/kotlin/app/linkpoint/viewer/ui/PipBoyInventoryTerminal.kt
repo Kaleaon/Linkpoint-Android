@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -2518,7 +2517,7 @@ internal fun PipBoyInventoryTerminalBody(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventorySearchInputAndUtilityRow(
     host: ViewerHost,
@@ -2590,7 +2589,7 @@ internal fun InventorySearchInputAndUtilityRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryUtilityChipRow(
     uiState: InventoryUiState,
