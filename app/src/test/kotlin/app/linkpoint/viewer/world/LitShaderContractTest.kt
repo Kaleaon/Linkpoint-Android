@@ -70,7 +70,9 @@ class LitShaderContractTest {
 
     private val ssrLitMaterials = setOf(
         "prim_lit",
+        "prim_lit_instanced",
         "prim_lit_mask",
+        "prim_lit_mask_instanced",
         "prim_lit_ext",
         "prim_lit_ext_mask",
         "prim_lit_ext_probe",
@@ -747,7 +749,10 @@ class LitShaderContractTest {
 
     @Test
     fun unlitMeshMaterialsKeepDepthMomentVariantsForVsmShadows() {
-        val casterNames = listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")
+        val casterNames = listOf(
+            "prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette",
+            "prim_instanced", "prim_mask_instanced", "prim_blend_instanced", "prim_blend_2pass_instanced",
+        )
         for (name in casterNames) {
             val parsed = MatFileParser.parse(mat("$name.mat"))
             assertEquals("unlit", parsed.shadingModel)
@@ -1151,7 +1156,11 @@ class LitShaderContractTest {
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
         )
-        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain")) {
+        val defaultQualityMaterials = listOf(
+            "prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain",
+            "prim_lit_instanced", "prim_lit_mask_instanced", "prim_lit_blend_instanced", "prim_lit_blend_2pass_instanced",
+        )
+        for (name in defaultQualityMaterials) {
             val raw = File(materialsDir(), "$name.mat").readText()
             val header = extractMaterialHeaderBlock(raw)
             assertFalse(
@@ -1159,12 +1168,41 @@ class LitShaderContractTest {
                 qualityHighPattern.containsMatchIn(header),
             )
             val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must keep default material quality",
+                "default",
+                parsed.quality,
+            )
             val paramsByName = parsed.parameters.associateBy { it.name }
             for (paramName in highpProjectorParams) {
                 assertEquals(
                     "$name.mat must parse precision : high on $paramName",
                     "high",
                     paramsByName[paramName]?.precision,
+                )
+            }
+        }
+
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low", "prim_lit_low_instanced", "prim_lit_mask_low_instanced")) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",
+                "low",
+                parsed.quality,
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must preserve precision : high on $paramName under quality : low",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
+            if (name == "terrain_low") {
+                assertEquals(
+                    "terrain_low.mat must preserve precision : high on uComposition under quality : low",
+                    "high",
+                    paramsByName["uComposition"]?.precision,
                 )
             }
         }
