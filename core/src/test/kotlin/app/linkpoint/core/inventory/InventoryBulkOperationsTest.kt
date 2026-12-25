@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1416,9 +1417,9 @@ class InventoryBulkOperationsTest {
                 }
                 // Keep the initial wave in flight until all permits are occupied.
                 // Successful responses must arrive only after a 410 has opened the breaker.
-                initialWaveStarted.await()
+                withTimeout(5_000L) { initialWaveStarted.await() }
                 if (attempt <= 2) {
-                    releaseSuccessfulResponses.await()
+                    withTimeout(5_000L) { releaseSuccessfulResponses.await() }
                     HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 } else {
                     // HTTP 410 Gone classifies as CAPABILITY_GONE and immediately opens the AIS breaker.
