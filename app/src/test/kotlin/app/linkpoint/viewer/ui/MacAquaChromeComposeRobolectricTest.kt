@@ -413,8 +413,8 @@ class MacAquaChromeComposeRobolectricTest {
                     composeRule.onNodeWithTag("login_card_shell_header").assertDoesNotExist()
                     val bodyBounds = composeRule.onNodeWithTag("login_card_shell_body").getUnclippedBoundsInRoot()
                     assertEquals(
-                        "Expected body top inset of 22.dp with no stray header divider when headerContent is null",
-                        22f,
+                        "Expected body top inset of 18.dp with no stray header divider when headerContent is null",
+                        18f,
                         (bodyBounds.top - shellBounds.top).value,
                         1.5f,
                     )

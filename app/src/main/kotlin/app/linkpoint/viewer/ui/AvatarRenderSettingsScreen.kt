@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -177,9 +177,8 @@ internal fun AvatarRenderSettingsScreen(
         val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
         val cardPadding = LocalLinkpointDensity.current.cardPadding
         val lookSectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
-        val density = LocalDensity.current
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val foldFooterIntoList = maxHeight < 420.dp || density.fontScale >= 1.5f
+            val foldFooterIntoList = maxHeight < 420.dp || currentEffectiveFontScale() >= 1.5f
             val footerBlock: @Composable () -> Unit = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider()

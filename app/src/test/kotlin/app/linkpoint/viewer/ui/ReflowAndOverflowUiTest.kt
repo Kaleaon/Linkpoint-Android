@@ -112,9 +112,9 @@ class ReflowAndOverflowUiTest {
     fun peopleScreensEliminateHorizontalScrollActionTraps() {
         val src = uiFile("PeopleScreens.kt")
         assertEquals(
-            "PeopleScreens.kt may only use horizontalScroll for its segmented subscreen filter strip, " +
-                "not for friend/radar action strips",
-            1,
+            "PeopleScreens.kt must not use raw horizontalScroll (segmented strip migrated " +
+                "to a focus-safe primitive); friend/radar action strips use ThemedFlowActionRow",
+            0,
             src.split(".horizontalScroll(").size - 1,
         )
         assertTrue(src.contains("ThemedFlowActionRow("))
@@ -174,7 +174,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 17 verified raw horizontalScroll sites under
+        // Explicit allowlist of the 16 verified raw horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
@@ -188,8 +188,6 @@ class ReflowAndOverflowUiTest {
             "LslScriptEditorDialog.kt" to 1,
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
             "OfflineInventoryTab.kt" to 2,
-            // 1: Segmented people subscreen filter strip
-            "PeopleScreens.kt" to 1,
             // 3: Pip-Boy inventory terminal horizontal strips
             "PipBoyInventoryTerminal.kt" to 3,
             // 3: Shared adaptive compact nav bar primitives
@@ -214,7 +212,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 17 documented raw horizontalScroll sites are permitted under ui/. " +
+            "Only the 16 documented raw horizontalScroll sites are permitted under ui/. " +
                 "Migrate focusable strips to LinkpointHorizontalScrollStrip or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -320,10 +318,8 @@ class ReflowAndOverflowUiTest {
         // ThemedButton, ThemedChip, or ThemedHudChip controls must use ThemedFlowActionRow
         // so labels wrap cleanly at 320.dp width and 200% font scale.
         // Rows with Modifier.weight(...) children or documented horizontalScroll are exempt.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 2: Excluded from this migration because McpControlCenter is tracked by a separate loop
-            "McpControlCenterScreen.kt" to 2,
-        )
+        // McpControlCenterScreen migrated (was 2); ratchet is now zero-allowlist.
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
