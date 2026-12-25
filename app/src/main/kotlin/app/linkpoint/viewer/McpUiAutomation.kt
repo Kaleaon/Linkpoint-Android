@@ -29,6 +29,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
+import app.linkpoint.core.DeviceTier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -507,6 +508,7 @@ object McpUiAutomation {
         val method: String,
         val secondaryWindowCount: Int,
         val failedSecondaryWindowCount: Int,
+        val cappedMaxWidth: Int,
     )
 
     /**
@@ -520,9 +522,10 @@ object McpUiAutomation {
         redactChat: Boolean = false,
         maxWidthPx: Int = 1080,
     ): McpUiCaptureResult {
-        val cappedMaxWidth = maxWidthPx.coerceIn(160, 4096)
         val captured = withContext(Dispatchers.Main) {
             val activity = requireActivity()
+            val deviceTier = resolveCaptureDeviceTier(activity)
+            val cappedMaxWidth = clampMcpUiCaptureMaxWidth(maxWidthPx, deviceTier)
             val decor = activity.window.decorView
             val width = decor.width
             val height = decor.height
@@ -568,39 +571,46 @@ object McpUiAutomation {
                 method = method,
                 secondaryWindowCount = secondaryViews.size,
                 failedSecondaryWindowCount = failedSecondaryCount,
+                cappedMaxWidth = cappedMaxWidth,
             )
         }
         val bitmap = captured.bitmap
         val nodes = captured.nodes
         val method = captured.method
+        val cappedMaxWidth = captured.cappedMaxWidth
         return withContext(Dispatchers.Default) {
             val redactions = mcpUiRedactionBounds(nodes, redactSensitive, redactChat)
-            if (redactions.isNotEmpty()) {
-                val canvas = Canvas(bitmap)
-                val paint = Paint().apply { color = Color.BLACK }
-                for (redaction in redactions) {
-                    canvas.drawRect(
-                        redaction.bounds.left.toFloat().coerceAtLeast(0f),
-                        redaction.bounds.top.toFloat().coerceAtLeast(0f),
-                        redaction.bounds.right.toFloat().coerceAtMost(bitmap.width.toFloat()),
-                        redaction.bounds.bottom.toFloat().coerceAtMost(bitmap.height.toFloat()),
-                        paint,
-                    )
-                }
-            }
             val sourceWidth = bitmap.width
             val sourceHeight = bitmap.height
-            val scaled = if (sourceWidth > cappedMaxWidth) {
-                val scaledHeight = (sourceHeight.toFloat() * cappedMaxWidth / sourceWidth)
-                    .roundToInt()
-                    .coerceAtLeast(1)
-                bitmap.scale(cappedMaxWidth, scaledHeight)
-            } else {
-                bitmap
+            if (redactions.isNotEmpty()) {
+                try {
+                    val canvas = Canvas(bitmap)
+                    val paint = Paint().apply { color = Color.BLACK }
+                    for (redaction in redactions) {
+                        canvas.drawRect(
+                            redaction.bounds.left.toFloat().coerceAtLeast(0f),
+                            redaction.bounds.top.toFloat().coerceAtLeast(0f),
+                            redaction.bounds.right.toFloat().coerceAtMost(bitmap.width.toFloat()),
+                            redaction.bounds.bottom.toFloat().coerceAtMost(bitmap.height.toFloat()),
+                            paint,
+                        )
+                    }
+                } catch (t: Throwable) {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    throw t
+                }
             }
-            try {
+            scaleAndEncodeMcpCapture(
+                source = bitmap,
+                sourceWidth = sourceWidth,
+                sourceHeight = sourceHeight,
+                maxWidthPx = cappedMaxWidth,
+                scale = { src, targetW, targetH -> src.scale(targetW, targetH) },
+                recycle = Bitmap::recycle,
+                isRecycled = Bitmap::isRecycled,
+            ) { encodeTarget ->
                 val stream = ByteArrayOutputStream()
-                val encoded = scaled.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                val encoded = encodeTarget.compress(Bitmap.CompressFormat.JPEG, 80, stream)
                 if (!encoded) {
                     throw IllegalStateException("JPEG encoding of the UI capture failed.")
                 }
@@ -625,8 +635,8 @@ object McpUiAutomation {
                 }
                 McpUiCaptureResult(
                     jpegBytes = stream.toByteArray(),
-                    widthPx = scaled.width,
-                    heightPx = scaled.height,
+                    widthPx = encodeTarget.width,
+                    heightPx = encodeTarget.height,
                     sourceWidthPx = sourceWidth,
                     sourceHeightPx = sourceHeight,
                     method = method,
@@ -635,12 +645,12 @@ object McpUiAutomation {
                     chatRedactionApplied = chatApplied,
                     limitation = limitations.takeIf { it.isNotEmpty() }?.joinToString(" "),
                 )
-            } finally {
-                if (scaled !== bitmap) bitmap.recycle()
-                scaled.recycle()
             }
         }
     }
+
+    private fun resolveCaptureDeviceTier(activity: Activity): DeviceTier = ((activity.application as? LinkpointApp) ?: (activity.applicationContext as? LinkpointApp))?.deviceTier
+        ?: DeviceTier.STANDARD
 
     private suspend fun pixelCopyWindow(activity: Activity, width: Int, height: Int): Bitmap? {
         val bitmap = createBitmap(width, height)
@@ -1263,6 +1273,57 @@ object McpUiAutomation {
             } finally {
                 event.recycle()
             }
+        }
+    }
+}
+
+internal const val MCP_UI_CAPTURE_MIN_WIDTH_PX = 160
+internal const val MCP_UI_CAPTURE_CONSTRAINED_MAX_WIDTH_PX = 720
+internal const val MCP_UI_CAPTURE_STANDARD_MAX_WIDTH_PX = 4096
+
+internal fun clampMcpUiCaptureMaxWidth(
+    maxWidthPx: Int,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int {
+    val upperBound = when (deviceTier) {
+        DeviceTier.CONSTRAINED -> MCP_UI_CAPTURE_CONSTRAINED_MAX_WIDTH_PX
+
+        DeviceTier.STANDARD,
+        DeviceTier.HIGH_END,
+        -> MCP_UI_CAPTURE_STANDARD_MAX_WIDTH_PX
+    }
+    return maxWidthPx.coerceIn(MCP_UI_CAPTURE_MIN_WIDTH_PX, upperBound)
+}
+
+internal inline fun <B, R> scaleAndEncodeMcpCapture(
+    source: B,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    maxWidthPx: Int,
+    scale: (B, Int, Int) -> B,
+    recycle: (B) -> Unit,
+    isRecycled: (B) -> Boolean,
+    encode: (B) -> R,
+): R {
+    var encodeTarget: B = source
+    try {
+        if (sourceWidth > maxWidthPx) {
+            val scaledHeight = (sourceHeight.toFloat() * maxWidthPx / sourceWidth)
+                .roundToInt()
+                .coerceAtLeast(1)
+            val scaled = scale(source, maxWidthPx, scaledHeight)
+            if (scaled !== source && !isRecycled(source)) {
+                recycle(source)
+            }
+            encodeTarget = scaled
+        }
+        return encode(encodeTarget)
+    } finally {
+        if (encodeTarget !== source && !isRecycled(source)) {
+            recycle(source)
+        }
+        if (!isRecycled(encodeTarget)) {
+            recycle(encodeTarget)
         }
     }
 }

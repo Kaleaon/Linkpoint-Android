@@ -190,7 +190,7 @@ object LocalGridRuntime {
 
     fun inspectIar(
         input: InputStream,
-        limits: IarReadLimits = IarReadLimits(),
+        limits: IarReadLimits = DeviceTierDefaults.STANDARD.iarReadLimits,
     ): IarInspectResult = LocalGridIarCodec.inspectIar(input, limits)
 
     fun importParsedIar(

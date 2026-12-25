@@ -451,6 +451,7 @@
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
     <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -555,6 +556,8 @@
     <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
     <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>

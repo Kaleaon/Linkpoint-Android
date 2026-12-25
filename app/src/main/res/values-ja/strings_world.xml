@@ -2796,11 +2796,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">\"%2$s\" のインクルード中に最大 #include 深度（%1$d）を超えました</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">\"%2$s\" のインクルード中に総 #include 展開回数の上限（%1$d）を超えました</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">%2$s の展開中に最大マクロ展開回数（%1$d）を超えました</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">プリプロセス後のスクリプトサイズ（%1$d バイト）がアップロード上限 %2$d バイト（64 KiB）を超えています</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">プリプロセス後のスクリプトサイズ（%1$d バイト）がアップロード上限 %2$d バイト（64 KiB）を超えています</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) に default: ラベルが重複しています</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) の後に \'{\' が必要です</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">switch ブロックが閉じられていません（\'}\' がありません）</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">switch(...) 式が閉じられていません</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">switch(…) 式が閉じられていません</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">対応する #if のない予期しない #elif です</string>
     <string name="world_lsl_preproc_diag_unexpected_else">対応する #if のない予期しない #else です</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">対応する #if のない予期しない #endif です</string>

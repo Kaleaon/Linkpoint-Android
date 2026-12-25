@@ -1,0 +1,43 @@
+package app.linkpoint.buildlogic
+
+import org.gradle.api.Project
+
+/**
+ * Repository-root-relative directory markers whose presence indicates a full checkout with local
+ * test suites (rather than a slim `import-build` export).
+ *
+ * Must remain in exact parity with the root `hasLocalTestSuites` guard in `settings.gradle.kts`.
+ */
+val LOCAL_TEST_SUITE_MARKER_PATHS: List<String> =
+    listOf(
+        "app/src/test",
+        "viewer-contracts/src/test",
+        "world/src/test",
+        "viewer-data/src/test",
+        "media-audio/src/test",
+        "viewer-host/src/test",
+        "core/src/test",
+        "mockgrid",
+    )
+
+/**
+ * Returns `true` when any of the eight local test-suite directories exist under the root project
+ * directory.
+ *
+ * Reads directory existence via `project.rootProject.layout.projectDirectory` to preserve Gradle
+ * configuration-cache invalidation semantics.
+ */
+fun hasLocalTestSuites(project: Project): Boolean {
+    val rootDir = project.rootProject.layout.projectDirectory
+    return LOCAL_TEST_SUITE_MARKER_PATHS.any { markerPath ->
+        rootDir.dir(markerPath).asFile.isDirectory
+    }
+}
+
+/**
+ * Returns `true` when the build is running in slim `import-build` mode, either explicitly via
+ * `-Plinkpoint.importBuild=true` or automatically when none of the local test-suite marker
+ * directories exist under the root project directory.
+ */
+fun isImportBuild(project: Project): Boolean = project.providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
+    !hasLocalTestSuites(project)

@@ -3,6 +3,7 @@ import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -17,18 +18,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-host/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 val hasTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasUnitTestSources =

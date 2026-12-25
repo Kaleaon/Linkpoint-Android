@@ -74,8 +74,10 @@ internal fun InventoryActionBottomSheet(
     onEditGesture: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit = {},
+    onNewGesture: (UUID) -> Unit = {},
     onNewClothes: (UUID) -> Unit = {},
     onNewBodyParts: (UUID) -> Unit = {},
+    onNewSettings: (UUID) -> Unit = {},
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onTryOnFolderOutfit: (InventoryFolder) -> Unit = {},
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
@@ -315,8 +317,10 @@ internal fun InventoryActionBottomSheet(
                             folderId = target.folder.id,
                             onNewNotecard = onNewNotecard,
                             onNewScript = onNewScript,
+                            onNewGesture = onNewGesture,
                             onNewClothes = onNewClothes,
                             onNewBodyParts = onNewBodyParts,
+                            onNewSettings = onNewSettings,
                         )
                     }
                 }

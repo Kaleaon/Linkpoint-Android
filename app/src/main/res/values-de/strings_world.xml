@@ -2908,11 +2908,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximale #include-Tiefe (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximale Gesamtanzahl an #include-Expansionen (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximale Anzahl Makroexpansionen (%1$d) beim Expandieren von %2$s überschritten</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Vorverarbeitete Skriptgröße (%1$d Byte) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+        <item quantity="other">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(...)-Ausdruck</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(…)-Ausdruck</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unerwartetes #elif ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unerwartetes #else ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unerwartetes #endif ohne passendes #if</string>

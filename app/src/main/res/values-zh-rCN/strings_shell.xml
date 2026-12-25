@@ -451,6 +451,7 @@
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_format_title">格式</string>
     <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
+    <string name="offline_build_collada_insufficient_storage_error">可用存储空间不足，无法导出 COLLADA（至少需要 %1$s，当前可用 %2$s）。请释放设备空间或清理应用缓存后重试。</string>
     <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
     <string name="offline_build_collada_policy_remap">重映射多余面</string>
     <string name="offline_build_collada_policy_split">拆分网格</string>
@@ -555,6 +556,8 @@
     <string name="offline_grid_iar_limit_entries">归档超出条目数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">归档条目超出大小上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">归档超出文件夹数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">本地资产存储已达到容量上限（%1$s），现有资产已保留</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">本地资产数量已达到上限（%1$s），现有资产已保留</string>
     <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>

@@ -825,6 +825,63 @@ class MemoryBudgetProfileTest {
     }
 
     @Test
+    fun `deviceTier CONSTRAINED caps high VRAM requests on 6 GiB and 8 GiB RAM while preserving STANDARD and HIGH_END`() {
+        val largeHeapBytes = 512L * MIB
+        val maxConstrainedGpuTextureBytes = 192L * MIB
+
+        for (ramBytes in listOf(6L * GIB, 8L * GIB)) {
+            for (requestedMb in listOf(512, 768, 1024)) {
+                val constrained = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = largeHeapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = requestedMb,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertTrue(
+                    "CONSTRAINED ${ramBytes / GIB} GiB requesting $requestedMb MiB must cap gpuTextureBudgetBytes <= 192 MiB " +
+                        "(was ${constrained.gpuTextureBudgetBytes / MIB} MiB)",
+                    constrained.gpuTextureBudgetBytes <= maxConstrainedGpuTextureBytes,
+                )
+                assertEquals(maxConstrainedGpuTextureBytes, constrained.gpuTextureBudgetBytes)
+            }
+
+            // Minimum 64 MiB request on CONSTRAINED must still stay >= 32 MiB floor.
+            val constrainedMin = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = largeHeapBytes,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 64,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(
+                "CONSTRAINED ${ramBytes / GIB} GiB at 64 MiB VRAM must keep gpuTextureBudgetBytes >= 32 MiB",
+                constrainedMin.gpuTextureBudgetBytes >= 32L * MIB,
+            )
+        }
+
+        val standard6Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 6L * GIB,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val standard8Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 8L * GIB,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val highEnd8Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 8L * GIB,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(512L * MIB, standard6Gb.gpuTextureBudgetBytes)
+        assertEquals(1024L * MIB, standard8Gb.gpuTextureBudgetBytes)
+        assertEquals(1024L * MIB, highEnd8Gb.gpuTextureBudgetBytes)
+    }
+
+    @Test
     fun `mapTileCacheBytes is included in totalJvmHeapCacheBytes and keeps constrained heaps at or below 55 percent`() {
         val constrainedLowRam = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * MIB,

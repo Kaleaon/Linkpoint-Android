@@ -5,9 +5,8 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
+import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 
 /**
@@ -24,6 +23,7 @@ internal class GlesLegacyBumpCache(
     private val deleteGlTextures: ((IntArray) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+    private val stagingPool: NativeBufferPool? = null,
 ) {
     internal data class Entry(
         val glId: Int,
@@ -185,6 +185,22 @@ internal class GlesLegacyBumpCache(
         currentAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
     }
 
+    private fun drainGlErrors() {
+        var drained = 0
+        while (drained < MAX_GL_ERROR_DRAIN_COUNT && glOps.glGetError() != GLES20.GL_NO_ERROR) {
+            drained++
+        }
+    }
+
+    private fun deleteTexture(id: Int) {
+        val deleteOverride = deleteGlTextures
+        if (deleteOverride != null) {
+            deleteOverride(intArrayOf(id))
+        } else {
+            glOps.glDeleteTexture(id)
+        }
+    }
+
     internal fun uploadRgba8NormalGl(data: TextureData): Entry? {
         if (data.pixelFormat != TexturePixelFormat.RGBA8) return null
         val w = data.width
@@ -205,8 +221,10 @@ internal class GlesLegacyBumpCache(
 
         val id = glOps.glGenTexture()
         if (id == 0) return null
+        glOps.glActiveTexture(GLES20.GL_TEXTURE0)
         glOps.glBindTexture(GLES20.GL_TEXTURE_2D, id)
-        try {
+        val uploadError = try {
+            drainGlErrors()
             glOps.glTexParameteri(
                 GLES20.GL_TEXTURE_2D,
                 GLES20.GL_TEXTURE_MIN_FILTER,
@@ -228,25 +246,33 @@ internal class GlesLegacyBumpCache(
             for (level in 0 until levelsToUpload) {
                 val levelBytes = data.levels[level]
                 val byteCount = mipW * mipH * 4
-                val buf = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
-                val _ = buf.put(levelBytes, 0, byteCount)
-                val _ = buf.flip()
-                glOps.glTexImage2D(
-                    GLES20.GL_TEXTURE_2D,
-                    level,
-                    GLES20.GL_RGBA,
-                    mipW,
-                    mipH,
-                    0,
-                    GLES20.GL_RGBA,
-                    GLES20.GL_UNSIGNED_BYTE,
-                    buf,
-                )
+                GlesSplitSpecularCache.stageMipWithScratch(
+                    src = levelBytes,
+                    byteCount = byteCount,
+                    stagingPool = stagingPool,
+                ) { buf ->
+                    glOps.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        level,
+                        GLES20.GL_RGBA,
+                        mipW,
+                        mipH,
+                        0,
+                        GLES20.GL_RGBA,
+                        GLES20.GL_UNSIGNED_BYTE,
+                        buf,
+                    )
+                }
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
             }
+            glOps.glGetError()
         } finally {
             glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+        if (uploadError != GLES20.GL_NO_ERROR) {
+            deleteTexture(id)
+            return null
         }
         if (useMipmapFilter) {
             val _ = anisotropicEligibleGlIds.add(id)
@@ -255,6 +281,7 @@ internal class GlesLegacyBumpCache(
     }
 
     companion object {
+        private const val MAX_GL_ERROR_DRAIN_COUNT = 8
         internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
             AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
             AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)

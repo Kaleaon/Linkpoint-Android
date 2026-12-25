@@ -3356,11 +3356,18 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">تم تجاوز الحد الأقصى لعمق #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">تم تجاوز الحد الأقصى لإجمالي توسيعات #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">تم تجاوز الحد الأقصى لتوسيعات الماكرو (%1$d) أثناء توسيع %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="zero">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="other">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">تسمية default: مكررة في switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">كان متوقعًا \'{\' بعد switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">كتلة switch غير مكتملة (ينقص \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">تعبير switch(...) غير مكتمل</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">تعبير switch(…) غير مكتمل</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">توجيه #elif غير متوقع بدون #if مطابق</string>
     <string name="world_lsl_preproc_diag_unexpected_else">توجيه #else غير متوقع بدون #if مطابق</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">توجيه #endif غير متوقع بدون #if مطابق</string>

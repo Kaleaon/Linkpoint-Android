@@ -88,10 +88,13 @@ class WorldObjectSheetLogicTest {
             areaSearchSrc.contains("R.string.world_action_stand_blocked_rlva"),
         )
 
-        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        // SIT_OR_STAND handling was extracted from WorldScreen into
+        // WorldInputHandlerEffects; the local sit offset contract is unchanged.
+        val inputEffectsSrc = readAppSource("app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt")
         assertTrue(
-            "WorldScreen SIT_OR_STAND must pass local sit offset derived from hit",
-            worldScreenSrc.contains("WorldPicker.localSitOffset(hit, host.session.scene)"),
+            "WorldInputHandlerEffects SIT_OR_STAND must pass local sit offset derived from hit",
+            inputEffectsSrc.contains("WorldAction.SIT_OR_STAND ->") &&
+                "WorldPicker.localSitOffset(hit, host.session.scene)" in inputEffectsSrc,
         )
     }
 }

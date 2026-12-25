@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Espace de stockage libre insuffisant pour exporter en COLLADA (au moins %1$s requis, %2$s disponibles). Libérez de l\'espace ou videz le cache de l\'application, puis réessayez.</string>
     <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
     <string name="offline_build_collada_policy_split">Diviser les maillages</string>
@@ -593,6 +594,8 @@
     <string name="offline_grid_iar_limit_entries">L\'archive dépasse la limite d\'entrées (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Une entrée dépasse la taille maximale (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">L\'archive dépasse la limite de dossiers (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacité du stockage des ressources locales atteinte (%1$s) ; ressources existantes conservées</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Nombre maximal de ressources locales atteint (%1$s) ; ressources existantes conservées</string>
     <string name="offline_grid_iar_limit_items">L\'archive dépasse la limite d\'objets (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">L\'archive dépasse la taille totale décompressée (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">L\'archive contient un chemin non sécurisé ou invalide.</string>

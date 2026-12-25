@@ -14,10 +14,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import androidx.core.net.toUri
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -227,16 +227,12 @@ object UpdateNotifications {
     fun resolveNotificationSoundUri(
         context: Context,
         toneUri: String?,
-    ): Uri? {
-        if (Prefs.isSilentNotificationTone(toneUri)) return null
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+        context = context,
+        toneUri = toneUri,
+        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+        fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+    )
 
     fun buildNotification(
         context: Context,
