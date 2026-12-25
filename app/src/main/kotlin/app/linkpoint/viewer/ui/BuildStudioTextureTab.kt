@@ -512,10 +512,18 @@ internal fun BuildStudioTextureTab(
                                 }
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
-                                onStatus(
-                                    resources.getString(R.string.world_build_studio_swatch_applied_status, swatch.label),
-                                    false,
-                                )
+                                if (outcome.partialFailure) {
+                                    onStatus(
+                                        outcome.errorMessage?.takeIf { it.isNotBlank() }
+                                            ?: resources.getString(R.string.world_build_studio_swatch_apply_failed),
+                                        true,
+                                    )
+                                } else {
+                                    onStatus(
+                                        resources.getString(R.string.world_build_studio_swatch_applied_status, swatch.label),
+                                        false,
+                                    )
+                                }
                             }
                         }
                     } finally {
