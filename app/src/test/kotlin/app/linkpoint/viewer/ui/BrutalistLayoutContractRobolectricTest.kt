@@ -817,8 +817,15 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, brutalistTooltip.fillColor.alpha, 0.0001f)
         assertEquals(1.0f, brutalistTooltip.borderColor.alpha, 0.0001f)
         val polishedTooltip = resolveViewportHoverTooltipFrameStyle(polishedPack, polishedLook, polishedScheme)
-        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
-        assertEquals(polishedLook.hudOverlayBorderAlpha.coerceAtLeast(0.65f), polishedTooltip.borderColor.alpha, 0.005f)
+        assertTrue(polishedTooltip.useFrostedGlass)
+        assertEquals(ColorContrast.LIQUID_GLASS_CARD_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
+        assertTrue(polishedTooltip.borderColor.alpha >= 0.65f)
+        val defaultPack = LayoutPacks.DEFAULT
+        val defaultScheme = buildLinkpointColorScheme(palette, defaultPack)
+        val defaultExtra = buildLinkpointExtraColors(palette, defaultPack)
+        val defaultLook = LookResolver.resolve(defaultPack, defaultScheme, defaultExtra)
+        val defaultTooltip = resolveViewportHoverTooltipFrameStyle(defaultPack, defaultLook, defaultScheme)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, defaultTooltip.fillColor.alpha, 0.005f)
 
         val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
         assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)

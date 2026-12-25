@@ -81,8 +81,10 @@ class CatalogVisualSnapshotCompletenessTest {
             representativeScreenIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet(),
         )
         assertTrue(
-            "Canonical screen(s) with non-shell-chrome layout_invariant_baseline/ entries are missing from " +
-                "CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS: $missing",
+            "Registered catalog screen(s) with non-shell-chrome layout_invariant_baseline/ entries are missing from " +
+                "CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS: $missing\n" +
+                "Record missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogFormFactorVisualSnapshotTest\" --dependency-verification=strict",
             missing.isEmpty(),
         )
     }
@@ -92,6 +94,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val syntheticEntries = setOf(
             "cache|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'",
             "cache|font_scale_2.0x_360dp|collapsed_node|text='Clear Cache'",
+            "asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='quote_fee_summary'",
             "parcel|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='parcel_action_about_region' <-> tag='parcel_action_teleport_here'",
             "overlay_desktop_workspace_dark|overlay_desktop_workspace_dark|min_touch_target|tag='desktop_dock_btn_ao'",
         )
@@ -99,7 +102,38 @@ class CatalogVisualSnapshotCompletenessTest {
             baselineEntries = syntheticEntries,
             representativeScreenIds = setOf("parcel"),
         )
-        assertEquals(listOf("cache"), missing)
+        assertEquals(listOf("asset_upload", "cache"), missing)
+    }
+
+    @Test
+    fun allOverlaysWithBaselineEntriesAreCoveredByStressSnapshots() {
+        val parsed = LayoutInvariantBaseline.loadParsedShards()
+        val missing = findBaselineOverlaysMissingFromStressSet(
+            baselineEntries = parsed.entries,
+            stressOverlaySurfaceIds = CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.toSet(),
+        )
+        assertTrue(
+            "Overlay surface(s) with layout_invariant_baseline/ entries are missing from " +
+                "CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS: $missing\n" +
+                "Add them to CatalogOverlayVisualSnapshotSpec and record missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun overlayBaselineCoverageValidatorDetectsMissingViolatingOverlays() {
+        val syntheticEntries = setOf(
+            "phototools_drawer|overlay_matrix_landscape_640x360dp|collapsed_node|tag='phototools_fmt_jpeg'",
+            "world_tools_menu_sheet|overlay_matrix_foldable_book_600dp|collapsed_node|tag='world_area_search_chip'",
+            "places_drawer|overlay_matrix_phone_360dp|min_touch_target|tag='places_tab'",
+            "asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='quote_fee_summary'",
+        )
+        val missing = findBaselineOverlaysMissingFromStressSet(
+            baselineEntries = syntheticEntries,
+            stressOverlaySurfaceIds = setOf("places_drawer"),
+        )
+        assertEquals(listOf("phototools_drawer", "world_tools_menu_sheet"), missing)
     }
 
     @Test
@@ -164,8 +198,8 @@ class CatalogVisualSnapshotCompletenessTest {
         )
         for (id in representativeIds) {
             assertTrue(
-                "Representative screen '$id' must exist in CatalogScreenRegistry.BY_ID",
-                id in CatalogScreenRegistry.BY_ID,
+                "Representative screen '$id' must exist in CatalogScreenRegistry.ALL_BY_ID",
+                id in CatalogScreenRegistry.ALL_BY_ID,
             )
         }
 
@@ -198,6 +232,16 @@ class CatalogVisualSnapshotCompletenessTest {
                 for (bucket in LayoutPackVisualSnapshotSpec.REQUIRED_BUCKETS) {
                     add(
                         "pack=$packKey bucket=$bucket" to LayoutPackVisualSnapshotSpec.snapshotFileName(
+                            packKey = packKey,
+                            bucket = bucket,
+                        ),
+                    )
+                }
+            }
+            for (packKey in LayoutPackVisualSnapshotSpec.REPRESENTATIVE_STRESS_PACK_KEYS) {
+                for (bucket in LayoutPackVisualSnapshotSpec.REPRESENTATIVE_STRESS_BUCKETS) {
+                    add(
+                        "pack=$packKey stressBucket=$bucket" to LayoutPackVisualSnapshotSpec.snapshotFileName(
                             packKey = packKey,
                             bucket = bucket,
                         ),
@@ -268,8 +312,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val representativeSet = CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
         val duplicateIssues = mutableListOf<String>()
 
-        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
-            val bucketsForOverlay = if (entry.surfaceId in representativeSet) {
+        for (surfaceId in CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS) {
+            val bucketsForOverlay = if (surfaceId in representativeSet) {
                 CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
                     CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
             } else {
@@ -279,23 +323,23 @@ class CatalogVisualSnapshotCompletenessTest {
                 bucket to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
-                        surfaceId = entry.surfaceId,
+                        surfaceId = surfaceId,
                         bucket = bucket,
                     ),
                 )
             }
             duplicateIssues += findDuplicatePngHashes(
-                scopeLabel = "catalogOverlay=${entry.surfaceId}",
+                scopeLabel = "catalogOverlay=$surfaceId",
                 labeledFiles = bucketFiles,
             )
         }
 
         for (bucket in CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS) {
-            val overlayFiles = OverlayRegistry.SNAPSHOT_ENTRIES.map { entry ->
-                entry.surfaceId to File(
+            val overlayFiles = CatalogOverlayVisualSnapshotSpec.ALL_SNAPSHOT_SURFACE_IDS.map { surfaceId ->
+                surfaceId to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
-                        surfaceId = entry.surfaceId,
+                        surfaceId = surfaceId,
                         bucket = bucket,
                     ),
                 )
@@ -356,10 +400,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
 
@@ -700,13 +744,32 @@ class CatalogVisualSnapshotCompletenessTest {
             if (parts.size != 4) return@mapNotNull null
             val screenId = parts[0]
             val nodeDescriptor = parts[3]
-            if (screenId !in CatalogScreenRegistry.BY_ID) return@mapNotNull null
+            if (screenId !in CatalogScreenRegistry.ALL_BY_ID) return@mapNotNull null
             if (isShellChromeBaselineDescriptor(nodeDescriptor)) return@mapNotNull null
             screenId
         }
         .filter { it !in representativeScreenIds }
         .distinct()
         .sorted()
+
+    private fun findBaselineOverlaysMissingFromStressSet(
+        baselineEntries: Set<String>,
+        stressOverlaySurfaceIds: Set<String>,
+    ): List<String> {
+        val knownOverlaySurfaceIds = OverlayRegistry.SNAPSHOT_ENTRIES.mapTo(linkedSetOf()) { it.surfaceId } +
+            OverlayRegistry.CONCRETE_ENTRIES.mapTo(linkedSetOf()) { it.surfaceId }
+        return baselineEntries
+            .mapNotNull { entry ->
+                val parts = entry.split('|', limit = 4)
+                if (parts.size != 4) return@mapNotNull null
+                val surfaceId = parts[0]
+                if (surfaceId !in knownOverlaySurfaceIds) return@mapNotNull null
+                surfaceId
+            }
+            .filter { it !in stressOverlaySurfaceIds }
+            .distinct()
+            .sorted()
+    }
 
     private fun isShellChromeBaselineDescriptor(nodeDescriptor: String): Boolean = nodeDescriptor == SHELL_CHROME_REGION_SUBTITLE_DESCRIPTOR ||
         nodeDescriptor.startsWith("tag='shell_")
@@ -889,8 +952,9 @@ class CatalogVisualSnapshotCompletenessTest {
 
         /**
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
-         * `m3_expressive` pack on `settings` at `360dp` (dark, light, and RTL) intentionally
-         * matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings` captures.
+         * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
+         * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
+         * captures.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -904,6 +968,10 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_compact_phone_360dp_rtl.png",
                 "layout_pack_m3_expressive_phone_360dp_rtl.png",
+            ),
+            setOf(
+                "catalog_settings_tablet_1024dp_light.png",
+                "layout_pack_m3_expressive_tablet_1024dp_light.png",
             ),
         )
 

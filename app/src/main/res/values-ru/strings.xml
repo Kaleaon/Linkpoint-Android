@@ -1162,8 +1162,10 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
+    <string name="inventory_bulk_past_linked">Связано</string>
     <string name="inventory_bulk_past_moved">Перемещено</string>
     <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
@@ -1256,8 +1258,10 @@
         <item quantity="many">Поделиться %1$d предметами</item>
         <item quantity="other">Поделиться %1$d предметами</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Копирование</string>
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
+    <string name="inventory_bulk_verb_linking">Создание ссылок</string>
     <string name="inventory_bulk_verb_moving">Перемещение</string>
     <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
