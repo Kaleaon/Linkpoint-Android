@@ -3346,6 +3346,13 @@ fun ThemedLabeledSlider(
     var hadFocus by remember(editing) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val numericFocusController = numericInputConfig?.worldInput ?: LocalWorldInputController.current
+    val numericFocusHandle = remember(editing, enabled, numericFocusController) {
+        if (editing && enabled) numericFocusController?.let(::WorldTextInputFocusHandle) else null
+    }
+    DisposableEffect(numericFocusHandle) {
+        onDispose { numericFocusHandle?.onDispose() }
+    }
 
     LaunchedEffect(editing) {
         if (editing) {
@@ -3353,14 +3360,18 @@ fun ThemedLabeledSlider(
         }
     }
 
-    fun commitNumericDraft() {
+    fun dismissNumericDraft(clearFocus: Boolean) {
+        // End this editing session before focus callbacks can re-enter it.
+        editing = false
+        numericFocusHandle?.onDispose()
+        if (clearFocus) focusManager.clearFocus(force = true)
+    }
+
+    fun commitNumericDraft(clearFocus: Boolean = false) {
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
-        // Clear focus explicitly: removing the field from composition does not
-        // reliably blur it, which left worldInput.textInputFocused stuck true.
-        focusManager.clearFocus(force = true)
-        editing = false
+        dismissNumericDraft(clearFocus)
         if (parsed != null) {
             config.onNumericCommit(parsed)
         }
@@ -3368,7 +3379,7 @@ fun ThemedLabeledSlider(
 
     fun resetToDefault() {
         val target = defaultValue ?: return
-        editing = false
+        if (editing) dismissNumericDraft(clearFocus = true)
         val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
         val config = numericInputConfig
         if (config != null) {
@@ -3447,23 +3458,19 @@ fun ThemedLabeledSlider(
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
                     .focusRequester(focusRequester)
-                    .then(
-                        if (numericInputConfig.worldInput != null) {
-                            Modifier.worldTextInputFocus(numericInputConfig.worldInput)
-                        } else {
-                            Modifier
-                        },
-                    )
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused) {
-                            hadFocus = true
-                        } else if (hadFocus) {
-                            commitNumericDraft()
+                        if (editing) {
+                            numericFocusHandle?.onFocusChanged(focusState.isFocused)
+                            if (focusState.isFocused) {
+                                hadFocus = true
+                            } else if (hadFocus) {
+                                commitNumericDraft()
+                            }
                         }
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                            editing = false
+                            dismissNumericDraft(clearFocus = true)
                             true
                         } else {
                             false
@@ -3471,27 +3478,32 @@ fun ThemedLabeledSlider(
                     }
                     .then(numericFieldTestTag?.let { Modifier.testTag(it) } ?: Modifier)
 
-                ThemedTextField(
-                    value = draftText,
-                    onValueChange = { next ->
-                        draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
-                    },
-                    accessibilityLabel = inputCd,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.labelMedium.copy(
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
-                        allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft() },
-                    ),
-                    modifier = baseFieldModifier,
-                )
+                // This inline editor owns its world-focus handle explicitly. Keep
+                // ThemedTextField's automatic soft-key tracking, but do not acquire a
+                // second world-focus handle from the composition local.
+                CompositionLocalProvider(LocalWorldInputController provides null) {
+                    ThemedTextField(
+                        value = draftText,
+                        onValueChange = { next ->
+                            draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
+                        },
+                        accessibilityLabel = inputCd,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.labelMedium.copy(
+                            textAlign = TextAlign.Center,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+                            allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { commitNumericDraft(clearFocus = true) },
+                        ),
+                        modifier = baseFieldModifier,
+                    )
+                }
             } else {
                 SliderNumericValueChip(
                     label = label,
