@@ -597,21 +597,21 @@ class CatalogVisualSnapshotCompletenessTest {
     fun phoneCatalogAll23ScreenBucketsHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
-        val representativeAccessibilityIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingFontScale150Ids = registeredIds.filter { it !in representativeAccessibilityIds }
-        val expectedFiles = PhoneCatalogVisualSnapshotSpec.ALL_23_SCREEN_BUCKETS.flatMap { bucket ->
+        val fullBucketFiles = PhoneCatalogVisualSnapshotSpec.ALL_23_SCREEN_BUCKETS.flatMap { bucket ->
             registeredIds.map { screenId ->
                 "screen=$screenId bucket=$bucket" to
                     PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
             }
-        } + nonOverlappingFontScale150Ids.map { screenId ->
-            "screen=$screenId bucket=${PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP}" to
-                PhoneCatalogVisualSnapshotSpec.snapshotFileName(
-                    bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
-                    screenId = screenId,
-                )
         }
-        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        val fontScale150Files = PhoneCatalogVisualSnapshotSpec.nonOverlappingFontScale150ScreenIds().map { screenId ->
+            val bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP
+            "screen=$screenId bucket=$bucket" to
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+        }
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = fullBucketFiles + fontScale150Files,
+        )
         assertTrue(
             "Missing or invalid PhoneCatalogVisualSnapshotTest 23-screen golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
@@ -954,7 +954,8 @@ class CatalogVisualSnapshotCompletenessTest {
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
          * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
          * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
-         * captures.
+         * captures, and `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
+         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -972,6 +973,10 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
+                "catalog_login_flip_phone_320dp.png",
             ),
             setOf(
                 "catalog_settings_font_scale_2.0x.png",

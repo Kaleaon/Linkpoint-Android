@@ -228,7 +228,9 @@ internal fun RenderFallbackModeBanner(
     val density = LocalDensity.current
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val compactBanner = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp || (containerHeightDp > 0.dp && containerHeightDp < 420.dp)
+    val compactBanner = currentEffectiveFontScale() >= 1.5f ||
+        containerWidthDp < 340.dp ||
+        (containerHeightDp > 0.dp && containerHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT)
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(
