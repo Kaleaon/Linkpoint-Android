@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,7 +120,7 @@ internal fun OutfitColorSwatchFilterBar(
         }
 
         if (normalizedSelected != null && !isPresetSelected) {
-            val hex = String.format(Locale.ROOT, "#%06X", normalizedSelected and 0x00FFFFFF)
+            val hex = "#${(normalizedSelected and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
             ThemedHudChip(
                 label = stringResource(R.string.outfits_color_swatch_sampled, hex),
                 icon = LinkpointIcons.Action.Close,
@@ -248,7 +247,6 @@ internal fun OutfitDominantPaletteRow(
  * Fallback manual color swatch picker dialog shown when camera hardware is unavailable or camera
  * permission is denied.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ManualColorSwatchPickerDialog(
     selectedColorArgb: Int?,
@@ -297,7 +295,7 @@ internal fun ManualColorSwatchPickerDialog(
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)
                     val isSelected = normalizedSelected == opaque
-                    val hex = String.format(Locale.ROOT, "#%06X", opaque and 0x00FFFFFF)
+                    val hex = "#${(opaque and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

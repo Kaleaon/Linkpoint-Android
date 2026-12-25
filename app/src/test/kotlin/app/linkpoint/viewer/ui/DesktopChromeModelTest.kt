@@ -2123,4 +2123,118 @@ class DesktopChromeModelTest {
             )
         }
     }
+
+    @Test
+    fun secondaryInventoryFloatersAreEnumeratedFocusedCycledAndExcludedFromViewMenu() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        var state = base.copy(
+            panels = base.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+            },
+        )
+        val baseInv = state.panels.getValue("inventory")
+        // Insert inventory#4 before inventory#2 to verify deterministic instance-number ordering.
+        state = state.copy(
+            panels = state.panels +
+                ("chat" to state.panels.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory" to baseInv.copy(open = true, minimised = false, stackIndex = 2)) +
+                ("inventory#4" to baseInv.copy(open = true, minimised = false, stackIndex = 3)) +
+                ("inventory#2" to baseInv.copy(open = true, minimised = false, stackIndex = 5)) +
+                ("inventory#3" to baseInv.copy(open = true, minimised = true, stackIndex = 4)),
+        )
+
+        // Default (null layoutState) remains 20 canonical entries.
+        assertEquals(20, defaultDesktopFloaters().size)
+
+        // Shared enumeration appends open secondary inventory floaters sorted by instance number.
+        val defs = resolveDesktopFloaterDefinitions(state)
+        assertEquals(23, defs.size)
+        assertEquals(listOf("inventory#2", "inventory#3", "inventory#4"), defs.takeLast(3).map { it.id })
+
+        // Focused floater resolves to inventory#2 (highest stackIndex = 5).
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(state))
+
+        val floaters = buildDesktopFloatersFromLayout(state)
+        assertEquals(23, floaters.size)
+        val inv2Entry = floaters.first { it.id == "inventory#2" }
+        val inv3Entry = floaters.first { it.id == "inventory#3" }
+        val inv4Entry = floaters.first { it.id == "inventory#4" }
+        assertTrue(inv2Entry.isOpen && !inv2Entry.isMinimized && inv2Entry.isFocused)
+        assertTrue(inv3Entry.isOpen && inv3Entry.isMinimized && !inv3Entry.isFocused)
+        assertTrue(inv4Entry.isOpen && !inv4Entry.isMinimized && !inv4Entry.isFocused)
+        assertFalse(floaters.first { it.id == "chat" }.isFocused)
+        assertFalse(floaters.first { it.id == "inventory" }.isFocused)
+
+        // View menu stays strictly at the 20 canonical floaters.
+        val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
+        assertEquals(20, viewItems.size)
+        assertTrue(viewItems.none { LpLayoutModel.isSecondaryInventoryPanelId(it.id.removePrefix("view_floater_")) })
+
+        // Ctrl+Tab (forward) and Ctrl+Shift+Tab (reverse) visit chat -> inventory -> inventory#2 -> inventory#4,
+        // skipping minimized inventory#3.
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "chat", reverse = false))
+        assertEquals("inventory#2", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory", reverse = false))
+        assertEquals("inventory#4", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#2", reverse = false))
+        assertEquals("chat", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#4", reverse = false))
+
+        assertEquals("inventory#4", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "chat", reverse = true))
+        assertEquals("inventory#2", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#4", reverse = true))
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#2", reverse = true))
+        assertEquals("chat", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory", reverse = true))
+
+        // Null focusedFloaterId falls back to highest stackIndex (inventory#2) and advances to inventory#4.
+        assertEquals("inventory#4", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false))
+        assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = true))
+
+        // Minimizing inventory#2 drops focus to inventory#4 (next highest open non-minimized stackIndex = 3).
+        val minimizedInv2 = LpLayoutModel.minimisePanel(state, "inventory#2")
+        assertEquals("inventory#4", resolveFocusedDesktopFloaterId(minimizedInv2))
+    }
+
+    @Test
+    fun resolveDesktopDockActiveIdsKeepsInvActiveWhenAnyInventoryFloaterIsVisible() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        val closedPanels = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val invBase = closedPanels.getValue("inventory")
+
+        // Primary inventory minimized, secondary inventory#2 open and visible -> INV stays active.
+        val secondaryOnlyVisible = base.copy(
+            panels = closedPanels +
+                ("inventory" to invBase.copy(open = true, minimised = true, stackIndex = 1)) +
+                ("inventory#2" to invBase.copy(open = true, minimised = false, stackIndex = 2)),
+        )
+        val activeWithSecondary = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = buildDesktopFloatersFromLayout(secondaryOnlyVisible),
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.INV in activeWithSecondary)
+
+        // All inventory floaters minimized -> INV clears.
+        val allMinimized = LpLayoutModel.minimisePanel(secondaryOnlyVisible, "inventory#2")
+        val inactiveWhenAllMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = buildDesktopFloatersFromLayout(allMinimized),
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.INV in inactiveWhenAllMinimized)
+    }
 }

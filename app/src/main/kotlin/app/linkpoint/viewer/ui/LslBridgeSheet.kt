@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -321,7 +320,7 @@ fun LslBridgeControlsContent(
                         )
                         ThemedButton(
                             onClick = {
-                                val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                                 clipboard?.setPrimaryClip(
                                     ClipData.newPlainText(
                                         "Linkpoint LSL Bridge",

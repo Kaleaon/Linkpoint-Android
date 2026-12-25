@@ -61,6 +61,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -925,15 +926,19 @@ internal fun FriendPresenceAlertsSubsection(
     }
 }
 
+private val CONNECTION_CACHE_QUICK_PRESETS_MB = listOf(256, 512, 1024, 2048)
+
 /**
- * Top-level Connection & Background settings panel exposing auto-reconnect, Wi-Fi keep-awake,
- * and Android battery optimization status with ON_RESUME refresh.
+ * Top-level Connection & Background settings panel exposing foreground UDP bandwidth cap presets,
+ * disk cache quick-select chips, an advanced Cache Manager shortcut, auto-reconnect, Wi-Fi
+ * keep-awake, and Android battery optimization status with ON_RESUME refresh.
  */
 @Composable
 internal fun ConnectionSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    onOpenCacheManager: (() -> Unit)? = null,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -944,6 +949,8 @@ internal fun ConnectionSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
+    val maxBandwidthKbps by host.maxBandwidthKbps.collectAsStateWithLifecycle()
+    val cacheTotalLimitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
     val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
     val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
     val androidHandoffEnabled by host.androidHandoffEnabled.collectAsStateWithLifecycle()
@@ -1031,6 +1038,86 @@ internal fun ConnectionSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_CONNECTION_PANEL_KEY),
     ) {
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        val bandwidthLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetKbps in Messages.BANDWIDTH_CAP_PRESETS_KBPS) {
+                val formattedKbps = remember(presetKbps, bandwidthLocaleTags) {
+                    LocaleFormatters.formatInteger(presetKbps)
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.settings_connection_bandwidth_kbps, formattedKbps),
+                    selected = maxBandwidthKbps == presetKbps,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setMaxBandwidthKbps(presetKbps) },
+                    modifier = Modifier.testTag("settings_max_bandwidth_$presetKbps"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.settings_connection_disk_cache_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetMb in CONNECTION_CACHE_QUICK_PRESETS_MB) {
+                val presetLabel = if (presetMb >= 1024 && presetMb % 1024 == 0) {
+                    stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
+                } else {
+                    stringResource(R.string.settings_cache_size_mb, presetMb)
+                }
+                ThemedHudChip(
+                    label = presetLabel,
+                    selected = cacheTotalLimitMb == presetMb,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setCacheTotalLimitMb(presetMb) },
+                    modifier = Modifier.testTag("settings_connection_cache_preset_$presetMb"),
+                )
+            }
+        }
+        if (onOpenCacheManager != null) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedButton(
+                onClick = onOpenCacheManager,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_cache_manager_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.StorageCache,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(densityTokens.compactSpacing))
+                Text(stringResource(R.string.settings_connection_open_cache_manager))
+            }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_connection_auto_reconnect_title),
             summary = if (autoReconnect) {

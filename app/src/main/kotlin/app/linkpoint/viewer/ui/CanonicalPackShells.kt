@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1013,12 +1015,13 @@ internal fun CyberpunkShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .railItemModifier(selected = active)
+                            .railTabFullLabelSemantics(destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
                             Column(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1136,7 +1139,7 @@ internal fun CyberpunkShell(
                         ) {
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = 6.dp,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1174,6 +1177,7 @@ private fun CyberpunkRailTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
@@ -1207,7 +1211,8 @@ private fun CyberpunkRailTelemetryStrip(
     ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("shell_cyberpunk_rail_telemetry"),
+            .testTag("shell_cyberpunk_rail_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,

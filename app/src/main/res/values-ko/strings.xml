@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">체형을 저장할 수 없습니다.</string>
     <string name="core_notice_some_stale_outfit_links_failed">일부 오래된 의상 링크를 제거할 수 없습니다.</string>
     <string name="core_notice_stand_up_before_flying">비행하기 전에 일어서세요</string>
+    <string name="core_notice_stand_up_before_moving">이동하기 전에 일어서세요</string>
     <string name="core_notice_system_folder_cannot_empty">시스템 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_system_folder_protected">시스템 폴더 %1$s은(는) 수정할 수 없습니다.</string>
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
@@ -1860,7 +1861,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s 그리고 %2$s?</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
     </plurals>

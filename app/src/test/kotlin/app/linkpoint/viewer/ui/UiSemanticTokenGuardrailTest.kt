@@ -547,7 +547,7 @@ class UiSemanticTokenGuardrailTest {
     private val drawRoundRectNonChamferAllowlist = mapOf(
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 3,
+        "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,

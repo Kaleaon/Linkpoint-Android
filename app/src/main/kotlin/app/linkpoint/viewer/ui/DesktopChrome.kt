@@ -798,7 +798,11 @@ internal fun DesktopMenuButtonsRow(
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
                     shape = menuBarChrome.dropdownShape,
-                    containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
+                    containerColor = when {
+                        isSharpBevel -> cs.surface
+                        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> look.panelSurface.copy(alpha = 1f)
+                        else -> look.panelSurface
+                    },
                     shadowElevation = menuBarChrome.dropdownShadowElevation,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
@@ -1318,7 +1322,7 @@ internal fun DesktopTaskbar(
                             isDesktopFloatersMode = isDesktopFloatersMode,
                         )
                         DesktopTaskbarWindowPill(
-                            title = stringResource(floater.titleRes),
+                            title = desktopTaskbarFloaterTitle(floater),
                             isFocused = floater.isFocused,
                             isMinimized = floater.isMinimized,
                             onClick = { desktop.onFloaterPillClick(floater.id) },
@@ -1494,6 +1498,16 @@ private fun DesktopTaskbarFrame(
             applySurfaceTreatment = true,
             content = content,
         )
+    }
+}
+
+@Composable
+private fun desktopTaskbarFloaterTitle(floater: DesktopFloaterEntry): String {
+    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(floater.id)?.takeIf { it >= 2 }
+    return if (secondaryNumber != null) {
+        stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+    } else {
+        stringResource(floater.titleRes)
     }
 }
 
@@ -1798,10 +1812,28 @@ internal fun clickDesktopFloaterPillInWorkspace(
         onPinWorldDestination()
         val panel = host.layoutState.value.panels[floaterId]
         when {
-            panel == null || !panel.open -> host.floatLayoutPanel(floaterId)
-            panel.minimised -> host.unminimiseLayoutPanel(floaterId)
+            panel == null || !panel.open -> {
+                host.floatLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
+            panel.minimised -> {
+                host.unminimiseLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
             topFocusedId == floaterId -> host.minimiseLayoutPanel(floaterId)
-            else -> host.focusLayoutPanel(floaterId)
+
+            else -> {
+                host.focusLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
         }
         return
     }
@@ -1817,6 +1849,9 @@ internal fun clickDesktopFloaterPillInWorkspace(
     val nextPanel = updated.panels[floaterId]
     if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
         host.focusLayoutPanel(floaterId)
+        if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+            host.inventoryPaneCoordinator.markFocused(floaterId)
+        }
         navigateForDesktopFloater(
             floaterId = floaterId,
             host = host,
