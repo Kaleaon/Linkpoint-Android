@@ -216,4 +216,31 @@ class ChatOutboundPipelineTest {
             ChatOutboundPipeline.transformText("dance", channel = 1, options = bracketOoc),
         )
     }
+
+    @Test
+    fun everyLongOocPacketRemainsIndependentlyBracketedForIcOnlyLogs() {
+        val payload = List(24) { "café漢字🎉" }.joinToString(" ")
+        for (style in OocBracketStyle.entries) {
+            val options = ChatOutboundOptions(
+                wrapOutgoingOoc = true,
+                oocBracketStyle = style,
+                maxUtf8Bytes = 48,
+            )
+            val packets = ChatOutboundPipeline.prepareOutbound(payload, options = options)
+            assertTrue(packets.size > 1)
+            assertTrue(packets.all { ChatOutboundPipeline.isWrappedInOocBrackets(it) })
+            assertTrue(packets.all { it.startsWith(style.open) && it.endsWith(style.close) })
+            assertTrue(packets.all { it.toByteArray(Charsets.UTF_8).size <= options.maxUtf8Bytes })
+            assertEquals(payload, packets.joinToString(" ") { it.substring(2, it.length - 2).trim() })
+            val wrapped = "${style.open} $payload ${style.close}"
+            assertEquals(
+                packets,
+                ChatOutboundPipeline.prepareOutbound(wrapped, options = options.copy(wrapOutgoingOoc = false)),
+            )
+            assertEquals(
+                ChatOutboundPipeline.splitAtUtf8Limit(wrapped, options.maxUtf8Bytes),
+                ChatOutboundPipeline.prepareOutbound(wrapped, channel = 9, options = options),
+            )
+        }
+    }
 }
