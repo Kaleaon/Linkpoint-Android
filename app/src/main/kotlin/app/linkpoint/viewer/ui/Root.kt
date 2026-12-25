@@ -3998,6 +3998,7 @@ internal fun ShellHeaderRow(
     titleColor: Color = Color.Unspecified,
     titleFontWeight: FontWeight? = null,
     titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    titleTextAlign: TextAlign? = null,
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     subtitleFontWeight: FontWeight? = null,
@@ -4048,10 +4049,12 @@ internal fun ShellHeaderRow(
         ) {
             ShellTitleHeading(
                 text = titleText,
+                modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
                 style = titleStyle,
                 color = titleColor,
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
+                textAlign = titleTextAlign,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {
                 Text(
@@ -6321,11 +6324,13 @@ private fun RuleAndRailShell(
                                         top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                         bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                     ).testTag("shell_rule_rail_header_row"),
+                                titleText = state.title.uppercase(),
                                 subtitleText = "",
                                 titleStyle = MaterialTheme.typography.titleSmall,
                                 titleColor = headerTitleColor,
                                 titleFontWeight = FontWeight.SemiBold,
                                 titleLetterSpacing = 0.35.em,
+                                titleTextAlign = TextAlign.Center,
                                 collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             )
                             if (showRuleSubtitle) {

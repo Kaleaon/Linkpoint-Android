@@ -3608,6 +3608,7 @@ internal fun ShellTitleHeading(
     letterSpacing: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
 ) {
     Text(
         text = text,
@@ -3617,6 +3618,7 @@ internal fun ShellTitleHeading(
         letterSpacing = letterSpacing,
         maxLines = maxLines,
         overflow = overflow,
+        textAlign = textAlign,
         modifier = modifier.semantics { heading() },
     )
 }
