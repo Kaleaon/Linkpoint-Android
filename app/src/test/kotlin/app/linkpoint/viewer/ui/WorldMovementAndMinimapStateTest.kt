@@ -46,7 +46,7 @@ class WorldMovementAndMinimapStateTest {
     @Test
     fun decoupledTurningIntegratesFullTurnSpeedAcross16msTicks() {
         val worldInput = readAppSource("src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt")
-        assertTrue(worldInput.contains("val turnSpeedRadPerSec: Float = 2.1f"))
+        assertTrue("val turnSpeedRadPerSec: Float = 2.1f" in worldInput)
         val turnSpeed = 2.1f
         val accumulator = DecoupledYawAccumulator(0f)
         var sessionBodyYaw = 0f
@@ -176,8 +176,8 @@ class WorldMovementAndMinimapStateTest {
         val fnEnd = worldScreen.indexOf("fun pulseVerticalStep(", fnStart)
         assertTrue(fnStart > 0 && fnEnd > fnStart)
         val pulseTurnBody = worldScreen.substring(fnStart, fnEnd)
-        assertTrue("pulseTurnStep must apply decoupled delta via decoupledYawState", pulseTurnBody.contains("decoupledYawState.applyPulse("))
-        assertFalse("pulseTurnStep must not zero movement via host.session.setMovement", pulseTurnBody.contains("host.session.setMovement("))
+        assertTrue("pulseTurnStep must apply decoupled delta via decoupledYawState", "decoupledYawState.applyPulse(" in pulseTurnBody)
+        assertFalse("pulseTurnStep must not zero movement via host.session.setMovement", "host.session.setMovement(" in pulseTurnBody)
     }
 
     @Test
@@ -197,11 +197,11 @@ class WorldMovementAndMinimapStateTest {
         val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
         assertTrue(
             "ViewerHost must collect session.autoPilot to clear activeWaypoint on Idle",
-            viewerHost.contains("session.autoPilot.collect"),
+            "session.autoPilot.collect" in viewerHost,
         )
         assertTrue(
             "ViewerHost must clear activeWaypoint when AutoPilotState.Idle",
-            viewerHost.contains("ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null"),
+            "ap is AutoPilotState.Idle && miniMapState.value.activeWaypoint != null" in viewerHost,
         )
         val startFn = viewerHost.indexOf("fun startWalkToWaypoint(")
         val stopFn = viewerHost.indexOf("fun stopWalkToWaypoint(", startFn)
@@ -209,26 +209,26 @@ class WorldMovementAndMinimapStateTest {
         val startBody = viewerHost.substring(startFn, stopFn)
         assertTrue(
             "startWalkToWaypoint must forward nullable z directly to startAutoPilotTo",
-            startBody.contains("session.startAutoPilotTo(cx, cy, z, label = label)"),
+            "session.startAutoPilotTo(cx, cy, z, label = label)" in startBody,
         )
 
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue(
             "WorldScreen minimap onTapWalk must pass z = null with localized label",
-            worldScreen.contains("host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)"),
+            "host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)" in worldScreen,
         )
     }
 
     @Test
     fun minimapOverlayStabilizesPointerInputWithUnitKeyAndUpdatedState() {
         val overlay = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
-        assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", overlay.contains(".pointerInput(Unit)"))
-        assertTrue(overlay.contains("rememberUpdatedState(selfPos)"))
-        assertTrue(overlay.contains("rememberUpdatedState(cameraYawRad)"))
-        assertTrue(overlay.contains("rememberUpdatedState(state.zoom)"))
-        assertTrue(overlay.contains("rememberUpdatedState(state.rotateWithCamera)"))
-        assertTrue(overlay.contains("rememberUpdatedState(onTapWalk)"))
-        assertTrue(overlay.contains("rememberUpdatedState(onLongPressTeleport)"))
+        assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", ".pointerInput(Unit)" in overlay)
+        assertTrue("rememberUpdatedState(selfPos)" in overlay)
+        assertTrue("rememberUpdatedState(cameraYawRad)" in overlay)
+        assertTrue("rememberUpdatedState(state.zoom)" in overlay)
+        assertTrue("rememberUpdatedState(state.rotateWithCamera)" in overlay)
+        assertTrue("rememberUpdatedState(onTapWalk)" in overlay)
+        assertTrue("rememberUpdatedState(onLongPressTeleport)" in overlay)
 
         // Verify coordinate projection stays accurate as selfPos and cameraYawRad evolve continuously.
         val pos1 = Vec3(100f, 100f, 25f)
@@ -263,22 +263,22 @@ class WorldMovementAndMinimapStateTest {
 
         assertTrue(
             "WorldScreen must track isLifecycleResumed from Lifecycle.State.RESUMED",
-            worldScreen.contains("var isLifecycleResumed by mutableStateOf(initialLifecycleResumed)") &&
-                worldScreen.contains("owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)"),
+            "var isLifecycleResumed by mutableStateOf(initialLifecycleResumed)" in worldScreen &&
+                "owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)" in worldScreen,
         )
         assertTrue(
             "WorldScreen must derive isWorldResumed from isActive && isLifecycleResumed",
-            worldScreen.contains("val isWorldResumed: Boolean get() = isActive && isLifecycleResumed"),
+            "val isWorldResumed: Boolean get() = isActive && isLifecycleResumed" in worldScreen,
         )
         assertTrue(
             "syncWorldRenderState must update isLifecycleResumed and stop renderer when hidden",
-            worldScreen.contains("isLifecycleResumed = resumed") &&
-                !worldScreen.contains("val shouldWarmInBackground =") &&
-                worldScreen.contains("renderer.stop()"),
+            "isLifecycleResumed = resumed" in worldScreen &&
+                !"val shouldWarmInBackground =" in worldScreen &&
+                "renderer.stop()" in worldScreen,
         )
 
-        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs()")
-        val ownerLine = worldScreen.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
+        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs(")
+        val ownerLine = worldScreen.indexOf("DisposableEffect(owner, isActive, renderer", haltFnStart)
         assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
         val haltBody = worldScreen.substring(haltFnStart, ownerLine)
         for (expected in listOf(
@@ -295,29 +295,31 @@ class WorldMovementAndMinimapStateTest {
             "host.worldInput.clearHeld()",
             "host.session.haltMovement()",
         )) {
-            assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
+            assertTrue("haltWorldInputs must contain '$expected'", expected in haltBody)
         }
 
         val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
         assertTrue(disposableEnd > ownerLine)
         val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
-        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
+        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", "haltWorldInputs()" in lifecycleBlock)
 
         assertTrue(
             "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",
-            worldScreen.contains("LaunchedEffect(isWorldInputActive, renderer)"),
+            "LaunchedEffect(isWorldInputActive, renderer)" in worldScreen,
         )
         assertFalse(
             "60 Hz movement loop must not be keyed only on (isActive, renderer)",
-            worldScreen.contains("LaunchedEffect(isActive, renderer)"),
+            "LaunchedEffect(isActive, renderer)" in worldScreen,
         )
         assertTrue(
-            "movementPulses and actions collectors must be keyed on (host.worldInput, isWorldResumed, renderer)",
-            worldScreen.contains("LaunchedEffect(host.worldInput, isWorldResumed, renderer)"),
+            "movementPulses and actions collectors must be keyed on (host.worldInput, isWorldInputActive, renderer)",
+            "LaunchedEffect(host.worldInput, isWorldInputActive, renderer)" in worldScreen &&
+                "val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(" in worldScreen &&
+                "isWorldResumed = isWorldResumed," in worldScreen,
         )
         assertFalse(
             "movementPulses and actions collectors must not be keyed on (host.worldInput, isActive, renderer)",
-            worldScreen.contains("LaunchedEffect(host.worldInput, isActive, renderer)"),
+            "LaunchedEffect(host.worldInput, isActive, renderer)" in worldScreen,
         )
     }
 

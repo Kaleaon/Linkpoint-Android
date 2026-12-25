@@ -1708,7 +1708,9 @@ private fun OfflineOutfitCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = LocalLinkpointDensity.current.listSpacing,
+                        bottom = LocalLinkpointDensity.current.rowVerticalPadding,
                     ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {

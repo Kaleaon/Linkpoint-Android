@@ -262,10 +262,25 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(480.dp, tabletReader.maxWidth)
         assertFalse(tabletReader.twoColumn)
 
+        val tabletMinStudio = resolveAdaptiveSheetSpec(600.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, tabletMinStudio.presentation)
+        assertEquals(510.dp, tabletMinStudio.maxWidth)
+        assertFalse(tabletMinStudio.twoColumn)
+
         val tabletStudio = resolveAdaptiveSheetSpec(720.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO)
-        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, tabletStudio.presentation)
-        assertEquals(720.dp, tabletStudio.maxWidth)
-        assertTrue(tabletStudio.twoColumn)
+        assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, tabletStudio.presentation)
+        assertEquals(612.dp, tabletStudio.maxWidth)
+        assertFalse(tabletStudio.twoColumn)
+
+        val wideTabletStudio = resolveAdaptiveSheetSpec(840.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, wideTabletStudio.presentation)
+        assertEquals(630.dp, wideTabletStudio.maxWidth)
+        assertTrue(wideTabletStudio.twoColumn)
+
+        val wideTabletStudioCapped = resolveAdaptiveSheetSpec(960.dp, AdaptiveSheetArchetype.CREATIVE_STUDIO)
+        assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, wideTabletStudioCapped.presentation)
+        assertEquals(680.dp, wideTabletStudioCapped.maxWidth)
+        assertTrue(wideTabletStudioCapped.twoColumn)
 
         // Desktop (>= 1024.dp): WORLD_HUD_DRAWER stays a 360dp trailing side drawer
         val desktopWorldHud = resolveAdaptiveSheetSpec(1024.dp, AdaptiveSheetArchetype.WORLD_HUD_DRAWER)

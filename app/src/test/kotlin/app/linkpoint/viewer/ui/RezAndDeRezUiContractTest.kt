@@ -86,7 +86,7 @@ class RezAndDeRezUiContractTest {
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",
-            infoSrc.contains("when (inv.effectiveAssetType(item))"),
+            "when (inv.effectiveAssetType(item))" in infoSrc,
         )
         assertTrue(
             "InventoryActionBottomSheet must expose inventory_sheet_rez_item test tag",
@@ -95,10 +95,10 @@ class RezAndDeRezUiContractTest {
         assertTrue(
             "InventoryScreen must wire onRezItem through InventoryItemActionController to " +
                 "host.session.rezInventoryItemResult(item)",
-            infoSrc.contains("onRezItem = { item ->") &&
-                infoSrc.contains("itemActionController.rezItem(item") &&
-                infoSrc.contains("gateway.rezInventoryItemResult(item)") &&
-                infoSrc.contains("host.session.rezInventoryItemResult(item)"),
+            "onRezItem = { item ->" in infoSrc &&
+                "itemActionController.rezItem(item" in infoSrc &&
+                "gateway.rezInventoryItemResult(item)" in infoSrc &&
+                "host.session.rezInventoryItemResult(item)" in infoSrc,
         )
         assertEquals(
             "InventoryActionBottomSheet must render exactly one inventory_sheet_rez_item action",
@@ -114,19 +114,19 @@ class RezAndDeRezUiContractTest {
         // World derez, delete, and attach actions must pass the resolved linkset root ID
         assertTrue(
             "WorldActionSheet must expose world_action_attach chip calling attachWorldObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_action_attach\")") && worldSrc.contains("session.attachWorldObject(worldActionRoot.localId"),
+            worldSrc.contains("testTag(\"world_action_attach\")") && "session.attachWorldObject(worldActionRoot.localId" in worldSrc,
         )
         assertTrue(
             "WorldActionSheet must expose world_action_take chip calling takeObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_action_take\")") && worldSrc.contains("session.takeObject(worldActionRoot.localId)"),
+            worldSrc.contains("testTag(\"world_action_take\")") && "session.takeObject(worldActionRoot.localId)" in worldSrc,
         )
         assertTrue(
             "WorldActionSheet must expose world_action_take_copy chip calling takeCopyObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_action_take_copy\")") && worldSrc.contains("session.takeCopyObject(worldActionRoot.localId)"),
+            worldSrc.contains("testTag(\"world_action_take_copy\")") && "session.takeCopyObject(worldActionRoot.localId)" in worldSrc,
         )
         assertTrue(
             "WorldActionSheet must expose world_action_return chip calling returnObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_action_return\")") && worldSrc.contains("session.returnObject(worldActionRoot.localId)"),
+            worldSrc.contains("testTag(\"world_action_return\")") && "session.returnObject(worldActionRoot.localId)" in worldSrc,
         )
 
         // Delete chip must toggle inline confirmation drawer instead of calling deleteObject immediately
@@ -137,15 +137,15 @@ class RezAndDeRezUiContractTest {
         val deleteChipSnippet = worldSrc.substring(deleteChipStart, deleteChipEnd)
         assertTrue(
             "Delete chip must toggle showDeleteConfirm",
-            deleteChipSnippet.contains("showDeleteConfirm = !showDeleteConfirm"),
+            "showDeleteConfirm = !showDeleteConfirm" in deleteChipSnippet,
         )
         assertFalse(
             "Delete chip must never call session.deleteObject on first tap",
-            deleteChipSnippet.contains("session.deleteObject"),
+            "session.deleteObject" in deleteChipSnippet,
         )
         assertFalse(
             "Delete chip must never dismiss WorldActionSheet on first tap",
-            deleteChipSnippet.contains("onDismiss()"),
+            "onDismiss()" in deleteChipSnippet,
         )
 
         // Confirmation drawer actions
@@ -155,11 +155,11 @@ class RezAndDeRezUiContractTest {
         )
         assertTrue(
             "Delete confirmation drawer must offer Move to Trash calling session.trashObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_delete_move_to_trash\")") && worldSrc.contains("session.trashObject(worldActionRoot.localId)"),
+            worldSrc.contains("testTag(\"world_delete_move_to_trash\")") && "session.trashObject(worldActionRoot.localId)" in worldSrc,
         )
         assertTrue(
             "Delete confirmation drawer must offer Delete Permanently calling session.deleteObject with resolved linkset root",
-            worldSrc.contains("testTag(\"world_delete_permanently\")") && worldSrc.contains("session.deleteObject(worldActionRoot.localId)"),
+            worldSrc.contains("testTag(\"world_delete_permanently\")") && "session.deleteObject(worldActionRoot.localId)" in worldSrc,
         )
         assertTrue(
             "Delete confirmation drawer must offer Cancel",

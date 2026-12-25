@@ -98,6 +98,7 @@ class WorldScreenOverlayScopingTest {
         // the prefix up to STEP_NUDGE_MS, which must still span both.
         return listOf(
             File(file.parentFile, "WorldInputHandlerEffects.kt"),
+            File(file.parentFile, "WorldHudTopOverlay.kt"),
             file,
             File(file.parentFile, "WorldScreenHudTestHostAndSnapshot.kt"),
         ).joinToString("\n") { it.readText() }
