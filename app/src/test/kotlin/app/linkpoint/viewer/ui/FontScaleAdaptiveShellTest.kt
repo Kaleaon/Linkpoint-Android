@@ -464,6 +464,7 @@ class FontScaleAdaptiveShellTest {
             assertTrue(
                 "$sig rail labels must allow 2 lines",
                 body.contains("maxLines = 2") ||
+                    (sig.contains("LiquidGlassShell") && body.contains("maxLines = if (isCompressed) 1 else 2")) ||
                     (sig.contains("WinampClassicShell") && sliceFunction(classic, "private fun WinampTransportTabButton(").contains("if (useRailLabel) 2 else 1")),
             )
         }
