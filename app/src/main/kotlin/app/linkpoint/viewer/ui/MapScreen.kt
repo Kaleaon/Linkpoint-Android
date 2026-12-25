@@ -4144,35 +4144,6 @@ internal fun MiniMapView(
 }
 
 @Composable
-internal fun MiniMapCoordsPanel(
-    title: String,
-    agentPositionFlow: StateFlow<Vec3?>,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
-    val roundedCoords by remember(agentPosState) {
-        derivedStateOf {
-            val pos = agentPosState.value
-            Triple(
-                (pos?.x ?: 128f).roundToInt().coerceIn(0, 255),
-                (pos?.y ?: 128f).roundToInt().coerceIn(0, 255),
-                (pos?.z ?: 30f).roundToInt(),
-            )
-        }
-    }
-    val (posX, posY, posZ) = roundedCoords
-    ThemedToolPanel(
-        title = title,
-        subtitle = stringResource(R.string.world_map_mini_coords, posX, posY, posZ),
-        accentColor = accentColor,
-        modifier = modifier,
-        content = content,
-    )
-}
-
-@Composable
 internal fun MiniMapRadarCanvas(
     agentPositionFlow: StateFlow<Vec3?>,
     nearbyFlow: StateFlow<List<NearbyAvatar>>,

@@ -18085,6 +18085,41 @@ class ViewerHost(
     @Volatile
     internal var lastAccountCleanupJob: Job? = null
 
+    /**
+     * Save or update a resident account profile before connecting.
+     *
+     * Validates a non-blank [residentName], preserves any existing `lastLoginMs` timestamp when
+     * updating an already saved profile (or uses `0L` for a brand-new profile), and persists only
+     * non-secret profile metadata via [Prefs.upsertSavedAccount]. Passwords and MFA hashes stay
+     * strictly inside Keystore-backed [SecretStore].
+     */
+    fun saveAccountProfile(
+        grid: Grid,
+        residentName: String,
+        startLocation: String = "last",
+    ): SavedAccountProfile? {
+        val cleanName = residentName.trim()
+        if (cleanName.isEmpty()) return null
+        val normalizedStart = startLocation.trim().ifBlank { "last" }
+        val targetIdentity = SavedAccountProfile(
+            gridKey = grid.key,
+            gridLabel = grid.label,
+            residentName = cleanName,
+        ).normalizedIdentity()
+        val existingLastLoginMs = prefs.loadSavedAccounts()
+            .firstOrNull { it.normalizedIdentity() == targetIdentity }
+            ?.lastLoginMs ?: 0L
+        val profile = SavedAccountProfile(
+            gridKey = grid.key,
+            gridLabel = grid.label,
+            residentName = cleanName,
+            startLocation = normalizedStart,
+            lastLoginMs = existingLastLoginMs,
+        )
+        savedAccounts.value = prefs.upsertSavedAccount(profile)
+        return profile
+    }
+
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
         val companionScope = profile.normalizedIdentity()
         if (companionSessionManager.isMonitoring(companionScope)) {
