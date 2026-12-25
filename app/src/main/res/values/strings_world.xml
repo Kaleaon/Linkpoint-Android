@@ -736,7 +736,7 @@
     <string name="roleplay_export_ic_log_cd">Export IC chat log</string>
     <string name="roleplay_mode_ic" translatable="false">IC</string>
     <string name="roleplay_mode_ooc" translatable="false">OOC</string>
-    <string name="roleplay_ooc_placeholder">OOC message...</string>
+    <string name="roleplay_ooc_placeholder">OOC message…</string>
     <string name="roleplay_persona_active_badge">Active</string>
     <string name="roleplay_persona_ao_section">AO set</string>
     <string name="roleplay_persona_cancel_action">Cancel</string>

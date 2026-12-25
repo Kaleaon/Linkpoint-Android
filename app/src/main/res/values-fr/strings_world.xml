@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lancer</string>
     <string name="roleplay_dice_tray_toggle_cd">Afficher ou masquer le plateau de dés personnalisé</string>
     <string name="roleplay_export_ic_log_cd">Exporter le journal de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Message OOC...</string>
+    <string name="roleplay_ooc_placeholder">Message OOC…</string>
     <string name="roleplay_persona_active_badge">Actif</string>
     <string name="roleplay_persona_ao_section">Ensemble AO</string>
     <string name="roleplay_persona_cancel_action">Annuler</string>

@@ -754,7 +754,7 @@
     <string name="roleplay_dice_roll_action">رمي</string>
     <string name="roleplay_dice_tray_toggle_cd">تبديل درج النرد المخصص</string>
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
-    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية...</string>
+    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>

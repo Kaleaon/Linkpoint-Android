@@ -729,7 +729,7 @@
     <string name="roleplay_dice_roll_action">振る</string>
     <string name="roleplay_dice_tray_toggle_cd">カスタムダイストレイを切り替え</string>
     <string name="roleplay_export_ic_log_cd">ICチャットログをエクスポート</string>
-    <string name="roleplay_ooc_placeholder">OOCメッセージ...</string>
+    <string name="roleplay_ooc_placeholder">OOCメッセージ…</string>
     <string name="roleplay_persona_active_badge">使用中</string>
     <string name="roleplay_persona_ao_section">AOセット</string>
     <string name="roleplay_persona_cancel_action">キャンセル</string>

@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Rolar</string>
     <string name="roleplay_dice_tray_toggle_cd">Alternar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensagem OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>

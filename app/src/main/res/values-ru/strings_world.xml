@@ -744,7 +744,7 @@
     <string name="roleplay_dice_roll_action">Бросить</string>
     <string name="roleplay_dice_tray_toggle_cd">Показать или скрыть панель броска костей</string>
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
-    <string name="roleplay_ooc_placeholder">OOC-сообщение...</string>
+    <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>

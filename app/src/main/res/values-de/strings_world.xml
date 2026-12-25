@@ -734,7 +734,7 @@
     <string name="roleplay_dice_roll_action">Würfeln</string>
     <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
-    <string name="roleplay_ooc_placeholder">OOC-Nachricht...</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>

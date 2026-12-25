@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lancia</string>
     <string name="roleplay_dice_tray_toggle_cd">Mostra o nascondi pannello dadi personalizzati</string>
     <string name="roleplay_export_ic_log_cd">Esporta registro chat IC</string>
-    <string name="roleplay_ooc_placeholder">Messaggio OOC...</string>
+    <string name="roleplay_ooc_placeholder">Messaggio OOC…</string>
     <string name="roleplay_persona_active_badge">Attiva</string>
     <string name="roleplay_persona_ao_section">Set AO</string>
     <string name="roleplay_persona_cancel_action">Annulla</string>
