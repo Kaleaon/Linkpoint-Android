@@ -110,6 +110,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -693,7 +694,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -720,6 +721,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {

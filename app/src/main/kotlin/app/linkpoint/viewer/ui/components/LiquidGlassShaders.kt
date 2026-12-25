@@ -2148,6 +2148,7 @@ private fun DrawScope.drawMacAquaGel(
     bodyPath: Path,
     specularPath: Path,
     glassEnabled: Boolean = true,
+    isChamfered: Boolean = false,
 ) {
     val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
     val palette = macAquaGelColorStops(
@@ -2167,10 +2168,18 @@ private fun DrawScope.drawMacAquaGel(
     )
     val flatFill = palette.flatFillColor
     if (flatFill != null) {
-        drawPath(
-            path = bodyPath,
-            color = flatFill,
-        )
+        if (isChamfered) {
+            drawRect(color = flatFill)
+        } else {
+            drawPath(
+                path = bodyPath,
+                color = flatFill,
+            )
+        }
+        return
+    }
+    if (isChamfered) {
+        drawRect(brush = Brush.verticalGradient(colorStops = palette.bodyStops.toTypedArray()))
         return
     }
     drawPath(

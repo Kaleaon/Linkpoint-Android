@@ -326,25 +326,25 @@ class FontScaleAdaptiveShellTest {
         val primitives = uiFile("ShellChromePrimitives.kt")
         val navBarFn = sliceFunction(primitives, "internal fun <T> AdaptiveCompactNavBar(")
 
-        assertTrue(navBarFn.contains("rememberShouldScrollCompactNavBar()"))
-        assertTrue(navBarFn.contains("BringIntoViewRequester()"))
-        assertTrue(navBarFn.contains("LaunchedEffect(isSelected, isScrollable)"))
-        assertTrue(navBarFn.contains(".bringIntoViewRequester(bringIntoViewRequester)"))
-        assertTrue(navBarFn.contains(".onFocusChanged"))
-        assertTrue(navBarFn.contains(".selectableGroup()"))
-        assertTrue(navBarFn.contains("minHeight = 48.dp"))
+        assertTrue("rememberShouldScrollCompactNavBar()" in navBarFn)
+        assertTrue("BringIntoViewRequester()" in navBarFn)
+        assertTrue("LaunchedEffect(isSelected, isScrollable)" in navBarFn)
+        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in navBarFn)
+        assertTrue(".onFocusChanged" in navBarFn)
+        assertTrue(".selectableGroup()" in navBarFn)
+        assertTrue("minHeight = 48.dp" in navBarFn)
     }
 
     @Test
     fun themedSegmentedSubViewBar_wiresSharedThresholdAndBringIntoView() {
         val src = uiFile("components/ThemedSegmentedSubViewBar.kt")
 
-        assertTrue(src.contains("rememberShouldScrollCompactNavBar()"))
-        assertTrue(src.contains("BringIntoViewRequester()"))
-        assertTrue(src.contains("LaunchedEffect(selected, useScroll, isPlaced)"))
-        assertTrue(src.contains(".bringIntoViewRequester(bringIntoViewRequester)"))
-        assertTrue(src.contains(".onFocusChanged"))
-        assertTrue(src.contains("subview_tab_"))
+        assertTrue("rememberShouldScrollCompactNavBar()" in src)
+        assertTrue("BringIntoViewRequester()" in src)
+        assertTrue("LaunchedEffect(selected, useScroll, isPlaced)" in src)
+        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in src)
+        assertTrue(".onFocusChanged" in src)
+        assertTrue("subview_tab_" in src)
     }
 
     @Test
@@ -379,18 +379,18 @@ class FontScaleAdaptiveShellTest {
             val body = sliceFunction(src, sig)
             assertTrue(
                 "$sig must use AdaptiveCompactNavBar for compact/horizontal navigation",
-                body.contains("AdaptiveCompactNavBar("),
+                "AdaptiveCompactNavBar(" in body,
             )
         }
 
         val m3Body = sliceFunction(design, "internal fun M3ExpressiveShell(")
         assertTrue(
             "M3ExpressiveShell must check rememberShouldScrollCompactNavBar()",
-            m3Body.contains("rememberShouldScrollCompactNavBar()"),
+            "rememberShouldScrollCompactNavBar()" in m3Body,
         )
         assertTrue(
             "M3ExpressiveShell must preserve NavigationBar at default scale",
-            m3Body.contains("NavigationBar("),
+            "NavigationBar(" in m3Body,
         )
     }
 
@@ -400,30 +400,30 @@ class FontScaleAdaptiveShellTest {
         val winamp = sliceFunction(classic, "internal fun WinampClassicShell(")
         assertFalse(
             "Winamp titlebar must not clamp text container to fixed .height(22.dp)",
-            winamp.contains(".height(22.dp)"),
+            ".height(22.dp)" in winamp,
         )
         assertFalse(
             "Winamp titlebar button must not clamp glyph to fixed .size(14.dp)",
-            winamp.contains(".size(14.dp)"),
+            ".size(14.dp)" in winamp,
         )
         assertTrue(
             "Winamp titlebar must use defaultMinSize(minHeight = 22.dp)",
-            winamp.contains("defaultMinSize(minHeight = 22.dp)"),
+            "defaultMinSize(minHeight = 22.dp)" in winamp,
         )
         assertTrue(
             "Winamp titlebar button must use defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)",
-            winamp.contains("defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)"),
+            "defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)" in winamp,
         )
 
         val root = uiFile("Root.kt")
         val lcars = sliceFunction(root, "private fun LcarsSplitFrameShell(")
         assertFalse(
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
-            lcars.contains(".height(22.dp)"),
+            ".height(22.dp)" in lcars,
         )
         assertFalse(
             "LCARS lower spine fill block must have zero minimum height instead of defaultMinSize(minHeight = 22.dp)",
-            lcars.contains("defaultMinSize(minHeight = 22.dp)"),
+            "defaultMinSize(minHeight = 22.dp)" in lcars,
         )
     }
 
@@ -459,20 +459,21 @@ class FontScaleAdaptiveShellTest {
             val body = sliceFunction(src, sig)
             assertTrue(
                 "$sig must use baseWidth or rememberAdaptiveRailWidth for its rail",
-                body.contains("baseWidth =") || body.contains("rememberAdaptiveRailWidth("),
+                "baseWidth =" in body || "rememberAdaptiveRailWidth(" in body,
             )
             assertTrue(
                 "$sig rail labels must allow 2 lines",
-                body.contains("maxLines = 2") ||
-                    (sig.contains("WinampClassicShell") && sliceFunction(classic, "private fun WinampTransportTabButton(").contains("if (useRailLabel) 2 else 1")),
+                "maxLines = 2" in body ||
+                    ("LiquidGlassShell" in sig && "maxLines = if (isCompressed) 1 else 2" in body) ||
+                    ("WinampClassicShell" in sig && sliceFunction(classic, "private fun WinampTransportTabButton(").contains("if (useRailLabel) 2 else 1")),
             )
         }
 
         // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines
         for ((src, sig) in listOf(root to "private fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
             val body = sliceFunction(src, sig)
-            assertTrue("$sig must allow maxLines = 2 on rail labels", body.contains("maxLines = 2"))
-            assertTrue("$sig must enable softWrap = true on rail labels", body.contains("softWrap = true"))
+            assertTrue("$sig must allow maxLines = 2 on rail labels", "maxLines = 2" in body)
+            assertTrue("$sig must enable softWrap = true on rail labels", "softWrap = true" in body)
         }
     }
 

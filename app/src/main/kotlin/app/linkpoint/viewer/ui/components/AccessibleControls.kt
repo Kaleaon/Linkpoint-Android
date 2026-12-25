@@ -113,6 +113,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -4058,6 +4059,9 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // The merged button semantics already carry the entity-scoped
+            // contentDescription; keep TalkBack from speaking the label twice.
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {

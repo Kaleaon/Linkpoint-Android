@@ -1789,12 +1789,12 @@ class ControlAudioCuesComposeTest {
 
         // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 

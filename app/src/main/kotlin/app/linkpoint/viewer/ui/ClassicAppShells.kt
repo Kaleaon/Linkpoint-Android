@@ -401,7 +401,7 @@ internal fun WinampClassicShell(
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
-                                vertical = 2.dp,
+                                vertical = 1.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
@@ -559,8 +559,8 @@ private fun WinampTransportTabButton(
                     color = if (active) cs.primary else cs.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = if (useRailLabel) 2 else 1,
-                    softWrap = useRailLabel || !isScrollable,
-                    overflow = if (isScrollable && !useRailLabel) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    softWrap = true,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -121,6 +121,8 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "calendar",
         "routines_and_rules",
         "mcp_agent",
+        "performance_deck",
+        "outfits",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(

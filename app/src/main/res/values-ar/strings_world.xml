@@ -473,7 +473,7 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/6 مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/%7$d مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
     <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
@@ -781,7 +781,7 @@
     <string name="roleplay_persona_switch_done">تم التبديل إلى الشخصية %1$s</string>
     <string name="roleplay_persona_switch_partial">تم التبديل إلى %1$s مع تحذيرات: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">قناة اللقب</string>
-    <string name="roleplay_persona_titler_command_hint">مثال: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
     <string name="roleplay_persona_titler_command_label">أمر اللقب</string>
     <string name="roleplay_strip_toggle_cd">تبديل أدوات تقمص الأدوار</string>
     <string name="sketchpad_brush_size_label">حجم الفرشاة</string>
@@ -3419,12 +3419,12 @@
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">الجذر</string>
     <plurals name="world_inspector_linkset_show_more">
-        <item quantity="zero">عرض المزيد (يتبقى %1$d)</item>
-        <item quantity="one">عرض المزيد (يتبقى %1$d)</item>
-        <item quantity="two">عرض المزيد (يتبقى %1$d)</item>
-        <item quantity="few">عرض المزيد (يتبقى %1$d)</item>
-        <item quantity="many">عرض المزيد (يتبقى %1$d)</item>
-        <item quantity="other">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="zero">عرض المزيد (لا يتبقى أي عنصر، %1$d)</item>
+        <item quantity="one">عرض المزيد (يتبقى عنصر واحد، %1$d)</item>
+        <item quantity="two">عرض المزيد (يتبقى عنصران، %1$d)</item>
+        <item quantity="few">عرض المزيد (يتبقى %1$d عناصر)</item>
+        <item quantity="many">عرض المزيد (يتبقى %1$d عنصرًا)</item>
+        <item quantity="other">عرض المزيد (يتبقى %1$d عنصر)</item>
     </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">طي أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_linkset_toggle_expand_cd">توسيع أجزاء المجموعة المرتبطة</string>

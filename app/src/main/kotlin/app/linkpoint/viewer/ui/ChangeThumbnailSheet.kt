@@ -740,8 +740,9 @@ internal fun ChangeThumbnailSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.thumbnail_sheet_title, target.name),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(

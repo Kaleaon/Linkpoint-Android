@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -814,7 +813,7 @@ fun <T> ThemedSegmentedSelector(
                             val minTouchHeight = when {
                                 minTouchTargetHeight != null -> densityTokens.minTouchTarget.coerceAtLeast(minTouchTargetHeight)
                                 isPipBoy -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                                else -> densityTokens.minTouchTarget
+                                else -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
                             }
 
                             val itemBaseModifier = when {
@@ -935,7 +934,7 @@ fun <T> ThemedSegmentedSelector(
                                     }
                                     Modifier
                                         .background(pillFill, segShape)
-                                        .border(1.dp, pillBorder, segShape)
+                                        .themedBorder(width = 1.dp, color = pillBorder, shape = segShape)
                                 }
 
                                 isFrostedMode -> Modifier
@@ -1074,15 +1073,27 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
-    val options = entries.map { entry ->
-        ThemedSegmentedOption(
-            value = entry.id,
-            label = labelProvider(entry),
-            enabled = enabledProvider(entry),
-            testTag = testTagProvider(entry),
-            badgeCount = badgeCountProvider(entry),
-            badgeTag = badgeTagProvider(entry),
-        )
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val useFrostedGlass = look.navChrome != NavChrome.PIP_BOY &&
+        look.look.seg == SegStyle.FILL &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        !inFrostedHost
+    val options = CompositionLocalProvider(
+        LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
+    ) {
+        entries.map { entry ->
+            ThemedSegmentedOption(
+                value = entry.id,
+                label = labelProvider(entry),
+                enabled = enabledProvider(entry),
+                testTag = testTagProvider(entry),
+                badgeCount = badgeCountProvider(entry),
+                badgeTag = badgeTagProvider(entry),
+            )
+        }
     }
     ThemedSegmentedSelector(
         options = options,

@@ -2985,14 +2985,16 @@ internal fun AdaptiveM3NavigationRail(
     NavigationRail(
         containerColor = containerColor,
         contentColor = contentColor,
-        windowInsets = windowInsets,
+        windowInsets = WindowInsets(0, 0, 0, 0),
         modifier = modifier
-            .fillMaxHeight()
-            .then(adaptiveWidthModifier),
+            .fillMaxHeight(),
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .weight(1f),
+                .weight(1f)
+                .windowInsetsPadding(windowInsets)
+                .consumeWindowInsets(windowInsets)
+                .then(adaptiveWidthModifier),
         ) {
             val availableHeight = if (maxHeight.isFinite) {
                 (maxHeight - topSpacerHeight).coerceAtLeast(0.dp)
@@ -3023,63 +3025,71 @@ internal fun AdaptiveM3NavigationRail(
 
             Column(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .fillMaxHeight()
-                    .verticalScroll(scrollState)
-                    .padding(bottom = overflowClearance)
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .semantics { shellRailFitMetrics = fitMetrics },
             ) {
-                if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
+                if (showTopOverflow) {
+                    AdaptiveRailOverflowButton(
+                        isTop = true,
+                        scrollState = scrollState,
+                        fadeColor = overflowFadeColor,
+                    )
                 }
-                val columnScope: ColumnScope = this
-                val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
-                    override val fitMetrics: FitRailMetrics = fitMetrics
-                    override val itemHeight: Dp = fitMetrics.itemHeight
-                    override val subItemHeight: Dp = fitMetrics.subItemHeight
-                    override val headerHeight: Dp = fitMetrics.headerHeight
-                    override val itemSpacing: Dp = fitMetrics.itemSpacing
-                    override val isOverflowing: Boolean = isOverflowing
-                    override val remainingHeight: Dp = remainingHeight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .verticalScroll(scrollState)
+                            .padding(bottom = overflowClearance)
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
+                        }
+                        val columnScope: ColumnScope = this
+                        val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
+                            override val fitMetrics: FitRailMetrics = fitMetrics
+                            override val itemHeight: Dp = fitMetrics.itemHeight
+                            override val subItemHeight: Dp = fitMetrics.subItemHeight
+                            override val headerHeight: Dp = fitMetrics.headerHeight
+                            override val itemSpacing: Dp = fitMetrics.itemSpacing
+                            override val isOverflowing: Boolean = isOverflowing
+                            override val remainingHeight: Dp = remainingHeight
 
-                    @Composable
-                    override fun Modifier.railItemModifier(
-                        selected: Boolean,
-                        minHeight: Dp,
-                        applyMinHeight: Boolean,
-                        destination: NavDestination?,
-                    ): Modifier {
-                        val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                        val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
-                        LaunchedEffect(selected, isScrollable) {
-                            if (selected && isScrollable) {
-                                bringIntoViewRequester.bringIntoView()
+                            @Composable
+                            override fun Modifier.railItemModifier(
+                                selected: Boolean,
+                                minHeight: Dp,
+                                applyMinHeight: Boolean,
+                                destination: NavDestination?,
+                            ): Modifier {
+                                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                                val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
+                                LaunchedEffect(selected, isScrollable) {
+                                    if (selected && isScrollable) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                                return this
+                                    .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                    .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
+                                    .bringIntoViewRequester(bringIntoViewRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.hasFocus) {
+                                            val _ = coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
+                                        }
+                                    }
                             }
                         }
-                        return this
-                            .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
-                            .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .onFocusChanged { focusState ->
-                                if (focusState.hasFocus) {
-                                    val _ = coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
-                                }
-                            }
-                    }
-                }
-                railScope.content()
-            }
-
-            if (showTopOverflow || showBottomOverflow) {
-                Box(modifier = Modifier.matchParentSize()) {
-                    if (showTopOverflow) {
-                        AdaptiveRailOverflowButton(
-                            isTop = true,
-                            scrollState = scrollState,
-                            fadeColor = overflowFadeColor,
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
+                        railScope.content()
                     }
                     if (showBottomOverflow) {
                         AdaptiveRailOverflowButton(

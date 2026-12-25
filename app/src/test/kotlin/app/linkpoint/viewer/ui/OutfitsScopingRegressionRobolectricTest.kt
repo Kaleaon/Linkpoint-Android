@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
@@ -217,6 +219,8 @@ class OutfitsScopingRegressionRobolectricTest {
         assertTrue(observer.wornCount > initialWorn)
         assertTrue(observer.heroCount > initialHero)
         assertEquals(initialTab, observer.tabCount)
+        composeRule.onNodeWithTag("outfits_content_grid")
+            .performScrollToNode(hasText("Tactical Radar HUD", substring = true))
         val _ = composeRule.onNodeWithText("Tactical Radar HUD", substring = true).assertExists()
 
         // Filter check: only the local attachment property is kept, none of the 10 unrelated region props.
@@ -354,6 +358,8 @@ class OutfitsScopingRegressionRobolectricTest {
 
         val revAfterLoad = session.outfitsInventorySnapshot.value.linkTargetRevision
         assertTrue("Expected linkTargetRevision to advance when COF link target loads", revAfterLoad > initialRev)
+        composeRule.onNodeWithTag("outfits_content_grid")
+            .performScrollToNode(hasText("Plasma Visor", substring = true))
         val _ = composeRule.onNodeWithText("Plasma Visor", substring = true).assertExists()
 
         // 2. Rename the COF link target -> worn view reflects the updated name immediately.
@@ -371,6 +377,8 @@ class OutfitsScopingRegressionRobolectricTest {
             "Expected linkTargetRevision to advance when COF link target renames",
             session.outfitsInventorySnapshot.value.linkTargetRevision > revAfterLoad,
         )
+        composeRule.onNodeWithTag("outfits_content_grid")
+            .performScrollToNode(hasText("Plasma Visor Mk II", substring = true))
         val _ = composeRule.onNodeWithText("Plasma Visor Mk II", substring = true).assertExists()
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -275,122 +277,141 @@ fun MyEnvironmentsPickerSheet(
                         .testTag("my_environments_empty"),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .testTag("my_environments_list"),
-                ) {
-                    items(visibleItems, key = { it.id.toString() }) { item ->
-                        val resolved = inv.resolveItem(item)
-                        val cached = resolved.assetId?.let { host.session.settingsAssets.peek(it) }
-                        val kind = InventoryActionLogic.inferSettingsKind(resolved, cached)
-                        val isActive = resolved.assetId != null &&
-                            (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
-                        val kindIcon = when (kind) {
-                            EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
-                            EnvironmentSettingsKind.WATER -> Icons.Filled.Water
-                            EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
-                        }
-                        val kindLabel = when (kind) {
-                            EnvironmentSettingsKind.SKY -> stringResource(R.string.my_environments_filter_sky)
-                            EnvironmentSettingsKind.WATER -> stringResource(R.string.my_environments_filter_water)
-                            EnvironmentSettingsKind.DAY_CYCLE -> stringResource(R.string.my_environments_filter_day_cycle)
-                        }
-                        val breadcrumb = inv.folderBreadcrumb(item.parentId)
-                        val missingAssetIdMsg = stringResource(R.string.my_environments_missing_asset_id)
-                        val loadFailedMsg = stringResource(R.string.my_environments_error_load_failed)
+                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                val renderEnvironmentItem: @Composable (InventoryItem) -> Unit = { item ->
+                    val resolved = inv.resolveItem(item)
+                    val cached = resolved.assetId?.let { host.session.settingsAssets.peek(it) }
+                    val kind = InventoryActionLogic.inferSettingsKind(resolved, cached)
+                    val isActive = resolved.assetId != null &&
+                        (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
+                    val kindIcon = when (kind) {
+                        EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
+                        EnvironmentSettingsKind.WATER -> Icons.Filled.Water
+                        EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
+                    }
+                    val kindLabel = when (kind) {
+                        EnvironmentSettingsKind.SKY -> stringResource(R.string.my_environments_filter_sky)
+                        EnvironmentSettingsKind.WATER -> stringResource(R.string.my_environments_filter_water)
+                        EnvironmentSettingsKind.DAY_CYCLE -> stringResource(R.string.my_environments_filter_day_cycle)
+                    }
+                    val breadcrumb = inv.folderBreadcrumb(item.parentId)
+                    val missingAssetIdMsg = stringResource(R.string.my_environments_missing_asset_id)
+                    val loadFailedMsg = stringResource(R.string.my_environments_error_load_failed)
 
-                        SafeListItem(
-                            headlineContent = {
-                                Text(
-                                    text = item.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isActive) cs.primary else cs.onSurface,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = "$kindLabel · $breadcrumb",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    imageVector = kindIcon,
-                                    contentDescription = null,
-                                    tint = if (isActive) cs.primary else cs.onSurfaceVariant,
-                                )
-                            },
-                            trailingContent = if (isActive) {
-                                {
-                                    ThemedSurface(
-                                        shape = MaterialTheme.shapes.small,
-                                        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Status.Confirm,
-                                                contentDescription = null,
-                                                tint = cs.primary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.my_environments_active_badge),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.primary,
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            containerColor = if (isActive) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
-                            } else {
-                                Color.Transparent
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .themedEnabledState(!envLockedByRlva && loadingItemId == null)
-                                .audioClickable(
-                                    enabled = !envLockedByRlva && loadingItemId == null,
-                                    role = Role.Button,
+                    SafeListItem(
+                        headlineContent = {
+                            Text(
+                                text = item.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isActive) cs.primary else cs.onSurface,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = "$kindLabel · $breadcrumb",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = kindIcon,
+                                contentDescription = null,
+                                tint = if (isActive) cs.primary else cs.onSurfaceVariant,
+                            )
+                        },
+                        trailingContent = if (isActive) {
+                            {
+                                ThemedSurface(
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
                                 ) {
-                                    if (envLockedByRlva) return@audioClickable
-                                    if (resolved.assetId == null) {
-                                        errorText = missingAssetIdMsg
-                                        return@audioClickable
-                                    }
-                                    errorText = null
-                                    loadingItemId = item.id
-                                    scope.launch {
-                                        try {
-                                            if (onSelectItem != null) {
-                                                onSelectItem(resolved)
-                                            } else {
-                                                val _ = host.applyInventorySettingsLocally(item)
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            errorText = e.message ?: loadFailedMsg
-                                        } finally {
-                                            loadingItemId = null
-                                        }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Status.Confirm,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.my_environments_active_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.primary,
+                                        )
                                     }
                                 }
-                                .testTag("my_environments_item_${item.id}"),
-                        )
+                            }
+                        } else {
+                            null
+                        },
+                        containerColor = if (isActive) {
+                            cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
+                        } else {
+                            Color.Transparent
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .themedEnabledState(!envLockedByRlva && loadingItemId == null)
+                            .audioClickable(
+                                enabled = !envLockedByRlva && loadingItemId == null,
+                                role = Role.Button,
+                            ) {
+                                if (envLockedByRlva) return@audioClickable
+                                if (resolved.assetId == null) {
+                                    errorText = missingAssetIdMsg
+                                    return@audioClickable
+                                }
+                                errorText = null
+                                loadingItemId = item.id
+                                scope.launch {
+                                    try {
+                                        if (onSelectItem != null) {
+                                            onSelectItem(resolved)
+                                        } else {
+                                            val _ = host.applyInventorySettingsLocally(item)
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        errorText = e.message ?: loadFailedMsg
+                                    } finally {
+                                        loadingItemId = null
+                                    }
+                                }
+                            }
+                            .testTag("my_environments_item_${item.id}"),
+                    )
+                }
+
+                if (unifiedScroll) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("my_environments_list"),
+                    ) {
+                        for (item in visibleItems) {
+                            key(item.id.toString()) {
+                                renderEnvironmentItem(item)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .testTag("my_environments_list"),
+                    ) {
+                        items(visibleItems, key = { it.id.toString() }) { item ->
+                            renderEnvironmentItem(item)
+                        }
                     }
                 }
             }

@@ -422,7 +422,7 @@ internal fun WorldMapTileStatusPill(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val isUnavailable = status == WorldMapTileStatus.CDN_UNREACHABLE
-    val borderColor = if (isUnavailable) cs.secondary.copy(alpha = 0.55f) else cs.outlineVariant
+    val borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant
     val textColor = if (isUnavailable) cs.secondary else cs.onSurface
     val statusText = if (isUnavailable) {
         stringResource(R.string.world_map_tile_status_cdn_unreachable)

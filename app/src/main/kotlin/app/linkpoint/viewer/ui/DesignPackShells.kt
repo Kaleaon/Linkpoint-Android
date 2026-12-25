@@ -2114,19 +2114,34 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = mergedHeaderErrorBannerActive,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && mergedHeaderErrorBannerActive,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(start = startOverlayInsetDp)
-                    .onSizeChanged { mergedErrorBannerHeightPx = it.height },
+                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
+                    .onSizeChanged { mergedErrorBannerHeightPx = it.height }
+                    .then(
+                        if (compactPolicy.useStartRail && mergedHeaderErrorBannerActive) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {}
         } else {
             ShellTopBarFrame(
                 host = state.host,
+                applyStatusBarsPadding = !compactPolicy.useStartRail,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
-                    .onSizeChanged { topBarHeightPx = it.height },
+                    .onSizeChanged { topBarHeightPx = it.height }
+                    .then(
+                        if (compactPolicy.useStartRail) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 Box(
                     modifier = Modifier

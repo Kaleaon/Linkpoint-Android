@@ -150,6 +150,7 @@ internal fun InventoryBulkPermissionsSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.inventory_bulk_permissions_title),
         canDismiss = !applying,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
