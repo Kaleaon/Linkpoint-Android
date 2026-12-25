@@ -513,16 +513,9 @@ class ChatAndPeopleHubTest {
         // Group participant roster
         assertTrue("GroupsChat must expose group_roster_toggle", chatSrc.contains("group_roster_toggle"))
         assertTrue("GroupsChat must derive roster via buildGroupRosterParticipants", chatSrc.contains("buildGroupRosterParticipants("))
-        assertTrue(
-            "GroupRosterPanel must expose profile and block actions",
-            richSrc.contains("group_roster_sheet") &&
-                richSrc.contains(".testTagForPersonId(\"group_roster_profile\", p.id)") &&
-                richSrc.contains("personIdTestTag(\"group_roster_profile\", p.id)") &&
-                richSrc.contains(".testTagForPersonId(\"group_roster_block\", p.id)") &&
-                richSrc.contains("personIdTestTag(\"group_roster_block\", p.id)") &&
-                richSrc.contains("onClick = { onOpenProfile(p.id, p.name) }") &&
-                richSrc.contains("onClick = { onToggleBlock(p.id, p.name, p.isBlocked) }"),
-        )
+        // Actual profile/block tag, callback and touch-target behavior is exercised by
+        // GroupRosterModerationComposeRobolectricTest rather than scraping implementation names.
+        assertTrue("GroupRosterPanel must expose roster sheet", richSrc.contains("group_roster_sheet"))
     }
 
     @Test

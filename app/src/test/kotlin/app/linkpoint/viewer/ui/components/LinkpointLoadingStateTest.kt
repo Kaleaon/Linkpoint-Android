@@ -8,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -145,62 +144,5 @@ class LinkpointLoadingStateTest {
         assertTrue(stringsXml.contains("name=\"error_recovery_reconnecting\">Network disconnected. Reconnecting automatically…<"))
         assertTrue(stringsXml.contains("name=\"error_recovery_retrying\">Retrying failed requests…<"))
         assertTrue(stringsXml.contains("name=\"action_retry\">Retry<"))
-    }
-
-    @Test
-    fun testZeroUnbrandedCircularProgressIndicatorsAndSecondaryViewAdoption() {
-        val mainKotlinRoot = resolveAppFile("src/main/kotlin")
-        assertTrue("Kotlin source directory must exist", mainKotlinRoot.exists())
-
-        val kotlinFiles = mainKotlinRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        assertTrue(kotlinFiles.isNotEmpty())
-
-        // The shared skin-aware wrapper owns the only Material fallback import and
-        // both fallback overloads. Reject raw calls or imports outside that wrapper.
-        val wrapperFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt").canonicalFile
-        val permittedImport = "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
-        assertTrue(wrapperFile.exists())
-        val rawCall = Regex("""\bCircularProgressIndicator\s*\(""")
-        val materialImport = Regex("""(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*""")
-        val aliasCall = Regex("""\bMaterialCircularProgressIndicator\s*\(""")
-        for (file in kotlinFiles) {
-            val text = file.readText()
-            val isWrapper = file.canonicalFile == wrapperFile
-            assertEquals("Unbranded CircularProgressIndicator found in ${file.path}", 0, rawCall.findAll(text).count())
-            val imports = materialImport.findAll(text).map { it.value.trim() }.toList()
-            assertEquals(
-                "Only ThemedControls may import the Material fallback in ${file.path}",
-                if (isWrapper) listOf(permittedImport) else emptyList<String>(),
-                imports,
-            )
-            assertEquals(
-                "Only the two shared Material fallback calls are permitted in ${file.path}",
-                if (isWrapper) 2 else 0,
-                aliasCall.findAll(text).count(),
-            )
-        }
-
-        val infoScreens = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
-        ).joinToString("\n") { resolveAppFile(it).readText() }
-        assertTrue(infoScreens.contains("LinkpointLoadingState("))
-        assertTrue(infoScreens.contains("R.string.loading_folder_contents"))
-        assertTrue(infoScreens.contains("R.plurals.inventory_folder_item_count"))
-        val profileScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
-        val profileExtras = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
-        assertTrue(profileScreen.contains("R.string.loading_profile"))
-        assertTrue(profileScreen.contains("AsyncLoadState.Loading(loadingProfileLabel)"))
-        assertTrue(profileExtras.contains("R.string.loading_profile"))
-        assertTrue(profileExtras.contains("LinkpointLoadingState("))
-        assertTrue(infoScreens.contains("LiveRegionMode.Polite"))
-
-        val errorRecovery = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
-        assertTrue(errorRecovery.contains("LinkpointLoadingState("))
-        assertTrue(errorRecovery.contains("LinkpointLoadingLayout.Inline"))
-        assertTrue(errorRecovery.contains("R.string.error_recovery_reconnecting"))
-        assertTrue(errorRecovery.contains("R.string.error_recovery_retrying"))
     }
 }

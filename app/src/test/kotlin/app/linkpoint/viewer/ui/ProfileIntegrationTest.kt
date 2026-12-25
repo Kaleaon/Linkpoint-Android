@@ -187,12 +187,8 @@ class ProfileIntegrationTest {
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))
         assertTrue("Message action sheet must expose Open Profile action", chatRichSrc.contains("chat_message_action_profile"))
-        assertTrue(
-            "Group roster panel must expose participant profile action in direct and overflow controls",
-            chatRichSrc.contains(".testTagForPersonId(\"group_roster_profile\", p.id)") &&
-                chatRichSrc.contains("personIdTestTag(\"group_roster_profile\", p.id)") &&
-                chatRichSrc.contains("onClick = { onOpenProfile(p.id, p.name) }"),
-        )
+        // GroupRosterModerationComposeRobolectricTest clicks the inline and overflow
+        // profile controls and verifies the exact participant callback instead of scraping tags.
         assertTrue("ChatScreen must call host.openProfile", chatSrc.contains("host.openProfile("))
 
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()

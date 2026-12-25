@@ -170,6 +170,7 @@ class GroupRosterModerationComposeRobolectricTest {
 
         val muteCalls = mutableListOf<Triple<UUID, Boolean, Boolean>>()
         val blockCalls = mutableListOf<Triple<UUID, String, Boolean>>()
+        val profileCalls = mutableListOf<Pair<UUID, String>>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -177,7 +178,7 @@ class GroupRosterModerationComposeRobolectricTest {
                     groupName = "Builders Guild",
                     participants = participants,
                     onClose = {},
-                    onOpenProfile = { _, _ -> },
+                    onOpenProfile = { id, name -> profileCalls += id to name },
                     onToggleBlock = { id, name, blocked -> blockCalls += Triple(id, name, blocked) },
                     canModerate = true,
                     onToggleGroupMute = { id, textMuted, voiceMuted ->
@@ -226,9 +227,18 @@ class GroupRosterModerationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_roster_mute_voice_$modId").performClick()
         assertEquals(Triple(modId, false, true), muteCalls.last())
 
-        // Overflow menu exposes personal Block action separately from moderation
+        // Overflow profile and personal Block actions remain distinct from moderation.
         val _ = composeRule.onNodeWithTag("group_roster_more_$modId").performClick()
-        val _ = composeRule.onNodeWithTag("group_roster_block_$modId").performClick()
+        val _ = composeRule.onNodeWithTag("group_roster_profile_$modId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(listOf(modId to "Kira Solis"), profileCalls)
+        val _ = composeRule.onNodeWithTag("group_roster_more_$modId").performClick()
+        val _ = composeRule.onNodeWithTag("group_roster_block_$modId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         assertEquals(listOf(Triple(modId, "Kira Solis", false)), blockCalls)
 
         // Moderators filter chip narrows to moderators only
