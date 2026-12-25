@@ -63,6 +63,10 @@ EXPECTED_BUILD_CACHE_SPECS = {
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
+    "app-roborazzi": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
     "app-lint-debug": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
@@ -110,6 +114,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
+    "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-3",
     "app-macrobenchmark": "app-macrobenchmark-full",
 }
 
@@ -127,6 +132,7 @@ EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
     "app-unit-tests": "steps.app-unit-tests.outputs.save_config_cache == 'true'",
+    "app-roborazzi": "steps.app-roborazzi.outputs.save_config_cache == 'true'",
     "app-lint-debug": "steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'",
     "app-lint-release": "steps.app-lint-release-gradle.outputs.save_config_cache == 'true'",
     "app-build": "steps.app-build-gradle.outputs.save_config_cache == 'true'",
@@ -1251,6 +1257,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         unit_job = self._jobs["app-unit-tests"]
         self.assertEqual(unit_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
+        self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
         unit_steps = unit_job["steps"]
         unit_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(unit_steps) if isinstance(s, dict) and s.get("id")
@@ -1259,7 +1267,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         _, unit_step = unit_by_id["app-unit-tests"]
         unit_run = str(unit_step.get("run") or "")
         self.assertIn(":app:testDebugUnitTest", unit_run)
-        self.assertIn(":app:verifyRoborazziDebug", unit_run)
+        self.assertIn("-Plinkpoint.testShardIndex=${{ matrix.shard_index }}", unit_run)
+        self.assertIn("-Plinkpoint.testShardCount=3", unit_run)
+        self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
@@ -1270,6 +1280,39 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(unit_junit_steps), 1)
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
+
+        roborazzi_job = self._jobs["app-roborazzi"]
+        self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
+        self.assertEqual(roborazzi_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        roborazzi_steps = roborazzi_job["steps"]
+        roborazzi_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(roborazzi_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-roborazzi", roborazzi_by_id)
+        _, roborazzi_step = roborazzi_by_id["app-roborazzi"]
+        roborazzi_run = str(roborazzi_step.get("run") or "")
+        self.assertIn(":app:verifyRoborazziDebug", roborazzi_run)
+        self.assertIn("-Plinkpoint.roborazziOnly=true", roborazzi_run)
+        self.assertIn("--dependency-verification=strict", roborazzi_run)
+        self.assertIn("--continue", roborazzi_run)
+        self.assertNotIn(":app:lintDebug", roborazzi_run)
+
+        roborazzi_junit_steps = [
+            s for s in roborazzi_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(roborazzi_junit_steps), 1)
+        self.assertIn("!cancelled()", str(roborazzi_junit_steps[0].get("if") or ""))
+        self.assertIn("steps.app-roborazzi.outcome != 'skipped'", str(roborazzi_junit_steps[0].get("if") or ""))
+
+        roborazzi_upload_steps = [
+            s for s in roborazzi_steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(roborazzi_upload_steps), 1)
+        self.assertEqual(roborazzi_upload_steps[0].get("if"), "failure() || cancelled()")
+        self.assertEqual(roborazzi_upload_steps[0]["with"]["name"], "app-roborazzi-diffs-${{ github.run_attempt }}")
+        self.assertIn("app/build/outputs/roborazzi/**", roborazzi_upload_steps[0]["with"]["path"])
+        self.assertIn("app/build/reports/roborazzi/**", roborazzi_upload_steps[0]["with"]["path"])
 
         self.assertNotIn("lib-lint-debug", self._jobs)
 
@@ -1299,7 +1342,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--no-daemon", lint_run)
         self.assertIn("--stacktrace", lint_run)
 
-        for downstream_id in ("app-checks", "app-unit-tests", "app-lint-debug"):
+        for downstream_id in ("app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug"):
             with self.subTest(pr_delta_download_job=downstream_id):
                 downstream_steps = self._jobs[downstream_id]["steps"]
                 downloads = [
@@ -1338,7 +1381,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(expected_path, upload_steps[0]["with"]["path"])
 
-        for job_id in ("app-compile-debug", "app-checks", "app-unit-tests", "app-lint-debug", "app-lint-release"):
+        for job_id in ("app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release"):
             with self.subTest(include_ndk_job=job_id):
                 job_steps = self._jobs[job_id]["steps"]
                 sdk_steps = [
