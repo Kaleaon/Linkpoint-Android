@@ -1832,6 +1832,16 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "Book WorldScreen split_cockpit_expand ($expandBounds) must stay right of vertical hinge [290dp..310dp]",
             expandBounds.left.value >= 310f - 1.5f,
         )
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book WorldScreen shell_orbital_canopy ($canopyBounds) must stay disjoint from vertical hinge [290dp..310dp]",
+            canopyBounds.right.value <= 290f + 1.5f || canopyBounds.left.value >= 310f - 1.5f,
+        )
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book WorldScreen shell_orbital_dock ($dockBounds) must stay disjoint from vertical hinge [290dp..310dp]",
+            dockBounds.right.value <= 290f + 1.5f || dockBounds.left.value >= 310f - 1.5f,
+        )
     }
 
     @Test

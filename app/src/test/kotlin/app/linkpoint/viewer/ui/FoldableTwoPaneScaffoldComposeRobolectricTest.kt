@@ -1623,12 +1623,45 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertTrue(initialPrimary.isCompactHeight)
         assertTrue(initialSecondary.isCompactHeight)
 
-        // Simulate IME shrinking live containerHeightPx: structural bottomLayoutClass.heightDp stays stable.
+        val initialPrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        val initialHingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val initialSecondaryBounds = composeRule.onNodeWithTag("narrow_tabletop_secondary").getUnclippedBoundsInRoot()
+        assertTrue("Initial hinge spacer must preserve minimum crease gap ($initialHingeBounds)", initialHingeBounds.height.value >= DEFAULT_MIN_CREASE_GAP_DP - 1f)
+        assertTrue("Initial primary pane must have positive height ($initialPrimaryBounds)", initialPrimaryBounds.height.value > 0f)
+        assertTrue("Initial secondary pane must have positive height ($initialSecondaryBounds)", initialSecondaryBounds.height.value > 0f)
+        assertTrue(
+            "Initial primary pane ($initialPrimaryBounds) must stay above posture_hinge_spacer ($initialHingeBounds)",
+            initialPrimaryBounds.bottom.value <= initialHingeBounds.top.value + 1f,
+        )
+        assertTrue(
+            "Initial secondary pane ($initialSecondaryBounds) must stay below posture_hinge_spacer ($initialHingeBounds)",
+            initialSecondaryBounds.top.value >= initialHingeBounds.bottom.value - 1f,
+        )
+
+        // Simulate IME shrinking live containerHeightPx: structural bottomLayoutClass.heightDp stays stable
+        // and rendered panes remain disjoint around posture_hinge_spacer.
         composeRule.runOnIdle { containerHeightPx = 460f }
         composeRule.waitForIdle()
         val imePrimary = requireNotNull(observedPrimaryClass)
         val imeSecondary = requireNotNull(observedSecondaryClass)
         assertEquals(390f, imePrimary.heightDp, 1f)
         assertEquals(310f, imeSecondary.heightDp, 1f)
+
+        val imeHingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes()
+        assertEquals("Expected posture_hinge_spacer to remain mounted on IME shrinkage", 1, imeHingeNodes.size)
+        val imePrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        val imeHingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val imeSecondaryBounds = composeRule.onNodeWithTag("narrow_tabletop_secondary").getUnclippedBoundsInRoot()
+        assertTrue("IME hinge spacer must preserve minimum crease gap ($imeHingeBounds)", imeHingeBounds.height.value >= DEFAULT_MIN_CREASE_GAP_DP - 1f)
+        assertTrue("IME primary pane must have positive height ($imePrimaryBounds)", imePrimaryBounds.height.value > 0f)
+        assertTrue("IME secondary pane must have positive height ($imeSecondaryBounds)", imeSecondaryBounds.height.value > 0f)
+        assertTrue(
+            "IME primary pane ($imePrimaryBounds) must stay above posture_hinge_spacer ($imeHingeBounds)",
+            imePrimaryBounds.bottom.value <= imeHingeBounds.top.value + 1f,
+        )
+        assertTrue(
+            "IME secondary pane ($imeSecondaryBounds) must stay below posture_hinge_spacer ($imeHingeBounds)",
+            imeSecondaryBounds.top.value >= imeHingeBounds.bottom.value - 1f,
+        )
     }
 }

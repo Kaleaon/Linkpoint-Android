@@ -1147,7 +1147,17 @@ internal fun resolveShellCompactHeightPolicy(
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
     keypadActive: Boolean = false,
+    posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
+    if (posture.isTabletop) {
+        return ShellCompactHeightPolicy(
+            isCompactHeight = isCompactHeight,
+            useStartRail = false,
+            hideBottomBar = false,
+            collapseHeaderToSingleLine = isCompactHeight,
+            mergeHeaderIntoRail = false,
+        )
+    }
     val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
@@ -1239,11 +1249,13 @@ internal fun shouldHostMoreHeaderInShell(
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val posture = LocalWindowPosture.current
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
         keypadActive = keypadActive,
+        posture = posture,
     )
 }
 
