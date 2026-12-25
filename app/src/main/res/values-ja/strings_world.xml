@@ -4169,6 +4169,19 @@
     </plurals>
     <string name="world_sound_explorer_title">サウンドエクスプローラー</string>
     <string name="world_sound_head_tracked_spatial_audio">ヘッドトラッキング空間オーディオ</string>
+    <string name="world_sound_live_mixer_activity_high">高レベル</string>
+    <string name="world_sound_live_mixer_activity_moderate">中レベル</string>
+    <string name="world_sound_live_mixer_activity_muted">ミュート中</string>
+    <string name="world_sound_live_mixer_activity_quiet">小音量</string>
+    <string name="world_sound_live_mixer_empty">近くにアクティブな3D音源はありません。</string>
+    <string name="world_sound_live_mixer_loudness_label">現在の音量レベル</string>
+    <string name="world_sound_live_mixer_mute_session">セッションミュート</string>
+    <string name="world_sound_live_mixer_muted_badge">セッションミュート中</string>
+    <string name="world_sound_live_mixer_reset_all">すべてリセット</string>
+    <string name="world_sound_live_mixer_session_note">このセッション限定の設定です。恒久的なミュートは下のサウンドエクスプローラーで行えます。</string>
+    <string name="world_sound_live_mixer_source_volume_cd">%1$s の音量</string>
+    <string name="world_sound_live_mixer_title">ライブ空間ミキサー</string>
+    <string name="world_sound_live_mixer_unmute_session">ミュート解除</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="other">有効チャンネル %1$d · 短音と30秒ループ</item>
     </plurals>
@@ -4192,6 +4205,10 @@
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_play_stream">プレイストリーム</string>
+    <string name="world_sound_radar_blip_cd">%1$s、距離 %2$s。タップしてクイック音量・ミュート操作を開きます。</string>
+    <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
+    <string name="world_sound_radar_popover_close_cd">クイック音量コントロールを閉じる</string>
+    <string name="world_sound_radar_popover_hint">セッション音声のみ · 外側をタップして閉じる</string>
     <string name="world_sound_recent_tracks_clear">履歴を消去</string>
     <string name="world_sound_recent_tracks_clear_message">この端末に保存されている曲履歴がすべて削除されます。</string>
     <string name="world_sound_recent_tracks_clear_title">最近の再生曲を消去しますか？</string>
