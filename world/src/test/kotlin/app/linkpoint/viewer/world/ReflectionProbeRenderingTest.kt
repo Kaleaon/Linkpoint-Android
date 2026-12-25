@@ -1924,4 +1924,149 @@ class ReflectionProbeRenderingTest {
             assertEquals("$retiredMi must zero uLocalProbeWeight", 0f, reboundWeights[retiredMi]!!, 0f)
         }
     }
+
+    @Test
+    fun unbindAllInstancesIfBoundSkipsWhenDisabledFromStartupAndUnbindsOncePerActiveToDisabledTransition() {
+        val globalState = LocalBoxProbeBindingState<String>()
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val activeInstances = listOf("active_1", "active_2")
+        val retiredInstances = listOf("retired_1")
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val uniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(10f, 10f, 4f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        var iterableSuppliedCount = 0
+        val reboundCubemaps = mutableMapOf<String, String>()
+        val reboundWeights = mutableMapOf<String, Float>()
+        var paramWrites = 0
+
+        fun runGuardedUnbind(): Int = LocalBoxProbeBindingLogic.unbindAllInstancesIfBound(
+            globalState = globalState,
+            bucketCoordinator = coordinator,
+            activeInstances = {
+                iterableSuppliedCount++
+                activeInstances
+            },
+            retiredInstances = {
+                iterableSuppliedCount++
+                retiredInstances
+            },
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { allCaps },
+            setFloat = { mi, name, value ->
+                paramWrites++
+                if (name == LocalBoxProbeBindingLogic.PARAM_WEIGHT) reboundWeights[mi] = value
+            },
+            setCubemap = { mi, name, tex ->
+                paramWrites++
+                if (name == LocalBoxProbeBindingLogic.PARAM_MAP) reboundCubemaps[mi] = tex
+            },
+        )
+
+        // 1. Disabled from startup: zero writes, zero iterable allocations/supplies.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(0, paramWrites)
+        assertEquals(0, iterableSuppliedCount)
+
+        // 2. Active-to-disabled transition via per-probe bucket coordinator: unbinds once across active + retired.
+        coordinator.register(101L, "active_1")
+        val _ = coordinator.updateProbe(101L, "probeCubeA", uniforms, { true }) { _, _, _, _ -> }
+        assertTrue(coordinator.hasAnyBoundProbe())
+
+        assertEquals(3, runGuardedUnbind())
+        assertEquals(6, paramWrites)
+        assertEquals(2, iterableSuppliedCount)
+        assertFalse(coordinator.hasAnyBoundProbe())
+        assertFalse(globalState.hasBoundProbe)
+        for (mi in activeInstances + retiredInstances) {
+            assertEquals("whiteCubemap", reboundCubemaps[mi])
+            assertEquals(0f, reboundWeights[mi]!!, 0f)
+        }
+
+        // Subsequent disabled frames perform zero writes.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(6, paramWrites)
+        assertEquals(2, iterableSuppliedCount)
+
+        // 3. Re-enabling (via global binding state) then disabling unbinds once again across active + retired.
+        reboundCubemaps.clear()
+        reboundWeights.clear()
+        val _ = globalState.update("probeCubeB", uniforms)
+        assertTrue(globalState.hasBoundProbe)
+
+        assertEquals(3, runGuardedUnbind())
+        assertEquals(12, paramWrites)
+        assertEquals(4, iterableSuppliedCount)
+        assertFalse(globalState.hasBoundProbe)
+        assertFalse(coordinator.hasAnyBoundProbe())
+        for (mi in activeInstances + retiredInstances) {
+            assertEquals("whiteCubemap", reboundCubemaps[mi])
+            assertEquals(0f, reboundWeights[mi]!!, 0f)
+        }
+
+        // Subsequent disabled frames again perform zero writes.
+        repeat(10) {
+            assertEquals(0, runGuardedUnbind())
+        }
+        assertEquals(12, paramWrites)
+        assertEquals(4, iterableSuppliedCount)
+    }
+
+    @Test
+    fun unbindAllInstancesIfBoundEliminatesPerFrameWritesAcrossDisabledFrames() {
+        val activeCount = 450
+        val retiredCount = 50
+        val totalInstances = activeCount + retiredCount
+        val disabledFrames = 60
+        val activeInstances = List(activeCount) { "active_$it" }
+        val retiredInstances = List(retiredCount) { "retired_$it" }
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+
+        // Baseline (before guard): unconditional unbindAllInstancesToFallback writes 2 * N params every frame.
+        var unguardedWrites = 0
+        repeat(disabledFrames) {
+            val unbound = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
+                activeInstances = activeInstances,
+                retiredInstances = retiredInstances,
+                fallbackCubemap = "whiteCubemap",
+                isInstanceAlive = { true },
+                capsFor = { allCaps },
+                setFloat = { _, _, _ -> unguardedWrites++ },
+                setCubemap = { _, _, _ -> unguardedWrites++ },
+            )
+            assertEquals(totalInstances, unbound)
+        }
+        assertEquals(disabledFrames * 2 * totalInstances, unguardedWrites)
+
+        // Guarded steady-state disabled frames: zero parameter writes across all 60 frames.
+        val globalState = LocalBoxProbeBindingState<String>()
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        var guardedSteadyStateWrites = 0
+        repeat(disabledFrames) {
+            val unbound = LocalBoxProbeBindingLogic.unbindAllInstancesIfBound(
+                globalState = globalState,
+                bucketCoordinator = coordinator,
+                activeInstances = { activeInstances },
+                retiredInstances = { retiredInstances },
+                fallbackCubemap = "whiteCubemap",
+                isInstanceAlive = { true },
+                capsFor = { allCaps },
+                setFloat = { _, _, _ -> guardedSteadyStateWrites++ },
+                setCubemap = { _, _, _ -> guardedSteadyStateWrites++ },
+            )
+            assertEquals(0, unbound)
+        }
+        assertEquals(0, guardedSteadyStateWrites)
+    }
 }

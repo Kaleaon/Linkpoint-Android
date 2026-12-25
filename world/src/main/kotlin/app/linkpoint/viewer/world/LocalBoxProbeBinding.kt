@@ -259,6 +259,37 @@ internal object LocalBoxProbeBindingLogic {
     }
 
     /**
+     * Unbind all active and retired lit prim [MaterialInstance]s back to [fallbackCubemap] and
+     * `uLocalProbeWeight = 0f` only when either [globalState] or [bucketCoordinator] currently
+     * holds a bound local box probe. Returns `0` immediately in O(1) without allocating or
+     * visiting instances when no local box probe is bound.
+     */
+    inline fun <MI : Any, T : Any> unbindAllInstancesIfBound(
+        globalState: LocalBoxProbeBindingState<T>,
+        bucketCoordinator: LocalBoxProbeBucketCoordinator<MI, T>,
+        activeInstances: () -> Iterable<MI>,
+        retiredInstances: () -> Iterable<MI>,
+        fallbackCubemap: T,
+        isInstanceAlive: (MI) -> Boolean,
+        capsFor: (MI) -> BoxProbeParamCaps,
+        setFloat: (MI, String, Float) -> Unit,
+        setCubemap: (MI, String, T) -> Unit,
+    ): Int {
+        if (!globalState.hasBoundProbe && !bucketCoordinator.hasAnyBoundProbe()) return 0
+        val _ = globalState.clear()
+        bucketCoordinator.clearStates()
+        return unbindAllInstancesToFallback(
+            activeInstances = activeInstances(),
+            retiredInstances = retiredInstances(),
+            fallbackCubemap = fallbackCubemap,
+            isInstanceAlive = isInstanceAlive,
+            capsFor = capsFor,
+            setFloat = setFloat,
+            setCubemap = setCubemap,
+        )
+    }
+
+    /**
      * Unbind any active probe buckets currently referencing [retiringTextures] and sweep all
      * retired lit prim pools via [forEachRetired] back to [fallbackCubemap] and
      * `uLocalProbeWeight = 0f` before deferred texture destruction.
@@ -347,7 +378,13 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
 
     fun hasBoundProbe(probeLocalId: Long): Boolean = states[probeLocalId]?.hasBoundProbe == true
 
-    fun hasAnyBoundProbe(): Boolean = states.values.any { it.hasBoundProbe }
+    fun hasAnyBoundProbe(): Boolean {
+        if (states.isEmpty()) return false
+        for (state in states.values) {
+            if (state.hasBoundProbe) return true
+        }
+        return false
+    }
 
     fun referencesAny(textures: Collection<T>): Boolean {
         if (textures.isEmpty()) return false
