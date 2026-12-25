@@ -41,7 +41,7 @@ data class TryOnSessionState(
  * a full [TryOnSandboxController.revert] so residents can organize kept folders or trash rejected
  * demo folders with one-tap undo.
  */
-internal sealed class TryOnPostSessionHandoff {
+sealed class TryOnPostSessionHandoff {
     abstract val demoName: String
     abstract val folderIds: List<UUID>
     abstract val errorMessage: UiText?

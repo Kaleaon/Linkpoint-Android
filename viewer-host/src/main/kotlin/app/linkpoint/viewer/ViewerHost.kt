@@ -3274,7 +3274,7 @@ class ViewerHost(
     val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
 
     /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
-    internal val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
+    val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
 
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
@@ -19836,7 +19836,7 @@ class ViewerHost(
     }
 
     /** Surface a reversible completion notice after filing or trashing try-on folders. */
-    internal fun reportTryOnHandoffResult(
+    fun reportTryOnHandoffResult(
         demoName: String,
         folderIds: List<UUID>,
         summary: UiText,
