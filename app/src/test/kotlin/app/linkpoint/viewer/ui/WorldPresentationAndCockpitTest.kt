@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -1693,7 +1694,7 @@ class WorldPresentationAndCockpitTest {
     @Test
     fun `CameraTrackpadPane preserves active touch input when driveCallbacks changes on recomposition and disposes with latest callbacks on tab switch`() {
         val cameraRig = CameraRig()
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0
         val staleFireUpdates = mutableListOf<Boolean>()
@@ -1793,7 +1794,7 @@ class WorldPresentationAndCockpitTest {
     fun `WorldTouchCockpit invokes latest disposal callbacks when removed from composition after driveCallbacks update`() {
         val cameraRig = CameraRig()
         var showCockpit by mutableStateOf(true)
-        var callbackGeneration by mutableStateOf(0)
+        var callbackGeneration by mutableIntStateOf(0)
 
         val staleJoystickUpdates = mutableListOf<TouchJoystickState>()
         var staleCancelVerticalCalls = 0

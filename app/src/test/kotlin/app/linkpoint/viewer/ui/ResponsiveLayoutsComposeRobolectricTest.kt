@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -3036,7 +3038,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val m3Layout = LayoutPacks.byKey("m3_expressive")
         var paletteKey by mutableStateOf("bauhaus")
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
         var observedBarContainer = Color.Unspecified
         var observedSelectedLabel = Color.Unspecified
 
@@ -3391,7 +3393,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             foldState = FoldingFeature.State.HALF_OPENED,
         )
         assertEquals("Expected all 21 layout packs", 21, LayoutPacks.ALL.size)
-        var activePackIndex by mutableStateOf(0)
+        var activePackIndex by mutableIntStateOf(0)
         var observedOriginX = -1f
 
         composeRule.mainClock.autoAdvance = false
@@ -3846,7 +3848,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     private fun assertPortraitTabletShellAndWorldSplitCockpit() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
         var observedWindowClass: LinkpointWindowClass? = null
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -108,7 +109,7 @@ class PipBoyTelemetryHudComposeRobolectricTest {
         }
         assertEquals(5, pipBoyPalettes.size)
 
-        var activePaletteIndex by mutableStateOf(0)
+        var activePaletteIndex by mutableIntStateOf(0)
         val checkedPalettes = mutableSetOf<String>()
 
         composeRule.setContent {
