@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lancer</string>
     <string name="roleplay_dice_tray_toggle_cd">Afficher ou masquer le plateau de dés personnalisé</string>
     <string name="roleplay_export_ic_log_cd">Exporter le journal de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Message OOC...</string>
+    <string name="roleplay_ooc_placeholder">Message OOC…</string>
     <string name="roleplay_persona_active_badge">Actif</string>
     <string name="roleplay_persona_ao_section">Ensemble AO</string>
     <string name="roleplay_persona_cancel_action">Annuler</string>
@@ -1593,6 +1593,24 @@
     <string name="world_build_axis_increase_cd">Augmenter %1$s de %2$s</string>
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
     <string name="world_build_copy_to_inventory_cd">Copier l\'élément dans l\'inventaire</string>
+    <string name="world_build_default_perms_category_gestures">Gestes</string>
+    <string name="world_build_default_perms_category_notecards">Cartes-notes</string>
+    <string name="world_build_default_perms_category_objects">Objets</string>
+    <string name="world_build_default_perms_category_scripts">Scripts</string>
+    <string name="world_build_default_perms_category_uploads">Téléversements</string>
+    <string name="world_build_default_perms_category_wearables">Vêtements</string>
+    <string name="world_build_default_perms_chip">Autorisations par défaut</string>
+    <string name="world_build_default_perms_copy">Copier</string>
+    <string name="world_build_default_perms_everyone_copy">Autoriser tout le monde à copier</string>
+    <string name="world_build_default_perms_modify">Modifier</string>
+    <string name="world_build_default_perms_next_owner_rule">Le prochain propriétaire doit conserver au moins Copier ou Transférer.</string>
+    <string name="world_build_default_perms_reset">Réinitialiser</string>
+    <string name="world_build_default_perms_saved_status">Autorisations de création par défaut enregistrées</string>
+    <string name="world_build_default_perms_section_next_owner">Prochain propriétaire</string>
+    <string name="world_build_default_perms_section_sharing">Partage</string>
+    <string name="world_build_default_perms_share_group">Partager avec le groupe</string>
+    <string name="world_build_default_perms_title">Autorisations de création par défaut</string>
+    <string name="world_build_default_perms_transfer">Transférer</string>
     <string name="world_build_edit_kind_features">Fonctions</string>
     <string name="world_build_edit_kind_legacy_material">Matériau</string>
     <string name="world_build_edit_kind_object_flags">Options d’objet</string>
@@ -3061,7 +3079,11 @@
     <string name="world_inspector_linkset_owner_value">Propriétaire : %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Racine</string>
-    <string name="world_inspector_linkset_show_more">Afficher plus (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Afficher plus (%1$d restante)</item>
+        <item quantity="many">Afficher plus (%1$d restantes)</item>
+        <item quantity="other">Afficher plus (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Réduire les pièces de l\'ensemble lié</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Développer les pièces de l\'ensemble lié</string>
     <string name="world_inspector_perm_copy_short">COPIE</string>
@@ -3451,7 +3473,6 @@
     <string name="world_map_legend_reset">Réinitialiser</string>
     <string name="world_map_legend_title">Légende et calques</string>
     <string name="world_map_mini_bookmark">Signet</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Téléportation</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Plus récent</string>

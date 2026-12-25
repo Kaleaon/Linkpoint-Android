@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -96,16 +97,20 @@ private fun compositeViewportOverlayOver(fg: Color, bg: Color): Color {
 
 /**
  * Resolves WCAG 2.1 AA contrast-verified viewport overlay scrim and control tokens from
- * [colorScheme], [extra], [look], and [controlStateTokens].
+ * [colorScheme], [extra], [look], and [controlStateTokens]. In [highContrast] mode the
+ * text floor rises to 7.0:1 and the chrome floor to 4.5:1, matching LookResolver and
+ * ThemedControlStateTokens.
  */
 internal fun resolveViewportOverlayScrimColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     look: ResolvedLook,
+    highContrast: Boolean = false,
     controlStateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
         look = look,
         colorScheme = colorScheme,
         trackFill = extra.trackFill,
+        highContrast = highContrast,
     ),
 ): ViewportOverlayScrimColors {
     val sceneBackdrops = listOf(
@@ -114,12 +119,29 @@ internal fun resolveViewportOverlayScrimColors(
         Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
     )
 
-    val topScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA)
-    val topScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA)
-    val bottomScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA)
-    val bottomScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA)
+    // High contrast raises the floors to match LookResolver /
+    // ThemedControlStateTokens (text 7.0, chrome 4.5); the flag
+    // previously only reached the default control-state tokens.
+    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+
+    val opaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val topScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA,
+    )
+    val topScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA,
+    )
     val scrimFeather = extra.overlayScrim.copy(alpha = 0f)
-    val glassPillContainer = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_GLASS_PILL_ALPHA)
+    val glassPillContainer = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_GLASS_PILL_ALPHA,
+    )
 
     val topComposited = sceneBackdrops.flatMap { backdrop ->
         listOf(
@@ -145,39 +167,39 @@ internal fun resolveViewportOverlayScrimColors(
     val onScrimText = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = topComposited + bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val onScrimAccent = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = topComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val glassPillContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val glassPillBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlBorder,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val glassPillInactiveDot = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = glassComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val activeAccentPair = colorScheme.opaqueContainerColors(ContainerTone.PRIMARY)
     val shutterRingColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = extra.onOverlayScrim,
         backgrounds = bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val recordIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.error,
         backgrounds = bottomComposited,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     return ViewportOverlayScrimColors(
@@ -208,25 +230,30 @@ internal fun resolveViewportOverlayScrimColors(
 
 /**
  * Remembers [ViewportOverlayScrimColors] derived from the active [MaterialTheme.colorScheme],
- * [LocalLinkpoint], [LocalLinkpointLook], and [ThemedControlStateTokens].
+ * [LocalLinkpoint], [LocalLinkpointLook], [LocalHighContrastEnabled], and
+ * [ThemedControlStateTokens], so the capturing shutter fill uses the high-contrast
+ * disabled alpha instead of the standard one when high contrast is on.
  */
 @Composable
 internal fun rememberViewportOverlayScrimColors(): ViewportOverlayScrimColors {
     val colorScheme = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val controlStateTokens = remember(look, colorScheme, extra.trackFill) {
+    val highContrast = LocalHighContrastEnabled.current
+    val controlStateTokens = remember(look, colorScheme, extra.trackFill, highContrast) {
         ThemedControlStateTokens.resolve(
             look = look,
             colorScheme = colorScheme,
             trackFill = extra.trackFill,
+            highContrast = highContrast,
         )
     }
-    return remember(colorScheme, extra, look, controlStateTokens) {
+    return remember(colorScheme, extra, look, highContrast, controlStateTokens) {
         resolveViewportOverlayScrimColors(
             colorScheme = colorScheme,
             extra = extra,
             look = look,
+            highContrast = highContrast,
             controlStateTokens = controlStateTokens,
         )
     }

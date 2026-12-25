@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -878,11 +879,13 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         tonalFloating: Boolean = false,
+        overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
     ): MasterAudioMuteColors {
+        val floatingAlpha = overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
-            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-            tonalFloating -> surface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            tonalFloating -> surface.copy(alpha = floatingAlpha)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {
@@ -2353,6 +2356,8 @@ fun MasterAudioMuteButton(
     minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
@@ -2367,15 +2372,21 @@ fun MasterAudioMuteButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
+        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
     )
-    val look = LocalLinkpointLook.current
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = interactionSource,
         selectedOrChecked = muted,
     )
+    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     val shape = look.buttonShape
     val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
@@ -2392,13 +2403,23 @@ fun MasterAudioMuteButton(
                 .clip(shape)
                 .background(colors.containerColor, shape)
                 .then(
-                    if (isRetroBevel) {
-                        Modifier.retroBevelChrome(
+                    when {
+                        isRetroBevel -> Modifier.retroBevelChrome(
                             look = look,
                             polarity = bevelPolarity,
                         )
-                    } else {
-                        Modifier.themedBorder(border = look.borderStroke(colors.borderColor), shape = shape)
+
+                        isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                            cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                            raised = !(muted || isSkeuomorphPressed),
+                            drawRim = true,
+                            rimColor = colors.borderColor,
+                        )
+
+                        else -> Modifier.themedBorder(
+                            border = look.borderStroke(colors.borderColor),
+                            shape = shape,
+                        )
                     },
                 )
                 .toggleable(

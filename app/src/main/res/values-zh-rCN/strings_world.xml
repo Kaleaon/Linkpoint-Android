@@ -729,7 +729,7 @@
     <string name="roleplay_dice_roll_action">投掷</string>
     <string name="roleplay_dice_tray_toggle_cd">切换自定义骰子面板</string>
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
-    <string name="roleplay_ooc_placeholder">OOC 消息...</string>
+    <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
@@ -1475,6 +1475,24 @@
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
     <string name="world_build_copy_to_inventory_cd">复制物品至库存</string>
+    <string name="world_build_default_perms_category_gestures">手势</string>
+    <string name="world_build_default_perms_category_notecards">记事卡</string>
+    <string name="world_build_default_perms_category_objects">物体</string>
+    <string name="world_build_default_perms_category_scripts">脚本</string>
+    <string name="world_build_default_perms_category_uploads">上传</string>
+    <string name="world_build_default_perms_category_wearables">服饰</string>
+    <string name="world_build_default_perms_chip">默认权限</string>
+    <string name="world_build_default_perms_copy">复制</string>
+    <string name="world_build_default_perms_everyone_copy">允许所有人复制</string>
+    <string name="world_build_default_perms_modify">修改</string>
+    <string name="world_build_default_perms_next_owner_rule">下一位所有者必须至少保留复制或转让权限。</string>
+    <string name="world_build_default_perms_reset">重置</string>
+    <string name="world_build_default_perms_saved_status">已保存默认创建权限</string>
+    <string name="world_build_default_perms_section_next_owner">下一位所有者</string>
+    <string name="world_build_default_perms_section_sharing">共享</string>
+    <string name="world_build_default_perms_share_group">与群组共享</string>
+    <string name="world_build_default_perms_title">默认创建权限</string>
+    <string name="world_build_default_perms_transfer">转让</string>
     <string name="world_build_edit_kind_features">特性</string>
     <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
@@ -2835,7 +2853,9 @@
     <string name="world_inspector_linkset_owner_value">所有者：%1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">根部</string>
-    <string name="world_inspector_linkset_show_more">显示更多（剩余 %1$d 项）</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">显示更多（剩余 %1$d 项）</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
     <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
     <string name="world_inspector_perm_copy_short">复制</string>
@@ -3201,7 +3221,6 @@
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
     <string name="world_map_mini_recenter">近期</string>

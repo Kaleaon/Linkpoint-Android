@@ -1159,7 +1159,12 @@ internal fun resolveHairlineChipTabTokens(
     enabled: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    highContrast: Boolean = false,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+    ),
 ): HairlineChipTabTokens {
     val contentColor = when {
         !enabled -> stateTokens.buttonTextDisabledContentColor
