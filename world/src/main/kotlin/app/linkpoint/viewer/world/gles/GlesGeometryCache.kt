@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
+import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -26,15 +27,61 @@ class GlesMeshBuffer(
     var boundsCenter: Vec3,
     var boundsHalfExtents: Vec3,
     val vao: Int = 0,
+    internal val wireframeTriangleIndices: IntArray? = null,
 ) {
+    internal var wireframeIbo: Int = 0
+        private set
+    internal var wireframeVao: Int = 0
+        private set
+    internal var wireframeIndexCount: Int = 0
+        private set
+
     fun estimatedGpuBytes(): Long {
         val vertexStride = if (isRigged) GlesGeometryBuilder.RIGGED_STRIDE.toLong() else GlesGeometryBuilder.STATIC_STRIDE.toLong()
         val indexStride = if (indexType == GLES20.GL_UNSIGNED_INT) 4L else 2L
         return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
-            indexCount.toLong().coerceAtLeast(0L) * indexStride
+            (indexCount.toLong().coerceAtLeast(0L) + wireframeIndexCount.toLong().coerceAtLeast(0L)) * indexStride
+    }
+
+    /** Lazily builds and uploads the `GL_LINES` wireframe IBO (and ES 3.0 VAO) on first wireframe draw. */
+    fun ensureWireframeBuffers(isEs3: Boolean): Boolean {
+        if (wireframeIbo != 0 && wireframeIndexCount > 0) return true
+        val srcTris = wireframeTriangleIndices ?: return false
+        val lineIndices = WireframeEdgeIndexBuilder.buildLineIndices(srcTris, vertexCount)
+        if (lineIndices.isEmpty()) return false
+        val useUint = indexType == GLES20.GL_UNSIGNED_INT
+        val buf = ByteBuffer.allocateDirect(lineIndices.size * if (useUint) 4 else 2).order(ByteOrder.nativeOrder())
+        if (useUint) {
+            for (idx in lineIndices) buf.putInt(idx)
+        } else {
+            for (idx in lineIndices) buf.putShort(idx.toShort())
+        }
+        buf.flip()
+        val wIbo = GlesGeometryBuilder.createElementBuffer(buf)
+        if (wIbo == 0) return false
+        wireframeIbo = wIbo
+        wireframeIndexCount = lineIndices.size
+        if (isEs3 && vao != 0) {
+            wireframeVao = GlesGeometryBuilder.createWireframeVao(vbo, wIbo, isRigged)
+        }
+        return true
+    }
+
+    /** Releases lazily-allocated wireframe IBO/VAO when wireframe mode turns off or memory is trimmed. */
+    fun destroyWireframeBuffers() {
+        if (wireframeVao != 0) {
+            GLES30.glDeleteVertexArrays(1, intArrayOf(wireframeVao), 0)
+            wireframeVao = 0
+        }
+        if (wireframeIbo != 0) {
+            GLES20.glDeleteBuffers(1, intArrayOf(wireframeIbo), 0)
+            wireframeIbo = 0
+        }
+        wireframeIndexCount = 0
     }
 
     fun destroy() {
+        destroyWireframeBuffers()
         if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         if (vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
         if (ibo != 0) GLES20.glDeleteBuffers(1, intArrayOf(ibo), 0)
@@ -301,6 +348,7 @@ object GlesGeometryBuilder {
             boundsCenter = packed.boundsCenter,
             boundsHalfExtents = packed.boundsHalfExtents,
             vao = vao,
+            wireframeTriangleIndices = extractIndices(packed.indexBuffer, packed.indexCount, packed.useUintIndices),
         )
     }
 
@@ -346,6 +394,7 @@ object GlesGeometryBuilder {
                 boundsCenter = center,
                 boundsHalfExtents = half,
                 vao = vao,
+                wireframeTriangleIndices = face.indices,
             )
         } finally {
             scratchPool.release(idxBuf)
@@ -410,6 +459,7 @@ object GlesGeometryBuilder {
                 boundsCenter = center,
                 boundsHalfExtents = half,
                 vao = vao,
+                wireframeTriangleIndices = face.indices,
             )
         } finally {
             scratchPool.release(idxBuf)
@@ -504,8 +554,24 @@ object GlesGeometryBuilder {
      * Returns `true` when the instanced draw was issued, or `false` if [buffer] lacks a VAO or
      * [instanceCount] is non-positive so callers can fall back to [drawMesh].
      */
-    fun drawMeshInstanced(buffer: GlesMeshBuffer, instanceCount: Int): Boolean {
+    fun drawMeshInstanced(
+        buffer: GlesMeshBuffer,
+        instanceCount: Int,
+        wireframe: Boolean = false,
+    ): Boolean {
         if (buffer.vao == 0 || instanceCount <= 0) return false
+        if (wireframe && buffer.ensureWireframeBuffers(isEs3 = true) && buffer.wireframeVao != 0) {
+            GLES30.glBindVertexArray(buffer.wireframeVao)
+            GLES30.glDrawElementsInstanced(
+                GLES20.GL_LINES,
+                buffer.wireframeIndexCount,
+                buffer.indexType,
+                0,
+                instanceCount,
+            )
+            GLES30.glBindVertexArray(0)
+            return true
+        }
         GLES30.glBindVertexArray(buffer.vao)
         GLES30.glDrawElementsInstanced(
             GLES20.GL_TRIANGLES,
@@ -519,16 +585,26 @@ object GlesGeometryBuilder {
     }
 
     /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
-    fun drawMesh(program: GlesProgram, buffer: GlesMeshBuffer) {
-        if (buffer.vao != 0) {
-            GLES30.glBindVertexArray(buffer.vao)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, buffer.indexCount, buffer.indexType, 0)
+    fun drawMesh(
+        program: GlesProgram,
+        buffer: GlesMeshBuffer,
+        wireframe: Boolean = false,
+    ) {
+        val drawWireframe = wireframe && buffer.ensureWireframeBuffers(isEs3 = buffer.vao != 0)
+        val mode = if (drawWireframe) GLES20.GL_LINES else GLES20.GL_TRIANGLES
+        val activeCount = if (drawWireframe) buffer.wireframeIndexCount else buffer.indexCount
+        val activeIbo = if (drawWireframe) buffer.wireframeIbo else buffer.ibo
+        val activeVao = if (drawWireframe) buffer.wireframeVao else buffer.vao
+
+        if (activeVao != 0) {
+            GLES30.glBindVertexArray(activeVao)
+            GLES20.glDrawElements(mode, activeCount, buffer.indexType, 0)
             GLES30.glBindVertexArray(0)
             return
         }
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffer.ibo)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, activeIbo)
 
         val stride = if (buffer.isRigged) RIGGED_STRIDE else STATIC_STRIDE
         val locPos = program.aPositionLoc
@@ -558,7 +634,7 @@ object GlesGeometryBuilder {
             GLES20.glVertexAttribPointer(locWeights, 4, GLES20.GL_FLOAT, false, stride, 48)
         }
 
-        GLES20.glDrawElements(GLES20.GL_TRIANGLES, buffer.indexCount, buffer.indexType, 0)
+        GLES20.glDrawElements(mode, activeCount, buffer.indexType, 0)
 
         if (locWeights >= 0) GLES20.glDisableVertexAttribArray(locWeights)
         if (locJoints >= 0) GLES20.glDisableVertexAttribArray(locJoints)
@@ -568,6 +644,25 @@ object GlesGeometryBuilder {
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    internal fun createElementBuffer(data: ByteBuffer): Int = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, data, GLES20.GL_STATIC_DRAW)
+
+    internal fun createWireframeVao(vbo: Int, ibo: Int, isRigged: Boolean): Int = createVao(vbo, ibo, isRigged)
+
+    private fun extractIndices(indexBuffer: ByteBuffer, indexCount: Int, useUintIndices: Boolean): IntArray {
+        if (indexCount <= 0) return IntArray(0)
+        val src = indexBuffer.duplicate().order(ByteOrder.nativeOrder())
+        src.position(0)
+        val stride = if (useUintIndices) 4 else 2
+        val safeCount = minOf(indexCount, src.capacity() / stride)
+        val out = IntArray(safeCount)
+        if (useUintIndices) {
+            for (k in 0 until safeCount) out[k] = src.int
+        } else {
+            for (k in 0 until safeCount) out[k] = src.short.toInt() and 0xFFFF
+        }
+        return out
     }
 
     private fun createVao(vbo: Int, ibo: Int, isRigged: Boolean): Int {

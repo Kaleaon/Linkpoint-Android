@@ -275,6 +275,10 @@ class GlesWorldRenderer(
     private var lastFrameDtSeconds: Float = 0f
     private var lastItemMirrorActive: Boolean = false
     private val parcelOverlayRenderer = GlesParcelOverlayRenderer()
+    private val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
+
+    @Volatile
+    private var pendingWireframeBufferEvict: Boolean = false
     private val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
     }
@@ -1283,10 +1287,14 @@ class GlesWorldRenderer(
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
         val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
+        val prevWireframe = renderDebugFilter.showWireframe
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
         if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
             retainedDrawCache.invalidate()
+        }
+        if (prevWireframe && !next.showWireframe) {
+            pendingWireframeBufferEvict = true
         }
         forceSync = true
     }
@@ -1294,6 +1302,7 @@ class GlesWorldRenderer(
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
         val prevHighlight = renderDebugFilter.highlightTransparent
         val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
+        val prevWireframe = renderDebugFilter.showWireframe
         val keepMouselook = if (preserveMouselookPref) {
             renderDebugFilter.mouselookSelfVisibility
         } else {
@@ -1302,6 +1311,9 @@ class GlesWorldRenderer(
         renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
         if (prevHighlight || prevMouselookVis != keepMouselook) {
             retainedDrawCache.invalidate()
+        }
+        if (prevWireframe) {
+            pendingWireframeBufferEvict = true
         }
         forceSync = true
     }
@@ -1918,6 +1930,7 @@ class GlesWorldRenderer(
         waterPrimRenderer.resetAfterContextLoss()
         waterPrimSyncCache.markDirty()
         parcelOverlayRenderer.resetAfterContextLoss()
+        physicsOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         legacyBumpCache.onBeforeDestroyTexture = null
@@ -6203,6 +6216,12 @@ class GlesWorldRenderer(
             }
 
             // 3. Opaque prims, meshes, sculpts, avatars, attachments
+            if (pendingWireframeBufferEvict && !effectiveFilter.showWireframe) {
+                pendingWireframeBufferEvict = false
+                for (buf in collectActiveMeshBuffers()) {
+                    buf.destroyWireframeBuffers()
+                }
+            }
             GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glDepthMask(true)
             GLES20.glEnable(GLES20.GL_CULL_FACE)
@@ -6219,6 +6238,7 @@ class GlesWorldRenderer(
                 cameraPos = viewCamPos,
                 batches = if (mainOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
                 counters = frameCounters,
+                wireframe = effectiveFilter.showWireframe && cubemapPoseOverride == null,
             )
         } finally {
             post?.endOpaqueMaterialMaskPass()
@@ -6308,6 +6328,7 @@ class GlesWorldRenderer(
                 isTransparentPass = true,
                 cameraPos = viewCamPos,
                 counters = frameCounters,
+                wireframe = effectiveFilter.showWireframe && cubemapPoseOverride == null,
             )
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
@@ -6331,6 +6352,21 @@ class GlesWorldRenderer(
             linearOutput = linearSceneOutput,
             counters = frameCounters,
         )
+
+        // 5c. On-demand Physics Shapes collision debug overlay (GL_TRIANGLES fill + GL_LINES outline)
+        if (cubemapPoseOverride == null) {
+            physicsOverlayRenderer.syncAndDraw(
+                program = lib[GlesShaderProgramId.PRIM_UNLIT],
+                viewProj = viewProjMat,
+                whiteTextureId = tex.whiteTextureId,
+                filter = effectiveFilter,
+                cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                isEs3 = es3Pipeline,
+                directToneMap = directToneMap,
+                counters = frameCounters,
+            )
+        }
 
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
@@ -8407,6 +8443,7 @@ class GlesWorldRenderer(
         cameraPos: FloatArray,
         viewProj: FloatArray,
         counters: GlesFrameCounters?,
+        wireframe: Boolean = false,
     ): GlesProgram? {
         val progId = GlesDrawListPlanner.resolveProgramId(item)
         val prog = lib[progId] ?: return activeProg
@@ -8533,7 +8570,7 @@ class GlesWorldRenderer(
             },
             setCullFaceMode = { mode -> GLES20.glCullFace(mode) },
             drawOnce = {
-                GlesGeometryBuilder.drawMesh(prog, item.mesh)
+                GlesGeometryBuilder.drawMesh(prog, item.mesh, wireframe = wireframe)
                 counters?.recordIndexedTriangles(item.mesh.indexCount)
             },
         )
@@ -8552,6 +8589,7 @@ class GlesWorldRenderer(
         viewProj: FloatArray = viewProjMat,
         batches: List<GlesInstanceBatch<GlesMeshBuffer>> = emptyList(),
         counters: GlesFrameCounters? = null,
+        wireframe: Boolean = false,
     ) {
         val entryCullEnabled = true
         val entryCullFaceMode = GLES20.GL_BACK
@@ -8619,7 +8657,7 @@ class GlesWorldRenderer(
                         uploadModel = false,
                     )
                     val uploaded = uniformBuffers.uploadInstances(batchItems)
-                    if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded)) {
+                    if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded, wireframe = wireframe)) {
                         counters?.recordTriangles((rep.mesh.indexCount / 3) * uploaded)
                         continue
                     }
@@ -8644,6 +8682,7 @@ class GlesWorldRenderer(
                             cameraPos = cameraPos,
                             viewProj = viewProj,
                             counters = counters,
+                            wireframe = wireframe,
                         )
                 }
             }
@@ -8668,6 +8707,7 @@ class GlesWorldRenderer(
                         cameraPos = cameraPos,
                         viewProj = viewProj,
                         counters = counters,
+                        wireframe = wireframe,
                     )
             }
         }
@@ -8905,6 +8945,14 @@ class GlesWorldRenderer(
                 meshCache.sweepPending(activeBuffers) { it.destroy() }
                 riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
                 sculptCache.sweepPending(activeBuffers) { it.destroy() }
+                if (!renderDebugFilter.showWireframe) {
+                    for (buf in activeBuffers) {
+                        buf.destroyWireframeBuffers()
+                    }
+                }
+                if (aggressive || !renderDebugFilter.showPhysicsShapes) {
+                    physicsOverlayRenderer.clearGpuResources()
+                }
             },
             releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
             releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
@@ -9381,6 +9429,7 @@ class GlesWorldRenderer(
             sculptCache.destroyAll { it.destroy() }
             waterPrimRenderer.destroy()
             parcelOverlayRenderer.destroy()
+            physicsOverlayRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
             postBloomPass?.destroy()

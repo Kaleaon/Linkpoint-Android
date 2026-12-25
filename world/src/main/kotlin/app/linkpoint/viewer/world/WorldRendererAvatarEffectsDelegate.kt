@@ -932,6 +932,17 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
 
             syncCategoryBeacons(renderDebugFilter, now)
+            physicsOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                tm = tm,
+                materials = materials,
+                lighting = lighting,
+                filter = renderDebugFilter,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+            )
             syncParcelOverlay()
         }
     }

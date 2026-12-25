@@ -111,6 +111,122 @@ class MeshFetcher(
     val maxRawCacheBytes: Long
         get() = downloads.maxCachedBytes
 
+    /** True while the Physics Shapes overlay is active and on-demand physics slices may be fetched. */
+    val physicsShapesOverlayEnabled: Boolean
+        get() = downloads.physicsOverlayEnabled
+
+    /**
+     * Enables or disables on-demand `physics_convex` / `physics_mesh` downloads.
+     * Turning this off immediately cancels in-flight physics jobs and evicts cached physics meshes.
+     */
+    fun setPhysicsShapesOverlayEnabled(enabled: Boolean) {
+        downloads.setPhysicsOverlayEnabled(enabled)
+        if (!enabled) {
+            clearPhysicsGeometryCache()
+        }
+    }
+
+    /** Decoded physics shapes keyed by `(meshUuid, sliceName)` while Physics Shapes overlay is active. */
+    private val decodedPhysics = ConcurrentHashMap<Pair<UUID, String>, Deferred<Result<List<MeshFace>>>>()
+
+    /**
+     * Non-blocking lookup of already-decoded physics geometry for [id].
+     * Returns `null` when Physics Shapes is disabled, pending, failed, or unavailable.
+     */
+    fun peekPhysicsGeometry(id: UUID, preferMesh: Boolean): List<MeshFace>? {
+        if (!downloads.physicsOverlayEnabled || isNullUuid(id)) return null
+        val sliceName = if (preferMesh) {
+            MeshSliceDownloader.PHYSICS_MESH_SLICE_NAME
+        } else {
+            MeshSliceDownloader.PHYSICS_CONVEX_SLICE_NAME
+        }
+        val key = id to sliceName
+        val existing = decodedPhysics[key] ?: return null
+        if (existing.isCancelled) {
+            val _ = decodedPhysics.remove(key, existing)
+            return null
+        }
+        return existing.completedValueOrNull()
+    }
+
+    /**
+     * Requests on-demand download and decode of `physics_mesh` (when [preferMesh] is true) or
+     * `physics_convex` (when [preferMesh] is false) for [id].
+     *
+     * Strictly gated by [physicsShapesOverlayEnabled]: returns `null` with zero HTTP requests
+     * whenever the Physics Shapes overlay is disabled.
+     */
+    fun requestPhysicsGeometry(id: UUID, preferMesh: Boolean): Deferred<Result<List<MeshFace>>>? {
+        if (!downloads.physicsOverlayEnabled || isNullUuid(id)) return null
+        val sliceName = if (preferMesh) {
+            MeshSliceDownloader.PHYSICS_MESH_SLICE_NAME
+        } else {
+            MeshSliceDownloader.PHYSICS_CONVEX_SLICE_NAME
+        }
+        val key = id to sliceName
+        decodedPhysics[key]?.let { existing ->
+            if (!existing.isCancelled) {
+                return existing
+            }
+            val _ = decodedPhysics.remove(key, existing)
+        }
+        val reqGen = generation.get()
+        val downloadGen = downloads.currentGeneration()
+        lateinit var job: Deferred<Result<List<MeshFace>>>
+        job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+                throw CancellationException("Physics geometry request cancelled")
+            }
+            val sliceResult = downloads.fetchPhysicsSlice(
+                id = id,
+                sliceName = sliceName,
+                expectedGen = downloadGen,
+            )
+            val payload = sliceResult.getOrElse { err ->
+                if (err is CancellationException) throw err
+                return@async Result.failure(err)
+            }
+            if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+                throw CancellationException("Physics geometry request cancelled")
+            }
+            val decodedResult = runCatching {
+                if (sliceName == MeshSliceDownloader.PHYSICS_MESH_SLICE_NAME) {
+                    LlMesh.decodePhysicsMeshSlice(payload.bytes, maxInflatedBytes)
+                } else {
+                    LlMesh.decodePhysicsConvexSlice(payload.bytes, maxInflatedBytes)
+                }
+            }
+            decodedResult.onSuccess {
+                downloads.persistValidatedPhysicsSlice(id, payload)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                downloads.evictCorruptedPhysicsSlice(id, sliceName, payload.expectedDirGen)
+            }
+            decodedResult
+        }
+        val prior = decodedPhysics.putIfAbsent(key, job)
+        if (prior != null) {
+            job.cancel()
+            return prior
+        }
+        if (generation.get() != reqGen || !downloads.physicsOverlayEnabled) {
+            val _ = decodedPhysics.remove(key, job)
+            job.cancel()
+            return null
+        }
+        job.start()
+        return job
+    }
+
+    /** Cancels in-flight physics geometry decodes and evicts all decoded physics meshes from RAM. */
+    fun clearPhysicsGeometryCache() {
+        val jobs = ArrayList(decodedPhysics.values)
+        decodedPhysics.clear()
+        for (d in jobs) {
+            if (!d.isCompleted) d.cancel()
+        }
+    }
+
     /** True while 3D mesh HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
     val sceneFetchPaused: Boolean
         get() = downloads.downloadsPaused
@@ -653,6 +769,7 @@ class MeshFetcher(
     /** Drop completed raw and decoded meshes from RAM under OS memory pressure. */
     fun trimMemory() {
         downloads.trimMemory()
+        clearPhysicsGeometryCache()
         val snapshot = ArrayList(decoded.entries)
         for ((key, deferred) in snapshot) {
             if (deferred.completedValueOrNull() != null) decoded.remove(key, deferred)
@@ -828,6 +945,7 @@ class MeshFetcher(
             metadata.clear()
         }
         downloads.clear()
+        clearPhysicsGeometryCache()
         val snapshot = ArrayList(decoded.values)
         decoded.clear()
         _decodeCompletionRevision.value = decodeCompletionCounter.incrementAndGet()
