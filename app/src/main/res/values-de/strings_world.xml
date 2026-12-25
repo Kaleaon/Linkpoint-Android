@@ -912,6 +912,8 @@
         <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
+    <string name="unpack_fallback_item">Entpacktes Objekt</string>
+    <string name="unpack_fallback_object">Entpackter Gegenstand</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
@@ -3185,6 +3187,7 @@
     <string name="world_map_enter_valid_destination">Gültigen Regionsnamen, Region/x/y/z oder SLurl eingeben</string>
     <string name="world_map_find">Finde</string>
     <string name="world_map_friend_dismiss">Entlassung</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · Raster %4$s, %5$s</string>
     <string name="world_map_friend_locating">%1$s auf der Karte finden…</string>
     <string name="world_map_friend_refresh">Erfrischend</string>
     <string name="world_map_friend_teleport">Teleportieren nach %1$s</string>

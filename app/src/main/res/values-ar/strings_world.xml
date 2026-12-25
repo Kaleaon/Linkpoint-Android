@@ -964,6 +964,8 @@
         <item quantity="other">تم التسليم من %1$s (%2$d عنصر).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s تمت إعادة الصندوق إلى المخزون.</string>
+    <string name="unpack_fallback_item">عنصر مُفرَّغ</string>
+    <string name="unpack_fallback_object">كائن مُفرَّغ</string>
     <plurals name="unpack_item_count">
         <item quantity="zero">%1$d عنصر</item>
         <item quantity="one">عنصر واحد (%1$d)</item>
@@ -3665,6 +3667,7 @@
     <string name="world_map_enter_valid_destination">أدخل اسم منطقة صالحاً أو Region/x/y/z أو SLurl</string>
     <string name="world_map_find">اعثروا على</string>
     <string name="world_map_friend_dismiss">الانصراف</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s، %3$s) · الشبكة %4$s، %5$s</string>
     <string name="world_map_friend_locating">جارٍ تحديد موقع %1$s على الخريطة…</string>
     <string name="world_map_friend_refresh">التجديد</string>
     <string name="world_map_friend_teleport">انتقال فوري إلى %1$s</string>
