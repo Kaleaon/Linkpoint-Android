@@ -98,7 +98,6 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "build-logic/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",

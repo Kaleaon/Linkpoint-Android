@@ -1722,8 +1722,10 @@
     <string name="world_build_section_target_face">Target Face</string>
     <string name="world_build_studio_add_item">Add Item</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_add_item_empty_transferable">No loaded transferable inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Only transferable items can be added to objects you do not own.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Aligned planar faces on %1$d object</item>
         <item quantity="other">Aligned planar faces on %1$d objects</item>

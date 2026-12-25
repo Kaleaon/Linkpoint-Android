@@ -2853,18 +2853,24 @@ internal class ViewerSessionInventoryRlvaHandler(
             } else {
                 null
             }
-            circuit!!.send(
-                Messages.objectBuy(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = prepared.targetLocalId,
-                    saleType = saleType,
-                    salePrice = salePrice,
-                    categoryId = destFolderId,
-                    groupId = activeGroup,
-                ),
-            )
-            markInventoryFolderStale(destFolderId)
+            val reconciliationFolders = when (saleType) {
+                2 -> listOf(destFolderId)
+                3 -> listOf(destFolderId, prepared.baseFolder)
+                else -> emptyList()
+            }
+            sendAcceptAndAwaitInventoryDelivery(targetFolders = reconciliationFolders) {
+                circuit!!.send(
+                    Messages.objectBuy(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localId = prepared.targetLocalId,
+                        saleType = saleType,
+                        salePrice = salePrice,
+                        categoryId = destFolderId,
+                        groupId = activeGroup,
+                    ),
+                )
+            }
             circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
             system("Purchase request sent for ${prepared.resolvedName} (L$$salePrice)")
             return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
@@ -2893,7 +2899,22 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val destFolderId = if (saleType == 3) {
                 if (prepared.baseFolder != UUID(0, 0)) {
-                    runCatching { createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName) }.getOrElse { prepared.baseFolder }
+                    try {
+                        createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        _notices.tryEmit(
+                            ViewerNotice.Error(
+                                "Could not create purchase folder for ${prepared.resolvedName}; delivering to Received Items.",
+                                typedReason = SessionNoticeReason.InventoryMutationFailed(
+                                    InventoryMutationOp.CREATE_FOLDER,
+                                    e.message,
+                                ),
+                            ),
+                        )
+                        prepared.baseFolder
+                    }
                 } else {
                     prepared.baseFolder
                 }
@@ -2916,11 +2937,27 @@ internal class ViewerSessionInventoryRlvaHandler(
                 is PreparedObjectPurchase.Ready -> result
             }
             if (saleType == 3) {
-                markInventoryFolderStale(prepared.baseFolder)
-                scope.launch {
-                    val _ = runCatching { buyObjectAsync(prepared.targetLocalId, saleType, salePrice, objectName, prepared.resolvedObjectId) }
+                return try {
+                    runBlocking {
+                        buyObjectAsync(
+                            localId = prepared.targetLocalId,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            objectName = objectName,
+                            objectId = prepared.resolvedObjectId,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            "Object purchase failed for ${prepared.resolvedName}: ${e.message ?: e::class.simpleName}",
+                            typedReason = SessionNoticeReason.PaymentFailed(e.message),
+                        ),
+                    )
+                    throw e
                 }
-                return BuyObjectResult.Sent(destinationFolderId = prepared.baseFolder, notice = null)
             }
             val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
