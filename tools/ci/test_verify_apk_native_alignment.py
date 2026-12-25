@@ -575,6 +575,49 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
             1,
         )
 
+    def test_fails_when_libfilamat_jni_is_packaged(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                "lib/arm64-v8a/libfilamat-jni.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                "lib/armeabi-v7a/libfilamat-jni.so": build_minimal_elf32(),
+            },
+        )
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            expected_abis=("arm64-v8a", "armeabi-v7a"),
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+        )
+
+        self.assertFalse(result.ok)
+        self.assertTrue(
+            any("lib/arm64-v8a/libfilamat-jni.so" in err for err in result.errors),
+            msg=result.errors,
+        )
+        self.assertTrue(
+            any("lib/armeabi-v7a/libfilamat-jni.so" in err for err in result.errors),
+            msg=result.errors,
+        )
+        self.assertEqual(
+            verifier.main(
+                [
+                    "--zipalign",
+                    str(fake_zipalign),
+                    "--expected-abis",
+                    "arm64-v8a,armeabi-v7a",
+                    str(apk),
+                ]
+            ),
+            1,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

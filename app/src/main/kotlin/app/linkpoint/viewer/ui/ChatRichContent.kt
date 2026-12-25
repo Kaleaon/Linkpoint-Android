@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -2026,9 +2024,10 @@ private fun ImComposeResidentCard(
 
     ThemedClickableSurface(
         onClick = onOpenIm,
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        border = look.cardBorder,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -2045,12 +2044,23 @@ private fun ImComposeResidentCard(
                 modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val avatarBorder = look.cardBorder
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shapes.avatarShape),
+                        .then(
+                            if (avatarBorder != null) {
+                                Modifier.themedBorder(
+                                    border = avatarBorder,
+                                    shape = shapes.avatarShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("im_compose_avatar_${item.agentId}"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2080,7 +2090,13 @@ private fun ImComposeResidentCard(
                             .size(11.dp)
                             .clip(shapes.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
-                            .border(2.dp, cs.surfaceContainerLow, shapes.statusDotShape)
+                            .themedBorder(
+                                color = cs.surfaceContainerLow,
+                                width = 2.dp,
+                                shape = shapes.statusDotShape,
+                                enforceContrast = false,
+                                allowOnRetroBevel = true,
+                            )
                             .semantics { contentDescription = dotCd }
                             .testTag(
                                 if (isOnline) {
@@ -2119,13 +2135,12 @@ private fun ImComposeResidentCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (distanceLabel != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(look.badgeShape)
-                            .background(cs.surfaceContainer)
-                            .border(1.dp, cs.outlineVariant, look.badgeShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("im_compose_distance_pill_${item.agentId}"),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainer,
+                        // guardrail-allow-literal-content-padding: compact distance badge pill
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("im_compose_distance_pill_${item.agentId}"),
                     ) {
                         Text(
                             text = distanceLabel,

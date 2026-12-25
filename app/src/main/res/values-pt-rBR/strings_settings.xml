@@ -1567,6 +1567,16 @@
     <string name="settings_graphics_status_preset">Predefinição: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personalizado (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Econômico</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Contadores brutos como distância de desenho, objetos, VRAM e ping em ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avançado (Técnico)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">Dist. %1$dm · 1.420 objs · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Prévia da leitura do mundo</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centro)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distância de visão %1$d m · Fluido (34 qps)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Rótulos claros como Distância de visão, Taxa de quadros e Fluido.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simples (Amigável)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Escolha rótulos em linguagem simples ou telemetria bruta de protocolo para as sobreposições do mundo.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Detalhamento da telemetria</string>
     <string name="settings_graphics_tier_budget">Básico</string>
     <string name="settings_graphics_tier_high_end">Avançado</string>
     <string name="settings_graphics_tier_low_ram">Pouca RAM</string>
