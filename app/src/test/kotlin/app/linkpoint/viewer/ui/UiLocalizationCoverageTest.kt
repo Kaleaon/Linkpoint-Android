@@ -15,11 +15,13 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
@@ -32,6 +34,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -3192,6 +3195,68 @@ class UiLocalizationCoverageTest {
         WearableType.entries.forEach { record("WearableType.${it.name}", it.labelRes()) }
         WeatherPreset.entries.forEach { record("WeatherPreset.${it.name}", it.labelRes()) }
 
+        // All 55 attachment points + all 11 BoM channels + wardrobe type badges
+        val positiveAttachmentPoints = AttachmentPoints.ALL.filter { it.first > 0 }
+        assertEquals(55, positiveAttachmentPoints.size)
+        val attachmentPointResIds = positiveAttachmentPoints.map { (id, name) ->
+            val resId = attachmentPointLabelResOrNull(id)
+            assertNotNull("Missing attachmentPointLabelResOrNull for point $id ($name)", resId)
+            record("AttachmentPoint.$id", resId!!)
+            resId
+        }
+        assertEquals(
+            "attachmentPointLabelResOrNull entries must be distinct",
+            positiveAttachmentPoints.size,
+            attachmentPointResIds.toSet().size,
+        )
+        assertEquals(
+            UiText.StringResource(R.string.enum_attachment_point_generic),
+            attachmentPointLabelUiText(0),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.enum_attachment_point_numbered, 99),
+            attachmentPointLabelUiText(99),
+        )
+
+        assertEquals(11, AvatarTextureSlots.BOM_CHANNELS.size)
+        val bomLabelResIds = AvatarTextureSlots.BOM_CHANNELS.map { spec ->
+            val fullRes = bomChannelLabelResOrNull(spec.bakedSlot)
+            val shortRes = bomChannelShortLabelResOrNull(spec.bakedSlot)
+            assertNotNull("Missing bomChannelLabelResOrNull for ${spec.label}", fullRes)
+            assertNotNull("Missing bomChannelShortLabelResOrNull for ${spec.shortLabel}", shortRes)
+            assertEquals(fullRes, spec.labelRes())
+            assertEquals(shortRes, spec.shortLabelRes())
+            record("BomChannelSpec.${spec.bakedSlot}.label", fullRes!!)
+            record("BomChannelSpec.${spec.bakedSlot}.short", shortRes!!)
+            fullRes
+        }
+        assertEquals(
+            "bomChannelLabelResOrNull entries must be distinct",
+            AvatarTextureSlots.BOM_CHANNELS.size,
+            bomLabelResIds.toSet().size,
+        )
+        val dummyItem = InventoryItem(
+            id = java.util.UUID(0L, 1L),
+            parentId = java.util.UUID(0L, 2L),
+            name = "Sample",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        for (assetType in listOf(49, 6, 13, 5, 0)) {
+            val candidate = InventoryWardrobeCandidate(
+                item = dummyItem,
+                targetItemId = dummyItem.id,
+                resolvedName = dummyItem.name,
+                folderBreadcrumb = "Objects",
+                wearableType = null,
+                effectiveAssetType = assetType,
+                isAlreadyWorn = false,
+            )
+            record("InventoryWardrobeCandidate.assetType.$assetType", candidate.typeBadgeLabelRes)
+        }
+
         // :app enums with @StringRes properties
         MovementControlStyle.entries.forEach {
             record("MovementControlStyle.${it.name}.label", it.labelRes)
@@ -5305,6 +5370,44 @@ class UiLocalizationCoverageTest {
             "All five localized surfaces and POSER_EMOTE_OPTIONS keys must exist across all 11 locales",
             emptyList<String>(),
             missing,
+        )
+    }
+
+    @Test
+    fun viewerUiDoesNotCallAttachmentPointsNameOfOrRenderRawBomChannelLabels() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        val attachmentNameOfRegex = Regex("""\bAttachmentPoints\s*(?:\.|::)\s*nameOf\b""")
+        val rawBomChannelLabelRegex = Regex("""\b(?:diag\.spec|it\.spec|channelSpec)\s*\??\.\s*(?:label|shortLabel)\b""")
+        val violations = mutableListOf<String>()
+
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val rel = file.relativeTo(uiDir).invariantSeparatorsPath
+                val content = readUtf8(file)
+                content.lineSequence().forEachIndexed { idx, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                    if (attachmentNameOfRegex.find(line) != null) {
+                        violations += "$rel:${idx + 1}: direct AttachmentPoints.nameOf call ($trimmed)"
+                    }
+                    if (rel != "LocalizedCoreEnums.kt" && rawBomChannelLabelRegex.find(line) != null) {
+                        val isTechnicalSketchpadFilename =
+                            rel == "BomLayerManagerTab.kt" && trimmed.startsWith("displayName = \"bom_")
+                        if (!isTechnicalSketchpadFilename) {
+                            violations += "$rel:${idx + 1}: raw BomChannelSpec label/shortLabel usage ($trimmed)"
+                        }
+                    }
+                }
+            }
+
+        assertEquals(
+            "viewer/ui/ must use LocalizedCoreEnums mappers instead of AttachmentPoints.nameOf or raw BomChannelSpec labels",
+            emptyList<String>(),
+            violations,
         )
     }
 }
