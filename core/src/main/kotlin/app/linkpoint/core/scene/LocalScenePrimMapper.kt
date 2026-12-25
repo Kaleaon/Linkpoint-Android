@@ -15,13 +15,15 @@ import java.util.UUID
 
 /**
  * Restored offline scene state extracted from persisted [LocalScenePrim] records, separating
- * [SimObject] geometry/appearance from per-prim metadata, staged contents, and PBR overrides.
+ * [SimObject] geometry/appearance from per-prim metadata, staged contents, PBR overrides,
+ * and legacy Blinn-Phong face materials.
  */
 data class RestoredSceneSnapshot(
     val objects: List<SimObject>,
     val inspectInfoByLocalId: Map<Long, ObjectInspectInfo>,
     val taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>>,
     val faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>>,
+    val faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
 )
 
 /**
@@ -38,6 +40,7 @@ object LocalScenePrimMapper {
         inspectInfo: ObjectInspectInfo? = null,
         taskInventory: List<TaskInventoryItem> = emptyList(),
         faceMaterialOverrides: Map<Int, MaterialOverride> = emptyMap(),
+        faceLegacyMaterials: Map<Int, LegacyMaterial> = emptyMap(),
     ): LocalScenePrim {
         val resolvedName = name?.takeIf { it.isNotBlank() }
             ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
@@ -76,6 +79,7 @@ object LocalScenePrimMapper {
             inspectInfo = inspectInfo,
             taskInventory = taskInventory,
             faceMaterialOverrides = faceMaterialOverrides,
+            faceLegacyMaterials = faceLegacyMaterials,
         )
     }
 
@@ -110,13 +114,15 @@ object LocalScenePrimMapper {
 
     /**
      * Extract offline [SimObject]s along with per-prim [ObjectInspectInfo], [TaskInventoryItem]
-     * lists, and per-face PBR [MaterialOverride] maps for restoration into Build Studio state.
+     * lists, per-face PBR [MaterialOverride] maps, and per-face [LegacyMaterial] maps for
+     * restoration into Build Studio state.
      */
     fun restoreSceneSnapshot(prims: List<LocalScenePrim>): RestoredSceneSnapshot {
         val objects = ArrayList<SimObject>(prims.size)
         val inspectInfoByLocalId = LinkedHashMap<Long, ObjectInspectInfo>()
         val taskInventoryByLocalId = LinkedHashMap<Long, List<TaskInventoryItem>>()
         val faceMaterialOverridesByLocalId = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
+        val faceLegacyMaterialsByLocalId = LinkedHashMap<Long, Map<Int, LegacyMaterial>>()
         for (prim in prims) {
             objects += toSimObject(prim)
             prim.inspectInfo?.let { inspectInfoByLocalId[prim.localId] = it }
@@ -126,12 +132,16 @@ object LocalScenePrimMapper {
             if (prim.faceMaterialOverrides.isNotEmpty()) {
                 faceMaterialOverridesByLocalId[prim.localId] = prim.faceMaterialOverrides
             }
+            if (prim.faceLegacyMaterials.isNotEmpty()) {
+                faceLegacyMaterialsByLocalId[prim.localId] = prim.faceLegacyMaterials
+            }
         }
         return RestoredSceneSnapshot(
             objects = objects,
             inspectInfoByLocalId = inspectInfoByLocalId,
             taskInventoryByLocalId = taskInventoryByLocalId,
             faceMaterialOverridesByLocalId = faceMaterialOverridesByLocalId,
+            faceLegacyMaterialsByLocalId = faceLegacyMaterialsByLocalId,
         )
     }
 
@@ -165,6 +175,10 @@ object LocalScenePrimMapper {
                 for (texId in override.textures) {
                     addIfLocal(texId)
                 }
+            }
+            for (legacyMaterial in prim.faceLegacyMaterials.values) {
+                addIfLocal(legacyMaterial.normMap)
+                addIfLocal(legacyMaterial.specMap)
             }
         }
         for (material in pbrMaterials.values) {
@@ -223,6 +237,7 @@ fun SimObject.toLocalScenePrim(
     inspectInfo: ObjectInspectInfo? = null,
     taskInventory: List<TaskInventoryItem> = emptyList(),
     faceMaterialOverrides: Map<Int, MaterialOverride> = emptyMap(),
+    faceLegacyMaterials: Map<Int, LegacyMaterial> = emptyMap(),
 ): LocalScenePrim = LocalScenePrimMapper.toLocalScenePrim(
     obj = this,
     name = name,
@@ -230,6 +245,7 @@ fun SimObject.toLocalScenePrim(
     inspectInfo = inspectInfo,
     taskInventory = taskInventory,
     faceMaterialOverrides = faceMaterialOverrides,
+    faceLegacyMaterials = faceLegacyMaterials,
 )
 
 fun LocalScenePrim.toSimObject(): SimObject = LocalScenePrimMapper.toSimObject(this)

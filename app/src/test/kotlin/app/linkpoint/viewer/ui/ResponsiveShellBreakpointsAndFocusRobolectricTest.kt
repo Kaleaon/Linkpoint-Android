@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -121,6 +123,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         onOpenMyProfile: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
         onLogout: () -> Unit = {},
+        destinationBadges: Map<NavDestination, Int> = emptyMap(),
     ): ShellChromeState = ShellChromeState(
         title = "Local Chat",
         subtitle = subtitle,
@@ -137,6 +140,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         onLogout = onLogout,
         selectedDestination = selected,
         onSelectDestination = onSelect,
+        destinationBadges = destinationBadges,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
     )
@@ -2428,7 +2432,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         var viewportWidth by mutableStateOf(360.dp)
         var viewportHeight by mutableStateOf(800.dp)
-        var activeFontScale by mutableStateOf(1.5f)
+        var activeFontScale by mutableFloatStateOf(1.5f)
         var observedOverlayTopInset = 0.dp
 
         composeRule.setContent {
@@ -2878,7 +2882,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     private fun assertPortraitTabletBreakpointsAndSplitCockpit() {
         val host = testHost()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
 
         composeRule.setContent {
@@ -3604,7 +3608,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         // Compose rendering under RTL and high display densities (3x and 4x).
         var selected by mutableStateOf(true)
-        var previewDensity by mutableStateOf(3f)
+        var previewDensity by mutableFloatStateOf(3f)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -4027,7 +4031,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         )
 
         var activeChrome by mutableStateOf(representativeShells.first().first)
-        var currentFontScale by mutableStateOf(1.5f)
+        var currentFontScale by mutableFloatStateOf(1.5f)
         var currentHeight by mutableStateOf(540.dp)
         var selected by mutableStateOf(NavDestination.CHAT)
 
@@ -4350,7 +4354,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             shouldFoldBalanceIntoOverflow(1024, fontScale = 2.0f),
         )
 
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var balanceClicks = 0
 
         composeRule.setContent {
@@ -4414,7 +4418,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360x640dp_lcarsNonWorldHeaderFoldsBalanceIntoOverflowAndPreservesTitleWidth() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp")
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var balanceClicks = 0
 
         composeRule.setContent {
@@ -4627,6 +4631,143 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 "Compact landscape Terminal tab $tabTag label '$expectedLabel' should fit on a single line",
                 1,
                 textLayout.lineCount,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun ruleAndRailShellRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val artDecoLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LEFT_RAIL }
+        var viewportWidthDp by mutableStateOf(800)
+        var viewportHeightDp by mutableStateOf(360)
+        var isCompactHeight by mutableStateOf(true)
+        var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = artDecoLayout,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidthDp.dp,
+                            destinationBadges = badges,
+                        ),
+                    ) {
+                        Text("Art Deco Rail Semantics")
+                    }
+                }
+            }
+        }
+
+        val configurations = listOf(
+            Triple(800, 360, true),
+            Triple(1280, 800, false),
+        )
+        for ((widthDp, heightDp, compactHeight) in configurations) {
+            composeRule.runOnUiThread {
+                viewportWidthDp = widthDp
+                viewportHeightDp = heightDp
+                isCompactHeight = compactHeight
+                badges = emptyMap()
+            }
+            composeRule.waitForIdle()
+
+            val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+                inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_inventory)),
+                inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val muteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_mute_list_rail).uppercase()),
+                muteNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_mute_list)),
+                muteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val transactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_transactions_rail).uppercase()),
+                transactionsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertEquals(
+                listOf(app.getString(R.string.tab_transactions)),
+                transactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            // Non-abbreviated rail labels ("3D World", "Friends") keep their existing spoken text.
+            val worldNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_world_rail).uppercase()),
+                worldNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(worldNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+            val friendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.getString(R.string.tab_friends).uppercase()),
+                friendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+            // With unread badges visible, child shell_tab_unread_count semantics remain intact alongside full names.
+            composeRule.runOnUiThread {
+                badges = mapOf(
+                    NavDestination.INVENTORY to 3,
+                    NavDestination.MUTE_LIST to 1,
+                    NavDestination.TRANSACTIONS to 5,
+                    NavDestination.FRIENDS to 2,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_inventory),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
+                ),
+                badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_mute_list),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+                ),
+                badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedTransactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(
+                    app.getString(R.string.tab_transactions),
+                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
+                ),
+                badgedTransactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+
+            val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
+            assertEquals(
+                listOf(app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
         }
     }

@@ -1109,8 +1109,10 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
+    <string name="inventory_bulk_past_linked">Linked</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_permissions">Updated</string>
     <string name="inventory_bulk_past_restored">Restored</string>
@@ -1185,8 +1187,10 @@
         <item quantity="one">Share %1$d item</item>
         <item quantity="other">Share %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copying</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
+    <string name="inventory_bulk_verb_linking">Linking</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_permissions">Updating permissions</string>
     <string name="inventory_bulk_verb_purging">Deleting permanently</string>
