@@ -5492,6 +5492,229 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun descendingTiltedRampsStaysGroundedForWalkRunCrouchJumpAndGroundSit() {
+        data class RampConfig(
+            val angleDeg: Double,
+            val centerZ: Float,
+            val startX: Float,
+            val endXThreshold: Float,
+        )
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val rampConfigs = listOf(
+            RampConfig(20.0, terrain + 1.0f, 134.2f, 128.8f),
+            RampConfig(45.0, terrain + 2.0f, 133.5f, 129.2f),
+        )
+
+        for ((angleDeg, centerZ, startX, endXThreshold) in rampConfigs) {
+            val rampAngle = (-angleDeg * PI / 180.0).toFloat()
+            val ramp = LocalSimPhysics.PrimCollider(
+                localId = 210L + angleDeg.toLong(),
+                x = 132f,
+                y = 128f,
+                z = centerZ,
+                sx = 6f,
+                sy = 4f,
+                sz = 0.2f,
+                rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle),
+            )
+            val colliders = listOf(ramp)
+            val startSupport = LocalSimPhysics.computeSupportHeight(
+                x = startX,
+                y = 128f,
+                currentZ = centerZ + 3f,
+                currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+                terrainHeight = terrain,
+                colliders = colliders,
+            )
+            assertTrue("Expected elevated starting support on $angleDeg-deg ramp", startSupport > terrain + 1.0f)
+
+            val modes = listOf(
+                Triple(
+                    "walk",
+                    LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_NEG),
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                ),
+                Triple(
+                    "run",
+                    LocalSimPhysics.AvatarControlInput(
+                        controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.FAST_AT,
+                        alwaysRun = true,
+                    ),
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                ),
+                Triple(
+                    "crouch",
+                    LocalSimPhysics.AvatarControlInput(
+                        controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.UP_NEG,
+                    ),
+                    LocalSimPhysics.CROUCH_HALF_HEIGHT,
+                ),
+            )
+
+            for ((label, input, expectedEndHalfH) in modes) {
+                var state = LocalSimPhysics.AvatarPhysicsState(
+                    x = startX,
+                    y = 128f,
+                    z = startSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                    yaw = 0f,
+                    grounded = true,
+                    supportHeight = startSupport,
+                )
+                val initialZ = state.z
+                repeat(70) { tick ->
+                    state = LocalSimPhysics.step(state, input, colliders, terrain)
+                    assertTrue(
+                        "Avatar $label descending $angleDeg-deg ramp dropped grounded on tick $tick (x=${state.x}, z=${state.z}, vz=${state.vz})",
+                        state.grounded,
+                    )
+                    assertEquals(
+                        "Avatar $label descending $angleDeg-deg ramp should keep vz=0 on tick $tick",
+                        0f,
+                        state.vz,
+                        1e-5f,
+                    )
+                    assertFalse(
+                        "Avatar $label descending $angleDeg-deg ramp must not emit FALL_ID on tick $tick",
+                        LocalGridServer.animationsFor(state).contains(AvatarAnimations.FALL_ID),
+                    )
+                    if (label == "crouch") {
+                        assertTrue("Avatar crouching down $angleDeg-deg ramp must stay crouched on tick $tick", state.crouching)
+                    }
+                    assertFalse(
+                        "Avatar $label descending $angleDeg-deg ramp must not intersect OBB on tick $tick",
+                        LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+                    )
+                }
+                assertTrue(
+                    "Avatar $label should descend past ramp bottom on $angleDeg-deg ramp, x=${state.x}",
+                    state.x < endXThreshold,
+                )
+                assertTrue(
+                    "Avatar $label should descend from initialZ=$initialZ to terrain, z=${state.z}",
+                    state.z < initialZ - 1.0f,
+                )
+                assertEquals(terrain + expectedEndHalfH, state.z, 1e-3f)
+            }
+
+            // Mid-descent jump and ground-sit must both succeed because grounded remains true on every descent tick.
+            var midDescent = LocalSimPhysics.AvatarPhysicsState(
+                x = startX,
+                y = 128f,
+                z = startSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                yaw = 0f,
+                grounded = true,
+                supportHeight = startSupport,
+            )
+            val runDown = LocalSimPhysics.AvatarControlInput(
+                controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.FAST_AT,
+                alwaysRun = true,
+            )
+            repeat(5) {
+                midDescent = LocalSimPhysics.step(midDescent, runDown, colliders, terrain)
+                assertTrue("Expected grounded during mid-descent on $angleDeg-deg ramp", midDescent.grounded)
+            }
+            assertTrue("Expected mid-descent avatar to still be elevated on $angleDeg-deg ramp", midDescent.supportHeight > terrain + 0.3f)
+
+            val jumped = LocalSimPhysics.step(
+                midDescent,
+                LocalSimPhysics.AvatarControlInput(
+                    app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.UP_POS,
+                ),
+                colliders,
+                terrain,
+            )
+            assertFalse("Jump while descending $angleDeg-deg ramp should become airborne", jumped.grounded)
+            assertEquals(LocalSimPhysics.JUMP_VELOCITY, jumped.vz, 1e-4f)
+
+            val satOnGround = LocalSimPhysics.step(
+                midDescent,
+                LocalSimPhysics.AvatarControlInput(
+                    app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.SIT_ON_GROUND,
+                ),
+                colliders,
+                terrain,
+            )
+            assertTrue("Ground-sit while descending $angleDeg-deg ramp should succeed", satOnGround.sittingOnGround)
+            assertTrue("Ground-sit while descending $angleDeg-deg ramp should stay grounded", satOnGround.grounded)
+            assertEquals(0f, satOnGround.vz, 1e-5f)
+        }
+    }
+
+    @Test
+    fun flatLedgeAndRampHighEdgeDropsStillTriggerFreeFall() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+
+        // 1. Flat-to-flat drop of 0.25m (> 0.05m epsilon, < 0.35m ramp allowance) must still trigger free-fall.
+        val lowFlatPlatform = LocalSimPhysics.PrimCollider(
+            localId = 220L,
+            x = 128f,
+            y = 128f,
+            z = terrain + 0.125f,
+            sx = 2f,
+            sy = 2f,
+            sz = 0.25f,
+        )
+        val flatLedgeStart = LocalSimPhysics.AvatarPhysicsState(
+            x = lowFlatPlatform.maxX + LocalSimPhysics.AVATAR_RADIUS - 0.05f,
+            y = lowFlatPlatform.y,
+            z = lowFlatPlatform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = lowFlatPlatform.maxZ,
+        )
+        val afterFlatStepOff = LocalSimPhysics.step(
+            state = flatLedgeStart,
+            input = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS),
+            colliders = listOf(lowFlatPlatform),
+            terrainHeight = terrain,
+        )
+        assertFalse("Stepping off 0.25m flat ledge must enter free-fall", afterFlatStepOff.grounded)
+        assertTrue("Stepping off 0.25m flat ledge must apply downward velocity", afterFlatStepOff.vz < 0f)
+        assertEquals(listOf(AvatarAnimations.FALL_ID), LocalGridServer.animationsFor(afterFlatStepOff))
+
+        // 2. Stepping off the high end of a 20-degree ramp (> 0.35m drop onto terrain) must still trigger free-fall.
+        val rampAngle = (-20.0 * PI / 180.0).toFloat()
+        val ramp = LocalSimPhysics.PrimCollider(
+            localId = 221L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.0f,
+            sx = 6f,
+            sy = 4f,
+            sz = 0.2f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle),
+        )
+        val rampColliders = listOf(ramp)
+        val highEndX = 134.6f
+        val highEndSupport = LocalSimPhysics.computeSupportHeight(
+            x = highEndX,
+            y = 128f,
+            currentZ = terrain + 4f,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = terrain,
+            colliders = rampColliders,
+        )
+        assertTrue("Expected high end of ramp to be well above terrain", highEndSupport > terrain + 1.5f)
+        var rampEdgeState = LocalSimPhysics.AvatarPhysicsState(
+            x = highEndX,
+            y = 128f,
+            z = highEndSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = highEndSupport,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        var enteredFreeFall = false
+        repeat(15) {
+            rampEdgeState = LocalSimPhysics.step(rampEdgeState, walkEast, rampColliders, terrain)
+            if (!rampEdgeState.grounded && rampEdgeState.vz < 0f && LocalGridServer.animationsFor(rampEdgeState) == listOf(AvatarAnimations.FALL_ID)) {
+                enteredFreeFall = true
+            }
+        }
+        assertTrue("Walking off the high end of a ramp (> 0.35m drop) must trigger free-fall", enteredFreeFall)
+    }
+
+    @Test
     fun sitOnRotatedPrimUsesRotatedTopSurfaceAndHandlesDegenerateQuaternions() {
         val terrain = LocalGridServer.TERRAIN_HEIGHT
         val tiltedRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 6.0).toFloat())

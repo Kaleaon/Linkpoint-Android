@@ -307,11 +307,11 @@
     <string name="group_notice_no_subject">(No Subject)</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
-    <string name="group_notices_digest_banner_summary">%1$d notices · %2$d unread · %3$d with attachments</string>
+    <string name="group_notices_digest_banner_summary" tools:ignore="PluralsCandidate">%1$d notices · %2$d unread · %3$d with attachments</string>
     <string name="group_notices_digest_banner_title">Group Notice Digest</string>
     <string name="group_notices_digest_cached_status">Showing cached notices</string>
     <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
-    <string name="group_notices_digest_refresh_progress">Refreshing %1$d of %2$d groups…</string>
+    <string name="group_notices_digest_refresh_progress" tools:ignore="PluralsCandidate">Refreshing %1$d of %2$d groups…</string>
     <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Unread</string>
     <string name="group_notices_digest_updated_at">Updated %1$s</string>
@@ -1021,7 +1021,6 @@
     <string name="social_info_new_name">New name</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
-    <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_notice_added_item">Added %1$s.</string>
     <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>
