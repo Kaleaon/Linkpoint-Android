@@ -28,9 +28,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /**
  * Shared embedded Destinations Guide pane used by both [PlacesDrawer] and [GridSearchScreen].
@@ -57,10 +59,11 @@ internal fun ColumnScope.DestinationsGuidePane(
 ) {
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
 
     Column(
         modifier = modifier
-            .weight(1f)
+            .then(if (unifiedScroll) Modifier else Modifier.weight(1f))
             .fillMaxWidth()
             .testTag(paneTestTag),
     ) {
@@ -89,6 +92,7 @@ internal fun ColumnScope.DestinationsGuidePane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val destinationsStateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = { controller.goBack() },
                 enabled = controller.canGoBack,
@@ -102,7 +106,7 @@ internal fun ColumnScope.DestinationsGuidePane(
                     tint = if (controller.canGoBack) {
                         cs.onSurfaceVariant
                     } else {
-                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                        destinationsStateTokens.iconButtonDisabledContentColor
                     },
                     modifier = Modifier.size(18.dp),
                 )
@@ -141,8 +145,7 @@ internal fun ColumnScope.DestinationsGuidePane(
             ),
             appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
             onSlurlSelected = onSlurlSelected,
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.height(200.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag(webViewTestTag),
         )
