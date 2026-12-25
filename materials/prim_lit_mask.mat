@@ -4,11 +4,13 @@
 // Supports per-instance maskThreshold, TE uGlow emissive additive (so
 // glowing AlphaMode.MASK faces stay lit instead of falling back to
 // prim_blend), spot-light projector, analytic amblit, and underwater fog.
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_mask,
     shadingModel : lit,
     reflections : screenspace,
     blending : masked,
+    instanced : true,
     maskThreshold : 0.5,
     alphaToCoverage : true,
     doubleSided : false,
