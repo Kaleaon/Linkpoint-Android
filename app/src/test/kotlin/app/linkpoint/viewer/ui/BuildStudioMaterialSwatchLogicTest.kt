@@ -236,8 +236,8 @@ class BuildStudioMaterialSwatchLogicTest {
         )
         assertTrue(backend.updateObjectTextureEntry(sourcePrim.localId, sourceTe, onError = {}))
         assertTrue(backend.commitLegacyMaterialEdit(sourcePrim.localId, listOf(0), legacyMat, onError = {}))
-        assertTrue(backend.applyBaseMaterial(sourcePrim.localId, listOf(0), pbrBaseId, onError = {}))
-        assertTrue(backend.commitFacesMaterialEdit(sourcePrim.localId, listOf(0), pbrMat, onError = {}))
+        assertTrue(backend.applyBaseMaterial(sourcePrim.localId, requireNotNull(sourcePrim.fullId), listOf(0), pbrBaseId, onError = {}))
+        assertTrue(backend.commitFacesMaterialEdit(sourcePrim.localId, requireNotNull(sourcePrim.fullId), listOf(0), pbrMat, onError = {}))
 
         // Sample source prim face 0 into a MaterialSwatch
         val liveSource = state.scene.get(sourcePrim.localId)!!
@@ -265,8 +265,8 @@ class BuildStudioMaterialSwatchLogicTest {
             currentTextureSnapshot = BuildTextureSnapshot.from(liveTarget.textures!!),
             currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot.from(state.scene.localLegacyMaterialsFor(liveTarget.localId)),
             currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot.from(
-                materialIds = liveTarget.materialIds,
-                overrides = state.scene.overridesFor(liveTarget.localId),
+                obj = liveTarget,
+                faceOverrides = state.scene.overridesFor(liveTarget.localId),
             ),
             faceIdx = 1,
             faceCount = 6,
@@ -289,6 +289,67 @@ class BuildStudioMaterialSwatchLogicTest {
         assertNotNull(targetPbrOverride)
         assertEquals(0.9f, targetPbrOverride!!.metallicFactor, 1e-4f)
         assertNull(state.scene.overridesFor(targetPrim.localId)?.get(0))
+    }
+
+    @Test
+    fun lateLegacyFailureRetainsSuccessfulTextureSnapshotForUndo() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        val backing = OfflineSceneBuildBackend(state)
+        val backend = object : BuildMutationBackend by backing {
+            override suspend fun commitLegacyMaterialEdit(
+                localId: Long,
+                faceIndices: Collection<Int>,
+                material: LegacyMaterial?,
+                onError: (String) -> Unit,
+            ): Boolean {
+                onError("Legacy material rejected")
+                return false
+            }
+        }
+        val original = BuildTextureSnapshot.from(requireNotNull(prim.textures))
+        val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+            backend = backend,
+            targetObject = prim,
+            currentTextureSnapshot = original,
+            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+            currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
+            faceIdx = 0,
+            faceCount = 6,
+            swatch = sampleSwatch("Partial", legacyMaterial = LegacyMaterial(normMap = normTexId)),
+            channels = MaterialSwatchApplyChannels(),
+            capabilities = emptyMap(),
+        )
+        assertTrue(outcome is SwatchApplyOutcome.Applied)
+        val partial = outcome as SwatchApplyOutcome.Applied
+        assertTrue(partial.partialFailure)
+        assertTrue(partial.appliedTexture)
+        assertFalse(partial.appliedLegacyMaterial)
+        assertEquals("Legacy material rejected", partial.errorMessage)
+        assertEquals(diffuseTexA, partial.nextTextureSnapshot.toTextureEntry().face(0).textureId)
+        assertEquals(diffuseTexA, state.scene.get(prim.localId)!!.textures!!.face(0).textureId)
+    }
+
+    @Test
+    fun pbrWithoutObjectUuidBlocksBeforeApplyingDiffuse() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        val backing = OfflineSceneBuildBackend(state)
+        val original = BuildTextureSnapshot.from(requireNotNull(prim.textures))
+        val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+            backend = backing,
+            targetObject = prim.copy(fullId = null),
+            currentTextureSnapshot = original,
+            currentLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+            currentPbrMaterialSnapshot = BuildPbrMaterialSnapshot(),
+            faceIdx = 0,
+            faceCount = 6,
+            swatch = sampleSwatch("Missing UUID", pbrBaseMaterialId = pbrBaseId),
+            channels = MaterialSwatchApplyChannels(),
+            capabilities = emptyMap(),
+        )
+        assertTrue(outcome is SwatchApplyOutcome.Blocked)
+        assertEquals(original, BuildTextureSnapshot.from(requireNotNull(state.scene.get(prim.localId)?.textures)))
     }
 
     @Test
