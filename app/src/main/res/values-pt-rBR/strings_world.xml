@@ -438,9 +438,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s uma célula da grade para a esquerda</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s uma célula da grade para a direita</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s uma célula da grade para cima</string>
-    <string name="hud_layout_edit_2d_reset_button">Redefinir layout</string>
+    <string name="hud_layout_edit_2d_reset_button">Redefinir posições (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Redefinir %1$s para a posição padrão</string>
-    <string name="hud_layout_edit_2d_reset_undo">Posições dos grupos do HUD 2D redefinidas para o padrão</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posições do HUD 2D (%1$s) redefinidas para o padrão</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Aplica-se a todas as sobreposições de HUD vestidas junto com qualquer escala por pinça individual.</string>
     <string name="hud_layout_one_handed_label">Arco do polegar com uma mão</string>
@@ -448,6 +448,8 @@
     <string name="hud_layout_one_handed_off">Desativado</string>
     <string name="hud_layout_one_handed_right">Polegar direito</string>
     <string name="hud_layout_one_handed_summary">Acopla movimento, ações, utilitários e avisos em um canto inferior em celulares na vertical</string>
+    <string name="hud_layout_orientation_landscape">Paisagem</string>
+    <string name="hud_layout_orientation_portrait">Retrato</string>
     <string name="hud_layout_padding_bottom_label">Margem inferior</string>
     <string name="hud_layout_padding_custom_badge">Personalizado</string>
     <string name="hud_layout_padding_horizontal_label">Margem horizontal</string>
@@ -459,9 +461,9 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD mostrando escala de %1$d%% e margem horizontal %2$d%%, superior %3$d%%, inferior %4$d%%</string>
-    <string name="hud_layout_reset_button">Redefinir layout de HUD</string>
-    <string name="hud_layout_reset_undo">Layout do HUD redefinido para o padrão</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/6 visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
+    <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
     <string name="hud_visibility_action_cluster_summary">Controles de voo, câmera e HUDs equipados</string>
     <string name="hud_visibility_action_cluster_title">Grupo de ações</string>
@@ -476,7 +478,7 @@
     <string name="hud_visibility_performance_summary">Estatísticas de renderização, monitor de FPS e medidor de lag</string>
     <string name="hud_visibility_performance_title">Sobreposições de desempenho</string>
     <string name="hud_visibility_section_title">Visibilidade do HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Mostrar todo o HUD</string>
+    <string name="hud_visibility_show_all_button">Mostrar HUD principal</string>
     <string name="hud_visibility_top_bar_summary">Botões de áudio, voz, preferências rápidas e ferramentas</string>
     <string name="hud_visibility_top_bar_title">Barra superior essencial</string>
     <string name="land_watchdog_action_calendar">Calendário</string>
