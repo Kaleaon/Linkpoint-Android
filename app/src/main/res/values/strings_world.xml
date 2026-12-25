@@ -3770,11 +3770,13 @@
     <string name="world_parcel_budget_metric_land_impact">Land Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Script KB</string>
     <string name="world_parcel_budget_metric_texture_vram">Texture VRAM</string>
+    <string name="world_parcel_budget_membership_unavailable">Parcel membership unavailable. Wait for current parcel data before inspecting or returning objects.</string>
     <string name="world_parcel_budget_offline">Reconnect to inspect live parcel object budgets.</string>
     <string name="world_parcel_budget_open_button">Parcel Budget Inspector</string>
     <string name="world_parcel_budget_refresh">Refresh</string>
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
+    <string name="world_parcel_budget_return_rejected">Object or parcel changed; nothing was returned. Refresh and try again.</string>
     <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d prims</string>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (Resident GPU est.)</string>

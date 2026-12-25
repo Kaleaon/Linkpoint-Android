@@ -158,14 +158,18 @@ internal fun ParcelBudgetInspectorSheet(
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val activeMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
     val xrayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
-    val landResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
+    val scopedLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val position by host.session.agentPosition.collectAsStateWithLifecycle()
+    val parcelRevision by host.session.parcelPropertiesRevision.collectAsStateWithLifecycle()
     val highlightedLocalId by host.parcelBudgetFocusLocalId.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
 
-    val parcelKey = parcel?.localId
-    val canManage = remember(parcel, isConnected) {
-        isConnected && parcel != null && host.session.canManageParcel(parcel)
+    val parcelKey = remember(parcel, connectionState, region, position, parcelRevision) {
+        host.session.currentParcelBudgetScope()
     }
+    val landResourcesReport = scopedLandResourcesReport?.takeIf { it.first == parcelKey }?.second
+    val canManage = parcelKey?.let(host.session::canReturnParcelBudgetObjects) == true
     val hasObjectCostCap = remember(capabilities) {
         capabilities.containsKey("GetObjectCost")
     }
@@ -176,7 +180,8 @@ internal fun ParcelBudgetInspectorSheet(
     var scanGeneration by remember { mutableIntStateOf(0) }
     var scanProgress by remember(parcelKey) { mutableStateOf<BatchObjectCostProgress?>(null) }
     var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
-    var pendingReturnRow by remember { mutableStateOf<ParcelBudgetObjectRow?>(null) }
+    var pendingReturnRow by remember(parcelKey) { mutableStateOf<ParcelBudgetObjectRow?>(null) }
+    var returnRejected by remember { mutableStateOf(false) }
 
     // Periodically observe scene.version so newly streamed objects or cached cost updates appear live.
     LaunchedEffect(host.session.scene) {
@@ -191,13 +196,13 @@ internal fun ParcelBudgetInspectorSheet(
 
     // Cancellable batch GetObjectCost scan for all currently loaded parcel root objects.
     LaunchedEffect(parcelKey, isConnected, hasObjectCostCap, scanGeneration) {
-        if (!isConnected || !hasObjectCostCap) {
+        if (parcelKey == null || !isConnected || !hasObjectCostCap) {
             scanProgress = null
             return@LaunchedEffect
         }
         val rootIds = ArrayList<UUID>()
         host.session.scene.forEachObject { obj ->
-            if (!obj.isAvatar && host.session.scene.attachmentRoot(obj) == null && obj.parentId == 0L) {
+            if (parcelKey.containsRoot(obj) && host.session.scene.attachmentRoot(obj) == null) {
                 obj.fullId?.let { rootIds.add(it) }
             }
         }
@@ -224,38 +229,61 @@ internal fun ParcelBudgetInspectorSheet(
 
     // Fetch LandResourcesReport when capability is available and publish to ViewerHost for 3D X-Ray reuse.
     LaunchedEffect(parcelKey, isConnected, hasLandResourcesCap, scanGeneration) {
-        if (!isConnected || !hasLandResourcesCap) {
+        if (parcelKey == null || !isConnected || !hasLandResourcesCap) {
             return@LaunchedEffect
         }
+        host.updateParcelLandResourcesReport(parcelKey, null)
         try {
             when (val res = host.session.requestCurrentParcelLandResources()) {
-                is CapabilityResourceResult.Available -> host.updateParcelLandResourcesReport(res.data)
+                is CapabilityResourceResult.Available -> host.updateParcelLandResourcesReport(parcelKey, res.data)
                 else -> Unit
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Keep prior report if available.
+            // No report is retained after an unsuccessful refresh.
         }
     }
 
-    val snapshot = remember(observedSceneVersion, parcel, landResourcesReport, activeMetric) {
-        ParcelBudgetAggregator.buildSnapshot(
-            scene = host.session.scene,
-            referencePos = host.session.agentPosition.value,
-            landResourcesReport = landResourcesReport,
-            residentTextureBytesLookup = host::residentBytesForTexture,
-            sortMetric = activeMetric,
-        )
+    val snapshot = remember(observedSceneVersion, parcelKey, landResourcesReport, activeMetric) {
+        if (parcelKey == null) {
+            ParcelBudgetSnapshot.EMPTY
+        } else {
+            ParcelBudgetAggregator.buildSnapshot(
+                scene = host.session.scene,
+                referencePos = host.session.agentPosition.value,
+                landResourcesReport = landResourcesReport,
+                residentTextureBytesLookup = host::residentBytesForTexture,
+                sortMetric = activeMetric,
+                includeRoot = parcelKey::containsRoot,
+            )
+        }
     }
 
     val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
+    fun currentRow(row: ParcelBudgetObjectRow): Boolean {
+        val scope = host.session.currentParcelBudgetScope() ?: return false
+        val obj = host.session.scene.get(row.localId) ?: return false
+        return scope == parcelKey && row.fullId != null && obj.fullId == row.fullId && scope.containsRoot(obj)
+    }
 
+    if (returnRejected) {
+        Text(
+            text = stringResource(R.string.world_parcel_budget_return_rejected),
+            modifier = Modifier.linkpointPoliteStatus(),
+        )
+    }
+    if (isConnected && parcelKey == null) {
+        Text(
+            text = stringResource(R.string.world_parcel_budget_membership_unavailable),
+            modifier = Modifier.linkpointPoliteStatus(),
+        )
+    }
     ParcelBudgetInspectorContent(
         snapshot = snapshot,
         parcelName = parcel?.name.orEmpty(),
-        parcelMaxPrims = parcel?.maxPrims,
-        parcelTotalPrims = parcel?.totalPrims,
+        parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
+        parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
         activeMetric = activeMetric,
         onSelectMetric = host::setObjectBudgetMetric,
         xrayEnabled = xrayEnabled,
@@ -270,11 +298,14 @@ internal fun ParcelBudgetInspectorSheet(
         onRefresh = { scanGeneration += 1 },
         onFocusObject = onFocusObject?.let { focus ->
             { row ->
-                focus(row)
-                onClose()
+                if (currentRow(row)) {
+                    focus(row)
+                    onClose()
+                }
             }
         },
         onToggleBeacon = { row ->
+            if (!currentRow(row)) return@ParcelBudgetInspectorContent
             val isSame = activeBeacon?.localId == row.localId
             if (isSame) {
                 host.setActiveBeacon(null)
@@ -292,11 +323,13 @@ internal fun ParcelBudgetInspectorSheet(
         },
         onInspectObject = onInspectObject?.let { inspect ->
             { row ->
-                inspect(row)
-                onClose()
+                if (currentRow(row)) {
+                    inspect(row)
+                    onClose()
+                }
             }
         },
-        onRequestReturn = { row -> pendingReturnRow = row },
+        onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
         modifier = modifier.verticalScroll(rememberScrollState()),
     )
 
@@ -309,9 +342,11 @@ internal fun ParcelBudgetInspectorSheet(
             confirmLabel = stringResource(R.string.world_parcel_budget_action_return),
             onConfirm = {
                 pendingReturnRow = null
-                if (canManage && isConnected) {
-                    val _ = runCatching { host.session.returnObject(returnTarget.localId) }
-                }
+                val id = returnTarget.fullId
+                returnRejected = parcelKey == null || id == null ||
+                    !runCatching {
+                        host.session.returnParcelBudgetObject(parcelKey, returnTarget.localId, id)
+                    }.getOrDefault(false)
             },
             onDismiss = { pendingReturnRow = null },
         )
@@ -403,11 +438,7 @@ internal fun ParcelBudgetInspectorContent(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                val totalLiStr = if (snapshot.costScannedCount > 0) {
-                    snapshot.totalLandImpact.toString()
-                } else {
-                    parcelTotalPrims?.toString() ?: "—"
-                }
+                val totalLiStr = parcelTotalPrims?.toString() ?: "—"
                 val maxPrimsStr = parcelMaxPrims?.toString() ?: "—"
                 val totalScriptStr = snapshot.totalScriptMemoryKb?.let { "${it}KB" } ?: "—"
                 val totalUrlsStr = snapshot.totalScriptUrls?.toString() ?: "—"
@@ -554,7 +585,7 @@ internal fun ParcelBudgetInspectorContent(
                     activeMetric = activeMetric,
                     isHighlighted = highlightedLocalId == row.localId,
                     hasActiveBeacon = activeBeacon?.localId == row.localId,
-                    canReturn = canManage && isConnected,
+                    canReturn = canManage && isConnected && row.fullId != null,
                     onFocus = onFocusObject?.let { { it(row) } },
                     onToggleBeacon = { onToggleBeacon(row) },
                     onInspect = onInspectObject?.let { { it(row) } },

@@ -1102,6 +1102,11 @@ internal class ViewerSessionBuildStudioHandler(
             val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
                 ?: return CapabilityResourceResult.CapabilityUnavailable
 
+            val requestCircuit = circuit ?: return CapabilityResourceResult.Error("Disconnected")
+            val requestRegion = _region.value?.handle
+            fun isCurrentRequest(): Boolean = circuit === requestCircuit && _state.value == ConnectionState.CONNECTED &&
+                _region.value?.handle == requestRegion && _capabilities.value["GetObjectCost"] == capUrl
+
             val zeroUuid = UUID(0L, 0L)
             val deduplicatedIds = LinkedHashSet<UUID>()
             for (id in objectIds) {
@@ -1166,9 +1171,11 @@ internal class ViewerSessionBuildStudioHandler(
                                 delay(safeDelayMs)
                             }
                             currentCoroutineContext().ensureActive()
+                            if (!isCurrentRequest()) return@withPermit
                             val payload = Llsd.toXml(mapOf("object_ids" to chunk)).toByteArray(Charsets.UTF_8)
                             val resp = try {
                                 // Capability URLs are opaque and used verbatim with their original scheme.
+                                val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
                                 http.post(
                                     url = capUrl,
                                     body = payload,
@@ -1184,6 +1191,7 @@ internal class ViewerSessionBuildStudioHandler(
                                 null
                             }
 
+                            if (!isCurrentRequest()) return@withPermit
                             if (resp != null) {
                                 if (resp.status in 200..299 && resp.body.isNotEmpty()) {
                                     val parsedMap = runCatching {
@@ -1191,13 +1199,16 @@ internal class ViewerSessionBuildStudioHandler(
                                     }.getOrNull()
                                     if (parsedMap != null) {
                                         anyChunkSucceeded.set(true)
-                                        for ((id, cost) in parsedMap) {
+                                        val requested = parsedMap.filterKeys { it in chunk }
+                                        for ((id, cost) in requested) {
                                             results[id] = cost
                                             scene.findByFullId(id)?.let { existing ->
-                                                scene.updateObjectLocal(existing.localId) { it.copy(costData = cost) }
+                                                scene.updateObjectLocal(existing.localId) {
+                                                    if (it.fullId == id && isCurrentRequest()) it.copy(costData = cost) else it
+                                                }
                                             }
                                         }
-                                        val _ = fetchedCounter.addAndGet(parsedMap.size)
+                                        val _ = fetchedCounter.addAndGet(requested.size)
                                     } else {
                                         lastError.set("Unrecognized object cost response")
                                     }
@@ -1223,6 +1234,7 @@ internal class ViewerSessionBuildStudioHandler(
                 val _ = jobs.awaitAll()
             }
 
+            if (!isCurrentRequest()) return CapabilityResourceResult.Error("Region or session changed")
             if (!anyChunkSucceeded.get() && results.isEmpty()) {
                 return CapabilityResourceResult.Error(lastError.get() ?: "Batch object cost request failed")
             }
@@ -1276,6 +1288,8 @@ internal class ViewerSessionBuildStudioHandler(
                 ?: return null
             val regionId = _region.value?.regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
                 ?: return null
+            val requestCircuit = circuit
+            val parcelRevision = _parcelPropertiesRevision.value
             val pos = _agentPosition.value ?: Vec3.ZERO
             val payload = Llsd.toXml(
                 mapOf(
@@ -1296,6 +1310,11 @@ internal class ViewerSessionBuildStudioHandler(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
+                return null
+            }
+            if (circuit !== requestCircuit || _region.value?.regionId != regionId ||
+                _parcelPropertiesRevision.value != parcelRevision || _parcel.value?.localId != parcel?.localId
+            ) {
                 return null
             }
             if (resp.status !in 200..299 || resp.body.isEmpty()) return null

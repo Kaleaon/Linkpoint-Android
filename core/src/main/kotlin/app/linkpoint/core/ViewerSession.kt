@@ -3434,6 +3434,36 @@ class ViewerSession(
     fun takeObject(localId: Long) = inventoryRlvaHandler.takeObject(localId)
     fun takeCopyObject(localId: Long) = inventoryRlvaHandler.takeCopyObject(localId)
     fun returnObject(localId: Long) = inventoryRlvaHandler.returnObject(localId)
+
+    /** No guessed parcel membership: require a complete standard-region bitmap and current agent position. */
+    fun currentParcelBudgetScope(): ParcelBudgetScope? {
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val resident = selfId ?: return null
+        val regionInfo = _region.value ?: return null
+        if (regionInfo.regionSizeX != 256f || regionInfo.regionSizeY != 256f) return null
+        val info = _parcel.value ?: return null
+        if (info.localId < 0) return null
+        val footprint = info.budgetFootprint ?: return null
+        val position = _agentPosition.value ?: return null
+        if (!footprint.contains(position)) return null
+        return ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+    }
+
+    /** Group/estate authority for individual return categories is not established by canManageParcel. */
+    fun canReturnParcelBudgetObjects(scope: ParcelBudgetScope): Boolean {
+        val info = _parcel.value ?: return false
+        return currentParcelBudgetScope() == scope && info.ownerId == scope.agentId &&
+            !info.isGroupOwned && !info.ownerIsGroup
+    }
+
+    /** Revalidate the immutable confirmation target; do not use the generic missing-object fallback. */
+    fun returnParcelBudgetObject(scope: ParcelBudgetScope, localId: Long, fullId: UUID): Boolean {
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        val obj = scene.get(localId) ?: return false
+        if (obj.fullId != fullId || !scope.containsRoot(obj) || scene.attachmentRoot(obj) != null) return false
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        return inventoryRlvaHandler.returnObjectChecked(localId, scope, fullId)
+    }
     fun trashObject(localId: Long) = inventoryRlvaHandler.trashObject(localId)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) = inventoryRlvaHandler.editObjectTransform(localId, position, rotationXyz, scale)
     fun editObjectTransformsBatch(updates: List<Messages.ObjectTransformUpdate>) = inventoryRlvaHandler.editObjectTransformsBatch(updates)

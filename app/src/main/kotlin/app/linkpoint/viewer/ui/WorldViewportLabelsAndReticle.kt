@@ -49,7 +49,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
                         complexityXRayEnabled ||
-                        objectBudgetXRayEnabled ||
+                        (objectBudgetXRayEnabled && !privacyShield.isActive) ||
                         (!privacyShield.isActive && activeRegionSpatialPins.isNotEmpty())
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
@@ -60,10 +60,17 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
-            objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+            objectBudgetXRayEnabled = objectBudgetXRayEnabled && !privacyShield.isActive,
             onSelectBudgetObject = { label ->
-                host.setParcelBudgetFocusLocalId(label.localId)
-                openTool(ActiveWorldTool.PARCEL_BUDGET)
+                val scope = host.session.currentParcelBudgetScope()
+                val objectId = label.objectFullId
+                val obj = host.session.scene.get(label.localId)
+                if (!privacyShield.isActive && objectId != null && obj != null && obj.fullId == objectId &&
+                    scope?.containsRoot(obj) == true
+                ) {
+                    host.setParcelBudgetFocusLocalId(label.localId)
+                    openTool(ActiveWorldTool.PARCEL_BUDGET)
+                }
             },
             showSpatialPins = !privacyShield.isActive,
             selectedSpatialPinId = inspectedSpatialPinId,

@@ -186,23 +186,27 @@ class ObjectBudgetProjectionAndTextureLookupTest {
             )
         }
         val farId = 999L
+        val farFullId = UUID.randomUUID()
         scene.putForTest(
             SimObject(
                 localId = farId,
-                fullId = UUID.randomUUID(),
+                fullId = farFullId,
                 pcode = PCode.PRIM,
                 position = Vec3(140f, 0f, 1.5f),
             ),
         )
         badges[farId] = ObjectBudgetBadgeData(
             localId = farId,
-            fullId = null,
+            fullId = farFullId,
             objectName = "Far Object",
             metric = ParcelBudgetMetric.LAND_IMPACT,
             metricValueText = "99 LI",
             severity = ParcelBudgetSeverity.CRITICAL,
         )
 
+        val staleBadgeId = 1L
+        val staleBadge = checkNotNull(badges[staleBadgeId])
+        badges[staleBadgeId] = staleBadge.copy(fullId = UUID.randomUUID())
         val pose = CameraPose(
             eye = Vec3(0f, 0f, 1.5f),
             center = Vec3(20f, 0f, 1.5f),
@@ -233,6 +237,7 @@ class ObjectBudgetProjectionAndTextureLookupTest {
         )
         assertTrue(labels.isNotEmpty())
         assertTrue(labels.all { it.kind == ProjectedWorldLabelKind.OBJECT_BUDGET })
+        assertTrue("Reused local ID must never display a stale object badge", labels.none { it.localId == staleBadgeId })
         assertTrue("Far object beyond distance cap must be culled", labels.none { it.localId == farId })
         assertTrue(
             "Badges must carry both numeric metric text and severity",

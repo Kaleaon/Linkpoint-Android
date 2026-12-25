@@ -1576,7 +1576,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, complexityXRayEnabled) { renderer.showComplexityXRay = complexityXRayEnabled }
     val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
     val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
-    val parcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
+    val scopedParcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
     val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
     DisposableEffect(host, renderer) {
         host.residentTextureBytesProvider = renderer::residentBytesForTexture
@@ -1594,7 +1594,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
         renderer,
         objectBudgetXRayEnabled,
         objectBudgetMetric,
-        parcelLandResourcesReport,
+        scopedParcelLandResourcesReport,
         currentParcelForBudget,
     ) {
         if (!objectBudgetXRayEnabled) {
@@ -1602,19 +1602,26 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
             return@LaunchedEffect
         }
         var lastVersion = -1L
+        var lastScope: app.linkpoint.core.model.ParcelBudgetScope? = null
+        renderer.objectBudgetBadges = emptyMap()
         while (true) {
+            val scope = host.session.currentParcelBudgetScope()
             val currentVersion = host.session.scene.version
-            if (currentVersion != lastVersion) {
+            if (scope == null) {
+                renderer.objectBudgetBadges = emptyMap()
+            } else if (currentVersion != lastVersion || scope != lastScope) {
                 lastVersion = currentVersion
                 val snapshot = app.linkpoint.core.scene.ParcelBudgetAggregator.buildSnapshot(
                     scene = host.session.scene,
                     referencePos = host.session.agentPosition.value,
-                    landResourcesReport = parcelLandResourcesReport,
+                    landResourcesReport = scopedParcelLandResourcesReport?.takeIf { it.first == scope }?.second,
                     residentTextureBytesLookup = renderer::residentBytesForTexture,
                     sortMetric = objectBudgetMetric,
+                    includeRoot = scope::containsRoot,
                 )
                 renderer.objectBudgetBadges = buildObjectBudgetBadges(snapshot, objectBudgetMetric)
             }
+            lastScope = scope
             kotlinx.coroutines.delay(500L)
         }
     }

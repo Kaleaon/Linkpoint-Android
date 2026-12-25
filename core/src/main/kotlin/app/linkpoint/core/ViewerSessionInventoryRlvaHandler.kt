@@ -2804,9 +2804,26 @@ internal class ViewerSessionInventoryRlvaHandler(
 
     /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
     fun returnObject(localId: Long) {
+        val _ = returnObjectChecked(localId)
+    }
+
+    fun returnObjectChecked(
+        localId: Long,
+        scope: app.linkpoint.core.model.ParcelBudgetScope? = null,
+        expectedFullId: UUID? = null,
+    ): Boolean {
         with(session) {
             requireConnected()
-            val target = resolveWorldObjectTarget(localId, "return") ?: return
+            val requestCircuit = circuit ?: return false
+            val target = resolveWorldObjectTarget(localId, "return") ?: return false
+            if (scope != null) {
+                val obj = target.obj ?: return false
+                if (expectedFullId == null || obj.fullId != expectedFullId || obj.localId != localId ||
+                    !scope.containsRoot(obj) || !canReturnParcelBudgetObjects(scope)
+                ) {
+                    return false
+                }
+            }
             val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
             val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
                 ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -2821,7 +2838,15 @@ internal class ViewerSessionInventoryRlvaHandler(
             if (refreshLocalFolder && lostAndFoundFolder != null) {
                 markInventoryFolderStale(lostAndFoundFolder)
             }
-            circuit!!.send(
+            if (scope != null && (
+                    circuit !== requestCircuit || !canReturnParcelBudgetObjects(scope) ||
+                        scene.get(localId)?.let { it.fullId == expectedFullId && scope.containsRoot(it) } != true
+                    )
+            ) {
+                val _ = pendingDeRezFolders.remove(txId)
+                return false
+            }
+            requestCircuit.send(
                 Messages.deRezObject(
                     agentId = agentId,
                     sessionId = sessionId,
@@ -2832,6 +2857,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                     transactionId = txId,
                 ),
             )
+            return true
         }
     }
 
