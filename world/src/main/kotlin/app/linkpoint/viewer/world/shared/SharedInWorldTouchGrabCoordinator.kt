@@ -107,7 +107,8 @@ class SharedInWorldTouchGrabCoordinator(
         // Local IDs are recycled by the simulator. Geometry and surface coordinates from
         // a stale pick must never start a grab on a replacement (or removed) prim.
         val liveObj = sceneObjectProvider(hit.obj.localId) ?: return false
-        val pickedId = hit.fullId ?: hit.obj.fullId
+        val pickedId = hit.fullId ?: hit.obj.fullId ?: return false
+        if (pickedId.mostSignificantBits == 0L && pickedId.leastSignificantBits == 0L) return false
         if (liveObj.fullId != pickedId) return false
         if (liveObj.isAvatar) return false
         if (resolveEffectiveClickAction(liveObj) != ClickAction.TOUCH) return false

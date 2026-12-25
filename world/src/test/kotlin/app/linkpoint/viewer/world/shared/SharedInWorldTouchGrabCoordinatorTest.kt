@@ -34,6 +34,7 @@ class SharedInWorldTouchGrabCoordinatorTest {
         pcode: Int = PCode.PRIM,
     ): SimObject = SimObject(
         localId = localId,
+        fullId = UUID(0L, localId),
         parentId = parentId,
         pcode = pcode,
         clickAction = clickAction,
@@ -307,10 +308,20 @@ class SharedInWorldTouchGrabCoordinatorTest {
         // The same local ID now identifies a different UUID, not the picked child.
         objects[11L] = replacement
         assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        // A live prim whose UUID is unknown or nil cannot establish a sustained grab.
+        val unknown = replacement.copy(fullId = null)
+        objects[11L] = unknown
+        hit = pickHitFor(unknown)
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        val nil = replacement.copy(fullId = UUID(0L, 0L))
+        objects[11L] = nil
+        hit = pickHitFor(nil)
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
         assertTrue(started.isEmpty())
         assertTrue(haptics.isEmpty())
 
         // A fresh pick of the replacement is allowed and still sends its child local ID.
+        objects[11L] = replacement
         hit = pickHitFor(replacement)
         assertTrue(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
         assertEquals(listOf(11L), started)
