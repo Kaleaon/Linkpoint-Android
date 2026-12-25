@@ -2522,7 +2522,7 @@ private fun OfflineBuildViewportFallbackCard(
                 text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

@@ -419,64 +419,60 @@ internal fun PostUnpackTriageSheet(
                     else -> stringResource(R.string.unpack_triage_confirm_default)
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        enabled = !isApplying,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("post_unpack_triage_cancel"),
-                    ) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            if (!canApply) return@ThemedButton
-                            performHaptic(HapticEffect.CONFIRM)
-                            scope.launch {
-                                isApplying = true
-                                errorMessage = null
-                                try {
-                                    val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
-                                        inv = host.session.inventory.value,
-                                        folderId = folderId,
-                                        destinationFolderId = effectiveDestinationId,
-                                        trashItemIds = allTrashIds,
-                                        executor = activeUndoExecutor,
-                                        undoCoordinator = host.inventoryUndoCoordinator,
-                                    )
-                                    if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
-                                        errorMessage = result.failureDetails.joinToString("\n").ifBlank {
-                                            host.app.getString(R.string.world_action_error_request_failed)
+                AdaptiveCompactActionRow(
+                    spacing = densityTokens.listSpacing,
+                    primaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = onDismiss,
+                            enabled = !isApplying,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = actionModifier.testTag("post_unpack_triage_cancel"),
+                        ) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                    secondaryAction = { actionModifier ->
+                        ThemedButton(
+                            onClick = {
+                                if (!canApply) return@ThemedButton
+                                performHaptic(HapticEffect.CONFIRM)
+                                scope.launch {
+                                    isApplying = true
+                                    errorMessage = null
+                                    try {
+                                        val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+                                            inv = host.session.inventory.value,
+                                            folderId = folderId,
+                                            destinationFolderId = effectiveDestinationId,
+                                            trashItemIds = allTrashIds,
+                                            executor = activeUndoExecutor,
+                                            undoCoordinator = host.inventoryUndoCoordinator,
+                                        )
+                                        if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
+                                            errorMessage = result.failureDetails.joinToString("\n").ifBlank {
+                                                host.app.getString(R.string.world_action_error_request_failed)
+                                            }
+                                        } else {
+                                            onCompleted(result)
                                         }
-                                    } else {
-                                        onCompleted(result)
+                                    } catch (err: CancellationException) {
+                                        throw err
+                                    } catch (err: Exception) {
+                                        errorMessage = err.message?.takeIf { it.isNotBlank() }
+                                            ?: host.app.getString(R.string.world_action_error_request_failed)
+                                    } finally {
+                                        isApplying = false
                                     }
-                                } catch (err: CancellationException) {
-                                    throw err
-                                } catch (err: Exception) {
-                                    errorMessage = err.message?.takeIf { it.isNotBlank() }
-                                        ?: host.app.getString(R.string.world_action_error_request_failed)
-                                } finally {
-                                    isApplying = false
                                 }
-                            }
-                        },
-                        enabled = canApply,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("post_unpack_triage_confirm"),
-                    ) {
-                        Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                            },
+                            enabled = canApply,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = actionModifier.testTag("post_unpack_triage_confirm"),
+                        ) {
+                            Text(confirmLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                )
             }
         }
     }
