@@ -189,6 +189,7 @@ import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.MultiAvatarPoseState
@@ -204,6 +205,7 @@ import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
@@ -244,6 +246,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
+import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.IncomingVoiceCall
@@ -345,6 +348,7 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.data.SpatialPinStore
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
@@ -2930,6 +2934,10 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.snapshotJournalMaxBytes,
         maxEntriesPerAccount = prefs.deviceTierDefaults.snapshotJournalMaxEntriesPerAccount,
     ).also { snapshotJournalStoreRef = it }
+    val spatialPinStore = SpatialPinStore(
+        rootDir = File(app.filesDir, "spatial_pins"),
+    )
+    val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
@@ -11179,6 +11187,17 @@ class ViewerHost(
                 }
             }
 
+            override fun onImportSpatialPins(
+                action: ViewerUriAction.SpatialPinPack,
+                sourceLabel: String?,
+            ) {
+                pendingSpatialPinImport.value = PendingSpatialPinImport(
+                    pins = action.pins,
+                    packTitle = action.packTitle,
+                    sourceLabel = sourceLabel,
+                )
+            }
+
             override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
                 val label = payload.displayName?.takeIf { it.isNotBlank() }
                     ?: session.knownName(payload.agentId).orEmpty()
@@ -14822,6 +14841,56 @@ class ViewerHost(
         miniMapState.update { it.copy(activeWaypoint = null) }
     }
 
+    fun activeSpatialPinGridKey(): String {
+        val current = activeGridCacheKey.value.trim()
+        return if (current.isNotEmpty()) current else prefs.canonicalGridCacheKey(prefs.gridKey, prefs.loadCustomGrids())
+    }
+
+    fun activeSpatialPinAccountScope(): String {
+        resolveActiveAccountScopeOrNull()?.let { return it }
+        val gridKey = prefs.gridKey.trim().ifEmpty { Grid.AGNI.key }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+            .ifEmpty { "Resident" }
+        return prefs.canonicalAccountScope(gridKey, residentName, prefs.loadCustomGrids())
+    }
+
+    fun updateMiniMapRegionPins(pins: List<SpatialPin>) {
+        val mapped = pins.map { pin ->
+            MiniMapSpatialPin(
+                id = pin.id,
+                x = pin.x,
+                y = pin.y,
+                z = pin.z,
+                title = pin.title,
+                category = pin.category,
+                colorArgb = pin.color.argb,
+            )
+        }
+        miniMapState.update { current ->
+            if (current.regionPins == mapped) current else current.copy(regionPins = mapped)
+        }
+    }
+
+    fun confirmSpatialPinImport(
+        accountScope: String = activeSpatialPinAccountScope(),
+        gridKey: String = activeSpatialPinGridKey(),
+    ): Int {
+        val pending = pendingSpatialPinImport.value ?: return 0
+        pendingSpatialPinImport.value = null
+        val imported = spatialPinStore.importPins(
+            accountScope = accountScope,
+            entries = pending.pins,
+            gridScope = gridKey,
+        )
+        return imported.size
+    }
+
+    fun dismissSpatialPinImport() {
+        pendingSpatialPinImport.value = null
+    }
+
     fun requestCameraPreset(presetKey: String) {
         pendingCameraPreset.value = System.nanoTime() to presetKey
     }
@@ -16090,6 +16159,7 @@ class ViewerHost(
             }
         }
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
+        val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -16239,6 +16309,7 @@ class ViewerHost(
                                     cancelPendingLookbookWritesForAccount(accountScope)
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
+                                    val _ = spatialPinStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
@@ -19007,6 +19078,7 @@ class ViewerHost(
         cancelPendingLookbookWritesForAccount(removedScope)
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = snapshotJournalStore.clearAccount(removedScope)
+        val _ = spatialPinStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)

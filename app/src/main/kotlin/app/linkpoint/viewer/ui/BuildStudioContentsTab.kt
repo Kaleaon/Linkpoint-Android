@@ -514,10 +514,7 @@ internal fun BuildStudioContentsTab(
                             ).testTag("contents_retry"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(
-                            stringResource(R.string.action_retry),
-                            color = cs.onErrorContainer.copy(alpha = if (canMutate && backend.isLiveSession) 1f else 0.5f),
-                        )
+                        Text(stringResource(R.string.action_retry))
                     }
                 }
             }
