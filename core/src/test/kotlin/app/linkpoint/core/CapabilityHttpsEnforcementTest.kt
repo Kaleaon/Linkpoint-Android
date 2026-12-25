@@ -24,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeout
@@ -212,8 +211,8 @@ class CapabilityHttpsEnforcementTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                val collected = CopyOnWriteArrayList<ViewerNotice>()
-                val collector = launch { session.notices.collect { collected += it } }
+                // Subscribe before connect: disconnect may arrive before connect returns.
+                val notices = session.notices.recordIn(scope)
                 val login = LoginResult(
                     agentId = agentId.toString(),
                     sessionId = UUID.randomUUID().toString(),
@@ -233,10 +232,9 @@ class CapabilityHttpsEnforcementTest {
                     raw = emptyMap(),
                 )
                 session.connect(login)
-                val notice = withTimeout(5_000) {
-                    session.notices.first { it is ViewerNotice.Disconnected }
-                } as ViewerNotice.Disconnected
-                collector.cancel()
+                val notice = notices.awaitStateValue(timeoutMs = 5_000, what = "cleartext seed disconnect") { recorded ->
+                    recorded.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
 
                 assertEquals(0, httpCalls.get())
                 assertTrue(notice.typedReason is DisconnectReason.CapabilitiesUnreachable)
