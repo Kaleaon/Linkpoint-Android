@@ -342,7 +342,7 @@ class WorldChatBarTest {
     fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val grid = MockGrid()
+        val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
             scope = scope,
@@ -1536,7 +1536,14 @@ class WorldChatBarTest {
                         allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
+                    assertEquals(
+                        if (glassEnabled) {
+                            aquaLook.panelSurface
+                        } else {
+                            aquaLook.panelSurface.copy(alpha = 1f)
+                        },
+                        policy.surfaceColor,
+                    )
                     assertEquals(expectedBorder, policy.surfaceBorder)
                     assertTrue(policy.shadowElevation > 0.dp)
                     assertEquals(style.shadowElevation, policy.shadowElevation)

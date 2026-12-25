@@ -214,9 +214,9 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 0.dp,
                 measuredInsets.calculateTopPadding(),
             )
-            val expectedBottomInset = dockBounds.height + 12.dp
+            val expectedBottomInset = dockBounds.height + 16.dp
             assertEquals(
-                "Bottom LocalShellOverlayInsets must match floating dock height + 12.dp margin (glass=$effectsEnabled)",
+                "Bottom LocalShellOverlayInsets must match floating dock height + 16.dp margin (glass=$effectsEnabled)",
                 expectedBottomInset.value,
                 measuredInsets.calculateBottomPadding().value,
                 1.5f,
@@ -937,8 +937,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             1.5f,
         )
         assertEquals(
-            "MapPortraitActionFooter button must sit directly above floating dock + 6dp row padding without extra 48dp navBottom gap",
-            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            "MapPortraitActionFooter button must sit directly above floating dock + 8dp row padding without extra 48dp navBottom gap",
+            rootBounds.bottom.value - bottomOverlayDp - 8f,
             teleportButtonBounds.bottom.value,
             1.5f,
         )

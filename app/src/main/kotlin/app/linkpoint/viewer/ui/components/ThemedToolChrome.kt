@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -1887,7 +1886,7 @@ fun PipBoySegmentedPhosphorGauge(
                     if (filled) {
                         Modifier.background(colors.segmentFilled)
                     } else {
-                        Modifier.border(width = 1.dp, color = colors.segmentEmpty)
+                        Modifier.themedBorder(width = 1.dp, color = colors.segmentEmpty)
                     },
                 )
                 .let { base ->
