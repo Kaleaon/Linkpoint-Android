@@ -432,13 +432,13 @@ class MetroVisualSnapshotTest {
                 HudTapMacro(
                     id = "macro-ao-sit",
                     label = "AO Sit",
-                    hudKey = HudStableKey.fromAttachment(CHAT_SENDER_ID, 31, "AO HUD"),
+                    hudKey = HudStableKey.ObjectUuid(CHAT_SENDER_ID),
                     hudLabel = "AO HUD",
                 ),
                 HudTapMacro(
                     id = "macro-alpha-feet",
                     label = "Alpha: Feet",
-                    hudKey = HudStableKey.fromAttachment(AVATAR_GUIDE_ID, 32, "Body HUD"),
+                    hudKey = HudStableKey.ObjectUuid(AVATAR_GUIDE_ID),
                     hudLabel = "Body HUD",
                 ),
             )

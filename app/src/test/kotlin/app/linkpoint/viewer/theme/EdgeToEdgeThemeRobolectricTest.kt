@@ -233,9 +233,11 @@ class EdgeToEdgeThemeRobolectricTest {
             "Dialog navigation bar icons must be dark for light palette under OS Dark mode",
             controller.isAppearanceLightNavigationBars,
         )
+        @Suppress("DEPRECATION")
+        val statusBarContrastEnforced = dialogWindow.isStatusBarContrastEnforced
         assertFalse(
             "SyncDialogWindowSystemBars must disable status bar contrast enforcement",
-            dialogWindow.isStatusBarContrastEnforced,
+            statusBarContrastEnforced,
         )
         assertFalse(
             "SyncDialogWindowSystemBars must disable navigation bar contrast enforcement",
@@ -248,6 +250,7 @@ class EdgeToEdgeThemeRobolectricTest {
         )
 
         // Switch to dark palette while dialog remains open.
+        @Suppress("DEPRECATION")
         dialogWindow.isStatusBarContrastEnforced = true
         dialogWindow.isNavigationBarContrastEnforced = true
         dialogWindow.attributes = WindowManager.LayoutParams().apply {
@@ -265,9 +268,11 @@ class EdgeToEdgeThemeRobolectricTest {
             "Dialog navigation bar icons must switch to light for dark palette",
             controller.isAppearanceLightNavigationBars,
         )
+        @Suppress("DEPRECATION")
+        val darkStatusBarContrastEnforced = dialogWindow.isStatusBarContrastEnforced
         assertFalse(
             "SyncDialogWindowSystemBars must keep status bar contrast enforcement disabled",
-            dialogWindow.isStatusBarContrastEnforced,
+            darkStatusBarContrastEnforced,
         )
         assertFalse(
             "SyncDialogWindowSystemBars must keep navigation bar contrast enforcement disabled",
@@ -281,6 +286,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesShortEdgesCutoutModeOnApi29() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true
@@ -323,6 +329,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun configureDialogWindowSystemBarsUsesAlwaysCutoutModeOnApi30() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true

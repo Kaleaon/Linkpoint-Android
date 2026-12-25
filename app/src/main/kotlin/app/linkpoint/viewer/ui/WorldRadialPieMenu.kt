@@ -1434,6 +1434,7 @@ internal fun WorldRadialPieMenuContent(
             .scale(effectiveScale)
             .alpha(effectiveAlpha)
 
+        val moreActionsExpandIcon = Icons.Filled.ExpandMore
         if (secondaryPillLabel != null && onSecondaryPillClick != null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1475,7 +1476,7 @@ internal fun WorldRadialPieMenuContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Icon(
-                            imageVector = Icons.Filled.ExpandMore,
+                            imageVector = moreActionsExpandIcon,
                             contentDescription = null,
                             tint = pillColors.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
@@ -1557,7 +1558,7 @@ internal fun WorldRadialPieMenuContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = moreActionsExpandIcon,
                         contentDescription = null,
                         tint = pillColors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

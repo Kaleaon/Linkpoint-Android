@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.inventory.AssetUploadQuote
-import app.linkpoint.core.inventory.UploadedAssetResult
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -11,7 +11,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
-import app.linkpoint.core.net.ConnectionState
+import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
