@@ -981,20 +981,26 @@ internal fun resolveProjectedBubbleChromeColors(
 
     val chatBubbleBaseFill = when {
         !glassEnabled -> colorScheme.surfaceContainer.copy(alpha = 1f)
+
         frameStyle.useAeroGloss -> resolveFrutigerAeroGlossBase(
             colorScheme.surfaceContainer.copy(alpha = clampedBubbleOpacity),
             glassEnabled = true,
         )
+
         chatTokens != null -> chatTokens.fillTint
+
         else -> colorScheme.surfaceContainer.copy(alpha = clampedBubbleOpacity)
     }
     val voiceBubbleBaseFill = when {
         !glassEnabled -> colorScheme.surfaceContainer.copy(alpha = 1f)
+
         frameStyle.useAeroGloss -> resolveFrutigerAeroGlossBase(
             colorScheme.surfaceContainer.copy(alpha = voiceOpacity),
             glassEnabled = true,
         )
+
         voiceTokens != null -> voiceTokens.fillTint
+
         else -> colorScheme.surfaceContainer.copy(alpha = voiceOpacity)
     }
 
@@ -1007,7 +1013,9 @@ internal fun resolveProjectedBubbleChromeColors(
 
     val voiceBorderBackgrounds = when {
         voiceTokens != null -> voiceTokens.compositeEnvelope
+
         voiceBubbleBaseFill.alpha >= 1f -> listOf(voiceBubbleBaseFill.copy(alpha = 1f))
+
         else -> {
             val overBlack = compositeOverOpaque(voiceBubbleBaseFill, Color.Black)
             val overWhite = compositeOverOpaque(voiceBubbleBaseFill, Color.White)

@@ -94,11 +94,11 @@ import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
-import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.StateFlow
