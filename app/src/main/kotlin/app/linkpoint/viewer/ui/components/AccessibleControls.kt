@@ -80,7 +80,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -103,6 +102,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -1860,6 +1860,7 @@ fun Modifier.linkpointDpadCapture(
     val currentOnExitCapture by rememberUpdatedState(onExitCapture)
     val currentOnNavigationKeyEvent by rememberUpdatedState(onNavigationKeyEvent)
     val currentOnCapturedKeyEvent by rememberUpdatedState(onCapturedKeyEvent)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
 
     var captured by remember { mutableStateOf(false) }
     var swallowNextExitKeyUp by remember { mutableStateOf<Key?>(null) }
@@ -1868,33 +1869,39 @@ fun Modifier.linkpointDpadCapture(
     val fallbackShape = shape ?: LocalFocusRingShape.current ?: LocalLinkpointLook.current.cardShape
     val capturedStateLabel = stringResource(R.string.a11y_dpad_capture_active)
 
-    val exitCapture: () -> Unit = remember {
-        {
+    val exitCapture: (Boolean) -> Unit = remember {
+        { emitAudio ->
             if (captured) {
                 captured = false
+                if (emitAudio) {
+                    currentPerformUiAudio(UiInteractionSound.TOGGLE_OFF)
+                }
                 currentOnCaptureChanged?.invoke(false)
                 currentOnExitCapture?.invoke()
             }
         }
     }
+    val exitCaptureWithAudio: () -> Unit = remember {
+        { exitCapture(true) }
+    }
 
     LaunchedEffect(enabled, captureEnabled) {
         if ((!enabled || !captureEnabled) && captured) {
-            exitCapture()
+            exitCapture(false)
         }
     }
 
     DisposableEffect(coordinator, captured) {
         if (coordinator != null && captured) {
-            coordinator.register(exitCapture)
-            onDispose { coordinator.unregister(exitCapture) }
+            coordinator.register(exitCaptureWithAudio)
+            onDispose { coordinator.unregister(exitCaptureWithAudio) }
         } else {
             onDispose {}
         }
     }
 
     BackHandler(enabled = captured) {
-        exitCapture()
+        exitCapture(true)
     }
 
     return this
@@ -1931,7 +1938,7 @@ fun Modifier.linkpointDpadCapture(
             if (!focusState.hasFocus) {
                 swallowNextExitKeyUp = null
                 if (captured) {
-                    exitCapture()
+                    exitCapture(false)
                 }
             }
         }
@@ -1943,7 +1950,7 @@ fun Modifier.linkpointDpadCapture(
             }
             if (captured && isDpadCaptureExitKey(event.key, event.type)) {
                 swallowNextExitKeyUp = event.key
-                exitCapture()
+                exitCapture(true)
                 return@onPreviewKeyEvent true
             }
             false
@@ -1953,12 +1960,13 @@ fun Modifier.linkpointDpadCapture(
             if (captured) {
                 if (isDpadCaptureExitKey(event.key, event.type)) {
                     swallowNextExitKeyUp = event.key
-                    exitCapture()
+                    exitCapture(true)
                     return@onKeyEvent true
                 }
                 currentOnCapturedKeyEvent(event)
             } else if (currentCaptureEnabled && isDpadCaptureEnterKey(event.key, event.type, event.isShiftPressed)) {
                 captured = true
+                currentPerformUiAudio(UiInteractionSound.TOGGLE_ON)
                 currentOnCaptureChanged?.invoke(true)
                 true
             } else {
@@ -2633,6 +2641,7 @@ data class OverflowMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val testTag: String? = null,
+    val playInteractionSound: Boolean = true,
 )
 
 /**
@@ -2725,7 +2734,7 @@ fun ThemedOverflowActionMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
-                    playInteractionSound = playInteractionSound,
+                    playInteractionSound = playInteractionSound && action.playInteractionSound,
                 )
             }
         }
@@ -2887,6 +2896,7 @@ fun ThemedDropdownSelector(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    showLabel: Boolean = false,
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     menuContent: @Composable ColumnScope.() -> Unit,
@@ -2924,14 +2934,31 @@ fun ThemedDropdownSelector(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = selectedValue,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (showLabel && label.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = selectedValue,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = selectedValue,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.ArrowDropDown,
                     contentDescription = null,

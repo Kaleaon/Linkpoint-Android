@@ -1476,6 +1476,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">L’envergure du linkset (%1$.1f m) dépasse le maximum autorisé (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
@@ -2413,6 +2414,8 @@
         <item quantity="other">%1$d résultats. Meilleur résultat : %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Aucune commande correspondante</string>
+    <string name="world_command_palette_routine_busy">Une autre routine est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s est déjà en cours. Arrêtez-la ou attendez qu\'elle se termine.</string>
     <string name="world_command_palette_routine_started">Routine lancée : %1$s</string>
     <string name="world_command_palette_run">Exécuter</string>
     <string name="world_command_palette_run_cd">Exécuter %1$s</string>
@@ -2423,6 +2426,8 @@
     <string name="world_command_palette_section_recent">Récentes</string>
     <string name="world_command_palette_shortcut_triggered">Ouvert : %1$s</string>
     <string name="world_command_palette_title">Palette de commandes</string>
+    <string name="world_command_palette_tool_failed">Échec de l\'exécution de %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Échec de l\'exécution de %1$s : %2$s</string>
     <string name="world_command_palette_undo">Annuler</string>
     <string name="world_command_palette_undone">Environnement et paramètres précédents restaurés.</string>
     <string name="world_command_palette_voice_cd">Commande vocale</string>

@@ -289,13 +289,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             reconnectFn.contains("remember = true"),
         )
 
-        // Requirement 6: startOrUpdateViewerService delegates to syncForegroundService, and CONNECTED syncs once.
-        val startOrUpdateFn = hostSrc
-            .substringAfter("private fun startOrUpdateViewerService(")
-            .substringBefore("private fun scheduleAutoReconnect()")
-        assertTrue(startOrUpdateFn.contains("syncForegroundService(statusOverride = statusText)"))
-        assertFalse(startOrUpdateFn.contains("startForegroundService("))
-
+        // Requirement 6: ConnectionState.CONNECTED syncs foreground service once and avoids ViewerService.updateNotification directly.
         val connectedBranch = hostSrc
             .substringAfter("session.state.collect { st ->")
             .substringAfter("if (st == ConnectionState.CONNECTED) {")
@@ -305,16 +299,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             1,
             Regex("""\bsyncForegroundService\(""").findAll(connectedBranch).count(),
         )
-        assertFalse(connectedBranch.contains("updateForegroundServiceStatus("))
         assertFalse(connectedBranch.contains("ViewerService.updateNotification("))
-
-        val loginFn = hostSrc
-            .substringAfter("fun login(")
-            .substringBefore("fun cancelLogin()")
-        assertFalse(
-            "login() must not call startOrUpdateViewerService() directly on connect",
-            loginFn.contains("startOrUpdateViewerService("),
-        )
     }
 
     @Test

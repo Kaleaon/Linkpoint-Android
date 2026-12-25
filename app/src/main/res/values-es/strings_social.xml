@@ -1033,7 +1033,6 @@
     <string name="social_info_new_name">Nombre nuevo</string>
     <string name="social_info_new_notecard_here">Nueva Nota Aquí</string>
     <string name="social_info_no_archived_notices_returned_by">No hay avisos archivados devueltos por simulador.</string>
-    <string name="social_info_no_group_notices_received_during">No se recibieron avisos de grupo durante este período de sesiones.</string>
     <string name="social_info_no_matching_destination_folders">No hay carpetas de destino iguales.</string>
     <string name="social_info_notice_added_item">Añadido %1$s.</string>
     <string name="social_info_notice_added_to_point">Añadido %1$s a %2$s.</string>
