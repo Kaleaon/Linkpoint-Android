@@ -108,14 +108,10 @@ object ColladaToGltfConverter {
         val doc = ColladaDomParser.parseDocument(daeBytes, wrapErrors = true)
 
         // 1. Parse <asset> metadata
-        val assetEl = doc.getElementsByTagName("asset").item(0) as? Element
-        val upAxis = XmlSupport.firstChildByTag(assetEl, "up_axis")?.textContent?.trim()?.uppercase().orEmpty()
-            .ifBlank { "Y_UP" }
-        val unitMeter = XmlSupport.firstChildByTag(assetEl, "unit")?.getAttribute("meter")?.toFloatOrNull()
-            ?.takeIf { it.isFinite() && it > 0f } ?: 1f
-        val contributorEl = XmlSupport.firstChildByTag(assetEl, "contributor")
-        val authoringTool = XmlSupport.firstChildByTag(contributorEl, "authoring_tool")?.textContent?.trim().orEmpty()
-            .ifBlank { "Unknown" }
+        val asset = ColladaDomParser.parseAssetMetadata(doc)
+        val upAxis = asset.upAxis
+        val unitMeter = asset.unitMeterScale
+        val authoringTool = asset.authoringTool
 
         val scale = if (options.applyUnitScale) unitMeter else 1f
         val rotateZUp = options.convertToYUp && upAxis == "Z_UP"
@@ -148,7 +144,7 @@ object ColladaToGltfConverter {
             materials += info
         }
 
-        // Also map material symbol -> target id from <bind_material><instance_material>
+        // Fallback symbol -> target id map from <bind_material><instance_material> for scene-less or unbound symbols
         val symbolToMaterialIdx = HashMap<String, Int>()
         val instMats = doc.getElementsByTagName("instance_material")
         for (i in 0 until instMats.length) {
@@ -161,8 +157,8 @@ object ColladaToGltfConverter {
             }
         }
 
-        // 3. Parse <library_geometries>
-        val primitives = ColladaDomParser.parseGeometries(doc).map { prim ->
+        // 3. Parse resolved <library_visual_scenes> instances (or raw <library_geometries> fallback)
+        val primitives = ColladaDomParser.parseScenePrimitives(doc).map { prim ->
             val posArr = transformVec3Array(
                 prim.positions,
                 scale = scale,
@@ -180,7 +176,7 @@ object ColladaToGltfConverter {
             } else {
                 computeSmoothNormals(posArr, prim.indices, fallback = Vec3(0f, 1f, 0f))
             }
-            val matIdx = symbolToMaterialIdx[prim.materialSymbol] ?: materialIndexById[prim.materialSymbol]
+            val matIdx = materialIndexById[prim.materialSymbol] ?: symbolToMaterialIdx[prim.materialSymbol]
             PrimitiveWithMaterial(
                 submesh = MeshUploadEncoder.SubmeshInput(prim.name, posArr, normArr, prim.uvs, prim.indices),
                 materialIndex = matIdx,

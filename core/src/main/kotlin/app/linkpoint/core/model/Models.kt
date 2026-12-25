@@ -6454,6 +6454,12 @@ object GridSearchCategories {
     )
 }
 
+/** Date filter mode for Events directory queries (`llpaneldirevents.cpp` / Firestorm `fsfloatersearch.cpp`). */
+enum class GridSearchEventDateMode {
+    UPCOMING,
+    BY_DATE,
+}
+
 /**
  * Typed filter configuration for Grid Directory Search (`Dir*Query`), matching Second Life
  * `llqueryflags.h` and `llclassifiedflags.h` bitmasks.
@@ -6464,6 +6470,8 @@ data class GridSearchFilter(
     val includeAdult: Boolean = false,
     val placeCategory: Int = PLACE_CATEGORY_ANY,
     val eventCategory: Int = EVENT_CATEGORY_ALL,
+    val eventDateMode: GridSearchEventDateMode = GridSearchEventDateMode.UPCOMING,
+    val eventDayOffset: Int = 0,
     val classifiedCategory: Int = CLASSIFIED_CATEGORY_ALL,
     val landType: GridSearchLandType = GridSearchLandType.ALL,
     val maxPrice: Int? = null,
@@ -6477,8 +6485,10 @@ data class GridSearchFilter(
         val safePrice = maxPrice?.takeIf { it > 0 }
         val safeArea = minArea?.takeIf { it > 0 }
         val safeGeneral = if (!includeGeneral && !includeModerate && !includeAdult) true else includeGeneral
+        val safeEventDayOffset = eventDayOffset.coerceIn(EVENT_DAY_OFFSET_MIN, EVENT_DAY_OFFSET_MAX)
         return copy(
             includeGeneral = safeGeneral,
+            eventDayOffset = safeEventDayOffset,
             maxPrice = safePrice,
             minArea = safeArea,
             queryStart = safeStart,
@@ -6538,8 +6548,19 @@ data class GridSearchFilter(
         return flags
     }
 
-    /** Formats `DirEventsQuery.QueryText` as `"u|<categoryId>|<query>"` (`llpaneldirevents.cpp`). */
-    fun formattedEventQueryText(query: String): String = "u|$eventCategory|${query.trim()}"
+    /**
+     * Formats `DirEventsQuery.QueryText` as `"u|<categoryId>|<query>"` for [GridSearchEventDateMode.UPCOMING]
+     * or `"<dayOffset>|<categoryId>|<query>"` for [GridSearchEventDateMode.BY_DATE]
+     * (`llpaneldirevents.cpp` / Firestorm `fsfloatersearch.cpp`).
+     */
+    fun formattedEventQueryText(query: String): String {
+        val n = normalized()
+        val dateToken = when (n.eventDateMode) {
+            GridSearchEventDateMode.UPCOMING -> "u"
+            GridSearchEventDateMode.BY_DATE -> n.eventDayOffset.toString()
+        }
+        return "$dateToken|${n.eventCategory}|${query.trim()}"
+    }
 
     /** Counts active non-default filters for the given [tab] (shown in the collapsed filter badge). */
     fun activeFilterCount(tab: GridSearchTab): Int {
@@ -6565,6 +6586,7 @@ data class GridSearchFilter(
 
             GridSearchTab.EVENTS -> {
                 if (n.eventCategory != EVENT_CATEGORY_ALL) count++
+                if (n.eventDateMode == GridSearchEventDateMode.BY_DATE) count++
             }
 
             GridSearchTab.CLASSIFIEDS -> {
@@ -6580,6 +6602,8 @@ data class GridSearchFilter(
         const val DEFAULT_PAGE_SIZE: Int = 100
         const val PLACE_CATEGORY_ANY: Int = -1
         const val EVENT_CATEGORY_ALL: Int = 0
+        const val EVENT_DAY_OFFSET_MIN: Int = -365
+        const val EVENT_DAY_OFFSET_MAX: Int = 365
         const val CLASSIFIED_CATEGORY_ALL: Int = 0
 
         const val DFQ_PEOPLE: Long = 0x00000001L
