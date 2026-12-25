@@ -40,6 +40,7 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -67,6 +68,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 
 /**
@@ -520,6 +522,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         var palette by mutableStateOf(cyberpunkTestPalettes.first())
         var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
         var voicePaletteClicks = 0
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = layout) {
@@ -751,7 +754,10 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     canUndo = false,
                     dictationController = null,
                     onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
-                    onStartRoutine = { startedRoutineId = it.id },
+                    onStartRoutine = {
+                        startedRoutineId = it.id
+                        QuickRoutineStartResult.Started
+                    },
                     onDispatchShortcut = {},
                     onRecordRecent = {},
                     onResolveApproval = { _, _ -> },

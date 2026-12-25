@@ -1,4 +1,0 @@
-settings|catalog_snapshot_foldable_book_600dp|collapsed_node|text='CRT Off'
-settings|foldable_book_600dp_light|collapsed_node|text='CRT Off'
-settings|foldable_book_600dp_rtl|collapsed_node|text='CRT Off'
-settings|foldable_book_600dp|collapsed_node|text='CRT Off'

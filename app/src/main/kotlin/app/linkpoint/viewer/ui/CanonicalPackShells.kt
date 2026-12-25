@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +25,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -167,7 +169,7 @@ internal fun SwissGridShell(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(tabColors.container)
                             .shellTabSelectable(
@@ -204,9 +206,9 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -234,6 +236,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 20.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -328,6 +331,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest),
@@ -405,7 +409,7 @@ internal fun BrutalistShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -584,18 +588,8 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = RoundedCornerShape(
-        topEnd = pack.cornerLarge,
-        bottomEnd = pack.cornerLarge,
-    )
-    val topBarShape = if (compactPolicy.useStartRail) {
-        RoundedCornerShape(bottomEnd = pack.cornerLarge)
-    } else {
-        RoundedCornerShape(
-            bottomStart = pack.cornerLarge,
-            bottomEnd = pack.cornerLarge,
-        )
-    }
+    val railShape = LookResolver.railTrailingEdgeShapeFor(pack)
+    val topBarShape = LookResolver.topBarBottomShapeFor(pack, compactPolicy.useStartRail)
 
     Row(
         modifier = Modifier
@@ -635,7 +629,7 @@ internal fun SkeuomorphShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
@@ -1022,13 +1016,13 @@ internal fun CyberpunkShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
                             Column(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1146,7 +1140,7 @@ internal fun CyberpunkShell(
                         ) {
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = 6.dp,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1184,6 +1178,7 @@ private fun CyberpunkRailTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
@@ -1217,7 +1212,8 @@ private fun CyberpunkRailTelemetryStrip(
     ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("shell_cyberpunk_rail_telemetry"),
+            .testTag("shell_cyberpunk_rail_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,

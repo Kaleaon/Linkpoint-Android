@@ -595,7 +595,7 @@ class SpokenReadoutCoordinatorTest {
                 buttons = listOf("Guest", "Member", "Admin"),
             ),
         )
-        coordinator.enqueueScriptDialogMoment(dialogMoment)
+        coordinator.enqueueScriptDialog(dialogMoment.dialog)
         assertEquals(1, tts.spoken.size)
         assertTrue(tts.spoken[0].text.contains("Security Terminal"))
         assertTrue(tts.spoken[0].text.contains("Select access level"))

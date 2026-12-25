@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import android.annotation.SuppressLint
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -25,9 +26,12 @@ import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
@@ -131,11 +135,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
      * Default grids never touch this client.
      */
     internal val insecureTlsPolicyClient: OkHttpClient by lazy {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
+        val trustAll = insecureTrustAllManager()
         val sslContext = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
         }
@@ -145,12 +145,81 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             .build()
     }
 
+    // Lint: trust-all is intentional and reachable only via the user's explicit
+    // per-grid allowInsecureTls opt-in (see clientFor); default grids never use it.
+    // Suppression sits on this factory function (not the delegated property,
+    // where @SuppressLint is not applicable) so it stays targeted at exactly
+    // this manager, mirroring pinnedTlsPolicyClientFor below.
+    @SuppressLint("CustomX509TrustManager")
+    private fun insecureTrustAllManager(): X509TrustManager = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
+    @Volatile
+    private var cachedPinnedTlsClient: Pair<String, OkHttpClient>? = null
+
+    // Lint: pinned manager rejects unless the leaf is valid and its SHA-256
+    // fingerprint matches the configured pin (constant-time compare); the
+    // hostname verifier additionally requires a SAN match. No CA fallback.
+    @SuppressLint("CustomX509TrustManager")
+    private fun pinnedTlsPolicyClientFor(rawFingerprint: String): OkHttpClient? {
+        val normalized = EndpointPolicy.normalizeTlsFingerprint(rawFingerprint) ?: return null
+        val cached = cachedPinnedTlsClient
+        if (cached != null && cached.first == normalized) {
+            return cached.second
+        }
+        val expectedDigest = EndpointPolicy.decodeTlsFingerprintBytes(normalized) ?: return null
+        val pinnedTrustManager = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?): Unit = throw CertificateException("Client certificates are not supported")
+
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                val leaf = chain?.firstOrNull()
+                    ?: throw CertificateException("Server presented an empty certificate chain")
+                leaf.checkValidity()
+                val actualDigest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+                if (!MessageDigest.isEqual(actualDigest, expectedDigest)) {
+                    throw CertificateException("Server TLS certificate SHA-256 fingerprint mismatch")
+                }
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(pinnedTrustManager), SecureRandom())
+        }
+        val pinnedHostnameVerifier = HostnameVerifier { hostname, session ->
+            val leaf = runCatching { session.peerCertificates.firstOrNull() as? X509Certificate }.getOrNull()
+                ?: return@HostnameVerifier false
+            val actualDigest = runCatching {
+                MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+            }.getOrNull() ?: return@HostnameVerifier false
+            if (!MessageDigest.isEqual(actualDigest, expectedDigest)) {
+                return@HostnameVerifier false
+            }
+            matchesCertificateSan(leaf, hostname)
+        }
+        val client = httpsPolicyClient.newBuilder()
+            .sslSocketFactory(sslContext.socketFactory, pinnedTrustManager)
+            .hostnameVerifier(pinnedHostnameVerifier)
+            .build()
+        cachedPinnedTlsClient = normalized to client
+        return client
+    }
+
     internal val activeConnectionPool: ConnectionPool
         get() = policyClient.connectionPool
 
     private fun clientFor(isHttps: Boolean, timeoutMs: Int, connectWriteTimeoutMs: Int): OkHttpClient {
+        val pinnedFingerprint = if (isHttps && !endpointPolicy.allowInsecureTls) {
+            endpointPolicy.tlsFingerprintSha256
+        } else {
+            null
+        }
         val base = when {
             isHttps && endpointPolicy.allowInsecureTls -> insecureTlsPolicyClient
+            pinnedFingerprint != null -> pinnedTlsPolicyClientFor(pinnedFingerprint) ?: httpsPolicyClient
             isHttps -> httpsPolicyClient
             else -> policyClient
         }
@@ -450,6 +519,54 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             uri.scheme.equals("http", ignoreCase = true) -> 80
             uri.scheme.equals("https", ignoreCase = true) -> 443
             else -> -1
+        }
+
+        private const val SAN_DNS_NAME = 2
+        private const val SAN_IP_ADDRESS = 7
+
+        internal fun matchesCertificateSan(cert: X509Certificate, hostname: String): Boolean {
+            val cleanHost = hostname.trim().removeSurrounding("[", "]")
+            if (cleanHost.isEmpty()) return false
+            val sans = runCatching { cert.subjectAlternativeNames }.getOrNull() ?: return false
+            val targetIpBytes = parseIpLiteralBytesOrNull(cleanHost)
+            for (entry in sans) {
+                if (entry.size < 2) continue
+                val type = entry[0] as? Int ?: continue
+                val value = entry[1] as? String ?: continue
+                if (targetIpBytes != null) {
+                    if (type == SAN_IP_ADDRESS) {
+                        val sanIpBytes = parseIpLiteralBytesOrNull(value.trim().removeSurrounding("[", "]"))
+                        if (sanIpBytes != null && sanIpBytes.contentEquals(targetIpBytes)) {
+                            return true
+                        }
+                    }
+                } else if (type == SAN_DNS_NAME && value.equals(cleanHost, ignoreCase = true)) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        private fun parseIpLiteralBytesOrNull(cleanHost: String): ByteArray? {
+            if (cleanHost.isEmpty()) return null
+            if (':' in cleanHost) {
+                // Only pass strictly numeric IPv6 syntax to InetAddress.getByName so DNS is never queried.
+                if (!cleanHost.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }) {
+                    return null
+                }
+                return runCatching { java.net.InetAddress.getByName(cleanHost).address }.getOrNull()
+            }
+            val parts = cleanHost.split('.')
+            if (parts.size != 4) return null
+            val bytes = ByteArray(4)
+            for (i in 0 until 4) {
+                val p = parts[i]
+                if (p.isEmpty() || !p.all(Char::isDigit)) return null
+                val octet = p.toIntOrNull() ?: return null
+                if (octet !in 0..255) return null
+                bytes[i] = octet.toByte()
+            }
+            return bytes
         }
     }
 }

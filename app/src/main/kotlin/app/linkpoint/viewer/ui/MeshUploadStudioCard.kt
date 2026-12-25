@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshLodLevelOption
@@ -39,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -56,6 +62,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointFieldLabel
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -270,6 +280,8 @@ private fun MeshLodTierRow(
         MeshLodSourceMode.LOAD_FROM_FILE -> stringResource(R.string.commerce_upload_mesh_lod_load_file)
     }
 
+    val fontScale = currentEffectiveFontScale()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -277,209 +289,286 @@ private fun MeshLodTierRow(
             .testTag("mesh_lod_row_$tierTag"),
         verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            Column(modifier = Modifier.width(60.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (currentVertices > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.commerce_upload_verts_count,
-                            currentVertices,
-                            currentVertices,
-                        ),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            if (useCompactStack) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    MeshLodTierHeader(
+                        label = label,
+                        currentVertices = currentVertices,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    MeshLodSourceDropdown(
+                        tier = tier,
+                        tierTag = tierTag,
+                        label = label,
+                        modeLabel = modeLabel,
+                        option = option,
+                        availableModes = availableModes,
+                        menuExpanded = menuExpanded,
+                        onMenuExpandedChange = { menuExpanded = it },
+                        onOptionChanged = onOptionChanged,
+                        onPickFile = onPickFile,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    MeshLodTrailingControl(
+                        tier = tier,
+                        tierTag = tierTag,
+                        label = label,
+                        option = option,
+                        currentTriangles = currentTriangles,
+                        maxTriangles = maxTriangles,
+                        onOptionChanged = onOptionChanged,
+                        onPickFile = onPickFile,
+                        textAlign = TextAlign.Start,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    MeshLodTierHeader(
+                        label = label,
+                        currentVertices = currentVertices,
+                        modifier = Modifier.widthIn(min = 60.dp),
+                    )
+                    MeshLodSourceDropdown(
+                        tier = tier,
+                        tierTag = tierTag,
+                        label = label,
+                        modeLabel = modeLabel,
+                        option = option,
+                        availableModes = availableModes,
+                        menuExpanded = menuExpanded,
+                        onMenuExpandedChange = { menuExpanded = it },
+                        onOptionChanged = onOptionChanged,
+                        onPickFile = onPickFile,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MeshLodTrailingControl(
+                        tier = tier,
+                        tierTag = tierTag,
+                        label = label,
+                        option = option,
+                        currentTriangles = currentTriangles,
+                        maxTriangles = maxTriangles,
+                        onOptionChanged = onOptionChanged,
+                        onPickFile = onPickFile,
+                        textAlign = TextAlign.End,
                     )
                 }
             }
+        }
+    }
+}
 
-            Box(modifier = Modifier.weight(1f)) {
-                ThemedClickableSurface(
-                    onClick = { menuExpanded = true },
-                    role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("mesh_lod_source_$tierTag"),
+@Composable
+private fun MeshLodTierHeader(
+    label: String,
+    currentVertices: Int,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+            modifier = Modifier.linkpointHeading(),
+        )
+        if (currentVertices > 0) {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.commerce_upload_verts_count,
+                    currentVertices,
+                    currentVertices,
+                ),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MeshLodSourceDropdown(
+    tier: MeshLodTier,
+    tierTag: String,
+    label: String,
+    modeLabel: String,
+    option: MeshLodLevelOption,
+    availableModes: List<MeshLodSourceMode>,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onOptionChanged: (MeshLodLevelOption) -> Unit,
+    onPickFile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    Box(modifier = modifier) {
+        ThemedClickableSurface(
+            onClick = { onMenuExpandedChange(true) },
+            role = ThemedSurfaceRole.TILE,
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .linkpointFieldLabel("$label: $modeLabel")
+                .linkpointExpandableSemantics(
+                    expanded = menuExpanded,
+                    role = Role.DropdownList,
+                    mergeDescendants = true,
+                )
+                .testTag("mesh_lod_source_$tierTag"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = modeLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        ThemedDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { onMenuExpandedChange(false) },
+        ) {
+            availableModes.forEach { candidateMode ->
+                val itemText = when (candidateMode) {
+                    MeshLodSourceMode.AUTO_GENERATE -> if (tier == MeshLodTier.HIGH) {
+                        stringResource(R.string.commerce_upload_mesh_lod_source_file)
+                    } else {
+                        stringResource(R.string.commerce_upload_mesh_lod_auto_generate)
+                    }
+
+                    MeshLodSourceMode.USE_LOD_ABOVE -> stringResource(R.string.commerce_upload_mesh_lod_use_above)
+
+                    MeshLodSourceMode.LOAD_FROM_FILE -> stringResource(R.string.commerce_upload_mesh_lod_load_file)
+                }
+                ThemedDropdownMenuItem(
+                    text = { Text(itemText) },
+                    selected = option.mode == candidateMode,
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onOptionChanged(option.copy(mode = candidateMode))
+                        if (candidateMode == MeshLodSourceMode.LOAD_FROM_FILE && option.customModel == null) {
+                            onPickFile()
+                        }
+                    },
+                    modifier = Modifier.testTag("mesh_lod_mode_${tierTag}_${candidateMode.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshLodTrailingControl(
+    tier: MeshLodTier,
+    tierTag: String,
+    label: String,
+    option: MeshLodLevelOption,
+    currentTriangles: Int,
+    maxTriangles: Int,
+    onOptionChanged: (MeshLodLevelOption) -> Unit,
+    onPickFile: () -> Unit,
+    textAlign: TextAlign,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+
+    when {
+        option.mode == MeshLodSourceMode.LOAD_FROM_FILE -> {
+            val fileLabel = if (!option.customFileName.isNullOrBlank()) {
+                val trisLabel = pluralStringResource(
+                    R.plurals.commerce_upload_tris_count,
+                    currentTriangles,
+                    currentTriangles,
+                )
+                "${option.customFileName} · $trisLabel"
+            } else {
+                stringResource(R.string.commerce_upload_mesh_pick_file)
+            }
+            ThemedClickableSurface(
+                onClick = onPickFile,
+                role = ThemedSurfaceRole.TILE,
+                shape = MaterialTheme.shapes.small,
+                color = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                borderColor = cs.primary,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mesh_lod_file_$tierTag"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.FolderOpen,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = fileLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+
+        option.mode == MeshLodSourceMode.AUTO_GENERATE && tier != MeshLodTier.HIGH -> {
+            val effectiveTris = option.triangleLimit ?: currentTriangles.coerceAtLeast(1)
+            val step = max(1, (maxTriangles / 10).coerceAtLeast(1))
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = MaterialTheme.shapes.small,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemedIconButton(
+                        onClick = {
+                            val nextLimit = (effectiveTris - step).coerceAtLeast(1)
+                            onOptionChanged(option.copy(triangleLimit = nextLimit))
+                        },
+                        enabled = effectiveTris > 1,
+                        modifier = Modifier.testTag("mesh_lod_dec_$tierTag"),
                     ) {
-                        Text(
-                            text = modeLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
                         Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = stringResource(R.string.commerce_upload_mesh_decrease_tris, label),
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                }
-
-                ThemedDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    availableModes.forEach { candidateMode ->
-                        val itemText = when (candidateMode) {
-                            MeshLodSourceMode.AUTO_GENERATE -> if (tier == MeshLodTier.HIGH) {
-                                stringResource(R.string.commerce_upload_mesh_lod_source_file)
-                            } else {
-                                stringResource(R.string.commerce_upload_mesh_lod_auto_generate)
-                            }
-
-                            MeshLodSourceMode.USE_LOD_ABOVE -> stringResource(R.string.commerce_upload_mesh_lod_use_above)
-
-                            MeshLodSourceMode.LOAD_FROM_FILE -> stringResource(R.string.commerce_upload_mesh_lod_load_file)
-                        }
-                        ThemedDropdownMenuItem(
-                            text = { Text(itemText) },
-                            selected = option.mode == candidateMode,
-                            onClick = {
-                                menuExpanded = false
-                                onOptionChanged(option.copy(mode = candidateMode))
-                                if (candidateMode == MeshLodSourceMode.LOAD_FROM_FILE && option.customModel == null) {
-                                    onPickFile()
-                                }
-                            },
-                            modifier = Modifier.testTag("mesh_lod_mode_${tierTag}_${candidateMode.name.lowercase()}"),
-                        )
-                    }
-                }
-            }
-
-            when {
-                option.mode == MeshLodSourceMode.LOAD_FROM_FILE -> {
-                    val fileLabel = if (!option.customFileName.isNullOrBlank()) {
-                        val trisLabel = pluralStringResource(
-                            R.plurals.commerce_upload_tris_count,
-                            currentTriangles,
-                            currentTriangles,
-                        )
-                        "${option.customFileName} · $trisLabel"
-                    } else {
-                        stringResource(R.string.commerce_upload_mesh_pick_file)
-                    }
-                    ThemedClickableSurface(
-                        onClick = onPickFile,
-                        role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                        borderColor = cs.primary.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mesh_lod_file_$tierTag"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = density.compactSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Inventory.FolderOpen,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = fileLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = cs.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                option.mode == MeshLodSourceMode.AUTO_GENERATE && tier != MeshLodTier.HIGH -> {
-                    val effectiveTris = option.triangleLimit ?: currentTriangles.coerceAtLeast(1)
-                    val step = max(1, (maxTriangles / 10).coerceAtLeast(1))
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ThemedIconButton(
-                                onClick = {
-                                    val nextLimit = (effectiveTris - step).coerceAtLeast(1)
-                                    onOptionChanged(option.copy(triangleLimit = nextLimit))
-                                },
-                                enabled = effectiveTris > 1,
-                                modifier = Modifier.testTag("mesh_lod_dec_$tierTag"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Decrease,
-                                    contentDescription = stringResource(R.string.commerce_upload_mesh_decrease_tris, label),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.commerce_upload_tris_count,
-                                    currentTriangles,
-                                    currentTriangles,
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = look.monoFontFamily,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = cs.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .width(64.dp)
-                                    .testTag("mesh_lod_tris_$tierTag"),
-                            )
-                            ThemedIconButton(
-                                onClick = {
-                                    val nextLimit = (effectiveTris + step).coerceAtMost(maxTriangles)
-                                    onOptionChanged(option.copy(triangleLimit = nextLimit))
-                                },
-                                enabled = effectiveTris < maxTriangles,
-                                modifier = Modifier.testTag("mesh_lod_inc_$tierTag"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Add,
-                                    contentDescription = stringResource(R.string.commerce_upload_mesh_increase_tris, label),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                else -> {
                     Text(
                         text = pluralStringResource(
                             R.plurals.commerce_upload_tris_count,
@@ -491,14 +580,48 @@ private fun MeshLodTierRow(
                             fontFeatureSettings = "tnum",
                         ),
                         color = cs.onSurface,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
-                            .width(72.dp)
+                            .widthIn(min = 64.dp)
+                            .linkpointPoliteStatus()
                             .testTag("mesh_lod_tris_$tierTag"),
                     )
+                    ThemedIconButton(
+                        onClick = {
+                            val nextLimit = (effectiveTris + step).coerceAtMost(maxTriangles)
+                            onOptionChanged(option.copy(triangleLimit = nextLimit))
+                        },
+                        enabled = effectiveTris < maxTriangles,
+                        modifier = Modifier.testTag("mesh_lod_inc_$tierTag"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = stringResource(R.string.commerce_upload_mesh_increase_tris, label),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
+        }
+
+        else -> {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.commerce_upload_tris_count,
+                    currentTriangles,
+                    currentTriangles,
+                ),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = look.monoFontFamily,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = cs.onSurface,
+                textAlign = textAlign,
+                modifier = Modifier
+                    .widthIn(min = 72.dp)
+                    .linkpointPoliteStatus()
+                    .testTag("mesh_lod_tris_$tierTag"),
+            )
         }
     }
 }
@@ -512,8 +635,10 @@ private fun MeshPhysicsTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    val fontScale = currentEffectiveFontScale()
     var sourceExpanded by remember { mutableStateOf(false) }
 
+    val physicsSourceFieldLabel = stringResource(R.string.commerce_upload_mesh_physics_source_label)
     val sourceLabel = physicsSourceLabel(meshUploadOptions.physicsSource)
 
     Column(
@@ -523,72 +648,56 @@ private fun MeshPhysicsTabContent(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         // Physics Source row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.commerce_upload_mesh_physics_source_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Box(modifier = Modifier.weight(1.2f)) {
-                ThemedClickableSurface(
-                    onClick = { sourceExpanded = true },
-                    role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            if (useCompactStack) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Text(
+                        text = physicsSourceFieldLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                        modifier = Modifier.linkpointHeading(),
+                    )
+                    MeshPhysicsSourceDropdown(
+                        fieldLabel = physicsSourceFieldLabel,
+                        sourceLabel = sourceLabel,
+                        meshUploadOptions = meshUploadOptions,
+                        sourceExpanded = sourceExpanded,
+                        onSourceExpandedChange = { sourceExpanded = it },
+                        onMeshUploadOptionsChanged = onMeshUploadOptionsChanged,
+                        onPickCustomPhysicsFile = onPickCustomPhysicsFile,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("mesh_physics_source_dropdown"),
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
-                    Row(
+                    Text(
+                        text = physicsSourceFieldLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = density.compactSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = sourceLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = sourceExpanded,
-                    onDismissRequest = { sourceExpanded = false },
-                ) {
-                    MeshPhysicsSource.entries.forEach { src ->
-                        ThemedDropdownMenuItem(
-                            text = { Text(physicsSourceLabel(src)) },
-                            selected = meshUploadOptions.physicsSource == src,
-                            onClick = {
-                                sourceExpanded = false
-                                onMeshUploadOptionsChanged(meshUploadOptions.copy(physicsSource = src))
-                                if (src == MeshPhysicsSource.CUSTOM_FILE && meshUploadOptions.customPhysicsModel == null) {
-                                    onPickCustomPhysicsFile()
-                                }
-                            },
-                            modifier = Modifier.testTag("mesh_physics_source_${src.name.lowercase()}"),
-                        )
-                    }
+                            .weight(1f)
+                            .linkpointHeading(),
+                    )
+                    MeshPhysicsSourceDropdown(
+                        fieldLabel = physicsSourceFieldLabel,
+                        sourceLabel = sourceLabel,
+                        meshUploadOptions = meshUploadOptions,
+                        sourceExpanded = sourceExpanded,
+                        onSourceExpandedChange = { sourceExpanded = it },
+                        onMeshUploadOptionsChanged = onMeshUploadOptionsChanged,
+                        onPickCustomPhysicsFile = onPickCustomPhysicsFile,
+                        modifier = Modifier.weight(1.2f),
+                    )
                 }
             }
         }
@@ -607,8 +716,6 @@ private fun MeshPhysicsTabContent(
                 Text(
                     text = meshUploadOptions.customPhysicsFileName?.takeIf { it.isNotBlank() }
                         ?: stringResource(R.string.commerce_upload_mesh_pick_file),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -619,9 +726,12 @@ private fun MeshPhysicsTabContent(
                 text = stringResource(R.string.commerce_upload_mesh_physics_mode_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointHeading(),
             )
             ThemedFlowActionRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
                 horizontalSpacing = density.compactSpacing,
                 verticalSpacing = density.compactSpacing,
             ) {
@@ -635,6 +745,7 @@ private fun MeshPhysicsTabContent(
                     label = { Text(stringResource(R.string.commerce_upload_mesh_physics_mode_triangle)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { role = Role.RadioButton }
                         .testTag("mesh_physics_mode_triangle"),
                 )
                 ThemedChip(
@@ -647,6 +758,7 @@ private fun MeshPhysicsTabContent(
                     label = { Text(stringResource(R.string.commerce_upload_mesh_physics_mode_convex)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { role = Role.RadioButton }
                         .testTag("mesh_physics_mode_convex"),
                 )
             }
@@ -659,9 +771,12 @@ private fun MeshPhysicsTabContent(
                     text = stringResource(R.string.commerce_upload_mesh_physics_decompose_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.linkpointHeading(),
                 )
                 ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalSpacing = density.compactSpacing,
                     verticalSpacing = density.compactSpacing,
                 ) {
@@ -675,6 +790,7 @@ private fun MeshPhysicsTabContent(
                         label = { Text(stringResource(R.string.commerce_upload_mesh_physics_single_hull)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { role = Role.RadioButton }
                             .testTag("mesh_physics_decomp_single"),
                     )
                     ThemedChip(
@@ -687,6 +803,7 @@ private fun MeshPhysicsTabContent(
                         label = { Text(stringResource(R.string.commerce_upload_mesh_physics_bounding_box)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { role = Role.RadioButton }
                             .testTag("mesh_physics_decomp_bbox"),
                     )
                     ThemedChip(
@@ -699,6 +816,7 @@ private fun MeshPhysicsTabContent(
                         label = { Text(stringResource(R.string.commerce_upload_mesh_physics_multi_hull)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { role = Role.RadioButton }
                             .testTag("mesh_physics_decomp_multi"),
                     )
                 }
@@ -732,10 +850,88 @@ private fun MeshPhysicsTabContent(
                 )
                 "$vertsText · $hullsText"
             }
-            Box(modifier = Modifier.testTag("mesh_physics_telemetry_row")) {
+            Box(
+                modifier = Modifier
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("mesh_physics_telemetry_row"),
+            ) {
                 TelemetryStatRow(
                     label = stringResource(R.string.commerce_upload_mesh_physics_telemetry_label),
                     value = physicsTelemetryValue,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshPhysicsSourceDropdown(
+    fieldLabel: String,
+    sourceLabel: String,
+    meshUploadOptions: MeshUploadOptions,
+    sourceExpanded: Boolean,
+    onSourceExpandedChange: (Boolean) -> Unit,
+    onMeshUploadOptionsChanged: (MeshUploadOptions) -> Unit,
+    onPickCustomPhysicsFile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    Box(modifier = modifier) {
+        ThemedClickableSurface(
+            onClick = { onSourceExpandedChange(true) },
+            role = ThemedSurfaceRole.TILE,
+            shape = MaterialTheme.shapes.small,
+            color = cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .linkpointFieldLabel("$fieldLabel: $sourceLabel")
+                .linkpointExpandableSemantics(
+                    expanded = sourceExpanded,
+                    role = Role.DropdownList,
+                    mergeDescendants = true,
+                )
+                .testTag("mesh_physics_source_dropdown"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = sourceLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        ThemedDropdownMenu(
+            expanded = sourceExpanded,
+            onDismissRequest = { onSourceExpandedChange(false) },
+        ) {
+            MeshPhysicsSource.entries.forEach { src ->
+                ThemedDropdownMenuItem(
+                    text = { Text(physicsSourceLabel(src)) },
+                    selected = meshUploadOptions.physicsSource == src,
+                    onClick = {
+                        onSourceExpandedChange(false)
+                        onMeshUploadOptionsChanged(meshUploadOptions.copy(physicsSource = src))
+                        if (src == MeshPhysicsSource.CUSTOM_FILE && meshUploadOptions.customPhysicsModel == null) {
+                            onPickCustomPhysicsFile()
+                        }
+                    },
+                    modifier = Modifier.testTag("mesh_physics_source_${src.name.lowercase()}"),
                 )
             }
         }
@@ -758,6 +954,7 @@ private fun MeshOptionsTabContent(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val fontScale = currentEffectiveFontScale()
     val scaleText = "${LocaleFormatters.formatDecimal(meshUploadOptions.scaleMultiplier.toDouble(), decimals = 2)}x"
 
     Column(
@@ -767,69 +964,46 @@ private fun MeshOptionsTabContent(
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         // Scale multiplier stepper
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.commerce_upload_mesh_scale_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        onClick = {
-                            val next = (((meshUploadOptions.scaleMultiplier - 0.25f) * 4f).roundToInt() / 4f)
-                                .coerceIn(0.25f, 10.0f)
-                            onMeshUploadOptionsChanged(meshUploadOptions.copy(scaleMultiplier = next))
-                        },
-                        enabled = meshUploadOptions.scaleMultiplier > 0.25f,
-                        modifier = Modifier.testTag("mesh_opt_scale_dec"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Decrease,
-                            contentDescription = stringResource(R.string.commerce_upload_mesh_scale_decrease),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useCompactStack = maxWidth < 360.dp || fontScale >= 1.5f
+            if (useCompactStack) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
                     Text(
-                        text = scaleText,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = look.monoFontFamily,
-                            fontFeatureSettings = "tnum",
-                        ),
+                        text = stringResource(R.string.commerce_upload_mesh_scale_title),
+                        style = MaterialTheme.typography.labelLarge,
                         color = cs.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .width(56.dp)
-                            .testTag("mesh_opt_scale_value"),
+                        modifier = Modifier.linkpointHeading(),
                     )
-                    ThemedIconButton(
-                        onClick = {
-                            val next = (((meshUploadOptions.scaleMultiplier + 0.25f) * 4f).roundToInt() / 4f)
-                                .coerceIn(0.25f, 10.0f)
-                            onMeshUploadOptionsChanged(meshUploadOptions.copy(scaleMultiplier = next))
-                        },
-                        enabled = meshUploadOptions.scaleMultiplier < 10.0f,
-                        modifier = Modifier.testTag("mesh_opt_scale_inc"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = stringResource(R.string.commerce_upload_mesh_scale_increase),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    MeshScaleStepperControl(
+                        scaleText = scaleText,
+                        meshUploadOptions = meshUploadOptions,
+                        onMeshUploadOptionsChanged = onMeshUploadOptionsChanged,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.commerce_upload_mesh_scale_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading(),
+                    )
+                    MeshScaleStepperControl(
+                        scaleText = scaleText,
+                        meshUploadOptions = meshUploadOptions,
+                        onMeshUploadOptionsChanged = onMeshUploadOptionsChanged,
+                    )
                 }
             }
         }
@@ -997,6 +1171,7 @@ private fun MeshStudioSummaryStrip(
         borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
+            .linkpointPoliteStatus(mergeDescendants = true)
             .testTag("mesh_studio_summary_strip"),
     ) {
         Column(
@@ -1019,8 +1194,6 @@ private fun MeshStudioSummaryStrip(
                     text = stringResource(R.string.commerce_upload_mesh_summary_physics, physicsSourceDetail),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Row(
@@ -1037,8 +1210,69 @@ private fun MeshStudioSummaryStrip(
                     text = stringResource(R.string.commerce_upload_mesh_summary_options, scaleStr, texturesStr, rigStr),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshScaleStepperControl(
+    scaleText: String,
+    meshUploadOptions: MeshUploadOptions,
+    onMeshUploadOptionsChanged: (MeshUploadOptions) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ThemedIconButton(
+                onClick = {
+                    val next = (((meshUploadOptions.scaleMultiplier - 0.25f) * 4f).roundToInt() / 4f)
+                        .coerceIn(0.25f, 10.0f)
+                    onMeshUploadOptionsChanged(meshUploadOptions.copy(scaleMultiplier = next))
+                },
+                enabled = meshUploadOptions.scaleMultiplier > 0.25f,
+                modifier = Modifier.testTag("mesh_opt_scale_dec"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Decrease,
+                    contentDescription = stringResource(R.string.commerce_upload_mesh_scale_decrease),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = scaleText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = look.monoFontFamily,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = cs.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .widthIn(min = 56.dp)
+                    .linkpointPoliteStatus()
+                    .testTag("mesh_opt_scale_value"),
+            )
+            ThemedIconButton(
+                onClick = {
+                    val next = (((meshUploadOptions.scaleMultiplier + 0.25f) * 4f).roundToInt() / 4f)
+                        .coerceIn(0.25f, 10.0f)
+                    onMeshUploadOptionsChanged(meshUploadOptions.copy(scaleMultiplier = next))
+                },
+                enabled = meshUploadOptions.scaleMultiplier < 10.0f,
+                modifier = Modifier.testTag("mesh_opt_scale_inc"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Add,
+                    contentDescription = stringResource(R.string.commerce_upload_mesh_scale_increase),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

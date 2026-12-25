@@ -66,6 +66,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -159,7 +160,7 @@ jobs:
           mkdir -p build/reports
           rm -rf "${RERUN_FILE}" "${SUMMARY_PASS1}" "${STDOUT_PASS1}" build/reports/benchmarks-pass1 build/reports/benchmarks-spread-rerun
 
-          python3 tools/ci/report_benchmarks.py \
+          if ! python3 tools/ci/report_benchmarks.py \
             --title "Nightly Benchmark Baseline Candidate" \
             --results-dir core/build/reports/benchmarks \
             --results-dir world/build/reports/benchmarks \
@@ -179,7 +180,13 @@ jobs:
             --summary-file "${SUMMARY_PASS1}" \
             --no-fail-on-regression \
             --allow-missing-metrics \
-            > "${STDOUT_PASS1}"
+            > "${STDOUT_PASS1}"; then
+            cat "${STDOUT_PASS1}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${SUMMARY_PASS1}" ]; then
+              cat "${SUMMARY_PASS1}" >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 1
+          fi
 
           if [ -s "${RERUN_FILE}" ]; then
             MAX_SPREAD_RERUNS=3
@@ -302,7 +309,7 @@ jobs:
 
               FINAL_STDOUT="build/reports/benchmark_baseline_stdout_rerun_${attempt}.txt"
               FINAL_SUMMARY="build/reports/benchmark_baseline_summary_rerun_${attempt}.md"
-              python3 tools/ci/report_benchmarks.py \
+              if ! python3 tools/ci/report_benchmarks.py \
                 --title "Nightly Benchmark Baseline Candidate" \
                 --results-dir build/reports/benchmarks-pass1/core \
                 --results-dir build/reports/benchmarks-pass1/world \
@@ -323,7 +330,13 @@ jobs:
                 --summary-file "${FINAL_SUMMARY}" \
                 --no-fail-on-regression \
                 --allow-missing-metrics \
-                > "${FINAL_STDOUT}"
+                > "${FINAL_STDOUT}"; then
+                cat "${FINAL_STDOUT}"
+                if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${FINAL_SUMMARY}" ]; then
+                  cat "${FINAL_SUMMARY}" >> "${GITHUB_STEP_SUMMARY}"
+                fi
+                exit 1
+              fi
             done
 
             cat "${FINAL_STDOUT}"
@@ -341,6 +354,7 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
+            --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
             --check-suites-root . \
             --require-static-benchmark-metrics \
             --warn-on-spread
@@ -379,6 +393,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -415,11 +430,24 @@ jobs:
           rm -rf build/opensim-workload-samples
           for profile in sparse-baseline dense-pbr crowded-avatars teleport-churn; do
             for sample_idx in $(seq 1 "${OPENSIM_SAMPLES}"); do
-              echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} ==="
-              python3 tools/opensim/live.py \
-                --profile "${profile}" \
-                --report-dir "build/opensim-workload-samples/${profile}/sample-${sample_idx}" \
-                --strict-budgets
+              sample_dir="build/opensim-workload-samples/${profile}/sample-${sample_idx}"
+              sample_ok=0
+              for attempt in 1 2; do
+                echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} (attempt ${attempt}/2) ==="
+                rm -rf "${sample_dir}"
+                if python3 tools/opensim/live.py \
+                  --profile "${profile}" \
+                  --report-dir "${sample_dir}" \
+                  --strict-budgets; then
+                  sample_ok=1
+                  break
+                fi
+                echo "::warning::OpenSim workload profile=${profile} sample=${sample_idx} attempt ${attempt}/2 failed; retrying..."
+              done
+              if [ "${sample_ok}" -ne 1 ]; then
+                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts."
+                exit 1
+              fi
             done
           done
 
@@ -449,7 +477,9 @@ jobs:
             --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
             --require-commit \
             --require-run-provenance \
-            --require-max-spread
+            --require-max-spread \
+            --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+            --warn-on-spread
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}

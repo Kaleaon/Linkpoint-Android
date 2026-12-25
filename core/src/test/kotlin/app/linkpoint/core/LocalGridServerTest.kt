@@ -52,11 +52,20 @@ import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -5483,6 +5492,229 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun descendingTiltedRampsStaysGroundedForWalkRunCrouchJumpAndGroundSit() {
+        data class RampConfig(
+            val angleDeg: Double,
+            val centerZ: Float,
+            val startX: Float,
+            val endXThreshold: Float,
+        )
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val rampConfigs = listOf(
+            RampConfig(20.0, terrain + 1.0f, 134.2f, 128.8f),
+            RampConfig(45.0, terrain + 2.0f, 133.5f, 129.2f),
+        )
+
+        for ((angleDeg, centerZ, startX, endXThreshold) in rampConfigs) {
+            val rampAngle = (-angleDeg * PI / 180.0).toFloat()
+            val ramp = LocalSimPhysics.PrimCollider(
+                localId = 210L + angleDeg.toLong(),
+                x = 132f,
+                y = 128f,
+                z = centerZ,
+                sx = 6f,
+                sy = 4f,
+                sz = 0.2f,
+                rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle),
+            )
+            val colliders = listOf(ramp)
+            val startSupport = LocalSimPhysics.computeSupportHeight(
+                x = startX,
+                y = 128f,
+                currentZ = centerZ + 3f,
+                currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+                terrainHeight = terrain,
+                colliders = colliders,
+            )
+            assertTrue("Expected elevated starting support on $angleDeg-deg ramp", startSupport > terrain + 1.0f)
+
+            val modes = listOf(
+                Triple(
+                    "walk",
+                    LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_NEG),
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                ),
+                Triple(
+                    "run",
+                    LocalSimPhysics.AvatarControlInput(
+                        controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.FAST_AT,
+                        alwaysRun = true,
+                    ),
+                    LocalSimPhysics.STANDING_HALF_HEIGHT,
+                ),
+                Triple(
+                    "crouch",
+                    LocalSimPhysics.AvatarControlInput(
+                        controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.UP_NEG,
+                    ),
+                    LocalSimPhysics.CROUCH_HALF_HEIGHT,
+                ),
+            )
+
+            for ((label, input, expectedEndHalfH) in modes) {
+                var state = LocalSimPhysics.AvatarPhysicsState(
+                    x = startX,
+                    y = 128f,
+                    z = startSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                    yaw = 0f,
+                    grounded = true,
+                    supportHeight = startSupport,
+                )
+                val initialZ = state.z
+                repeat(70) { tick ->
+                    state = LocalSimPhysics.step(state, input, colliders, terrain)
+                    assertTrue(
+                        "Avatar $label descending $angleDeg-deg ramp dropped grounded on tick $tick (x=${state.x}, z=${state.z}, vz=${state.vz})",
+                        state.grounded,
+                    )
+                    assertEquals(
+                        "Avatar $label descending $angleDeg-deg ramp should keep vz=0 on tick $tick",
+                        0f,
+                        state.vz,
+                        1e-5f,
+                    )
+                    assertFalse(
+                        "Avatar $label descending $angleDeg-deg ramp must not emit FALL_ID on tick $tick",
+                        LocalGridServer.animationsFor(state).contains(AvatarAnimations.FALL_ID),
+                    )
+                    if (label == "crouch") {
+                        assertTrue("Avatar crouching down $angleDeg-deg ramp must stay crouched on tick $tick", state.crouching)
+                    }
+                    assertFalse(
+                        "Avatar $label descending $angleDeg-deg ramp must not intersect OBB on tick $tick",
+                        LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+                    )
+                }
+                assertTrue(
+                    "Avatar $label should descend past ramp bottom on $angleDeg-deg ramp, x=${state.x}",
+                    state.x < endXThreshold,
+                )
+                assertTrue(
+                    "Avatar $label should descend from initialZ=$initialZ to terrain, z=${state.z}",
+                    state.z < initialZ - 1.0f,
+                )
+                assertEquals(terrain + expectedEndHalfH, state.z, 1e-3f)
+            }
+
+            // Mid-descent jump and ground-sit must both succeed because grounded remains true on every descent tick.
+            var midDescent = LocalSimPhysics.AvatarPhysicsState(
+                x = startX,
+                y = 128f,
+                z = startSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                yaw = 0f,
+                grounded = true,
+                supportHeight = startSupport,
+            )
+            val runDown = LocalSimPhysics.AvatarControlInput(
+                controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.FAST_AT,
+                alwaysRun = true,
+            )
+            repeat(5) {
+                midDescent = LocalSimPhysics.step(midDescent, runDown, colliders, terrain)
+                assertTrue("Expected grounded during mid-descent on $angleDeg-deg ramp", midDescent.grounded)
+            }
+            assertTrue("Expected mid-descent avatar to still be elevated on $angleDeg-deg ramp", midDescent.supportHeight > terrain + 0.3f)
+
+            val jumped = LocalSimPhysics.step(
+                midDescent,
+                LocalSimPhysics.AvatarControlInput(
+                    app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.UP_POS,
+                ),
+                colliders,
+                terrain,
+            )
+            assertFalse("Jump while descending $angleDeg-deg ramp should become airborne", jumped.grounded)
+            assertEquals(LocalSimPhysics.JUMP_VELOCITY, jumped.vz, 1e-4f)
+
+            val satOnGround = LocalSimPhysics.step(
+                midDescent,
+                LocalSimPhysics.AvatarControlInput(
+                    app.linkpoint.core.net.AgentControl.AT_NEG or app.linkpoint.core.net.AgentControl.SIT_ON_GROUND,
+                ),
+                colliders,
+                terrain,
+            )
+            assertTrue("Ground-sit while descending $angleDeg-deg ramp should succeed", satOnGround.sittingOnGround)
+            assertTrue("Ground-sit while descending $angleDeg-deg ramp should stay grounded", satOnGround.grounded)
+            assertEquals(0f, satOnGround.vz, 1e-5f)
+        }
+    }
+
+    @Test
+    fun flatLedgeAndRampHighEdgeDropsStillTriggerFreeFall() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+
+        // 1. Flat-to-flat drop of 0.25m (> 0.05m epsilon, < 0.35m ramp allowance) must still trigger free-fall.
+        val lowFlatPlatform = LocalSimPhysics.PrimCollider(
+            localId = 220L,
+            x = 128f,
+            y = 128f,
+            z = terrain + 0.125f,
+            sx = 2f,
+            sy = 2f,
+            sz = 0.25f,
+        )
+        val flatLedgeStart = LocalSimPhysics.AvatarPhysicsState(
+            x = lowFlatPlatform.maxX + LocalSimPhysics.AVATAR_RADIUS - 0.05f,
+            y = lowFlatPlatform.y,
+            z = lowFlatPlatform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = lowFlatPlatform.maxZ,
+        )
+        val afterFlatStepOff = LocalSimPhysics.step(
+            state = flatLedgeStart,
+            input = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS),
+            colliders = listOf(lowFlatPlatform),
+            terrainHeight = terrain,
+        )
+        assertFalse("Stepping off 0.25m flat ledge must enter free-fall", afterFlatStepOff.grounded)
+        assertTrue("Stepping off 0.25m flat ledge must apply downward velocity", afterFlatStepOff.vz < 0f)
+        assertEquals(listOf(AvatarAnimations.FALL_ID), LocalGridServer.animationsFor(afterFlatStepOff))
+
+        // 2. Stepping off the high end of a 20-degree ramp (> 0.35m drop onto terrain) must still trigger free-fall.
+        val rampAngle = (-20.0 * PI / 180.0).toFloat()
+        val ramp = LocalSimPhysics.PrimCollider(
+            localId = 221L,
+            x = 132f,
+            y = 128f,
+            z = terrain + 1.0f,
+            sx = 6f,
+            sy = 4f,
+            sz = 0.2f,
+            rotation = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), rampAngle),
+        )
+        val rampColliders = listOf(ramp)
+        val highEndX = 134.6f
+        val highEndSupport = LocalSimPhysics.computeSupportHeight(
+            x = highEndX,
+            y = 128f,
+            currentZ = terrain + 4f,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = terrain,
+            colliders = rampColliders,
+        )
+        assertTrue("Expected high end of ramp to be well above terrain", highEndSupport > terrain + 1.5f)
+        var rampEdgeState = LocalSimPhysics.AvatarPhysicsState(
+            x = highEndX,
+            y = 128f,
+            z = highEndSupport + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = highEndSupport,
+        )
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        var enteredFreeFall = false
+        repeat(15) {
+            rampEdgeState = LocalSimPhysics.step(rampEdgeState, walkEast, rampColliders, terrain)
+            if (!rampEdgeState.grounded && rampEdgeState.vz < 0f && LocalGridServer.animationsFor(rampEdgeState) == listOf(AvatarAnimations.FALL_ID)) {
+                enteredFreeFall = true
+            }
+        }
+        assertTrue("Walking off the high end of a ramp (> 0.35m drop) must trigger free-fall", enteredFreeFall)
+    }
+
+    @Test
     fun sitOnRotatedPrimUsesRotatedTopSurfaceAndHandlesDegenerateQuaternions() {
         val terrain = LocalGridServer.TERRAIN_HEIGHT
         val tiltedRot = Quat.fromAxisAngle(Vec3(0f, 1f, 0f), (PI / 6.0).toFloat())
@@ -5781,6 +6013,150 @@ class LocalGridServerTest {
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun requireTlsServesHttpsRejectsPlaintextAndExposesFingerprintAndHttpsCapabilities(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-tls").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            inviteCode = "84219033",
+            requireTls = true,
+        ).start()
+        try {
+            val ep = server.endpoint
+            assertTrue("Expected tlsEnabled=true when requireTls=true", ep.tlsEnabled)
+            val fp = ep.tlsCertSha256Fingerprint
+            assertTrue("Expected non-blank SHA-256 fingerprint", !fp.isNullOrBlank())
+            assertEquals("https://127.0.0.1:${ep.httpPort}/login", ep.loginUrl)
+
+            // 1. Plaintext HTTP request to TLS socket must be rejected (no HTTP/1.1 200 response).
+            Socket("127.0.0.1", ep.httpPort).use { plain ->
+                plain.soTimeout = 3_000
+                plain.getOutputStream().write("GET /get_grid_info HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                plain.getOutputStream().flush()
+                val rawResponse = runCatching { plain.getInputStream().readAllBytes() }.getOrDefault(ByteArray(0))
+                val asText = String(rawResponse, Charsets.ISO_8859_1)
+                assertFalse("Plaintext HTTP must not receive an HTTP response on TLS listener", asText.startsWith("HTTP/1.1"))
+            }
+
+            // 2. HTTPS /get_grid_info, login, and /seed/ return https:// URLs and match advertised fingerprint.
+            val seenFingerprint = AtomicReference<String?>(null)
+            val trustCapturing = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    val leaf = chain!!.first()
+                    val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+                    seenFingerprint.set(digest.joinToString(":") { "%02X".format(it.toInt() and 0xFF) })
+                }
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+            val sslContext = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(trustCapturing), SecureRandom())
+            }
+
+            fun tlsRequest(
+                method: String,
+                path: String,
+                body: ByteArray = ByteArray(0),
+                contentType: String? = null,
+                localBindIp: String = "127.0.0.1",
+            ): Pair<Int, String> {
+                val rawSock = Socket().apply {
+                    bind(InetSocketAddress(localBindIp, 0))
+                    connect(InetSocketAddress("127.0.0.1", ep.httpPort), 3_000)
+                }
+                val sslSock = (sslContext.socketFactory.createSocket(rawSock, "127.0.0.1", ep.httpPort, true) as SSLSocket).apply {
+                    soTimeout = 5_000
+                    startHandshake()
+                }
+                sslSock.use { sock ->
+                    val headers = buildString {
+                        append("$method $path HTTP/1.1\r\n")
+                        append("Host: 127.0.0.1:${ep.httpPort}\r\n")
+                        if (contentType != null) append("Content-Type: $contentType\r\n")
+                        append("Content-Length: ${body.size}\r\n")
+                        append("Connection: close\r\n\r\n")
+                    }
+                    sock.getOutputStream().apply {
+                        write(headers.toByteArray(Charsets.US_ASCII))
+                        if (body.isNotEmpty()) write(body)
+                        flush()
+                    }
+                    val respText = String(sock.getInputStream().readAllBytes(), Charsets.UTF_8)
+                    val statusLine = respText.substringBefore("\r\n")
+                    val statusCode = statusLine.split(' ')[1].toInt()
+                    val respBody = respText.substringAfter("\r\n\r\n", "")
+                    return statusCode to respBody
+                }
+            }
+
+            val (infoStatus, infoBody) = tlsRequest("GET", "/get_grid_info")
+            assertEquals(200, infoStatus)
+            assertEquals(fp, seenFingerprint.get())
+            assertTrue(
+                "Expected https:// login URL in /get_grid_info, got: $infoBody",
+                infoBody.contains("<login>https://127.0.0.1:${ep.httpPort}/login</login>"),
+            )
+
+            val loginXml = XmlRpc.methodCall(
+                "login_to_simulator",
+                mapOf(
+                    "first" to "Ada",
+                    "last" to "Lovelace",
+                    "passwd" to LoginClient.hashPassword("84219033"),
+                ),
+            ).toByteArray(Charsets.UTF_8)
+            val (loginStatus, loginBody) = tlsRequest("POST", "/login", loginXml, "text/xml")
+            assertEquals(200, loginStatus)
+            val loginMap = XmlRpc.parseResponse(loginBody) as Map<*, *>
+            assertEquals("true", loginMap["login"])
+            val seedCap = loginMap["seed_capability"] as String
+            val mapUrl = loginMap["map-server-url"] as String
+            assertTrue("Expected https:// seed_capability, got $seedCap", seedCap.startsWith("https://127.0.0.1:${ep.httpPort}/seed/"))
+            assertTrue("Expected https:// map-server-url, got $mapUrl", mapUrl == "https://127.0.0.1:${ep.httpPort}/map")
+
+            val seedPath = java.net.URI(seedCap).path
+            val (seedStatus, seedBody) = tlsRequest("POST", seedPath, "<llsd><array/></llsd>".toByteArray(Charsets.UTF_8), "application/llsd+xml")
+            assertEquals(200, seedStatus)
+            assertTrue("Expected https:// EventQueueGet in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/eq/"))
+            assertTrue("Expected https:// FetchInventoryDescendents2 in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/inv/"))
+            assertFalse("Must not emit http:// capability URLs when TLS is active", seedBody.contains("http://"))
+            assertTrue("Expected https:// asset capability", seedBody.contains("https://127.0.0.1:${ep.httpPort}/asset/"))
+            val assetPath = seedPath.replace("/seed/", "/asset/") + "?texture_id=${UUID.randomUUID()}"
+            val (assetReplayStatus, _) = tlsRequest("GET", assetPath, localBindIp = "127.0.0.2")
+            assertEquals("Asset capability must also reject cross-IP replay", 403, assetReplayStatus)
+
+            // 3. Capability token is bound to the authenticated client IP (127.0.0.1); replay from 127.0.0.2 gets 403.
+            val (replayStatus, _) = tlsRequest(
+                method = "POST",
+                path = seedPath,
+                body = "<llsd><array/></llsd>".toByteArray(Charsets.UTF_8),
+                contentType = "application/llsd+xml",
+                localBindIp = "127.0.0.2",
+            )
+            assertEquals("Capability token replay from a different client IP must be rejected with 403", 403, replayStatus)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loopbackDefaultRemainsPlainHttpWithoutTls(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-loopback").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            assertFalse("Loopback server should default to plain HTTP", server.endpoint.tlsEnabled)
+            assertEquals(null, server.endpoint.tlsCertSha256Fingerprint)
+            assertTrue(server.endpoint.loginUrl.startsWith("http://127.0.0.1:"))
+        } finally {
             server.close()
             val _ = dir.deleteRecursively()
         }

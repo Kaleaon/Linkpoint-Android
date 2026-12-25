@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -100,9 +102,13 @@ import app.linkpoint.viewer.world.DressingRoomAssetAudit
 import app.linkpoint.viewer.world.DressingRoomCameraState
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.DressingRoomPosePreset
+import app.linkpoint.viewer.world.DressingRoomPreFlightDecision
 import app.linkpoint.viewer.world.DressingRoomRenderSettings
+import app.linkpoint.viewer.world.DressingRoomViewportRenderer
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineDressingRoomAssetLoader
 import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -151,6 +157,15 @@ internal fun OfflineDressingRoomSheet(
     onQueueForNextLogin: () -> Unit,
     onThumbnailSaved: () -> Unit,
     onDismiss: () -> Unit,
+    preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision)? = null,
+    rendererFactory: (
+        (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer
+    )? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -226,12 +241,16 @@ internal fun OfflineDressingRoomSheet(
             vsyncMode = vsyncMode,
         )
     }
-    val preFlight = remember(context, requestedBackend, filamentApiPreference) {
-        evaluateDressingRoomPreFlight(
-            context = context,
-            requestedBackend = requestedBackend,
-            filamentApiPreference = filamentApiPreference,
-        )
+    val preFlight = remember(context, requestedBackend, filamentApiPreference, preFlightEvaluator) {
+        if (preFlightEvaluator != null) {
+            preFlightEvaluator(context, requestedBackend, filamentApiPreference)
+        } else {
+            evaluateDressingRoomPreFlight(
+                context = context,
+                requestedBackend = requestedBackend,
+                filamentApiPreference = filamentApiPreference,
+            )
+        }
     }
     val activeSnapshot = loadState.snapshot
     val rendererHolder = remember(
@@ -241,28 +260,33 @@ internal fun OfflineDressingRoomSheet(
         preFlight,
         filamentApiPreference,
         force2DFallback,
+        rendererFactory,
     ) {
         if (activeSnapshot == null || !preFlight.isFilamentSupported || force2DFallback) {
             null to false
         } else {
             try {
-                val created = OfflineDressingRoomRenderer(
-                    context = context,
-                    snapshot = activeSnapshot,
-                    gridKey = account.gridCacheKey,
-                    assetCacheManager = host.caches,
-                    deviceTier = host.deviceTier,
-                    memoryBudgetProfile = host.memoryBudgetProfile,
-                    requestedFilamentApi = preFlight.activeFilamentApi,
-                    filamentApiPreference = filamentApiPreference,
-                    settings = DressingRoomRenderSettings(
-                        batterySaverEnabled = host.batterySaverEnabled.value,
-                        frameRateCap = host.frameRateCap.value,
-                        vsyncMode = host.vsyncMode.value,
-                    ),
-                    gridCacheKeyResolver = gridCacheKeyResolver,
-                    onAssetsLoaded = { audit -> liveAudit = audit },
-                )
+                val created = if (rendererFactory != null) {
+                    rendererFactory(context, activeSnapshot, preFlight) { audit -> liveAudit = audit }
+                } else {
+                    OfflineDressingRoomRenderer(
+                        context = context,
+                        snapshot = activeSnapshot,
+                        gridKey = account.gridCacheKey,
+                        assetCacheManager = host.caches,
+                        deviceTier = host.deviceTier,
+                        memoryBudgetProfile = host.memoryBudgetProfile,
+                        requestedFilamentApi = preFlight.activeFilamentApi,
+                        filamentApiPreference = filamentApiPreference,
+                        settings = DressingRoomRenderSettings(
+                            batterySaverEnabled = host.batterySaverEnabled.value,
+                            frameRateCap = host.frameRateCap.value,
+                            vsyncMode = host.vsyncMode.value,
+                        ),
+                        gridCacheKeyResolver = gridCacheKeyResolver,
+                        onAssetsLoaded = { audit -> liveAudit = audit },
+                    )
+                }
                 created to false
             } catch (_: Throwable) {
                 null to true
@@ -280,8 +304,10 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
-    DisposableEffect(activeRenderer) {
+    DisposableEffect(host, activeRenderer) {
+        activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
+            activeRenderer?.let(host::unregisterActiveRenderEngine)
             activeRenderer?.destroy()
         }
     }
@@ -595,7 +621,7 @@ private fun DressingRoomStatusBanners(
 private fun DressingRoomViewport(
     loadState: DressingRoomLoadState,
     displayTitle: String,
-    renderer: OfflineDressingRoomRenderer?,
+    renderer: DressingRoomViewportRenderer?,
     cameraState: DressingRoomCameraState,
     onCameraChange: (DressingRoomCameraState) -> Unit,
     onResetCamera: () -> Unit,
@@ -680,11 +706,13 @@ private fun DressingRoomViewport(
                         }
                         .testTag("offline_dressing_room_3d_surface"),
                 ) {
-                    AndroidView(
-                        factory = { ctx -> SurfaceView(ctx) },
-                        update = { view -> renderer.attach(view) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    key(renderer) {
+                        AndroidView(
+                            factory = { ctx -> SurfaceView(ctx) },
+                            update = { view -> renderer.attach(view) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
 
