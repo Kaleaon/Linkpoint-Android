@@ -23,18 +23,28 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -1365,6 +1375,70 @@ class UdpAssetUploadAndWearableSaveTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun explicitAppearanceSaveWaitsForDetachedCancelledLegacyBakeCleanup() = runTest {
+        val sessionScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val session = ViewerSession(
+            http = buildNonSsaHttp(),
+            scope = sessionScope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        var saveEntered = false
+
+        try {
+            val priorBake = sessionScope.launch {
+                session.legacyBakeMutex.withLock {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) {
+                            val _ = cleanupEntered.complete(Unit)
+                            releaseCleanup.await()
+                        }
+                    }
+                }
+            }
+            assertTrue(session.appearanceBakeJob.compareAndSet(null, priorBake))
+            runCurrent()
+            assertTrue(session.legacyBakeMutex.isLocked)
+
+            // The real coordinator callback cancels and detaches the tracked bake
+            // before its finally block has finished under the legacy pipeline lock.
+            val _ = session.appearanceBakeCoordinator.onRegionChanging()
+            runCurrent()
+            assertNull(session.appearanceBakeJob.get())
+            assertTrue(priorBake.isCancelled)
+            assertTrue(cleanupEntered.isCompleted)
+            assertFalse(priorBake.isCompleted)
+            assertTrue(session.legacyBakeMutex.isLocked)
+
+            val save = async {
+                session.runSessionAppearanceSave { markTerminalState ->
+                    saveEntered = true
+                    markTerminalState()
+                    true
+                }
+            }
+            runCurrent()
+            assertFalse("Explicit save must wait for detached legacy bake cleanup", saveEntered)
+            assertFalse(save.isCompleted)
+
+            val _ = releaseCleanup.complete(Unit)
+            runCurrent()
+            assertTrue(priorBake.isCompleted)
+            assertTrue(save.await())
+            assertTrue(saveEntered)
+            assertFalse(session.legacyBakeMutex.isLocked)
+        } finally {
+            val _ = releaseCleanup.complete(Unit)
+            sessionScope.cancel()
+            runCurrent()
         }
     }
 
