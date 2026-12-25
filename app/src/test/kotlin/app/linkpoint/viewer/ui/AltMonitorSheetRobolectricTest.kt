@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -398,5 +400,55 @@ class AltMonitorSheetRobolectricTest {
         composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
         assertTrue(manageClicked)
+    }
+
+    @Test
+    fun replyComposerExposesAccessibilityLabelWithAndWithoutReplyPeer() {
+        val alts = sampleAlts()
+        var selectedScope by mutableStateOf(alts[0].accountScope)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AltMonitorSheetContent(
+                    alts = alts,
+                    selectedAccountScope = selectedScope,
+                    onSelectAlt = { selectedScope = it },
+                    onManageAlts = {},
+                    onClose = {},
+                    onPromoteTo3d = {},
+                    onDisconnect = {},
+                    onAcceptOffer = { _, _ -> true },
+                    onDeclineOffer = { _, _ -> true },
+                    onSelectReplyPeer = { _, _, _ -> },
+                    onSendReply = { _, _, _, _ -> true },
+                )
+            }
+        }
+
+        val expectedWithPeer = "Reply as ${LocaleFormatters.isolateBidi("Aria.Trader")}…"
+        val beforeNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithPeer),
+            beforeNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        composeRule.onNodeWithTag("alt_monitor_composer_input").performTextInput("On my way")
+        composeRule.waitForIdle()
+
+        val afterNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithPeer),
+            afterNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val _ = composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}").performClick()
+        composeRule.waitForIdle()
+
+        val expectedWithoutPeer = "Tap an IM to reply as ${LocaleFormatters.isolateBidi("Kai.Builder")}"
+        val noPeerNode = composeRule.onNodeWithTag("alt_monitor_composer_input").fetchSemanticsNode()
+        assertEquals(
+            listOf(expectedWithoutPeer),
+            noPeerNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
     }
 }

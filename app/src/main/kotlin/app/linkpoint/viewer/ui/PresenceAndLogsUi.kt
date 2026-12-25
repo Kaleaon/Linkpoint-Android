@@ -1635,7 +1635,7 @@ private fun SavedAccountRow(
         containerColor = when {
             isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-            else -> cs.surfaceContainerHigh.copy(alpha = 0.7f)
+            else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(
             color = when {

@@ -435,19 +435,22 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertEquals(4, glOps.created.size)
             val fourthHandle = glOps.created[3].first
 
-            // DeviceTier downgrade to CONSTRAINED destroys old handle and disables PBR arrays; upgrading back re-enables them.
+            // Downgrading to CONSTRAINED releases the ES 3.0 PBR array and switches to the lightweight ES 2.0 path.
             env.updateDeviceTier(DeviceTier.CONSTRAINED)
             assertFalse(env.useTerrainPbrArrays)
             assertTrue(glOps.deleted.contains(fourthHandle))
+            val createdBeforeConstrainedUpdate = glOps.created.size
             env.updateTerrain(Heightmap(), region, 1001, 1000, 5_000_000L)
-            assertEquals(4, glOps.created.size)
+            assertEquals("CONSTRAINED must not allocate ES 3.0 PBR arrays", createdBeforeConstrainedUpdate, glOps.created.size)
 
+            // Upgrading back to STANDARD re-enables ES 3.0 PBR arrays, creates 4 1x1 fallback arrays, and allocates a fresh array.
             env.updateDeviceTier(DeviceTier.STANDARD)
             assertTrue(env.useTerrainPbrArrays)
+            assertEquals(createdBeforeConstrainedUpdate + 4, glOps.created.size)
             env.updateTerrain(Heightmap(), region, 1001, 1000, 6_000_000L)
-            assertEquals(5, glOps.created.size)
-            assertEquals(resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 1024), glOps.created[4].second)
-            val fifthHandle = glOps.created[4].first
+            assertEquals(createdBeforeConstrainedUpdate + 5, glOps.created.size)
+            assertEquals(resolveTerrainPbrArrayDimension(DeviceTier.STANDARD, 1024), glOps.created.last().second)
+            val fifthHandle = glOps.created.last().first
 
             // Destroy releases active array handle.
             env.destroy()
@@ -699,7 +702,7 @@ class GlesTerrainPbrArraysAndPruningTest {
     fun softwareOpenGlEsSelectsLightweightTerrainShaderWhileKeepingEs3ForOtherPrograms() {
         val swLib = GlesShaderLibrary(
             preferEs3 = true,
-            useEs3TerrainShader = false,
+            allowTerrainPbrArrays = false,
         )
         assertFalse(
             "Software OpenGL ES must use lightweight 4-sampler2D terrain shader to avoid SwiftShader LLVM JIT wedge",
@@ -712,7 +715,7 @@ class GlesTerrainPbrArraysAndPruningTest {
 
         val hwLib = GlesShaderLibrary(
             preferEs3 = true,
-            useEs3TerrainShader = true,
+            allowTerrainPbrArrays = true,
         )
         assertTrue(hwLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
     }
@@ -1124,7 +1127,7 @@ class GlesTerrainPbrArraysAndPruningTest {
                 isEs3 = true,
                 deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
-                maxTerrainArrayDimension = RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
             )
             val dim = env.terrainPbrArrayDimension
 
@@ -1228,7 +1231,7 @@ class GlesTerrainPbrArraysAndPruningTest {
                 isEs3 = true,
                 deviceTier = DeviceTier.STANDARD,
                 terrainArrayGlOps = glOps,
-                maxTerrainArrayDimension = RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+                maxTerrainArrayDimension = TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED,
             )
             val solid = solidRgba(8, 200, 140, 80)
             val raw = TextureData(
@@ -1282,6 +1285,109 @@ class GlesTerrainPbrArraysAndPruningTest {
             )
         } finally {
             harness.close()
+        }
+    }
+
+    @Test
+    fun runtimeConstrainedDowngradeAndUpgradeTogglesTerrainPbrArraysAndKeepsSoftwareImmutable() {
+        val hwHarness = createCacheHarness(isEs3 = true)
+        val hwGlOps = FakeTerrainArrayGlOps()
+        val swHarness = createCacheHarness(isEs3 = true)
+        val swGlOps = FakeTerrainArrayGlOps()
+        val es2Harness = createCacheHarness(isEs3 = false)
+        val es2GlOps = FakeTerrainArrayGlOps()
+        try {
+            // 1. Hardware ES 3.0 initialized on CONSTRAINED starts with PBR arrays disabled.
+            val env = GlesEnvironmentPasses(
+                textures = hwHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = hwGlOps,
+                allowTerrainPbrArrays = true,
+            )
+            assertFalse("CONSTRAINED startup must disable useTerrainPbrArrays", env.useTerrainPbrArrays)
+
+            val detail0 = UUID.randomUUID()
+            hwHarness.pool.putTexture(detail0, solidRgba(8, 120, 160, 90))
+            val region = terrainInfo(detailTextureIds = listOf(detail0, UUID(0L, 0L), UUID(0L, 0L), UUID(0L, 0L)))
+
+            // Drawing on CONSTRAINED uses ES 2.0 detail slots and allocates zero 2D arrays.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L)
+            assertTrue("CONSTRAINED must not allocate GL_TEXTURE_2D_ARRAY handles", hwGlOps.created.isEmpty())
+            val activeConstrained = HashSet<UUID>()
+            env.collectActiveTextures(activeConstrained)
+            assertEquals(setOf(detail0), activeConstrained)
+
+            // 2. Runtime upgrade to STANDARD enables PBR arrays, allocates 4 1x1 fallback arrays, and resets ES 2.0 detail slots.
+            env.updateDeviceTier(DeviceTier.STANDARD)
+            assertTrue("Upgrade to STANDARD must enable useTerrainPbrArrays", env.useTerrainPbrArrays)
+            assertEquals(
+                "Upgrade from CONSTRAINED must allocate 4 1x1 default fallback arrays",
+                4,
+                hwGlOps.created.size,
+            )
+            assertTrue("All 4 default fallback arrays must be 1x1", hwGlOps.created.all { it.second == 1 })
+            val activeAfterUpgrade = HashSet<UUID>()
+            env.collectActiveTextures(activeAfterUpgrade)
+            assertTrue("Upgrade must reset ES 2.0 detail slots", activeAfterUpgrade.isEmpty())
+
+            // Next updateTerrain uploads into ES 3.0 PBR detail array.
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L)
+            assertEquals(5, hwGlOps.created.size)
+            val pbrDetailHandle = hwGlOps.created[4].first
+            assertEquals(RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION, hwGlOps.created[4].second)
+            assertTrue(env.terrainPbrState.detailApplied[0])
+
+            // 3. Runtime downgrade back to CONSTRAINED releases PBR array handles and clears PBR state & slice cache.
+            env.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertFalse("Downgrade to CONSTRAINED must disable useTerrainPbrArrays", env.useTerrainPbrArrays)
+            assertTrue(
+                "Downgrade to CONSTRAINED must delete allocated PBR array texture",
+                hwGlOps.deleted.contains(pbrDetailHandle),
+            )
+            assertFalse("Downgrade must clear terrainPbrState.detailApplied", env.terrainPbrState.detailApplied[0])
+            assertEquals("Downgrade must clear terrainSliceCache", 0, env.terrainSliceCache.readyCount)
+            assertEquals("Downgrade must trim staging pool", 0L, env.terrainPbrUploader.stagingPool.pooledBytes)
+
+            // Subsequent updateTerrain on CONSTRAINED does not allocate new arrays and rebinds ES 2.0 detail slot.
+            val createdAfterDowngrade = hwGlOps.created.size
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 3_000_000L)
+            assertEquals(createdAfterDowngrade, hwGlOps.created.size)
+            val activeAfterDowngrade = HashSet<UUID>()
+            env.collectActiveTextures(activeAfterDowngrade)
+            assertEquals(setOf(detail0), activeAfterDowngrade)
+
+            // 4. Software renderer (allowTerrainPbrArrays = false) remains false across all tier transitions.
+            val swEnv = GlesEnvironmentPasses(
+                textures = swHarness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = swGlOps,
+                allowTerrainPbrArrays = false,
+            )
+            assertFalse(swEnv.useTerrainPbrArrays)
+            swEnv.updateDeviceTier(DeviceTier.STANDARD)
+            assertFalse(swEnv.useTerrainPbrArrays)
+            swEnv.updateDeviceTier(DeviceTier.HIGH_END)
+            assertFalse(swEnv.useTerrainPbrArrays)
+            assertTrue("Software renderer must never create default or PBR terrain arrays", swGlOps.created.isEmpty())
+
+            // 5. ES 2.0 context (isEs3 = false) remains false across all tier transitions.
+            val es2Env = GlesEnvironmentPasses(
+                textures = es2Harness.cache,
+                isEs3 = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                terrainArrayGlOps = es2GlOps,
+                allowTerrainPbrArrays = true,
+            )
+            assertFalse(es2Env.useTerrainPbrArrays)
+            es2Env.updateDeviceTier(DeviceTier.HIGH_END)
+            assertFalse(es2Env.useTerrainPbrArrays)
+            assertTrue("ES 2.0 must never create default or PBR terrain arrays", es2GlOps.created.isEmpty())
+        } finally {
+            hwHarness.close()
+            swHarness.close()
+            es2Harness.close()
         }
     }
 
