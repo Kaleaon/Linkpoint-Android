@@ -1100,11 +1100,22 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            content = dialogColumn,
-                        )
+                        FrostedBackdropScope(
+                            active = resolveChromeSurfaceDecorationKind(
+                                pack = pack,
+                                glassEnabled = glassEnabled,
+                            ) == ChromeSurfaceDecorationKind.FROSTED,
+                            containerTint = cs.surfaceContainerHigh,
+                            rawContentColor = resolvedContentColor,
+                            glassAlpha = 0.88f,
+                            refractionStrength = 0.95f,
+                        ) {
+                            PanelSpineContainer(
+                                spine = style.spine,
+                                accentColor = accentColor,
+                                content = dialogColumn,
+                            )
+                        }
                     }
                 }
             }
