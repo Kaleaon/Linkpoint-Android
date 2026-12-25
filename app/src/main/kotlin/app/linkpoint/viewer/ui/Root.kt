@@ -5,6 +5,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -216,8 +217,10 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -3045,14 +3048,21 @@ internal fun HeaderActionIcons(
                     else -> cs.onSurfaceVariant
                 }
                 val look = LocalLinkpointLook.current
+                val layout = LocalLinkpointLayout.current
                 val voiceShape = look.buttonShape
                 val voiceInteractionSource = remember { MutableInteractionSource() }
                 val isRetroBevel = look.usesRetroBevelChrome()
+                val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
                 val voiceBevelPolarity = rememberRetroBevelPolarity(
                     look = look,
                     interactionSource = voiceInteractionSource,
                     selectedOrChecked = voiceIsLive,
                 )
+                val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+                    voiceInteractionSource.collectIsPressedAsState().value
+                } else {
+                    false
+                }
                 CompositionLocalProvider(LocalFocusRingShape provides voiceShape) {
                     Box(
                         modifier =
@@ -3063,13 +3073,23 @@ internal fun HeaderActionIcons(
                             .clip(voiceShape)
                             .background(voiceContainerColor, voiceShape)
                             .then(
-                                if (isRetroBevel) {
-                                    Modifier.retroBevelChrome(
+                                when {
+                                    isRetroBevel -> Modifier.retroBevelChrome(
                                         look = look,
                                         polarity = voiceBevelPolarity,
                                     )
-                                } else {
-                                    Modifier.themedBorder(border = look.borderStroke(voiceBorderColor), shape = voiceShape)
+
+                                    isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                        raised = !(voiceIsLive || isSkeuomorphPressed),
+                                        drawRim = true,
+                                        rimColor = voiceBorderColor,
+                                    )
+
+                                    else -> Modifier.themedBorder(
+                                        border = look.borderStroke(voiceBorderColor),
+                                        shape = voiceShape,
+                                    )
                                 },
                             )
                             .audioClickable(
@@ -7013,7 +7033,7 @@ private fun OrbitalHudShell(
             modifier = railModifier.testTag("shell_orbital_rail"),
             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
             contentPadding = PaddingValues(
-                horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
+                horizontal = (spacingUnit * 0.3f).coerceIn(2.dp, 4.dp),
                 vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
             ),
             baseGap = railBaseGap,
@@ -7063,56 +7083,35 @@ private fun OrbitalHudShell(
                         shape = navShape,
                         onClick = { state.onSelectDestination(dest) },
                     ).shellChatDropTarget(state, dest, capsuleShape)
-                    .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing, horizontal = 2.dp)
+                    .padding(
+                        vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                        horizontal = if (isCompressed) 1.dp else 2.dp,
+                    )
                     .testTag("nav_tab_${dest.testTagKey}")
-                if (isCompressed) {
-                    Row(
-                        modifier = itemModifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    ) {
-                        ShellBadgedTabIcon(
-                            destination = dest,
-                            badgeCount = badgeCount,
-                            tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
-                            iconSize = 18.dp,
-                            active = active,
-                        )
-                        Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else inactiveTabColor,
-                            maxLines = 2,
-                            softWrap = true,
-                            textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = itemModifier,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        ShellBadgedTabIcon(
-                            destination = dest,
-                            badgeCount = badgeCount,
-                            tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
-                            iconSize = 18.dp,
-                            active = active,
-                        )
+                Column(
+                    modifier = itemModifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    ShellBadgedTabIcon(
+                        destination = dest,
+                        badgeCount = badgeCount,
+                        tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
+                        iconSize = 18.dp,
+                        active = active,
+                    )
+                    if (!isCompressed) {
                         Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else inactiveTabColor,
-                            maxLines = 2,
-                            softWrap = true,
-                            textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
+                    Text(
+                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (active) cs.onPrimaryContainer else inactiveTabColor,
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

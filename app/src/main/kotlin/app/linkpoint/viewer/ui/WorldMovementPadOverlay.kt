@@ -194,6 +194,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         containerColor = padSurfaceColor,
                         contentColor = padContentColor,
                     ),
+                    drawBevelRim = !drawExplicitBorder,
                     modifier = Modifier
                         .size(movementButtonSize)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -234,6 +235,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             containerColor = padSurfaceColor,
                             contentColor = padContentColor,
                         ),
+                        drawBevelRim = !drawExplicitBorder,
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -346,6 +348,8 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             disabledContainerColor = cs.primaryContainer.copy(alpha = 0.78f), // guardrail-allow-container-alpha: disabled button container alpha over 3D viewport HUD
                             disabledContentColor = cs.onPrimaryContainer.copy(alpha = 0.85f),
                         ),
+                        active = isStrafe,
+                        drawBevelRim = !drawExplicitBorder,
                         modifier = Modifier
                             .size(movementButtonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -369,6 +373,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     }
                 }
                 val hideMovementPadButton: @Composable () -> Unit = {
+                    val drawHideExplicitBorder = drawExplicitBorder && recessedColors != null
                     ThemedFilledTonalIconButton(
                         onClick = {
                             onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
@@ -380,11 +385,12 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             containerColor = padSurfaceColor,
                             contentColor = padContentColor,
                         ),
+                        drawBevelRim = !drawHideExplicitBorder,
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .then(
-                                if (drawExplicitBorder && recessedColors != null) {
+                                if (drawHideExplicitBorder) {
                                     Modifier.themedBorder(
                                         color = recessedColors.border,
                                         width = layout.borderWidth.coerceAtLeast(1.dp),
@@ -698,6 +704,8 @@ internal fun AlwaysRunToggleButton(
                 disabledContainerColor = stateTokens.hudDisabledContainerColor,
                 disabledContentColor = stateTokens.hudDisabledContentColor,
             ),
+            active = alwaysRun,
+            drawBevelRim = !drawExplicitBorder,
             modifier = Modifier
                 .size(effectiveSize)
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -775,6 +783,11 @@ internal fun DirectionalPadButton(
             performHaptic(HapticEffect.MOVEMENT_PRESS)
         }
     }
+    val drawExplicitBorder = borderColor != null &&
+        shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = LocalGlassEffectsEnabled.current,
+        )
     ThemedFilledTonalIconButton(
         onClick = {
             val started = pressStartedAtMs
@@ -789,17 +802,12 @@ internal fun DirectionalPadButton(
             containerColor = containerColor,
             contentColor = contentColor,
         ),
+        drawBevelRim = !drawExplicitBorder,
         modifier = Modifier
             .size(effectiveSize)
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(
-                if (
-                    borderColor != null &&
-                    shouldDrawHudIconButtonExplicitBorder(
-                        surfaceTreatment = look.surfaceTreatment,
-                        glassEnabled = LocalGlassEffectsEnabled.current,
-                    )
-                ) {
+                if (drawExplicitBorder) {
                     Modifier.themedBorder(
                         color = borderColor,
                         width = layout.borderWidth.coerceAtLeast(1.dp),

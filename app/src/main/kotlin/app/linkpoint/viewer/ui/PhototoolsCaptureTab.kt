@@ -1,13 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -104,41 +100,42 @@ internal fun PhototoolsCaptureTabContent(
         }
     PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
     // Snapshot & video capture settings
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(
-            title = stringResource(R.string.world_phototools_section_capture_export),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = LocalLinkpointLook.current.badgeShape,
-            containerColor =
-            if (offscreenPostEnabled) {
-                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
-            } else {
-                cs.surfaceVariant.copy(alpha = 0.7f)
-            },
-            border = LocalLinkpointLook.current.borderStroke(
-                if (offscreenPostEnabled) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
-                } else {
-                    cs.outlineVariant
-                },
-            ),
-            modifier = Modifier.testTag("phototools_backend_capability_chip"),
-        ) {
-            Text(
-                text = capabilityLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+    AdaptiveCompactEntityHeader(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        title = {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_phototools_section_capture_export),
             )
-        }
-    }
+        },
+        trailing = {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = LocalLinkpointLook.current.badgeShape,
+                containerColor =
+                if (offscreenPostEnabled) {
+                    cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+                } else {
+                    cs.surfaceVariant.copy(alpha = 0.7f)
+                },
+                border = LocalLinkpointLook.current.borderStroke(
+                    if (offscreenPostEnabled) {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.outlineVariant
+                    },
+                ),
+                modifier = Modifier.testTag("phototools_backend_capability_chip"),
+            ) {
+                Text(
+                    text = capabilityLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+                )
+            }
+        },
+    )
     if (!captureStatus.isNullOrBlank()) {
         Text(
             text = captureStatus,

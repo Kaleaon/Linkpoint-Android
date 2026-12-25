@@ -473,7 +473,7 @@ internal fun PostUnpackTriageSheet(
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier = buttonModifier.testTag("post_unpack_triage_confirm"),
                             ) {
-                                Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(confirmLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         },
                     )
