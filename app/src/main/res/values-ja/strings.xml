@@ -455,6 +455,7 @@
     <string name="desktop_taskbar_cam_hud">カメラ</string>
     <string name="desktop_taskbar_cam_hud_cd">フローティングカメラ操作HUDの切り替え</string>
     <string name="diagnostics_active_agents_label">アクティブエージェント</string>
+    <string name="diagnostics_active_objects_label">アクティブオブジェクト / IPS</string>
     <string name="diagnostics_active_scripts_label">アクティブスクリプト</string>
     <string name="diagnostics_copy_system_info">システム情報をコピー</string>
     <string name="diagnostics_copy_telemetry">テレメトリスナップショットをコピー</string>
@@ -480,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">シミュレーター FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">目標: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">シミュレーターホスト</string>
+    <string name="diagnostics_sim_pps_label">シミュレーター PPS</string>
+    <string name="diagnostics_spare_time_label">余剰 / スリープ時間</string>
     <string name="diagnostics_system_info_copied">システム情報をクリップボードにコピーしました。</string>
     <string name="diagnostics_telemetry_age_days">%1$d日前</string>
     <string name="diagnostics_telemetry_age_hours">%1$d時間前</string>
@@ -2250,6 +2253,7 @@
     <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
+    <string name="settings_cache_shared_group_notice_digest_label">グループ通知ダイジェスト</string>
     <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>

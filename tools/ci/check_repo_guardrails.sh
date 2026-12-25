@@ -2394,6 +2394,11 @@ unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":ap
 end
 unless agents_md_text.include?(":app:recordRoborazziDebug")
   errors << "AGENTS.md: must document :app:recordRoborazziDebug for regenerating approved Roborazzi snapshot baselines"
+else
+  record_roborazzi_cmds = agents_md_text.scan(/`([^`]*:app:recordRoborazziDebug[^`]*)`/).flatten
+  if record_roborazzi_cmds.empty? || record_roborazzi_cmds.any? { |cmd| !cmd.include?("-Plinkpoint.roborazziOnly=true") }
+    errors << "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true"
+  end
 end
 
 required_full_ci_tasks = required_ci_tasks + required_wear_local_tasks + %w[
@@ -2509,6 +2514,10 @@ pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start
 if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
   errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
+pre_commit_record_lines = pre_commit_uncommented.lines.select { |line| line.include?(":app:recordRoborazziDebug") }
+if pre_commit_record_lines.empty? || pre_commit_record_lines.any? { |line| !line.include?("-Plinkpoint.roborazziOnly=true") }
+  errors << ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true"
+end
 
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
@@ -2578,6 +2587,9 @@ required_status_check_contexts.each do |ctx|
   unless auto_publish_text.include?(ctx)
     errors << "docs/AUTO-PUBLISH.md: missing required status check #{ctx.inspect} from .github/rulesets/main-protection.json"
   end
+end
+if auto_publish_text.include?("setup-gradle@v5")
+  errors << "docs/AUTO-PUBLISH.md: must not reference stale \"setup-gradle@v5\""
 end
 
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets

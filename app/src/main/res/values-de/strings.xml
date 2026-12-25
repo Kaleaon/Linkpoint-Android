@@ -470,6 +470,7 @@
     <string name="desktop_taskbar_cam_hud">KAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Schwebendes Kamera-Steuerungs-HUD umschalten</string>
     <string name="diagnostics_active_agents_label">Aktive Avatare</string>
+    <string name="diagnostics_active_objects_label">Aktive Objekte / IPS</string>
     <string name="diagnostics_active_scripts_label">Aktive Skripte</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
     <string name="diagnostics_copy_telemetry">Telemetrie-Snapshot kopieren</string>
@@ -495,6 +496,8 @@
     <string name="diagnostics_sim_fps_meter_cd">Sim-FPS: %1$s von %2$s</string>
     <string name="diagnostics_sim_fps_target">Ziel: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Simulator-Host</string>
+    <string name="diagnostics_sim_pps_label">Simulator-PPS</string>
+    <string name="diagnostics_spare_time_label">Reserve- / Ruhezeit</string>
     <string name="diagnostics_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
     <string name="diagnostics_telemetry_age_days">vor %1$d T.</string>
     <string name="diagnostics_telemetry_age_hours">vor %1$d Std.</string>
@@ -2339,6 +2342,7 @@
     <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Gruppenmitteilungs-Übersicht</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline-Inventarschnappschüsse</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>

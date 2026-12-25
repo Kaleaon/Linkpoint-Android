@@ -4400,7 +4400,14 @@ class ViewerSession(
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
-    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(quote, payload)
+        syncFolder: Boolean = true,
+        refreshBalanceAfter: Boolean = true,
+    ): AssetUploadResult = notificationMuteHandler.confirmAssetUpload(
+        quote = quote,
+        payload = payload,
+        syncFolder = syncFolder,
+        refreshBalanceAfter = refreshBalanceAfter,
+    )
     suspend fun completeAssetUpload(
         quote: AssetUploadQuote,
         payload: ByteArray,
