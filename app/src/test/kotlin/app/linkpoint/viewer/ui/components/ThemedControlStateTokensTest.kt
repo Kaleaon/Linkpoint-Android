@@ -571,6 +571,56 @@ class ThemedControlStateTokensTest {
     }
 
     @Test
+    fun resolveThemedSurfaceBackdropPolicyClampsAquaPorcelainWhenReducedEffectsEnabled() {
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val cs = buildLinkpointColorScheme(aquaPalette, aquaPack)
+        val extra = buildLinkpointExtraColors(aquaPalette, aquaPack)
+        val look = LookResolver.resolve(aquaPack, cs, extra)
+
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, look.surfaceTreatment)
+        assertTrue("Expected translucent Mac Aqua panelSurface", look.panelSurface.alpha < 1f)
+
+        val reducedEffectsPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = look.panelSurface,
+            defaultBorder = look.panelBorder,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse("AQUA_PORCELAIN must not use shader backdrop", reducedEffectsPolicy.useShaderBackdrop)
+        assertEquals(
+            "AQUA_PORCELAIN must clamp translucent container to alpha=1f when glassEnabled=false",
+            look.panelSurface.copy(alpha = 1f),
+            reducedEffectsPolicy.surfaceColor,
+        )
+        assertEquals(1f, reducedEffectsPolicy.surfaceColor.alpha, 0.0001f)
+        assertEquals(look.panelBorder, reducedEffectsPolicy.surfaceBorder)
+        assertEquals(2.dp, reducedEffectsPolicy.tonalElevation)
+        assertEquals(6.dp, reducedEffectsPolicy.shadowElevation)
+
+        val transparentReducedEffectsPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.AQUA_PORCELAIN,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = Color.Transparent,
+            defaultBorder = look.panelBorder,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse(transparentReducedEffectsPolicy.useShaderBackdrop)
+        assertEquals(
+            "AQUA_PORCELAIN Color.Transparent container must stay transparent when glassEnabled=false",
+            Color.Transparent,
+            transparentReducedEffectsPolicy.surfaceColor,
+        )
+        assertEquals(0.dp, transparentReducedEffectsPolicy.tonalElevation)
+        assertEquals(0.dp, transparentReducedEffectsPolicy.shadowElevation)
+    }
+
+    @Test
     fun calibrationPreservesDivergentAlphaTintedAndNonFilledDefaultFallbacks() {
         val palette = Palettes.ALL.first()
         val layout = LayoutPacks.ALL.first()

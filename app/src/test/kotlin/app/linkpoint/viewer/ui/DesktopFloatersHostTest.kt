@@ -628,6 +628,7 @@ class DesktopFloatersHostTest {
             assertEquals(28f, chromeBounds.height.value, 1f)
             val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
             assertTrue("Caption button $action must preserve >= 48dp hit target width", hitBounds.width.value >= 47.5f)
+            assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
         // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
