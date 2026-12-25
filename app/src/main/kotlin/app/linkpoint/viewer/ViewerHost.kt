@@ -15461,18 +15461,11 @@ class ViewerHost(
             tlsFingerprintSha256 = if (sameLoginUrl) existingGrid.tlsFingerprintSha256 else null,
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
-        customGrids.value = updatedList
-        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
-            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-        if (isSelectedOrActive) {
-            if (!isLindenSessionActiveOrReconnecting()) {
-                retainedGrid = null
-            }
-            syncActiveGridSelection()
-        } else {
-            refreshActiveGrid()
-        }
-        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: updatedGrid
+        finishCustomGridUpdate(
+            existingGrid = existingGrid,
+            updatedGrid = updatedGrid,
+            updatedList = updatedList,
+        )
     }
 
     suspend fun refreshCustomGrid(
@@ -15541,10 +15534,64 @@ class ViewerHost(
             },
         )
         val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
+        finishCustomGridUpdate(
+            existingGrid = existingGrid,
+            updatedGrid = refreshedGrid,
+            updatedList = updatedList,
+        )
+    }
+
+    private fun finishCustomGridUpdate(
+        existingGrid: Grid,
+        updatedGrid: Grid,
+        updatedList: List<Grid>,
+    ): Grid {
+        val cleanKey = existingGrid.key.trim().lowercase(Locale.US)
+        val persistedGrid = updatedList.firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: updatedGrid
+        val oldCacheKey = GridCacheKey.fromGrid(existingGrid)
+        val newCacheKey = GridCacheKey.fromGrid(persistedGrid)
+        val oldCacheKeyInUse = updatedList.any { GridCacheKey.fromGrid(it) == oldCacheKey } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldCacheKey }
+        val shouldPurgeOldCacheKey = oldCacheKey != newCacheKey && !oldCacheKeyInUse
+
         customGrids.value = updatedList
         val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
             _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
-        if (isSelectedOrActive) {
+
+        if (shouldPurgeOldCacheKey) {
+            val _ = EventReminderScheduler.cancelRemindersForGrid(
+                context = app,
+                gridScope = oldCacheKey,
+            )
+            if (isSelectedOrActive) {
+                if (!isLindenSessionActiveOrReconnecting()) {
+                    retainedGrid = null
+                }
+                val _ = syncActiveGridStateInMemory()
+            } else {
+                refreshActiveGrid()
+            }
+            trackGridCacheJob(
+                scope.launch(Dispatchers.IO) {
+                    gridCacheMutex.withLock {
+                        if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
+                            !isAnySessionActiveOrReconnecting()
+                        ) {
+                            val _ = switchActiveGridCacheForResolvedGridLocked()
+                        }
+                        if (oldCacheKey != caches.activeGridKey()) {
+                            purgeUnusedGridStorageLocked(
+                                gridCacheKey = oldCacheKey,
+                                legacyGridKey = null,
+                            )
+                            publishCacheOverview(caches.overview())
+                        }
+                    }
+                },
+            )
+        } else if (isSelectedOrActive) {
             if (!isLindenSessionActiveOrReconnecting()) {
                 retainedGrid = null
             }
@@ -15552,7 +15599,76 @@ class ViewerHost(
         } else {
             refreshActiveGrid()
         }
-        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: refreshedGrid
+        return persistedGrid
+    }
+
+    private suspend fun purgeUnusedGridStorageLocked(
+        gridCacheKey: String,
+        exclusiveScopesToPurge: Set<String> = emptySet(),
+        legacyGridKey: String? = null,
+        clearDiskCache: () -> Unit = { caches.clearGrid(gridCacheKey) },
+    ) {
+        cancelPendingAppSearchSyncsForGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
+                cancelPendingAppSearchSyncsForAccount(accountScope)
+            }
+        }
+        withContext(Dispatchers.Main) {
+            webViewStorage.deleteGridStorage(gridCacheKey)
+        }
+        val _ = runCatching { clearDiskCache() }
+        val _ = appSearchIndexManager.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
+                val _ = appSearchIndexManager.clearAccount(accountScope)
+            }
+        }
+        cancelPendingLookbookWritesForGrid(gridCacheKey)
+        val _ = outfitLookbookStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!OutfitLookbookStore.matchesGrid(accountScope, gridCacheKey)) {
+                cancelPendingLookbookWritesForAccount(accountScope)
+                val _ = outfitLookbookStore.clearAccount(accountScope)
+            }
+        }
+        val _ = snapshotJournalStore.clearGrid(gridCacheKey)
+        val _ = trackJournalStore.clearGrid(gridCacheKey)
+        parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!TrackJournalStore.matchesGrid(accountScope, gridCacheKey)) {
+                val _ = trackJournalStore.clearAccount(accountScope)
+                parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
+            }
+        }
+        val _ = offlineOutboxStore.clearGrid(gridCacheKey)
+        refreshOutfitLookbookState()
+        chatLogStore.clearGrid(gridCacheKey, legacyGridKey = legacyGridKey)
+        lindenLedger.clearGrid(gridCacheKey)
+        performanceDeckController.clearGrid(gridCacheKey)
+        landWatchdog.clearGrid(gridCacheKey)
+        notecardDraftStore.clearGrid(gridCacheKey)
+        studioBuildSyncManifestStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            studioBuildSyncManifestStore.clearAccount(accountScope)
+        }
+        hopItineraryController.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!HopItineraryStore.matchesGrid(accountScope, gridCacheKey)) {
+                hopItineraryController.clearAccount(accountScope)
+            }
+        }
+        cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
+        offlineInventorySnapshotStore.clearGrid(gridCacheKey)
+        val _ = groupNoticeDigestCacheStore.clearGrid(gridCacheKey)
+        for (accountScope in exclusiveScopesToPurge) {
+            if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, gridCacheKey)) {
+                cancelPendingInventorySnapshotWritesForAccount(accountScope)
+                offlineInventorySnapshotStore.clearAccount(accountScope)
+                val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+            }
+        }
+        val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
     }
 
     fun deleteCustomGrid(key: String) {
@@ -15676,12 +15792,6 @@ class ViewerHost(
                                 }
                                 refreshOutfitLookbookState()
                             } else {
-                                cancelPendingAppSearchSyncsForGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                        cancelPendingAppSearchSyncsForAccount(accountScope)
-                                    }
-                                }
                                 val isActiveCache = wasActiveGrid ||
                                     removedCacheKey == caches.activeGridKey() ||
                                     removedCacheKey == activeGridCacheKey.value ||
@@ -15689,61 +15799,12 @@ class ViewerHost(
                                 if (isActiveCache) {
                                     switchActiveGridCacheLocked(Grid.AGNI)
                                 }
-                                withContext(Dispatchers.Main) {
-                                    webViewStorage.deleteGridStorage(removedCacheKey)
-                                }
-                                val _ = runCatching { caches.clearGrid(removedCacheKey) }
-                                val _ = appSearchIndexManager.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, removedCacheKey)) {
-                                        val _ = appSearchIndexManager.clearAccount(accountScope)
-                                    }
-                                }
-                                cancelPendingLookbookWritesForGrid(removedCacheKey)
-                                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!OutfitLookbookStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        cancelPendingLookbookWritesForAccount(accountScope)
-                                        val _ = outfitLookbookStore.clearAccount(accountScope)
-                                    }
-                                }
-                                val _ = snapshotJournalStore.clearGrid(removedCacheKey)
-                                val _ = trackJournalStore.clearGrid(removedCacheKey)
-                                parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!TrackJournalStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        val _ = trackJournalStore.clearAccount(accountScope)
-                                        parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
-                                    }
-                                }
-                                val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                                refreshOutfitLookbookState()
-                                chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
-                                lindenLedger.clearGrid(removedCacheKey)
-                                performanceDeckController.clearGrid(removedCacheKey)
-                                landWatchdog.clearGrid(removedCacheKey)
-                                notecardDraftStore.clearGrid(removedCacheKey)
-                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    studioBuildSyncManifestStore.clearAccount(accountScope)
-                                }
-                                hopItineraryController.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        hopItineraryController.clearAccount(accountScope)
-                                    }
-                                }
-                                cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
-                                offlineInventorySnapshotStore.clearGrid(removedCacheKey)
-                                val _ = groupNoticeDigestCacheStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
-                                        cancelPendingInventorySnapshotWritesForAccount(accountScope)
-                                        offlineInventorySnapshotStore.clearAccount(accountScope)
-                                        val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
-                                    }
-                                }
-                                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                                purgeUnusedGridStorageLocked(
+                                    gridCacheKey = removedCacheKey,
+                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    legacyGridKey = cleanKey,
+                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                )
                             }
                             publishCacheOverview(caches.overview())
                         }
