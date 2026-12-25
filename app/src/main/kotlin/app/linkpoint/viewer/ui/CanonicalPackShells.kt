@@ -207,9 +207,9 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -237,6 +237,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 20.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -331,6 +332,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest),

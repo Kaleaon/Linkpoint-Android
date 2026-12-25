@@ -714,6 +714,10 @@ fun InventoryScreen(
         val defaultLoadError = stringResource(R.string.inventory_load_failed)
         val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
         val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
+        val bulkVerbCopying = stringResource(R.string.inventory_bulk_verb_copying)
+        val bulkPastCopied = stringResource(R.string.inventory_bulk_past_copied)
+        val bulkVerbLinking = stringResource(R.string.inventory_bulk_verb_linking)
+        val bulkPastLinked = stringResource(R.string.inventory_bulk_past_linked)
         val paneWritableFolderId: UUID? = when {
             hasActiveSearch || libraryMissing -> null
             activeTab == InventoryTab.ALL -> current
@@ -791,20 +795,12 @@ fun InventoryScreen(
         fun moveSelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val movableFolders = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Folder)?.folder }
-                .filter { folder ->
-                    folder.id != dest.id &&
-                        folder.parentId != dest.id &&
-                        dest.id !in inv.navigationPathTo(folder.id) &&
-                        folder.id !in inv.navigationPathTo(dest.id)
-                }
-            val movableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { it.parentId != dest.id }
+            val plan = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id)
+            val movableFolders = plan.movableFolders
+            val movableItems = plan.movableItems
             val folderIds = movableFolders.map { it.id }
             val itemIds = movableItems.map { it.id }
-            val totalToMove = folderIds.size + itemIds.size
+            val totalToMove = plan.totalMovableCount
             if (totalToMove == 0) return
             val folderMeta = movableFolders.associateBy { it.id }
             val itemMeta = movableItems.associateBy { it.id }
@@ -859,46 +855,74 @@ fun InventoryScreen(
         fun copySelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val copyableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { it.canOwnerCopy && !it.isLink }
+            val copyableItems = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id).copyableItems
             if (copyableItems.isEmpty()) return
-            val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
-            runMutation("copy") {
+            var batchOutcome: InventoryActionLogic.CrossPaneBulkBatchOutcome? = null
+            launchBulkInventoryOperation(
+                ctx = ctx,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = copyableItems.size,
+                verb = bulkVerbCopying,
+                pastTense = bulkPastCopied,
+                syncSelection = true,
+                routeSingleTotalFailureToErrorBanner = true,
+                onResult = { result ->
+                    val notice = InventoryActionLogic.formatCrossPaneCopyNotice(
+                        succeededNames = batchOutcome?.succeededNames.orEmpty(),
+                        failedCount = result.failed,
+                        folderName = dest.name,
+                        pastTenseLabel = bulkPastCopied,
+                    )?.asString(ctx)
+                    outfitNotice = notice
+                    notice
+                },
+            ) { onProgress ->
                 val batch = host.session.copyInventoryItemsBatchAsync(
                     itemIds = copyableItems.map { it.id },
                     targetFolderId = dest.id,
                 )
-                val succeededCount = batch.outcomes.count { it.error == null }
-                if (succeededCount > 0) {
-                    clearActiveSelection()
-                    outfitNotice = if (succeededCount == 1) {
-                        ctx.getString(
-                            R.string.social_info_notice_copied_item,
-                            copyableItems.first().name,
-                            destName,
-                        )
-                    } else {
-                        ctx.resources.getQuantityString(
-                            R.plurals.inventory_clipboard_pasted_many,
-                            succeededCount,
-                            succeededCount,
-                            destName,
-                        )
-                    }
+                onProgress(copyableItems.size, copyableItems.size)
+                val adapted = InventoryActionLogic.adaptCopyBatchResult(
+                    items = copyableItems,
+                    batch = batch,
+                ) { item, cause ->
+                    val fallback = ctx.getString(R.string.social_inventory_action_failed, "copy")
+                    val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
+                    "${item.name}: $reason"
                 }
+                batchOutcome = adapted
+                adapted.bulkResult
             }
         }
 
         fun linkSelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
-            val linkableItems = selectedTargets
-                .mapNotNull { (it as? InventoryTarget.Item)?.item }
-                .filter { !it.isLink }
+            val linkableItems = InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, dest.id).linkableItems
             if (linkableItems.isEmpty()) return
-            val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
-            runMutation("create link") {
+            var batchOutcome: InventoryActionLogic.CrossPaneBulkBatchOutcome? = null
+            launchBulkInventoryOperation(
+                ctx = ctx,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = linkableItems.size,
+                verb = bulkVerbLinking,
+                pastTense = bulkPastLinked,
+                syncSelection = true,
+                routeSingleTotalFailureToErrorBanner = true,
+                onResult = { result ->
+                    val notice = InventoryActionLogic.formatCrossPaneLinkNotice(
+                        succeededNames = batchOutcome?.succeededNames.orEmpty(),
+                        failedCount = result.failed,
+                        folderName = dest.name,
+                    )?.asString(ctx)
+                    outfitNotice = notice
+                    notice
+                },
+            ) { onProgress ->
                 val batch = host.session.createInventoryLinksBatchAsync(
                     requests = linkableItems.map { item ->
                         InventoryLinkBatchRequest(
@@ -911,21 +935,21 @@ fun InventoryScreen(
                     },
                     targetFolderId = dest.id,
                 )
-                val succeededCount = batch.outcomes.count { it.error == null }
-                if (succeededCount > 0) {
-                    clearActiveSelection()
-                    outfitNotice = ctx.getString(
-                        R.string.social_info_notice_created_link,
-                        linkableItems.first().name,
-                        destName,
-                    )
+                onProgress(linkableItems.size, linkableItems.size)
+                val adapted = InventoryActionLogic.adaptLinkBatchResult(batch) { request, cause ->
+                    val fallback = ctx.getString(R.string.social_inventory_action_failed, "create link")
+                    val reason = cause?.toUserFacingError(ctx, fallbackMessage = fallback) ?: fallback
+                    "${request.name}: $reason"
                 }
+                batchOutcome = adapted
+                adapted.bulkResult
             }
         }
 
         fun moveSingleTargetToOtherPane(target: InventoryTarget, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, target, dest.id).canMove) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             val previousParentId = when (target) {
                 is InventoryTarget.Folder -> target.folder.parentId
@@ -972,6 +996,7 @@ fun InventoryScreen(
         fun copySingleItemToOtherPane(item: InventoryItem, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canCopy) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             runMutation("copy") {
                 host.session.copyInventoryItemAsync(item.id, dest.id)
@@ -982,6 +1007,7 @@ fun InventoryScreen(
         fun linkSingleItemToOtherPane(item: InventoryItem, destTarget: InventoryOtherPaneTarget) {
             if (mutationBusy || !isConnected || inventoryLocked) return
             val dest = destTarget.folder
+            if (!InventoryActionLogic.crossPaneEligibilityFor(inv, InventoryTarget.Item(item), dest.id).canLink) return
             val destName = dest.name.ifBlank { ctx.getString(R.string.social_info_my_inventory) }
             runMutation("create link") {
                 host.session.createInventoryLinkAsync(item.id, dest.id)
@@ -2049,6 +2075,8 @@ private fun launchBulkInventoryOperation(
     buildUndoCommand: ((BulkInventoryResult) -> InventoryUndoCommand?)? = null,
     onRecordUndoCommand: ((InventoryUndoCommand) -> Unit)? = null,
     onUndoAction: (() -> Unit)? = null,
+    routeSingleTotalFailureToErrorBanner: Boolean = false,
+    onResult: ((BulkInventoryResult) -> String?)? = null,
     block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
 ) {
     with(uiState) {
@@ -2073,20 +2101,30 @@ private fun launchBulkInventoryOperation(
                     syncSelection = syncSelection,
                 )
                 if (result.hasFailures) {
-                    bulkFailureDetails = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
+                    val details = InventoryActionLogic.formatBulkFailureDetails(ctx, result)
                         .filter { it.isNotBlank() }
                         .distinct()
+                    if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && result.failed == 1 && details.size == 1) {
+                        bulkFailureDetails = emptyList()
+                        error = details.single()
+                    } else if (routeSingleTotalFailureToErrorBanner && result.succeeded == 0 && details.isEmpty()) {
+                        bulkFailureDetails = emptyList()
+                        error = ctx.getString(R.string.social_inventory_complete_failed, verb)
+                    } else {
+                        bulkFailureDetails = details
+                    }
                 }
                 val undoCommand = buildUndoCommand?.invoke(result)
                 if (undoCommand != null && onRecordUndoCommand != null) {
                     onRecordUndoCommand(undoCommand)
                     undoRecorded = true
                 }
-                completionSummary = InventoryActionLogic.formatBulkActionSummary(
-                    actionPastTense = pastTense,
-                    succeeded = result.succeeded,
-                    failed = result.failed,
-                ).asString(ctx)
+                completionSummary = onResult?.invoke(result)
+                    ?: InventoryActionLogic.formatBulkActionSummary(
+                        actionPastTense = pastTense,
+                        succeeded = result.succeeded,
+                        failed = result.failed,
+                    ).asString(ctx)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

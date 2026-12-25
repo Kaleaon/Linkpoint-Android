@@ -544,6 +544,7 @@ internal fun DesktopMenuBar(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
+        flatOverlayChrome = state.look.flatOverlayChrome,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -817,6 +818,7 @@ internal fun DesktopMenuButtonsRow(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
                     isChamfer = look.look.card == CardStyle.CHAMFER,
+                    flatOverlayChrome = look.flatOverlayChrome,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -895,7 +897,7 @@ internal fun DesktopMenuButtonsRow(
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
-                            if (isSharpBevel) {
+                            if (isSharpBevel || look.flatOverlayChrome) {
                                 Modifier
                             } else {
                                 Modifier.desktopShadow(

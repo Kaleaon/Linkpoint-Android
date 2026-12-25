@@ -637,7 +637,7 @@ internal fun PipBoyConsoleShell(
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
+                                            modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
                                         )
                                         ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                     }
