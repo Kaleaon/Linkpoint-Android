@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">%1$dm fa</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d mancia</item>
+        <item quantity="many">%1$d mance</item>
         <item quantity="other">%1$d mance</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Avvia un set per tracciare qui le mance in arrivo.</string>

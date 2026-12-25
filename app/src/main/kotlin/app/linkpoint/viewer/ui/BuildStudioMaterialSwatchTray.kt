@@ -21,14 +21,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -129,7 +122,7 @@ internal fun BuildStudioMaterialSwatchTray(
                                 .testTag("build_swatch_pick_face"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Colorize,
+                                imageVector = LinkpointIcons.System.GlassTint,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -208,7 +201,7 @@ internal fun BuildStudioMaterialSwatchTray(
                                     .testTag("build_swatch_pin"),
                             ) {
                                 Icon(
-                                    imageVector = if (activeSwatch.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    imageVector = LinkpointIcons.Action.Pin,
                                     contentDescription = stringResource(
                                         if (activeSwatch.pinned) {
                                             R.string.world_build_studio_swatch_unpin_cd
@@ -226,7 +219,7 @@ internal fun BuildStudioMaterialSwatchTray(
                                     .testTag("build_swatch_delete"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
+                                    imageVector = LinkpointIcons.Action.Trash,
                                     contentDescription = stringResource(R.string.world_build_studio_swatch_delete_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -301,7 +294,7 @@ private fun SwatchChannelFilterChip(
             ) {
                 if (selected) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                     )
@@ -388,7 +381,7 @@ private fun MaterialSwatchTile(
                             .background(cs.surface.copy(alpha = 0.85f)),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PushPin,
+                            imageVector = LinkpointIcons.Action.Pin,
                             contentDescription = null,
                             tint = cs.primaryContainer,
                             modifier = Modifier.size(12.dp),
@@ -501,7 +494,7 @@ internal fun BuildStudioFaceDropperBar(
             modifier = Modifier.padding(start = 16.dp, end = 4.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.TouchApp,
+                imageVector = LinkpointIcons.World.TargetCrosshair,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),
@@ -520,7 +513,7 @@ internal fun BuildStudioFaceDropperBar(
                     .testTag("build_face_dropper_cancel"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.world_build_studio_face_dropper_cancel_cd),
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),

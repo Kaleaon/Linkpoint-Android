@@ -599,8 +599,8 @@
     <string name="performance_deck_time_minutes_ago">منذ %1$d د</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="zero">%1$d إكرامية</item>
-        <item quantity="one">إكرامية واحدة</item>
-        <item quantity="two">إكراميتان</item>
+        <item quantity="one">%1$d إكرامية</item>
+        <item quantity="two">%1$d إكراميتان</item>
         <item quantity="few">%1$d إكراميات</item>
         <item quantity="many">%1$d إكرامية</item>
         <item quantity="other">%1$d إكرامية</item>
