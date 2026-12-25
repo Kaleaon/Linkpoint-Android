@@ -1678,6 +1678,7 @@ internal fun configureDialogWindowSystemBars(
     isLightUi: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
+    @Suppress("DEPRECATION")
     window.isStatusBarContrastEnforced = false
     window.isNavigationBarContrastEnforced = false
     window.attributes = WindowManager.LayoutParams().apply {
