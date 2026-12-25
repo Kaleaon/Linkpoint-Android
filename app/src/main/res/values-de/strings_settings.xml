@@ -1535,6 +1535,16 @@
     <string name="settings_graphics_status_preset">Voreinstellung: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Benutzerdefiniert (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Öko</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Rohwerte wie Sichtweite, Objekte, VRAM und Ping in ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Erweitert (Technisch)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">SW %1$dm · 1.420 Obj. · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Vorschau der Weltanzeige</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Zentrum)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Sichtweite %1$d m · Flüssig (34 BpS)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Klare Bezeichnungen wie Sichtweite, Bildrate und Flüssig.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Einfach (Übersichtlich)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Wähle verständliche Bezeichnungen oder rohe Protokoll-Telemetrie für Welt-Overlays.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Telemetrie-Detailgrad</string>
     <string name="settings_graphics_tier_budget">Einsteiger</string>
     <string name="settings_graphics_tier_high_end">Oberklasse</string>
     <string name="settings_graphics_tier_low_ram">Wenig RAM</string>

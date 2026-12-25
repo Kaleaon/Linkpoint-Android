@@ -50,7 +50,7 @@ import java.util.TimeZone
  * Shared specification for the `1440x900` desktop floater chrome-family Roborazzi matrix and its
  * completeness guardrail in [CatalogVisualSnapshotCompletenessTest].
  *
- * Covers the 11 representative layout packs spanning every `LookResolver.resolveFloaterChrome`
+ * Covers the 12 representative layout packs spanning every `LookResolver.resolveFloaterChrome`
  * branch not already covered by `polished` (`ResponsiveLayoutsVisualSnapshotTest`) and
  * `mac_aqua` (`MacAquaVisualSnapshotTest`).
  */
@@ -69,6 +69,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "press",
         "skeuomorph",
         "m3_expressive",
+        "rule_rail",
     )
 
     override val expectedSnapshotFileNames: List<String> = REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName)
@@ -82,7 +83,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
 /**
  * Parameterized `1440x900` Roborazzi visual snapshot and layout-invariant matrix covering
- * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 11 uncovered
+ * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 12 uncovered
  * `LookResolver.resolveFloaterChrome` visual branches.
  *
  * Renders a deterministic multi-floater workspace containing:
@@ -155,8 +156,8 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 11 representative desktop floater chrome packs",
-            11,
+            "Expected 12 representative desktop floater chrome packs",
+            12,
             packs.size,
         )
 
