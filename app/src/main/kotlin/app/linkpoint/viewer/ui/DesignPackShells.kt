@@ -2522,6 +2522,9 @@ internal fun M3ExpressiveShell(
                     host = state.host,
                     modifier = Modifier
                         .background(topBarContainerColor)
+                        // Unlike Material3's TopAppBar, this custom frame must supply its
+                        // measured height for the pinned behavior's overlap calculation.
+                        .onSizeChanged { scrollBehavior.state.heightOffsetLimit = -it.height.toFloat() }
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
                     val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
