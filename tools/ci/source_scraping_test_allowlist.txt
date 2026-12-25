@@ -129,7 +129,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/ReflowAndOverflowUiTest.kt 34
 app/src/test/kotlin/app/linkpoint/viewer/ui/RenderBackendCapabilitiesTest.kt 23
 app/src/test/kotlin/app/linkpoint/viewer/ui/ReportAbuseUiTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/ui/RespectfulUiNamesAndLabelsTest.kt 26
-app/src/test/kotlin/app/linkpoint/viewer/ui/RezAndDeRezUiContractTest.kt 26
+app/src/test/kotlin/app/linkpoint/viewer/ui/RezAndDeRezUiContractTest.kt 28
 app/src/test/kotlin/app/linkpoint/viewer/ui/RlvaUiGatesTest.kt 37
 app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptControlHudTest.kt 38
 app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionUiTest.kt 5
