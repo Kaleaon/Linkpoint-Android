@@ -78,14 +78,24 @@ internal class ViewerHostSettingsBackupController(
             showParcelsForSale = prefs.miniMapShowParcelsForSale,
         )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
+        val previousLanguageTag = host.appLanguageTag.value
+        val previousShareLanguageWithObjects = host._shareLanguageWithObjects.value
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        val restoredShareLanguageWithObjects = prefs.shareLanguageWithObjects
         host.appLanguageTag.value = restoredLanguageTag
+        host._shareLanguageWithObjects.value = restoredShareLanguageWithObjects
         AppLocaleController.applyAppLocaleAndRefresh(
             context = host.app,
             languageTag = restoredLanguageTag,
             onRefresh = (host.app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
                 ?: LocaleRefreshCoordinator::refresh,
         )
+        if (
+            restoredLanguageTag != previousLanguageTag ||
+            restoredShareLanguageWithObjects != previousShareLanguageWithObjects
+        ) {
+            host.syncAgentLanguageToSession()
+        }
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
