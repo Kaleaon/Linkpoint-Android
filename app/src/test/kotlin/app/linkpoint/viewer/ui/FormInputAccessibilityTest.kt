@@ -240,8 +240,8 @@ class FormInputAccessibilityTest {
         // Custom amount is a keypad-trigger surface, not a text field, so it has
         // no supportingText slot: the error is exposed via linkpointFieldError
         // semantics plus an assertive-alert error Text below the surface.
-        assertTrue(paySrc.contains("payment_custom_amount_input"))
-        assertTrue(paySrc.contains(".linkpointAssertiveAlert()"))
+        assertTrue("payment_custom_amount_input" in paySrc)
+        assertTrue(".linkpointAssertiveAlert()" in paySrc)
         assertTrue(paySrc.contains("payment_validation_error"))
 
         val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
