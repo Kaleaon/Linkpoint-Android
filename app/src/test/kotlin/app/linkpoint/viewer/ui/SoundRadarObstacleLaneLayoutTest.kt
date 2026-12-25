@@ -64,8 +64,8 @@ class SoundRadarObstacleLaneLayoutTest {
                 anyOverlayOpen = false,
             ),
         )
-        assertTrue(
-            "hud2dEditLayoutMode must suppress radar",
+        assertFalse(
+            "hud2dEditLayoutMode must render live sound radar preview instead of suppressing it",
             resolveSoundRadarOverlaySuppressed(
                 zenMode = false,
                 capturing360 = false,
@@ -472,5 +472,51 @@ class SoundRadarObstacleLaneLayoutTest {
             assertTrue("Placed pill must stay inside safe interval top", p.boundsLocal.top >= 10f)
             assertTrue("Placed pill must stay inside safe interval bottom", p.boundsLocal.bottom <= 114f)
         }
+    }
+
+    @Test
+    fun soundRadarDiameterAndObstacleAwareLayoutRespectScaleFactor() {
+        val baseDiameter = computeSoundRadarDiameterDp(
+            overlayWidthDp = 800f,
+            overlayHeightDp = 420f,
+            scale = 1f,
+        )
+        val compactDiameter = computeSoundRadarDiameterDp(
+            overlayWidthDp = 800f,
+            overlayHeightDp = 420f,
+            scale = 0.75f,
+        )
+        val enlargedDiameter = computeSoundRadarDiameterDp(
+            overlayWidthDp = 800f,
+            overlayHeightDp = 420f,
+            scale = 1.35f,
+        )
+        assertTrue("Scaled-down ring ($compactDiameter) must be smaller than default ($baseDiameter)", compactDiameter < baseDiameter)
+        assertTrue("Scaled-up ring ($enlargedDiameter) must be larger than default ($baseDiameter)", enlargedDiameter > baseDiameter)
+
+        val defaultLayout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = 800f,
+            overlayHeightDp = 420f,
+            overlayOriginXdp = 8f,
+            overlayOriginYdp = 66f,
+            showRadarRing = true,
+            obstacleRects = emptyList(),
+            scale = 1f,
+        )
+        val scaledUpLayout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = 800f,
+            overlayHeightDp = 420f,
+            overlayOriginXdp = 8f,
+            overlayOriginYdp = 66f,
+            showRadarRing = true,
+            obstacleRects = emptyList(),
+            scale = 1.25f,
+        )
+        assertNotNull(defaultLayout.ringBoundsLocal)
+        assertNotNull(scaledUpLayout.ringBoundsLocal)
+        assertTrue(
+            "Scaled-up ring bounds must be larger than default",
+            scaledUpLayout.ringBoundsLocal!!.width > defaultLayout.ringBoundsLocal!!.width,
+        )
     }
 }

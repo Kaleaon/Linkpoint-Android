@@ -1756,8 +1756,8 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 
 /**
  * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
- * bottom HUD controls (`!imeVisible`, `!hud2dEditLayoutMode`, `!effectiveOneHandedMode.isActive`)
- * and preventing overlap with AR passthrough, active picks, or docked bottom sheets.
+ * bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) while keeping enabled
+ * macro strips interactive on the snap grid during `hud2dEditLayoutMode`.
  */
 internal fun shouldShowHudMacroStrip(
     zenMode: Boolean,
@@ -1767,7 +1767,7 @@ internal fun shouldShowHudMacroStrip(
     hasMacros: Boolean,
     recordModeEnabled: Boolean,
     imeVisible: Boolean,
-    hud2dEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
     effectiveOneHandedMode: OneHandedHudMode,
     showArPassthroughHud: Boolean = false,
     hasSelectedPick: Boolean = false,
@@ -1777,12 +1777,11 @@ internal fun shouldShowHudMacroStrip(
     !anyOverlayOpen &&
     !hudLoupeActive &&
     !imeVisible &&
-    !hud2dEditLayoutMode &&
     !effectiveOneHandedMode.isActive &&
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
     hudMacroStripVisible &&
-    (hasMacros || recordModeEnabled)
+    (hasMacros || recordModeEnabled || hud2dEditLayoutMode)
 
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
@@ -1993,7 +1992,6 @@ object WorldHudBannerQueue {
         captureStatusVisible: Boolean = false,
         worldFrozen: Boolean = false,
         tryOnSandboxActive: Boolean = false,
-        hopItineraryActive: Boolean = false,
         cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
@@ -2009,7 +2007,6 @@ object WorldHudBannerQueue {
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
         worldFrozen -> TopCenterBannerKind.WORLD_FROZEN
         tryOnSandboxActive -> TopCenterBannerKind.TRY_ON_SANDBOX
-        hopItineraryActive -> TopCenterBannerKind.HOP_ITINERARY
         cameraDecoupled -> TopCenterBannerKind.CAMERA_RESET
         else -> null
     }
@@ -3036,6 +3033,14 @@ object WorldHudSlotLayout {
             }
 
             Hud2dClusterId.CHAT_BAR -> Hud2dClusterPosition(0.5f, 1f)
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> Hud2dClusterPosition(1f, 3f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MACRO_STRIP -> Hud2dClusterPosition(0.5f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.VOICE_CAPTIONS -> Hud2dClusterPosition(0.5f, 4f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.HOP_ITINERARY -> Hud2dClusterPosition(0.5f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
         }
     }
 
@@ -3163,6 +3168,42 @@ object WorldHudSlotLayout {
                 bottomPad = 6f + padBottom,
                 horizontalMode = 1,
                 alignBottom = true,
+            )
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 2,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.MACRO_STRIP -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 1,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.VOICE_CAPTIONS -> alignedRect(
+                startPad = 8f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(8f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 1,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.HOP_ITINERARY -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance,
+                horizontalMode = 1,
+                alignBottom = false,
             )
         }
     }
@@ -3787,21 +3828,23 @@ internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
 /**
  * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
  *
- * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, 2D HUD layout editing,
- * AR passthrough, soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, AR passthrough,
+ * soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ * During `hud2dEditLayoutMode`, [SoundRadarOverlay] remains unsuppressed so it can render a
+ * dimmed, non-interactive live preview of its radar ring and edge caption lanes.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveSoundRadarOverlaySuppressed(
     zenMode: Boolean,
     capturing360: Boolean,
     dockedViewportHostActive: Boolean,
-    hud2dEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
     showArPassthroughHud: Boolean,
     imeVisible: Boolean,
     anyOverlayOpen: Boolean,
 ): Boolean = zenMode ||
     capturing360 ||
     dockedViewportHostActive ||
-    hud2dEditLayoutMode ||
     showArPassthroughHud ||
     imeVisible ||
     anyOverlayOpen

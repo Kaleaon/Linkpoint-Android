@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
@@ -199,8 +200,10 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
@@ -225,7 +228,12 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
+    val gridSpacing = look.densityTokens.listSpacing * clampedScale
+    val buttonMinSize = (HUD_MIN_TOUCH_TARGET * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val minHudWidth = maxOf(
+        resolveDesktopCameraHudMinWidth(gridSpacing) * clampedScale,
+        16.dp * clampedScale + buttonMinSize * 3 + gridSpacing * 2,
+    )
     val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
         Modifier
             .widthIn(min = minHudWidth)
@@ -292,8 +300,8 @@ internal fun DesktopCameraHud(
                             onClose()
                         },
                         modifier = Modifier.testTag("desktop_camera_hud_close"),
-                        minWidth = HUD_MIN_TOUCH_TARGET,
-                        minHeight = HUD_MIN_TOUCH_TARGET,
+                        minWidth = buttonMinSize,
+                        minHeight = buttonMinSize,
                         chromeTestTag = "desktop_camera_hud_close_orb",
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
@@ -318,13 +326,13 @@ internal fun DesktopCameraHud(
                         },
                         sound = UiInteractionSound.DRAWER_CLOSE,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_close"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(16.dp * clampedScale),
                         )
                     }
                 }
@@ -333,13 +341,18 @@ internal fun DesktopCameraHud(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .padding(
+                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding * clampedScale,
+                        top = 6.dp * clampedScale,
+                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding * clampedScale,
+                        bottom = LocalLinkpointDensity.current.menuItemVerticalPadding * clampedScale,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(gridSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -350,7 +363,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_up"),
                     ) {
                         Icon(
@@ -373,7 +386,7 @@ internal fun DesktopCameraHud(
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .semantics { contentDescription = modeToggleCd }
                             .testTag("desktop_camera_hud_mode_toggle"),
                     ) {
@@ -395,7 +408,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_down"),
                     ) {
                         Icon(
@@ -408,7 +421,7 @@ internal fun DesktopCameraHud(
                 // Row 2: Orbit Left | Reset View | Orbit Right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -419,7 +432,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_left"),
                     ) {
                         Icon(
@@ -436,7 +449,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_reset"),
                     ) {
                         Icon(
@@ -453,7 +466,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_right"),
                     ) {
                         Icon(
