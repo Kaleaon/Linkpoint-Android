@@ -987,6 +987,13 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             blocker.primCount,
             blocker.maxPrims,
         )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
+        )
 }
 
 @Composable

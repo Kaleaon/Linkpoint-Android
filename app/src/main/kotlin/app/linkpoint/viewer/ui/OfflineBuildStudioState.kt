@@ -21,9 +21,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
-import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
@@ -765,16 +765,11 @@ internal class OfflineBuildStudioState(
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
-        val toDeleteSet = LinkedHashSet<Long>(selectedLocalIds)
-        var addedChild: Boolean
-        do {
-            addedChild = false
-            for (obj in beforeSnapshot.values) {
-                if (obj.parentId != 0L && obj.parentId in toDeleteSet && toDeleteSet.add(obj.localId)) {
-                    addedChild = true
-                }
-            }
-        } while (addedChild)
+        val toDeleteSet = LinksetRules.collectTransitiveDescendants(
+            seedIds = selectedLocalIds,
+            objects = beforeSnapshot.values,
+            includeSeeds = true,
+        )
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
@@ -884,7 +879,7 @@ internal class OfflineBuildStudioState(
         val safeY = sanitizeCoordinate(position.y, prim.position.y)
         val safeZ = sanitizeCoordinate(position.z, prim.position.z)
         return if (prim.parentId != 0L) {
-            val maxOffset = OXP_MAX_LINK_DISTANCE_METERS
+            val maxOffset = LinksetRules.MAX_LINK_DISTANCE_METERS
             Vec3(
                 x = safeX.coerceIn(-maxOffset, maxOffset),
                 y = safeY.coerceIn(-maxOffset, maxOffset),
