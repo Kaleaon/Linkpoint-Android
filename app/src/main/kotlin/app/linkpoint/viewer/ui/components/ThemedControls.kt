@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -3530,12 +3530,12 @@ internal fun Modifier.themedAeroGlossControl(
 }
 
 /**
- * Extracts explicit four-corner radii when [shape] is a [RoundedCornerShape] with distinct
+ * Extracts explicit four-corner radii when [shape] is a [CornerBasedShape] with distinct
  * corners (e.g., top-rounded sheets with `0.dp` bottom corners or side sheets). Returns `null`
  * for symmetric shapes so callers keep their default uniform radius.
  */
 internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? {
-    if (shape !is RoundedCornerShape) return null
+    if (shape !is CornerBasedShape) return null
     val probeDensity = Density(1f)
     val probeSize = Size(1000f, 1000f)
     val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
@@ -3665,14 +3665,14 @@ fun Modifier.themedBorder(
 
 /**
  * Extracts a uniform corner radius when [shape] is [RectangleShape], [CircleShape], or a
- * symmetric [RoundedCornerShape]. Returns `null` for asymmetric [RoundedCornerShape] instances
+ * symmetric [CornerBasedShape]. Returns `null` for asymmetric [CornerBasedShape] instances
  * (handled by [resolveThemedSurfaceCornerRadii]) or arbitrary custom shapes so callers can fall
  * back to their layout role default.
  */
 internal fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
     if (shape == RectangleShape) return 0.dp
     if (shape == CircleShape) return 999.dp
-    if (shape !is RoundedCornerShape) return null
+    if (shape !is CornerBasedShape) return null
     val probeDensity = Density(1f)
     val probeSize = Size(1000f, 1000f)
     val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
@@ -4485,6 +4485,8 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
                 accentColor = cs.primary,
                 containerColor = containerColor,
                 colorScheme = cs,
+                cutSize = effectiveCornerRadius,
+                cornerRadii = asymmetricCornerRadii,
             )
         }
 

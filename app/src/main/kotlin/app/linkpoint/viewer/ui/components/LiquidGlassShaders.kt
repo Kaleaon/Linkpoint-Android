@@ -3388,10 +3388,64 @@ fun Modifier.pipBoyCornerBrackets(
     drawLine(color, Offset(w - half, h - len), Offset(w - half, h - half), sw)
 }
 
+internal data class ResolvedCyberpunkCornerCuts(
+    val topLeftPx: Float,
+    val topRightPx: Float,
+    val bottomLeftPx: Float,
+    val bottomRightPx: Float,
+)
+
+private fun resolveCyberpunkCornerCutPx(
+    cutDp: Dp,
+    maxCutPx: Float,
+    density: Density,
+): Float {
+    if (cutDp <= 0.dp || maxCutPx <= 0f) return 0f
+    return with(density) { cutDp.toPx() }.coerceIn(0f, maxCutPx)
+}
+
+internal fun resolveCyberpunkCornerCuts(
+    cutSize: Dp,
+    cornerRadii: SurfaceCornerRadii?,
+    layoutDirection: LayoutDirection,
+    widthPx: Float,
+    heightPx: Float,
+    density: Density,
+): ResolvedCyberpunkCornerCuts {
+    if (widthPx <= 0f || heightPx <= 0f) {
+        return ResolvedCyberpunkCornerCuts(0f, 0f, 0f, 0f)
+    }
+    val maxCut = minOf(widthPx, heightPx) * 0.20f
+    return ResolvedCyberpunkCornerCuts(
+        topLeftPx = resolveCyberpunkCornerCutPx(
+            cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
+            maxCutPx = maxCut,
+            density = density,
+        ),
+        topRightPx = resolveCyberpunkCornerCutPx(
+            cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
+            maxCutPx = maxCut,
+            density = density,
+        ),
+        bottomLeftPx = resolveCyberpunkCornerCutPx(
+            cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
+            maxCutPx = maxCut,
+            density = density,
+        ),
+        bottomRightPx = resolveCyberpunkCornerCutPx(
+            cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
+            maxCutPx = maxCut,
+            density = density,
+        ),
+    )
+}
+
 /**
  * Draws Cyberpunk chamfered corner neon accent ticks around a panel, sheet, or dialog.
  * Top-left and top-right ticks use [topColor] (defaulting to [color]) so windows with a distinct
  * titlebar surface can maintain independent contrast across top and bottom zones.
+ * When [cornerRadii] is supplied, each corner resolves its cut size with [LayoutDirection]
+ * awareness and skips flat (`<= 0.dp`) corners.
  */
 fun Modifier.cyberpunkCornerTicks(
     color: Color,
@@ -3399,31 +3453,64 @@ fun Modifier.cyberpunkCornerTicks(
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
     topColor: Color = color,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithContent {
     drawContent()
-    val minDim = minOf(size.width, size.height)
-    val cut = cutSize.toPx().coerceAtMost(minDim * 0.20f)
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return@drawWithContent
+    val minDim = minOf(w, h)
+    val maxCut = minDim * 0.20f
+    val topLeftCut = resolveCyberpunkCornerCutPx(
+        cutDp = cornerRadii?.topLeft(layoutDirection) ?: cutSize,
+        maxCutPx = maxCut,
+        density = this,
+    )
+    val topRightCut = resolveCyberpunkCornerCutPx(
+        cutDp = cornerRadii?.topRight(layoutDirection) ?: cutSize,
+        maxCutPx = maxCut,
+        density = this,
+    )
+    val bottomLeftCut = resolveCyberpunkCornerCutPx(
+        cutDp = cornerRadii?.bottomLeft(layoutDirection) ?: cutSize,
+        maxCutPx = maxCut,
+        density = this,
+    )
+    val bottomRightCut = resolveCyberpunkCornerCutPx(
+        cutDp = cornerRadii?.bottomRight(layoutDirection) ?: cutSize,
+        maxCutPx = maxCut,
+        density = this,
+    )
+    if (topLeftCut <= 0f && topRightCut <= 0f && bottomLeftCut <= 0f && bottomRightCut <= 0f) {
+        return@drawWithContent
+    }
     val len = armLength.toPx().coerceAtMost(minDim * 0.25f)
     val sw = strokeWidth.toPx()
     val half = sw / 2f
-    val w = size.width
-    val h = size.height
     // Top-left chamfer + ticks
-    drawLine(topColor, Offset(half, cut), Offset(cut, half), sw)
-    drawLine(topColor, Offset(cut, half), Offset(cut + len, half), sw)
-    drawLine(topColor, Offset(half, cut), Offset(half, cut + len), sw)
+    if (topLeftCut > 0f) {
+        drawLine(topColor, Offset(half, topLeftCut), Offset(topLeftCut, half), sw)
+        drawLine(topColor, Offset(topLeftCut, half), Offset(topLeftCut + len, half), sw)
+        drawLine(topColor, Offset(half, topLeftCut), Offset(half, topLeftCut + len), sw)
+    }
     // Top-right chamfer + ticks
-    drawLine(topColor, Offset(w - cut, half), Offset(w - half, cut), sw)
-    drawLine(topColor, Offset(w - cut - len, half), Offset(w - cut, half), sw)
-    drawLine(topColor, Offset(w - half, cut), Offset(w - half, cut + len), sw)
+    if (topRightCut > 0f) {
+        drawLine(topColor, Offset(w - topRightCut, half), Offset(w - half, topRightCut), sw)
+        drawLine(topColor, Offset(w - topRightCut - len, half), Offset(w - topRightCut, half), sw)
+        drawLine(topColor, Offset(w - half, topRightCut), Offset(w - half, topRightCut + len), sw)
+    }
     // Bottom-left chamfer + ticks
-    drawLine(color, Offset(half, h - cut), Offset(cut, h - half), sw)
-    drawLine(color, Offset(cut, h - half), Offset(cut + len, h - half), sw)
-    drawLine(color, Offset(half, h - cut - len), Offset(half, h - cut), sw)
+    if (bottomLeftCut > 0f) {
+        drawLine(color, Offset(half, h - bottomLeftCut), Offset(bottomLeftCut, h - half), sw)
+        drawLine(color, Offset(bottomLeftCut, h - half), Offset(bottomLeftCut + len, h - half), sw)
+        drawLine(color, Offset(half, h - bottomLeftCut - len), Offset(half, h - bottomLeftCut), sw)
+    }
     // Bottom-right chamfer + ticks
-    drawLine(color, Offset(w - cut, h - half), Offset(w - half, h - cut), sw)
-    drawLine(color, Offset(w - cut - len, h - half), Offset(w - cut, h - half), sw)
-    drawLine(color, Offset(w - half, h - cut - len), Offset(w - half, h - cut), sw)
+    if (bottomRightCut > 0f) {
+        drawLine(color, Offset(w - bottomRightCut, h - half), Offset(w - half, h - bottomRightCut), sw)
+        drawLine(color, Offset(w - bottomRightCut - len, h - half), Offset(w - bottomRightCut, h - half), sw)
+        drawLine(color, Offset(w - half, h - bottomRightCut - len), Offset(w - half, h - bottomRightCut), sw)
+    }
 }
 
 @Immutable
