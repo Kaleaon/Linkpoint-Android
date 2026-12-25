@@ -496,20 +496,29 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambiants 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Spatialisation stéréo fixe sans suivi de la tête</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
+    <string name="settings_audio_voice_listen_only_summary">Écouter les canaux vocaux sans transmettre votre microphone</string>
+    <string name="settings_audio_voice_listen_only_title">Mode écoute seule</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">Ouvrir les sons d\'interface et aperçus</string>
+    <string name="settings_audio_voice_open_voice_button">Ouvrir le mixeur vocal et routage</string>
     <string name="settings_audio_voice_panel_title">Audio et voix</string>
     <string name="settings_audio_voice_parcel_media_summary">Lire la vidéo et les médias Web partagés de la parcelle</string>
     <string name="settings_audio_voice_parcel_media_title">Lecture auto des médias de parcelle (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Lire automatiquement les flux musicaux de la parcelle à l\'entrée</string>
     <string name="settings_audio_voice_parcel_music_title">Flux musical de parcelle</string>
+    <string name="settings_audio_voice_ptt_summary">Garder le microphone coupé jusqu\'à l\'activation du mode Appuyer pour parler</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Maintenir pour parler et relâcher pour couper le micro</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Toucher une fois pour parler et à nouveau pour couper le micro</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Basculer Appuyer pour parler</string>
     <string name="settings_audio_voice_spatial_avatar_summary">L\'écoute suit la position de l\'avatar plutôt que la caméra</string>
     <string name="settings_audio_voice_spatial_camera_summary">L\'écoute suit la position de la caméra plutôt que l\'avatar</string>
     <string name="settings_audio_voice_spatial_camera_title">Spatialiser depuis la caméra</string>
     <string name="settings_audio_voice_subtitle_active">Principal %1$d%% · Audio spatial activé</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Principal 0% · Muet</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Principal %1$d%% · Audio spatial désactivé</string>
+    <string name="settings_audio_voice_voice_section">Préférences vocales</string>
     <string name="settings_auto_replace_add_entry">Ajouter une entrée</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Ajouter une entrée de remplacement auto</string>
     <string name="settings_auto_replace_back_cd">Retour</string>
@@ -710,6 +719,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Projets Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Stockage temporaire des envois groupés</string>
     <string name="settings_cache_shared_chat_logs_label">Transcriptions de chat héritées</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Zone de préparation d\'export COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exports partagés</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
@@ -2665,6 +2675,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Autoriser en mode NPD</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorer Ne pas déranger : Désactivé — activer dans les paramètres de canal Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorer Ne pas déranger : Activé</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorer Ne pas déranger : —</string>
     <string name="sound_ui_categories_section">Catégories sonores</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_category_camera_title">Caméra et interface</string>

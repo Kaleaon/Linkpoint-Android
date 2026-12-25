@@ -891,11 +891,21 @@
     <string name="group_preferences_subtitle">Управление уведомлениями и отображением группы в профиле</string>
     <string name="group_preferences_title">Настройки</string>
     <string name="group_role_abilities_clear">Очистить</string>
-    <string name="group_role_abilities_count">Включено %1$d из %2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">Включена %1$d из %2$d</item>
+        <item quantity="few">Включено %1$d из %2$d</item>
+        <item quantity="many">Включено %1$d из %2$d</item>
+        <item quantity="other">Включено %1$d из %2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Только включенные</string>
     <string name="group_role_abilities_heading">Права</string>
     <string name="group_role_abilities_no_matches">Нет прав, соответствующих фильтру.</string>
-    <string name="group_role_abilities_overflow_chip">еще +%1$d</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">еще +%1$d</item>
+        <item quantity="few">еще +%1$d</item>
+        <item quantity="many">еще +%1$d</item>
+        <item quantity="other">еще +%1$d</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Поиск среди %1$d права…</item>
@@ -1860,7 +1870,7 @@
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>
     <string name="offline_grid_active_resident_label">Активный резидент: %1$s</string>
     <string name="offline_grid_asset_add_btn">ДОБАВИТЬ</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через службу загрузки инвентаря.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Загрузка %1$s (%2$s) в Second Life бесплатна в этой сети (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Подтвердить загрузку в Second Life</string>
     <string name="offline_grid_asset_quoting">Запрос стоимости загрузки в Second Life…</string>
@@ -1875,7 +1885,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>
@@ -2044,20 +2054,69 @@
     <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>
     <string name="outfits_hygiene_cancel">Отмена</string>
     <string name="outfits_hygiene_clean_badge">Всё в порядке</string>
-    <string name="outfits_hygiene_cleaned_broken">Удалено неработающих ссылок: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Удалено неработающих ссылок: %1$d; пустых папок: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Удалено пустых папок нарядов: %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Удалена %1$d битая ссылка.</item>
+        <item quantity="few">Удалено %1$d битые ссылки.</item>
+        <item quantity="many">Удалено %1$d битых ссылок.</item>
+        <item quantity="other">Удалено %1$d битых ссылок.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Удалена %1$d битая ссылка</item>
+        <item quantity="few">Удалено %1$d битые ссылки</item>
+        <item quantity="many">Удалено %1$d битых ссылок</item>
+        <item quantity="other">Удалено %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s и %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Удалена %1$d пустая папка наряда.</item>
+        <item quantity="few">Удалено %1$d пустые папки нарядов.</item>
+        <item quantity="many">Удалено %1$d пустых папок нарядов.</item>
+        <item quantity="other">Удалено %1$d пустых папок нарядов.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">удалена %1$d пустая папка наряда</item>
+        <item quantity="few">удалено %1$d пустые папки нарядов</item>
+        <item quantity="many">удалено %1$d пустых папок нарядов</item>
+        <item quantity="other">удалено %1$d пустых папок нарядов</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Очистка гардероба…</string>
     <string name="outfits_hygiene_cleanup_failed">Не удалось завершить некоторые операции по очистке гардероба.</string>
     <string name="outfits_hygiene_close_cd">Закрыть проверку гардероба</string>
     <string name="outfits_hygiene_confirm_action">Очистить сейчас</string>
-    <string name="outfits_hygiene_confirm_broken_body">Удалить неработающие ссылки из раздела «Мои наряды» (%1$d)? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Удалить неработающие ссылки (%1$d) и переместить пустые папки нарядов в корзину (%2$d)?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Переместить пустые папки нарядов в корзину (%1$d)?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Удалить %1$d битую ссылку из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="few">Удалить %1$d битые ссылки из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="many">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+        <item quantity="other">Удалить %1$d битых ссылок из «Мои наряды»? Ссылки активного текущего наряда и библиотеки никогда не изменяются.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Удалить %1$d битую ссылку</item>
+        <item quantity="few">Удалить %1$d битые ссылки</item>
+        <item quantity="many">Удалить %1$d битых ссылок</item>
+        <item quantity="other">Удалить %1$d битых ссылок</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s и %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Переместить %1$d пустую папку наряда в корзину?</item>
+        <item quantity="few">Переместить %1$d пустые папки нарядов в корзину?</item>
+        <item quantity="many">Переместить %1$d пустых папок нарядов в корзину?</item>
+        <item quantity="other">Переместить %1$d пустых папок нарядов в корзину?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">переместить %1$d пустую папку наряда в корзину</item>
+        <item quantity="few">переместить %1$d пустые папки нарядов в корзину</item>
+        <item quantity="many">переместить %1$d пустых папок нарядов в корзину</item>
+        <item quantity="other">переместить %1$d пустых папок нарядов в корзину</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Подтвердить очистку гардероба</string>
     <string name="outfits_hygiene_crawl_incomplete">Инвентарь ещё синхронизируется. Проверка неработающих ссылок ожидает загрузки всех папок во избежание ложных срабатываний.</string>
     <string name="outfits_hygiene_delete_empty_folders">Удалить пустые папки</string>
-    <string name="outfits_hygiene_duplicate_summary">Совпадающие предметы: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d совпадающий элемент</item>
+        <item quantity="few">%1$d совпадающих элемента</item>
+        <item quantity="many">%1$d совпадающих элементов</item>
+        <item quantity="other">%1$d совпадающих элементов</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Дубликаты (%1$d)</string>
     <string name="outfits_hygiene_empty_category">В этой категории проблем не найдено.</string>
     <string name="outfits_hygiene_empty_folders_row">Пустые папки (%1$d)</string>

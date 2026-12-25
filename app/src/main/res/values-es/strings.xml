@@ -873,11 +873,19 @@
     <string name="group_preferences_subtitle">Avisos de control y listado de perfiles para este grupo</string>
     <string name="group_preferences_title">Preferencias</string>
     <string name="group_role_abilities_clear">Limpiar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d activos</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d activo</item>
+        <item quantity="many">%1$d de %2$d activos</item>
+        <item quantity="other">%1$d de %2$d activos</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Solo activos</string>
     <string name="group_role_abilities_heading">Permisos</string>
     <string name="group_role_abilities_no_matches">Ningún permiso coincide con tu filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d más</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d más</item>
+        <item quantity="many">+%1$d más</item>
+        <item quantity="other">+%1$d más</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar en %1$d permiso…</item>
@@ -1792,7 +1800,7 @@
     <string name="offline_grid_accounts_empty">Aún no se han creado cuentas de residentes locales.</string>
     <string name="offline_grid_active_resident_label">Residente activo: %1$s</string>
     <string name="offline_grid_asset_add_btn">AÑADIR</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Subir %1$s (%2$s) a Second Life cobrará L$%3$d mediante NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Subir %1$s (%2$s) a Second Life cobrará L$%3$d mediante el servicio de subida de inventario.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Subir %1$s (%2$s) a Second Life es gratis en esta red (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmar subida a Second Life</string>
     <string name="offline_grid_asset_quoting">Solicitando tarifa de subida a Second Life…</string>
@@ -1807,7 +1815,7 @@
     <string name="offline_grid_asset_type_sound">Sonido</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">SUBIR A SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La región actual no anuncia la capacidad de subida NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La región actual no anuncia la capacidad de subida de inventario.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara recursos locales y súbelos a una sesión activa de Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro de recursos locales y subida a SL</string>
     <string name="offline_grid_asset_upload_failed">Error al subir el recurso: %1$s</string>
@@ -1974,20 +1982,60 @@
     <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>
     <string name="outfits_hygiene_cancel">Cancelar</string>
     <string name="outfits_hygiene_clean_badge">Todo en orden</string>
-    <string name="outfits_hygiene_cleaned_broken">Enlaces rotos eliminados: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Enlaces rotos eliminados: %1$d; carpetas vacías eliminadas: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Carpetas de atuendos vacías eliminadas: %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Se eliminó %1$d enlace roto.</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos.</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Se eliminó %1$d enlace roto</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s y %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Se eliminó %1$d carpeta de atuendo vacía.</item>
+        <item quantity="many">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+        <item quantity="other">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">se eliminó %1$d carpeta de atuendo vacía</item>
+        <item quantity="many">se eliminaron %1$d carpetas de atuendos vacías</item>
+        <item quantity="other">se eliminaron %1$d carpetas de atuendos vacías</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Limpiando el armario…</string>
     <string name="outfits_hygiene_cleanup_failed">No se pudieron completar algunas operaciones de limpieza del armario.</string>
     <string name="outfits_hygiene_close_cd">Cerrar el mantenimiento del armario</string>
     <string name="outfits_hygiene_confirm_action">Limpiar ahora</string>
-    <string name="outfits_hygiene_confirm_broken_body">¿Eliminar los enlaces rotos de Mis atuendos (%1$d)? Nunca se modifican los enlaces del atuendo actual activo ni de la biblioteca.</string>
-    <string name="outfits_hygiene_confirm_combined_body">¿Eliminar enlaces rotos (%1$d) y mover carpetas de atuendos vacías a la papelera (%2$d)?</string>
-    <string name="outfits_hygiene_confirm_empty_body">¿Mover a la papelera las carpetas de atuendos vacías (%1$d)?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">¿Eliminar %1$d enlace roto de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">¿Eliminar %1$d enlace roto</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s y %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">¿Mover %1$d carpeta de atuendo vacía a la papelera?</item>
+        <item quantity="many">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+        <item quantity="other">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d carpeta de atuendo vacía a la papelera</item>
+        <item quantity="many">mover %1$d carpetas de atuendos vacías a la papelera</item>
+        <item quantity="other">mover %1$d carpetas de atuendos vacías a la papelera</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirmar limpieza del armario</string>
     <string name="outfits_hygiene_crawl_incomplete">El inventario aún se está sincronizando. La revisión de enlaces rotos espera a que se carguen todas las carpetas para evitar falsos positivos.</string>
     <string name="outfits_hygiene_delete_empty_folders">Eliminar carpetas vacías</string>
-    <string name="outfits_hygiene_duplicate_summary">Elementos coincidentes: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d elemento coincidente</item>
+        <item quantity="many">%1$d elementos coincidentes</item>
+        <item quantity="other">%1$d elementos coincidentes</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicados (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No se encontraron problemas en esta categoría.</string>
     <string name="outfits_hygiene_empty_folders_row">Carpetas vacías (%1$d)</string>

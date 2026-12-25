@@ -164,6 +164,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -2076,8 +2077,17 @@ private fun DecoratedChromeSurface(
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
-        content = content,
-    )
+    ) {
+        FrostedBackdropScope(
+            active = surfaceStyle.usesShaderBackdrop &&
+                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = 0.95f,
+            content = content,
+        )
+    }
 }
 
 /**
@@ -2465,6 +2475,7 @@ private fun resolveRailScrollContentPadding(
 internal fun DecoratedScrollableShellRail(
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     railModifier: Modifier = Modifier,
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
@@ -2498,7 +2509,7 @@ internal fun DecoratedScrollableShellRail(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = border,
         tonalElevation = tonalElevation,
@@ -2998,24 +3009,19 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
 internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
 
 /**
- * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
- * state.isCompactHeight`) where the top header bar is omitted and global header actions
- * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
- *
- * When [topContent] is provided, it renders centered above the overflow trigger inside a single
- * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
- * rail width while keeping the `48.dp` overflow touch target intact.
+ * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
+ * (Balance, Notifications, Theme & Layout, My Profile, Log Out) plus the logout confirmation dialog
+ * whenever a shell omits its top header bar (either merged into a start rail or collapsed into a
+ * compact bottom bar).
  */
 @Composable
-internal fun ShellCompactRailHeaderSection(
+internal fun ShellCompactHeaderOverflowMenu(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
-    headerTestTag: String = "shell_compact_rail_header",
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
-    leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    topContent: (@Composable ColumnScope.() -> Unit)? = null,
-    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    iconTint: Color = LocalContentColor.current,
+    triggerMinSize: Dp = 48.dp,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -3025,30 +3031,34 @@ internal fun ShellCompactRailHeaderSection(
     } else {
         stringResource(R.string.shell_notification_center_notifications)
     }
-    val railHeaderActions = listOf(
+    val headerActions = listOf(
         OverflowMenuAction(
             label = state.balance,
             icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = notificationsLabel,
             icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
@@ -3056,60 +3066,19 @@ internal fun ShellCompactRailHeaderSection(
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
+            playInteractionSound = false,
         ),
     )
 
-    if (topContent != null) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
-        ) {
-            topContent()
-            if (leadingContent != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    leadingContent()
-                    ThemedOverflowActionMenu(
-                        actions = railHeaderActions,
-                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                        triggerTestTag = triggerTestTag,
-                        menuTestTag = menuTestTag,
-                    )
-                }
-            } else {
-                ThemedOverflowActionMenu(
-                    actions = railHeaderActions,
-                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                    triggerTestTag = triggerTestTag,
-                    menuTestTag = menuTestTag,
-                )
-            }
-        }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointHeading()
-                .testTag(headerTestTag),
-            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            leadingContent?.invoke(this)
-            ThemedOverflowActionMenu(
-                actions = railHeaderActions,
-                contentDescription = stringResource(R.string.inventory_preview_more_actions),
-                triggerTestTag = triggerTestTag,
-                menuTestTag = menuTestTag,
-            )
-        }
-    }
+    ThemedOverflowActionMenu(
+        actions = headerActions,
+        modifier = modifier,
+        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+        iconTint = iconTint,
+        triggerTestTag = triggerTestTag,
+        menuTestTag = menuTestTag,
+        triggerMinSize = triggerMinSize,
+    )
 
     if (showLogoutConfirm) {
         ConfirmDestructiveDialog(
@@ -3127,8 +3096,79 @@ internal fun ShellCompactRailHeaderSection(
 }
 
 /**
+ * Shared rail-header action section for viewports where the top header bar is omitted and global
+ * header actions (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start
+ * rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
+ */
+@Composable
+internal fun ShellCompactRailHeaderSection(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+    headerTestTag: String = "shell_compact_rail_header",
+    triggerTestTag: String = "shell_rail_header_actions_button",
+    menuTestTag: String = "shell_rail_header_actions_menu",
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+) {
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ShellCompactHeaderOverflowMenu(
+                        state = state,
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ShellCompactHeaderOverflowMenu(
+                    state = state,
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ShellCompactHeaderOverflowMenu(
+                state = state,
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
+    }
+}
+
+/**
  * Preserves [ErrorRecoveryBanner] at the top of the shell body whenever the top bar is omitted
- * because header actions were merged into the start rail.
+ * (whether header actions were merged into the start rail or collapsed into the compact bottom
+ * bar).
  */
 @Composable
 internal fun ShellCompactMergedHeaderContent(
@@ -3493,6 +3533,7 @@ internal fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    playInteractionSound = false,
                 ),
             )
         }
@@ -3503,6 +3544,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3511,6 +3553,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3519,6 +3562,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3528,6 +3572,7 @@ internal fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    playInteractionSound = false,
                 ),
             )
         }

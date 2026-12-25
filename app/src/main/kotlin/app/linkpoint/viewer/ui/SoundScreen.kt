@@ -254,10 +254,6 @@ fun SoundScreen(host: ViewerHost) {
             state = soundListState,
             applyShellOverlayBottomPadding = true,
         ) {
-            item(key = "voice_sheet") {
-                VoiceControlsSheet(host = host)
-            }
-
             item(key = "master_mixer") {
                 ThemedToolPanel(
                     title = stringResource(R.string.world_sound_world_audio_master),
@@ -317,6 +313,10 @@ fun SoundScreen(host: ViewerHost) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            item(key = "voice_sheet") {
+                VoiceControlsSheet(host = host)
             }
 
             item(key = "parcel_music_stream") {

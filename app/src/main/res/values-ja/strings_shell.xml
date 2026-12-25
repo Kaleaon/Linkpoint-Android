@@ -451,6 +451,7 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA をエクスポートするための空き容量が不足しています（最低 %1$s 必要、利用可能 %2$s）。端末の空き容量を確保するかアプリのキャッシュを削除して再試行してください。</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -557,6 +558,8 @@
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>

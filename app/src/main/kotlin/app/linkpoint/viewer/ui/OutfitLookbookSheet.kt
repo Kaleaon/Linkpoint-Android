@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -311,7 +312,7 @@ fun OutfitLookbookSheet(
     var showColorMatcher by remember { mutableStateOf(false) }
     var hygieneOpen by rememberSaveable { mutableStateOf(false) }
     var isHygieneCleaning by remember { mutableStateOf(false) }
-    var hygieneRefreshRevision by remember { mutableStateOf(0) }
+    var hygieneRefreshRevision by remember { mutableIntStateOf(0) }
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
@@ -930,7 +931,7 @@ fun OutfitLookbookSheet(
                         try {
                             val res = host.session.deleteInventoryLinksAsync(entries.map { it.linkItem })
                             status = if (res.failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_broken, res.succeededCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken, res.succeededCount, res.succeededCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -961,7 +962,7 @@ fun OutfitLookbookSheet(
                                 }
                             }
                             status = if (failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_empty, deletedCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty, deletedCount, deletedCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -999,7 +1000,11 @@ fun OutfitLookbookSheet(
                             }
                             status = if (failed == 0) {
                                 OutfitStatusMessage(
-                                    ctx.getString(R.string.outfits_hygiene_cleaned_combined, brokenCleaned, emptyDeleted),
+                                    ctx.getString(
+                                        R.string.outfits_hygiene_cleaned_combined,
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken_fragment, brokenCleaned, brokenCleaned),
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty_fragment, emptyDeleted, emptyDeleted),
+                                    ),
                                     isError = false,
                                 )
                             } else {

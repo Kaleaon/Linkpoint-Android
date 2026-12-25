@@ -1822,6 +1822,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_load_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2109,7 +2110,6 @@ private fun LslScriptEditorDialogContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
                         .background(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
