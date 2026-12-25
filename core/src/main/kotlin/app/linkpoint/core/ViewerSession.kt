@@ -4651,6 +4651,22 @@ class ViewerSession(
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
 
+    suspend fun requestObjectCostsBatch(
+        objectIds: Collection<UUID>,
+        chunkSize: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CHUNK_SIZE,
+        maxConcurrency: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CONCURRENCY,
+        interChunkDelayMs: Long = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_DELAY_MS,
+        forceRefresh: Boolean = false,
+        onProgress: (app.linkpoint.core.scene.BatchObjectCostProgress) -> Unit = {},
+    ): CapabilityResourceResult<Map<UUID, ObjectCostData>> = buildStudioHandler.requestObjectCostsBatch(
+        objectIds = objectIds,
+        chunkSize = chunkSize,
+        maxConcurrency = maxConcurrency,
+        interChunkDelayMs = interChunkDelayMs,
+        forceRefresh = forceRefresh,
+        onProgress = onProgress,
+    )
+
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? = buildStudioHandler.resolveParcelIdForLandResources(parcel)
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> = buildStudioHandler.requestLandResources(parcelId)
