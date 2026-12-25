@@ -2834,4 +2834,8 @@
     <string name="theme_studio_unsaved_message">Speichere deine Änderungen am benutzerdefinierten Thema vor dem Schließen oder verwirf sie, um das zuletzt gespeicherte Thema wiederherzustellen.</string>
     <string name="theme_studio_unsaved_save">Speichern</string>
     <string name="theme_studio_unsaved_title">Ungespeicherte Themenänderungen</string>
+    <string name="theme_studio_void_override_badge">Überschrieben: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s verwendet OLED-Void-Oberflächen. Deine gespeicherten Oberflächenfarben bleiben für andere Layouts erhalten.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s verwendet OLED-Void-Oberflächen und helle Text-Überschreibungen. Deine gespeicherten Farben bleiben für andere Layouts erhalten.</string>
+    <string name="theme_studio_void_override_layout_fallback">Dieses Layout</string>
 </resources>

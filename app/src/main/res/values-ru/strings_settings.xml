@@ -2952,4 +2952,8 @@
     <string name="theme_studio_unsaved_message">Сохраните изменения пользовательской темы перед закрытием или отмените их, чтобы восстановить последнюю сохранённую тему.</string>
     <string name="theme_studio_unsaved_save">Сохранить</string>
     <string name="theme_studio_unsaved_title">Несохранённые изменения темы</string>
+    <string name="theme_studio_void_override_badge">Заменено: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s применяет поверхности OLED Void. Сохранённые цвета поверхностей сохраняются для других макетов.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s применяет поверхности OLED Void и переопределения текста для светлых палитр. Сохранённые цвета сохраняются для других макетов.</string>
+    <string name="theme_studio_void_override_layout_fallback">Этот макет</string>
 </resources>

@@ -3070,4 +3070,8 @@
     <string name="theme_studio_unsaved_message">احفظ تغييرات السمة المخصصة قبل الإغلاق، أو تجاهلها لاستعادة آخر سمة محفوظة.</string>
     <string name="theme_studio_unsaved_save">حفظ</string>
     <string name="theme_studio_unsaved_title">تغييرات غير محفوظة في السمة</string>
+    <string name="theme_studio_void_override_badge">تجاوز الفراغ: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">يطبق %1$s أسطح OLED Void. تبقى ألوان الأسطح المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_banner_light">يطبق %1$s أسطح OLED Void وتجاوزات نص اللوحة الفاتحة. تبقى ألوانك المحفوظة سليمة للتخطيطات الأخرى.</string>
+    <string name="theme_studio_void_override_layout_fallback">هذا التخطيط</string>
 </resources>

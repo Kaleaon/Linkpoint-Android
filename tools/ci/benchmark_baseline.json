@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "b6ba0c73c909de35cc682844c1820be1590cacada3c5fd72f597c27edbeee357"
+    "benchmarksSha256": "e2a256828f94cd78066deab41ed2d42a80a0270d69958647177088ddd1f5ae77"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1422,9 +1422,9 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 35,
-      "median": 0.447532,
-      "p05": 0.34321,
-      "p95": 1.019735
+      "median": 0.61812,
+      "p05": 0.370393,
+      "p95": 1.478455
     },
     "SharedSceneCullerBenchmarkTest::collect_candidates_1650_objs": {
       "suite": "SharedSceneCullerBenchmarkTest",
