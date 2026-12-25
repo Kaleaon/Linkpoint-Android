@@ -3462,4 +3462,39 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, frameRequestCalls)
         assertTrue(coordinator.texturesEvictedByTrim)
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun clearAllRejectsOldDecodeCompletionAndAllowsFreshResolution() = runTest {
+        val sculptId = UUID.randomUUID()
+        val decoded = J2kImage(width = 4, height = 4, components = 3, data = ByteArray(48))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var decodeCalls = 0
+        var callbacks = 0
+        lateinit var resolver: BuildStudioAsyncAssetResolver
+        resolver = BuildStudioAsyncAssetResolver(
+            projectSculptBytesProvider = { byteArrayOf(1) },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            sculptDecoder = { _, _ ->
+                decodeCalls++
+                // Simulate cache clear while a synchronous, non-cooperative decode is running.
+                if (decodeCalls == 1) resolver.clearAll()
+                decoded
+            },
+        )
+        val objects = listOf(
+            SimObject(localId = 1L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = sculptId, type = 1)),
+        )
+        assertNotNull(resolver.scheduleResolution(this, objects) { callbacks++ })
+        advanceUntilIdle()
+        assertNull(resolver.peekSculpt(sculptId))
+        assertEquals(0, callbacks)
+
+        assertNotNull(resolver.scheduleResolution(this, objects) { callbacks++ })
+        advanceUntilIdle()
+        assertSame(decoded, resolver.peekSculpt(sculptId))
+        assertEquals(2, decodeCalls)
+        assertEquals(1, callbacks)
+    }
 }

@@ -102,6 +102,7 @@ class BuildStudioAsyncAssetResolver(
     },
 ) {
     private val lock = Any()
+    private var cacheGeneration = 0L
     private val resolvedBaseMaterials = LinkedHashMap<UUID, GltfMaterial>()
     private val resolvedMeshes = LinkedHashMap<UUID, LlMesh.Decoded>()
     private val resolvedSculpts = LinkedHashMap<UUID, J2kImage>()
@@ -196,10 +197,9 @@ class BuildStudioAsyncAssetResolver(
         objects: Iterable<SimObject>,
         onResolved: (BuildStudioResolvedAssetsSummary) -> Unit,
     ): Job? {
-        val pending = collectPendingAssets(objects)
-        if (pending.isEmpty) return null
-
-        synchronized(lock) {
+        val (pending, generation) = synchronized(lock) {
+            val pending = collectPendingAssets(objects)
+            if (pending.isEmpty) return null
             for (id in pending.materialIds) {
                 val _ = attemptedBaseMaterials.add(id)
             }
@@ -209,6 +209,7 @@ class BuildStudioAsyncAssetResolver(
             for (id in pending.sculptIds) {
                 val _ = attemptedSculpts.add(id)
             }
+            pending to cacheGeneration
         }
 
         val effectiveGrid = effectiveGridKeyProvider()
@@ -228,12 +229,14 @@ class BuildStudioAsyncAssetResolver(
             var sculptsResolved = 0
 
             for (matId in pending.materialIds) {
+                if (synchronized(lock) { cacheGeneration != generation }) return@launch
                 val parsed = projectBaseMaterialProvider(matId)
                     ?: assetCacheManager
                         ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
                         ?.let(materialParser)
                 if (parsed != null) {
                     synchronized(lock) {
+                        if (cacheGeneration != generation) return@launch
                         resolvedBaseMaterials[matId] = parsed
                     }
                     materialsResolved++
@@ -241,12 +244,14 @@ class BuildStudioAsyncAssetResolver(
             }
 
             for (meshId in pending.meshIds) {
+                if (synchronized(lock) { cacheGeneration != generation }) return@launch
                 val bytes = projectMeshBytesProvider(meshId)
                     ?: assetCacheManager
                         ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$meshId")
                 val decoded = bytes?.let { meshDecoder(it, DEFAULT_PREFERRED_MESH_LOD, maxInflatedMeshBytes) }
                 if (decoded != null && decoded.faces.isNotEmpty()) {
                     synchronized(lock) {
+                        if (cacheGeneration != generation) return@launch
                         resolvedMeshes[meshId] = decoded
                     }
                     meshesResolved++
@@ -254,12 +259,14 @@ class BuildStudioAsyncAssetResolver(
             }
 
             for (sculptId in pending.sculptIds) {
+                if (synchronized(lock) { cacheGeneration != generation }) return@launch
                 val bytes = projectSculptBytesProvider(sculptId)
                     ?: assetCacheManager
                         ?.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$sculptId")
                 val decoded = bytes?.let { sculptDecoder(it, maxSculptSourcePixels) }
                 if (decoded != null) {
                     synchronized(lock) {
+                        if (cacheGeneration != generation) return@launch
                         resolvedSculpts[sculptId] = decoded
                     }
                     sculptsResolved++
@@ -273,7 +280,9 @@ class BuildStudioAsyncAssetResolver(
             )
             if (summary.anyResolved) {
                 withContext(mainDispatcher ?: Dispatchers.Main.immediate) {
-                    onResolved(summary)
+                    if (synchronized(lock) { cacheGeneration == generation }) {
+                        onResolved(summary)
+                    }
                 }
             }
         }
@@ -294,6 +303,8 @@ class BuildStudioAsyncAssetResolver(
     /** Clears all cached decoded materials, meshes, sculpts, and attempt tracking. */
     fun clearAll() {
         synchronized(lock) {
+            // A synchronous decoder may finish after cancellation; reject all old-batch commits.
+            cacheGeneration++
             resolvedBaseMaterials.clear()
             resolvedMeshes.clear()
             resolvedSculpts.clear()
