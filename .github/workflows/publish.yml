@@ -251,6 +251,26 @@ jobs:
               fi
             fi
 
+            # The success-filtered discovery query may hide a newer failure or
+            # active run on this same commit. Revalidate the exact candidate.
+            CANDIDATE_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${candidate_sha}&per_page=100")"
+            LATEST_CANDIDATE_RUN="$(printf '%s' "$CANDIDATE_RUNS_JSON" | jq -c --arg sha "$candidate_sha" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.head_sha // "") == $sha)
+                  and ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.conclusion // "") != "cancelled")
+                  and ((.status // "") != "cancelled")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | last // empty
+            ')"
+            if [ -z "$LATEST_CANDIDATE_RUN" ] || ! printf '%s' "$LATEST_CANDIDATE_RUN" | jq -e --arg id "$candidate_ci_id" '(.id | tostring) == $id and .status == "completed" and .conclusion == "success"' >/dev/null; then
+              echo "Candidate ${candidate_sha} is not green in its latest non-cancelled ci.yml run; skipping."
+              continue
+            fi
+
             SELECTED_SHA="$candidate_sha"
             SELECTED_CI_RUN_ID="$candidate_ci_id"
             break
