@@ -1147,6 +1147,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertFalse(phone320World.mergeHeaderIntoRail)
         assertTrue(phone320World.collapseTopBarIntoBottomBar)
         assertTrue(phone320World.omitTopBar)
+        // The IME hides the bottom bar. Keep the compact top header available for global actions.
+        val phone320WithIme = resolveLcarsWorldChromePolicy(
+            isWorldMode = true,
+            compactPolicy = phone320,
+            lcarsViewportWidth = 320.dp,
+            bottomBarAvailable = false,
+        )
+        assertFalse(phone320WithIme.collapseTopBarIntoBottomBar)
+        assertFalse(phone320WithIme.omitTopBar)
         assertFalse(resolveLcarsWorldChromePolicy(isWorldMode = false, compactPolicy = phone320, lcarsViewportWidth = 320.dp).omitTopBar)
 
         // 640x360 compact landscape: merges header into start rail in both World and non-World.
