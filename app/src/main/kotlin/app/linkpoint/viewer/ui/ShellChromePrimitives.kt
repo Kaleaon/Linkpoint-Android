@@ -1394,13 +1394,37 @@ internal fun formatCyberpunkRailTelemetryAccessibility(
     )
 }
 
+/**
+ * Composable wrapper around [formatCyberpunkRailTelemetryAccessibility] using localized string
+ * resources so [CyberpunkRailTelemetryStrip] recomposes automatically on locale changes.
+ */
 @Composable
 internal fun formatCyberpunkRailTelemetryContentDescription(
     telemetry: ShellTelemetrySummary?,
-): String = formatCyberpunkRailTelemetryAccessibility(
-    resources = androidx.compose.ui.platform.LocalContext.current.resources,
-    telemetry = telemetry,
-)
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val unavailable = stringResource(R.string.shell_cyberpunk_telemetry_unavailable)
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val spokenFps = if (fpsValue != null) {
+        stringResource(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
+    } else {
+        unavailable
+    }
+    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
+    val statusRes = resolveCyberpunkRailTelemetryStatusRes(statusToken)
+    val spokenStatus = if (statusRes != null) stringResource(statusRes) else statusToken
+    val spokenRegion = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
+        ?: unavailable
+    return stringResource(
+        R.string.shell_cyberpunk_telemetry_summary_cd,
+        spokenFps,
+        spokenStatus,
+        spokenRegion,
+    )
+}
 
 /**
  * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection

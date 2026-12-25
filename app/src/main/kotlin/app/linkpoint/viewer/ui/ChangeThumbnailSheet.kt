@@ -1159,7 +1159,9 @@ private fun ChangeThumbnailPreviewHeader(
             style = MaterialTheme.typography.bodySmall,
             color = if (aisSupported) cs.onSurfaceVariant else cs.error,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("change_thumbnail_sync_caption"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("change_thumbnail_sync_caption"),
         )
     }
 }

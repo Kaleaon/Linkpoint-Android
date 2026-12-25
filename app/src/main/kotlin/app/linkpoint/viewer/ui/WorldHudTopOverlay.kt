@@ -681,6 +681,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
+                                    telemetryVerbosity = telemetryVerbosity,
                                 )
                             }
                         } else {
@@ -1096,6 +1097,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
+                    active2dOrientation = active2dOrientation,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         resetHud2dClusterPositionsWithUndo(

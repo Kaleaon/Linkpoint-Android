@@ -307,11 +307,17 @@
     <string name="group_notice_no_subject">(No Subject)</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
-    <string name="group_notices_digest_banner_summary">%1$d notices · %2$d unread · %3$d with attachments</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d notice · %2$d unread · %3$d with attachments</item>
+        <item quantity="other">%1$d notices · %2$d unread · %3$d with attachments</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Group Notice Digest</string>
     <string name="group_notices_digest_cached_status">Showing cached notices</string>
     <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
-    <string name="group_notices_digest_refresh_progress">Refreshing %1$d of %2$d groups…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Refreshing %1$d of %2$d group…</item>
+        <item quantity="other">Refreshing %1$d of %2$d groups…</item>
+    </plurals>
     <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Unread</string>
     <string name="group_notices_digest_updated_at">Updated %1$s</string>
@@ -778,6 +784,9 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <string name="social_chat_lure_offline_hint">Connect to respond to this teleport offer</string>
+    <string name="social_chat_lure_status_accepted">Accepted</string>
+    <string name="social_chat_lure_status_declined">Declined</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s and %2$d other are typing…</item>
         <item quantity="other">%1$s and %2$d others are typing…</item>
@@ -1018,7 +1027,6 @@
     <string name="social_info_new_name">New name</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
-    <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_notice_added_item">Added %1$s.</string>
     <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>
@@ -1129,12 +1137,18 @@
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <string name="social_logs_export_open_failed">Unable to open destination file.</string>
+    <string name="social_logs_ic_only_summary">Hide OOC lines wrapped in (( )) or [[ ]] from preview and export</string>
+    <string name="social_logs_ic_only_title">In-Character (IC) only</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Load older entries (%1$d more)</item>
         <item quantity="other">Load older entries (%1$d more)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">No log entries match your current filter.</string>
     <string name="social_logs_no_saved_transcripts">No saved chat transcripts yet for this account.</string>
+    <string name="social_logs_range_1h">Last 1h</string>
+    <string name="social_logs_range_24h">Last 24h</string>
+    <string name="social_logs_range_3h">Last 3h</string>
+    <string name="social_logs_range_all">All time</string>
     <string name="social_logs_record_summary">Saved privately on this device per resident account</string>
     <string name="social_logs_record_title">Record Local Chat, IMs &amp; Group Chat</string>
     <string name="social_logs_save_text_cd">Save logs as text file</string>

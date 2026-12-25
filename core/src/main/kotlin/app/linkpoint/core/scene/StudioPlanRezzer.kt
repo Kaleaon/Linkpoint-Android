@@ -704,7 +704,14 @@ sealed interface StudioPlanPreflightBlocker {
     data object ParcelUnavailable : StudioPlanPreflightBlocker
     data object ParcelCreateDenied : StudioPlanPreflightBlocker
     data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
-    data class LinksetLimitExceeded(val primCount: Int, val maxPrims: Int = 255) : StudioPlanPreflightBlocker
+    data class LinksetLimitExceeded(
+        val primCount: Int,
+        val maxPrims: Int = LinksetRules.MAX_LINKSET_PRIMS,
+    ) : StudioPlanPreflightBlocker
+    data class LinksetDistanceExceeded(
+        val maxDistanceMeters: Float,
+        val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
+    ) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
@@ -774,22 +781,30 @@ fun evaluateStudioProjectPreflight(
     }
     if (project.prims.isEmpty()) {
         blockers += StudioPlanPreflightBlocker.EmptyPlan
-    } else if (project.prims.size > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+    } else if (project.prims.size >= 2) {
         val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
         for (prim in project.prims) {
             primsByLocalId[prim.localId] = prim
         }
-        val countsByRoot = LinkedHashMap<Long, Int>()
-        for (prim in project.prims) {
-            val rootId = resolveProjectLinksetRootId(prim, primsByLocalId)
-            countsByRoot[rootId] = (countsByRoot[rootId] ?: 0) + 1
-        }
-        for (count in countsByRoot.values) {
-            if (count > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
+        for (members in linksetsByRoot.values) {
+            if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
                 blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
-                    primCount = count,
-                    maxPrims = StudioPlanRezCoordinator.MAX_LINKSET_PRIMS,
+                    primCount = members.size,
+                    maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
                 )
+            }
+            if (members.size >= 2) {
+                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
+                    members = members,
+                    primsByLocalId = primsByLocalId,
+                )
+                if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
+                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(
+                        maxDistanceMeters = spanMeters,
+                        maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS,
+                    )
+                }
             }
         }
     }
@@ -872,15 +887,7 @@ fun evaluateStudioPlanPreflight(
 private fun resolveProjectLinksetRootId(
     prim: LocalScenePrim,
     primsByLocalId: Map<Long, LocalScenePrim>,
-): Long {
-    var current = prim
-    val visited = HashSet<Long>()
-    while (current.parentId != 0L && visited.add(current.localId)) {
-        val parent = primsByLocalId[current.parentId] ?: break
-        current = parent
-    }
-    return current.localId
-}
+): Long = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
 
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
 
@@ -2862,7 +2869,7 @@ class StudioPlanRezCoordinator(
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
         const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
         const val MAX_REGION_Z: Float = 4096f
-        const val MAX_LINKSET_PRIMS: Int = 255
+        const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */
         fun buildRootFirstLinkOrder(localIds: List<Long>, rootIndex: Int): List<Long> {

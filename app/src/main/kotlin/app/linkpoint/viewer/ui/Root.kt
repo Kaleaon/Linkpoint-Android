@@ -247,6 +247,7 @@ fun LinkpointApp(
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val customTheme by host.customTheme.collectAsStateWithLifecycle()
     val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
     val systemLayoutDirection = LocalLayoutDirection.current
@@ -303,6 +304,7 @@ fun LinkpointApp(
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
             largeTypeEnabled = largeTypeEnabled,
+            compactDensityEnabled = compactDensityEnabled,
             uiEffectsState = uiEffects,
         ) {
             ThemedSurface(
@@ -1094,6 +1096,9 @@ internal fun Main(
             )
             if (nextFloaterId != null) {
                 host.focusLayoutPanel(nextFloaterId)
+                if (LpLayoutModel.isInventoryPanelId(nextFloaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(nextFloaterId)
+                }
             }
         } else if (isPersistentRadarMapPaneVisible(destination, currentPostRailSplit)) {
             cyclePersistentSidePane(destination, reverse)
@@ -1974,6 +1979,12 @@ private fun RootNotificationDrawerHost(
     }
 }
 
+internal fun shouldSuppressFloatingTeleportError(
+    currentDestination: NavDestination,
+    activeMoreSubscreen: String?,
+): Boolean = currentDestination == NavDestination.MAP ||
+    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+
 @Composable
 private fun BoxScope.RootModalAndStatusOverlays(
     host: ViewerHost,
@@ -1991,8 +2002,10 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
         host.hopItineraryController.canSkipAndRetryLater(teleportState)
     }
-    val suppressFloatingTeleportError =
-        currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
+    val suppressFloatingTeleportError = shouldSuppressFloatingTeleportError(
+        currentDestination = currentDestination,
+        activeMoreSubscreen = activeMoreSubscreen,
+    )
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -2413,7 +2426,12 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.MAP -> {
-                MapScreen(host)
+                MapScreen(
+                    host = host,
+                    onOpenMaturitySettings = {
+                        onSelectDestination(NavDestination.MORE)
+                    },
+                )
             }
 
             NavDestination.WORLD -> {

@@ -17,15 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.StickyNote2
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Construction
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -60,11 +50,12 @@ import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.core.scene.SpatialPinLimits
-import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.PendingSpatialPinImport
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -81,10 +72,10 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 internal fun spatialPinCategoryIcon(category: SpatialPinCategory): ImageVector = when (category) {
-    SpatialPinCategory.PHOTO_SPOT -> Icons.Filled.CameraAlt
-    SpatialPinCategory.BUILD_NOTE -> Icons.Filled.Construction
-    SpatialPinCategory.LANDMARK -> Icons.Filled.Explore
-    SpatialPinCategory.GENERAL -> Icons.AutoMirrored.Filled.StickyNote2
+    SpatialPinCategory.PHOTO_SPOT -> LinkpointIcons.Media.Camera
+    SpatialPinCategory.BUILD_NOTE -> LinkpointIcons.World.BuildTools
+    SpatialPinCategory.LANDMARK -> LinkpointIcons.World.Compass
+    SpatialPinCategory.GENERAL -> LinkpointIcons.Inventory.Notecard
 }
 
 @Composable
@@ -121,6 +112,7 @@ internal fun SpatialPinDetailSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = pin.title,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
         Column(
@@ -204,7 +196,7 @@ internal fun SpatialPinDetailSheet(
                         .testTag("spatial_pin_set_waypoint_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Navigation,
+                        imageVector = LinkpointIcons.World.Navigation,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -220,7 +212,7 @@ internal fun SpatialPinDetailSheet(
                         .testTag("spatial_pin_share_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Share,
+                        imageVector = LinkpointIcons.Action.Share,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -234,7 +226,7 @@ internal fun SpatialPinDetailSheet(
                         .testTag("spatial_pin_edit_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = stringResource(R.string.spatial_pin_edit_cd),
                     )
                 }
@@ -245,7 +237,7 @@ internal fun SpatialPinDetailSheet(
                         .testTag("spatial_pin_delete_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
+                        imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.spatial_pin_delete_cd),
                         tint = cs.error,
                     )
@@ -262,7 +254,7 @@ internal fun SpatialPinDetailSheet(
                         .testTag("spatial_pin_export_pack_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Share,
+                        imageVector = LinkpointIcons.Action.Share,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -317,6 +309,7 @@ internal fun SpatialPinEditorSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = editorPaneTitle,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
     ) {
         Column(
@@ -497,7 +490,7 @@ internal fun UriSpatialPinImportSheetHost(host: ViewerHost) {
         onConfirmImport = {
             val count = host.confirmSpatialPinImport()
             if (count > 0 && snackbarHostState != null) {
-                val msg = context.getString(R.string.spatial_pin_import_success, count)
+                val msg = context.resources.getQuantityString(R.plurals.spatial_pin_import_success, count, count)
                 scope.launch {
                     val _ = snackbarHostState.showSnackbar(msg)
                 }
@@ -526,6 +519,7 @@ internal fun UriSpatialPinImportSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = heading,
+        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {
         Column(

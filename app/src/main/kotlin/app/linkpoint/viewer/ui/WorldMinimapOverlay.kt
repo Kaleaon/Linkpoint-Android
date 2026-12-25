@@ -155,12 +155,13 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean,
         context: android.content.Context? = null,
         maskedName: String = MASKED_RESIDENT_NAME,
+        residentFallback: String = "Resident",
     ): String = if (!rlvaCanShowNames) {
         context?.getString(R.string.world_minimap_masked_resident_name) ?: maskedName
     } else {
         pip.name.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
-            ?: "Resident"
+            ?: residentFallback
     }
 
     fun relationshipLabel(
@@ -2540,6 +2541,7 @@ internal fun MinimapResidentCalloutPill(
         pip,
         rlvaCanShowNames,
         maskedName = stringResource(R.string.world_minimap_masked_resident_name),
+        residentFallback = stringResource(R.string.world_minimap_resident_fallback),
     )
     val badgeLabel = MinimapAccessibility.relationshipLabel(
         pip.relationship,
