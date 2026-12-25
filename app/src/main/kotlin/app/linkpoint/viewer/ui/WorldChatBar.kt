@@ -2189,6 +2189,7 @@ fun WorldChatBar(
                         .artDecoSteppedFrame(
                             fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
                             isFocused = inputFocused,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
                         )
 
                 WorldChatBarChromeStyle.STANDARD -> Modifier.fillMaxWidth()
@@ -3399,6 +3400,7 @@ private fun NearbyChatOverlayStrip(
                             stepInnerLength = 3.5.dp,
                             stepInset = 2.dp,
                             isFocused = false,
+                            surfaceBackground = look.panelSurface,
                         )
 
                     NearbyChatToastChromeStyle.STANDARD -> Modifier
@@ -3531,6 +3533,7 @@ private fun WorldChatMiniFeed(
             Modifier.artDecoSteppedFrame(
                 fallbackAccent = look.inputUnfocusedBorder,
                 isFocused = false,
+                surfaceBackground = containerColor,
             )
         }
 
