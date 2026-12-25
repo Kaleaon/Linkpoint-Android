@@ -1636,6 +1636,106 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
         self.assertIn("ScrollableToolSheet", violations[0])
 
+    def test_filament_effective_draw_distance_wiring_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_filament_effective_draw_distance_violations,
+        )
+
+        particle_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
+        )
+        scene_sync_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        )
+        env_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
+        )
+
+        valid_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    val effectiveDrawDistance = effectiveDrawDistanceMeters()
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+}
+""",
+        }
+        self.assertEqual(find_filament_effective_draw_distance_violations(valid_sources), [])
+
+        # Regressing any of the four paths back to raw drawDistanceMeters must be flagged.
+        broken_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+        }
+        violations = find_filament_effective_draw_distance_violations(broken_sources)
+        self.assertEqual(len(violations), 6)
+        self.assertTrue(any("particleStepCoordinator.step" in v for v in violations))
+        self.assertTrue(any("gizmoController.updateFrame" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.scheduleAsync" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.run" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveViewFog" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveAerialFog" in v for v in violations))
+
 
 if __name__ == "__main__":
     unittest.main()

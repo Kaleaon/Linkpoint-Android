@@ -130,6 +130,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+    var avatarPhysicsDetail: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean

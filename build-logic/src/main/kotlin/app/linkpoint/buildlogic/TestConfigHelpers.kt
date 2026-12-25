@@ -47,6 +47,27 @@ fun resolveConfiguredMaxConcurrentTestModules(
     return parsed
 }
 
+fun resolveConfiguredMaxConcurrentLibraryLintModules(
+    providers: ProviderFactory,
+    defaultMaxConcurrent: Int = 1,
+): Int {
+    val raw =
+        providers.gradleProperty("linkpoint.maxConcurrentLibraryLintModules").orNull
+            ?: return defaultMaxConcurrent
+    val trimmed = raw.trim()
+    val parsed =
+        trimmed.toIntOrNull()
+            ?: throw GradleException(
+                "Invalid integer value '$raw' for linkpoint.maxConcurrentLibraryLintModules.",
+            )
+    if (parsed < 1) {
+        throw GradleException(
+            "linkpoint.maxConcurrentLibraryLintModules must be >= 1, got $parsed.",
+        )
+    }
+    return parsed
+}
+
 fun findSharedRobolectricDependenciesTask(project: Project): TaskProvider<Sync>? {
     val rootTasks = project.rootProject.tasks
     return if (SHARED_ROBOLECTRIC_DEPS_TASK_NAME in rootTasks.names) {
