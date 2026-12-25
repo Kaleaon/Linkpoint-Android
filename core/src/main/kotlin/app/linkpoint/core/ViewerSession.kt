@@ -1277,6 +1277,9 @@ class ViewerSession(
 
     internal val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
 
+    /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
+    val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
+
     internal val _simulatorAnimationEpoch = MutableStateFlow(0L)
 
     /**
@@ -3784,6 +3787,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
+    @Volatile internal var agentLanguageJob: Job? = null
+
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
     internal val appearanceDirtyLock = Any()
@@ -3936,6 +3941,7 @@ class ViewerSession(
         itemId: UUID? = null,
     ): WornWearable = shapeAppearanceHandler.saveWearableAsCopy(wearableType, wearable, newName, visualParams, targetFolderId, nextOwnerMask, itemId)
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = shapeAppearanceHandler.setLocalHoverHeight(zMeters, syncToGrid)
+    fun updateAgentLanguage(language: String, isPublic: Boolean) = shapeAppearanceHandler.updateAgentLanguage(language, isPublic)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = shapeAppearanceHandler.updateAccountMaturity(target)
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> = groupNotecardHandler.readNotecard(assetId)
     fun activateGroup(groupId: UUID?) = groupNotecardHandler.activateGroup(groupId)
@@ -5173,6 +5179,12 @@ class ViewerSession(
     fun dismissDialog(dialog: ScriptDialog) = mapLandmarkHandler.dismissDialog(dialog)
     internal val touchGrabLock = Any()
     internal var activeTouchGrab: ActiveTouchGrab? = null
+
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
+
+    internal fun releaseActiveTouchGrab() = mapLandmarkHandler.releaseActiveTouchGrab()
 
     fun queryRlvaTouchReach(
         localId: Long,

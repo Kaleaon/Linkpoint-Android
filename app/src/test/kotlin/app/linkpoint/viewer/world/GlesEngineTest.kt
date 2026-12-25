@@ -581,7 +581,7 @@ class GlesEngineTest {
         val es3RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true).vertexSource
         assertTrue(
             "ES3 RIGGED_MESH must declare bones in std140 BoneUniforms UBO",
-            "layout(std140) uniform BoneUniforms" in es3RiggedVs &&
+            es3RiggedVs.contains("layout(std140) uniform BoneUniforms") &&
                 "uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]" in es3RiggedVs,
         )
         val es3PlainVertexUniformVectors = 10
@@ -874,9 +874,9 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
-            "drawGlesItemWithCullPolicy(" in glesRenderer &&
-                glesRenderer.contains("doubleSided = item.doubleSided") &&
-                glesRenderer.contains("val wantCull = !rep.doubleSided"),
+            glesRenderer.contains("drawGlesItemWithCullPolicy(") &&
+                "doubleSided = item.doubleSided" in glesRenderer &&
+                "val wantCull = !rep.doubleSided" in glesRenderer,
         )
         assertTrue(
             "GlesEnvironmentPasses must gate shadow pass on sunShadowsEnabled and batterySaverEnabled",

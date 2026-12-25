@@ -93,8 +93,8 @@ class WorldObjectSheetLogicTest {
         val inputEffectsSrc = readAppSource("app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt")
         assertTrue(
             "WorldInputHandlerEffects SIT_OR_STAND must pass local sit offset derived from hit",
-            "WorldAction.SIT_OR_STAND ->" in inputEffectsSrc &&
-                inputEffectsSrc.contains("WorldPicker.localSitOffset(hit, host.session.scene)"),
+            inputEffectsSrc.contains("WorldAction.SIT_OR_STAND ->") &&
+                "WorldPicker.localSitOffset(hit, host.session.scene)" in inputEffectsSrc,
         )
     }
 }

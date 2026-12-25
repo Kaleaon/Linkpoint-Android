@@ -463,6 +463,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     suspend fun logout() {
         with(session) {
             lovense.onSafetyStop("Logout")
+            releaseActiveTouchGrab()
             flushPendingObjectMetadata()
             if (_state.value == ConnectionState.DISCONNECTED) {
                 clearVoiceContinuity()
@@ -603,6 +604,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 drainedCircuitJobs.forEach { it.cancel() }
                 movementDone?.cancel()
                 movementDone = null
+                releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
                 circuit = null
                 closeChildren()
@@ -639,6 +641,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
+                agentLanguageJob?.cancel()
+                agentLanguageJob = null
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -1545,7 +1549,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 seated = _isSeated.value,
                 groundSitting = _isGroundSitting.value,
             )
-            val posture = AvatarAnimations.inferPostureState(animations)
+            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+            val posture = AvatarAnimations.inferPostureState(
+                activeAnimations = animations,
+                customTypingAnimationId = customTypingAnimId,
+            )
             if (posture == null) {
                 _locomotion.update { cur ->
                     val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&

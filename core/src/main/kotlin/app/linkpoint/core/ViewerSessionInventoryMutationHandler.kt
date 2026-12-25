@@ -240,6 +240,21 @@ internal class ViewerSessionInventoryMutationHandler(
                             break
                         }
                     }
+                    if (!outfitsChanged) {
+                        for (starter in current.starterOutfitFolders) {
+                            val fid = starter.folder.id
+                            val prevItems = current.starterOutfitFolderItems[fid].orEmpty()
+                            val nextItems = effective.items[fid].orEmpty()
+                            if (prevItems !== nextItems && prevItems != nextItems) {
+                                outfitsChanged = true
+                                break
+                            }
+                            if ((fid in current.loadedStarterFolderIds) != (fid in effective.loaded)) {
+                                outfitsChanged = true
+                                break
+                            }
+                        }
+                    }
                     var linkTargetsChanged = false
                     if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                         for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
@@ -289,6 +304,11 @@ internal class ViewerSessionInventoryMutationHandler(
                 } else {
                     myOutfitsId?.let { effective.children(it) }.orEmpty()
                 }
+                val (starterOutfitsRootId, starterOutfitFolders) = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                    current.starterOutfitsRootId to current.starterOutfitFolders
+                } else {
+                    effective.collectStarterOutfitEntries()
+                }
                 val outfitFolderItems = if (savedOutfitFolders.isEmpty()) {
                     emptyMap()
                 } else {
@@ -305,6 +325,26 @@ internal class ViewerSessionInventoryMutationHandler(
                         for (folder in savedOutfitFolders) {
                             if (folder.id in effective.loaded) {
                                 val _ = add(folder.id)
+                            }
+                        }
+                    }
+                }
+                val starterOutfitFolderItems = if (starterOutfitFolders.isEmpty()) {
+                    emptyMap()
+                } else {
+                    LinkedHashMap<UUID, List<InventoryItem>>(starterOutfitFolders.size).apply {
+                        for (starter in starterOutfitFolders) {
+                            effective.items[starter.folder.id]?.let { put(starter.folder.id, it) }
+                        }
+                    }
+                }
+                val loadedStarterFolderIds = if (starterOutfitFolders.isEmpty()) {
+                    emptySet()
+                } else {
+                    LinkedHashSet<UUID>(starterOutfitFolders.size).apply {
+                        for (starter in starterOutfitFolders) {
+                            if (starter.folder.id in effective.loaded) {
+                                val _ = add(starter.folder.id)
                             }
                         }
                     }
@@ -335,6 +375,10 @@ internal class ViewerSessionInventoryMutationHandler(
                     myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
                     loadedOutfitFolderIds = loadedOutfitFolderIds,
                     linkTargetRevision = nextLinkTargetRevision,
+                    starterOutfitsRootId = starterOutfitsRootId,
+                    starterOutfitFolders = starterOutfitFolders,
+                    starterOutfitFolderItems = starterOutfitFolderItems,
+                    loadedStarterFolderIds = loadedStarterFolderIds,
                 )
                 lastOutfitsInventoryState = effective
                 lastOutfitsFoldersRef = effective.folders
