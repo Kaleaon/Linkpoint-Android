@@ -4078,6 +4078,151 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun desktopCameraHudPlacementCapsMaxPanelWidthAndAvoidsDrawerClusterAndMinimapOn840x480() {
+        val width = 840.dp
+        val height = 480.dp
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+        val dockedTrailingClearance = HUD_DOCKED_SIDE_DRAWER_WIDTH + HUD_DOCKED_SIDE_DRAWER_MARGIN + HUD_SLOT_HORIZONTAL_GUTTER
+        assertEquals(360.dp, dockedTrailingClearance)
+
+        val clusterWidth = 174.dp
+        val clusterHeight = 160.dp
+        val oversizedMeasuredWidth = 420.dp
+
+        val drawerPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            trailingDrawerClearance = dockedTrailingClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = clusterHeight,
+            fallbackBottomEndClusterHeight = clusterHeight,
+            measuredBottomEndClusterWidth = clusterWidth,
+            fallbackBottomEndClusterWidth = clusterWidth,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+
+        val expectedDrawerMaxWidth = width - HUD_BOTTOM_CLUSTER_EDGE_PADDING - dockedTrailingClearance - clusterWidth - HUD_SLOT_HORIZONTAL_GUTTER
+        assertEquals(expectedDrawerMaxWidth, drawerPlacement.maxPanelWidthDp)
+        assertTrue(
+            "maxPanelWidthDp (${drawerPlacement.maxPanelWidthDp}) must stay within [DESKTOP_CAMERA_HUD_WIDTH, DESKTOP_CAMERA_HUD_MAX_WIDTH]",
+            drawerPlacement.maxPanelWidthDp in DESKTOP_CAMERA_HUD_WIDTH..DESKTOP_CAMERA_HUD_MAX_WIDTH,
+        )
+
+        val drawerPanelBounds = drawerPlacement.panelBounds(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertEquals(drawerPlacement.maxPanelWidthDp.value, drawerPanelBounds.width, 0.01f)
+        assertTrue("Panel must stay within start edge padding: left=${drawerPanelBounds.left}", drawerPanelBounds.left >= HUD_BOTTOM_CLUSTER_EDGE_PADDING.value - 0.01f)
+
+        val clusterRight = (width - dockedTrailingClearance).value
+        val clusterRect = HudRect(
+            left = clusterRight - clusterWidth.value,
+            top = (height - hudBottomClearance - clusterHeight).value,
+            right = clusterRight,
+            bottom = (height - hudBottomClearance).value,
+        )
+        assertFalse(
+            "Clamped DesktopCameraHud must not overlap bottom-end cluster with 360dp docked drawer: panel=$drawerPanelBounds cluster=$clusterRect",
+            drawerPanelBounds.overlaps(clusterRect),
+        )
+
+        val obstacles = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            placement = drawerPlacement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertEquals(2, obstacles.size)
+        assertEquals(drawerPlacement.maxPanelWidthDp.value, obstacles.first().width, 0.01f)
+
+        // Minimap avoidance on 840x480dp with oversized measured panel width must also remain overlap-free.
+        val minimapBounds = HudRect(
+            left = 634f,
+            top = hudTopClearance.value,
+            right = 830f,
+            bottom = hudTopClearance.value + 160f,
+        )
+        val minimapPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = 160.dp,
+            fallbackBottomEndClusterHeight = 160.dp,
+            measuredBottomEndClusterWidth = 156.dp,
+            fallbackBottomEndClusterWidth = 156.dp,
+            panelWidthDp = oversizedMeasuredWidth,
+            minimapBounds = minimapBounds,
+        )
+        val minimapPanelBounds = minimapPlacement.panelBounds(
+            viewportWidthDp = width,
+            viewportHeightDp = height,
+            panelWidthDp = oversizedMeasuredWidth,
+        )
+        assertTrue(
+            "Panel width (${minimapPanelBounds.width}) must be clamped to maxPanelWidthDp (${minimapPlacement.maxPanelWidthDp})",
+            minimapPanelBounds.width <= minimapPlacement.maxPanelWidthDp.value + 0.01f,
+        )
+        assertFalse(
+            "Clamped DesktopCameraHud must not overlap minimap on 840x480dp: panel=$minimapPanelBounds minimap=$minimapBounds",
+            minimapPanelBounds.overlaps(minimapBounds),
+        )
+    }
+
+    @Test
+    fun desktopCameraHudMinWidthAndObstaclesScaleConsistentlyWithActionClusterScale() {
+        val baseSpacing = 10.dp
+        val minWidth075 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 0.75f, maxSpacing = 14.dp),
+            hudScale = 0.75f,
+        )
+        val minWidth100 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 1.0f, maxSpacing = 14.dp),
+            hudScale = 1.0f,
+        )
+        val minWidth140 = resolveDesktopCameraHudMinWidth(
+            gridSpacing = computeScaledHudSpacingDp(baseSpacing, 1.40f, maxSpacing = 14.dp),
+            hudScale = 1.40f,
+        )
+        assertEquals(DESKTOP_CAMERA_HUD_WIDTH, minWidth100)
+        assertTrue("0.75x minWidth ($minWidth075) must shrink below 1.0x ($minWidth100) while preserving 48dp buttons", minWidth075 < minWidth100 && minWidth075 >= 16.dp + HUD_MIN_TOUCH_TARGET * 3)
+        assertTrue("1.40x minWidth ($minWidth140) must grow above 1.0x ($minWidth100)", minWidth140 > minWidth100)
+
+        val placement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            hudTopClearance = computeHudTopClearance(0.dp),
+            hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true),
+            panelWidthDp = minWidth140,
+        )
+        val obstacles100 = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            placement = placement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = minWidth100,
+        )
+        val obstacles140 = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 720.dp,
+            placement = placement,
+            desktopCameraHudVisible = true,
+            panelWidthDp = minWidth140,
+        )
+        assertTrue(
+            "Obstacle width at 1.40x (${obstacles140.first().width}) must exceed 1.0x (${obstacles100.first().width})",
+            obstacles140.first().width > obstacles100.first().width,
+        )
+    }
+
+    @Test
     fun computeActionClusterFallbackWidthDpScalesByIconAndSpacingDeltasAcrossAllStates() {
         // Wide rows (compactActionRows = false)
         // Standing [!isSeated && !isFlying]: [Posture (icon), Cam, Fly] -> 174dp + 1*iconDelta + 2*spacingDelta
