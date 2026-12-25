@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class SharedInWorldTouchGrabCoordinatorTest {
 
@@ -275,6 +276,45 @@ class SharedInWorldTouchGrabCoordinatorTest {
 
         assertTrue(begunIds.isEmpty())
         assertFalse(coordinator.hasActiveGrab)
+    }
+
+    @Test
+    fun rejectsRemovedAndRecycledLocalIdBeforeStartingRootScriptedGrab() {
+        val root = touchablePrim(localId = 10L)
+        val child = touchablePrim(localId = 11L, updateFlags = 0L, parentId = 10L)
+            .copy(fullId = UUID.randomUUID())
+        val replacement = child.copy(fullId = UUID.randomUUID())
+        val objects = mutableMapOf(10L to root)
+        var hit = pickHitFor(child)
+        val started = mutableListOf<Long>()
+        val haptics = mutableListOf<WorldHapticCue>()
+        val coordinator = SharedInWorldTouchGrabCoordinator(
+            isDestroyed = { false },
+            isDiagnosticPickMode = { false },
+            pickAtScreen = { _, _, _, _ -> hit },
+            sceneObjectProvider = { objects[it] },
+            performHaptic = { _, cue -> haptics += cue },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                started += id
+                true
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ -> true },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        // The scripted root is still present, but the hit child has been removed.
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        // The same local ID now identifies a different UUID, not the picked child.
+        objects[11L] = replacement
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        assertTrue(started.isEmpty())
+        assertTrue(haptics.isEmpty())
+
+        // A fresh pick of the replacement is allowed and still sends its child local ID.
+        hit = pickHitFor(replacement)
+        assertTrue(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        assertEquals(listOf(11L), started)
+        assertEquals(listOf(WorldHapticCue.GESTURE_START), haptics)
     }
 
     @Test
