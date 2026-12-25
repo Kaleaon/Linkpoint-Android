@@ -552,6 +552,7 @@ internal class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
+    var telemetryVerbosity by mutableStateOf(host.telemetryVerbosity.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var showHudsInMouselook by mutableStateOf(host.showHudsInMouselook.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
@@ -1645,6 +1646,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
+    val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showHudsInMouselook) {
@@ -1725,6 +1727,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
+    this.telemetryVerbosity = telemetryVerbosity
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.showHudsInMouselook = showHudsInMouselook
     this.hapticsEnabled = hapticsEnabled
