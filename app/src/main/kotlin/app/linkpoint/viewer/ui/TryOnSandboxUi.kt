@@ -559,6 +559,7 @@ internal fun TryOnDiffBottomSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.try_on_diff_sheet_title),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
@@ -818,7 +819,10 @@ private fun TryOnAttachmentDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -910,7 +914,10 @@ private fun TryOnWearableDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,

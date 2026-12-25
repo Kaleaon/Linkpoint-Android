@@ -471,7 +471,7 @@
     <string name="hud_layout_padding_top_label">Верхний отступ</string>
     <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
-    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/6): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/%7$d): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
     <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
     <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
@@ -2243,7 +2243,7 @@
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
         <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
         <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
         <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
     </plurals>

@@ -178,13 +178,16 @@ internal fun resolveDesktopCameraHudBorder(
 internal fun resolveDesktopCameraHudMinWidth(
     gridSpacing: Dp,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    horizontalPadding: Dp = 8.dp,
 ): Dp {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
     val scaledBaseWidth = (DESKTOP_CAMERA_HUD_WIDTH.value * clampedScale).dp
     val buttonMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     return maxOf(
         scaledBaseWidth,
-        16.dp + buttonMinSize * 3 + gridSpacing * 2,
+        // +2.dp for the panel surface border inset so weighted buttons keep the
+        // full scaled touch target instead of landing 1dp short at 0.75x.
+        horizontalPadding * 2 + buttonMinSize * 3 + gridSpacing * 2 + 2.dp,
     )
 }
 
@@ -250,8 +253,10 @@ internal fun DesktopCameraHud(
     val scaledMinWidth = resolveDesktopCameraHudMinWidth(
         gridSpacing = gridSpacing,
         hudScale = clampedHudScale,
+        horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding,
     )
-    val hardMinWidth = 16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2
+    val hardMinWidth = LocalLinkpointDensity.current.textButtonHorizontalPadding * 2 +
+        HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2 + 2.dp
     val effectiveMaxWidth = if (maxWidthDp.isSpecified) {
         maxOf(maxWidthDp, hardMinWidth)
     } else {

@@ -55,6 +55,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -188,6 +189,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
@@ -468,7 +470,7 @@ internal fun CommandPaletteSheetContent(
                     } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
                         val detail = e.toUserFacingError(context)
-                        val message = if (detail != null) {
+                        val message = if (detail != context.getString(R.string.core_error_generic)) {
                             context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
                         } else {
                             context.getString(R.string.world_command_palette_tool_failed, entry.title)
@@ -1375,7 +1377,7 @@ private fun CommandRoutineRow(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(look.buttonShape)
-                .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+                .semantics { if (disabled) disabled() }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
             val stateTokens = rememberThemedControlStateTokens()

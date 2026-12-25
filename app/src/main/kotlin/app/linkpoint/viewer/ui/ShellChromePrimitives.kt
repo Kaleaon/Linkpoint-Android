@@ -2311,6 +2311,78 @@ internal val SHELL_FIT_RAIL_MIN_HEADER_HEIGHT = 28.dp
 internal val SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT = 24.dp
 
 /**
+ * Fixed vertical chrome budget passed from wide-screen shells to [ScrollableShellRail] or
+ * [DecoratedScrollableShellRail] so [computeFitRailMetrics] accounts for conditional merged
+ * [ShellCompactRailHeaderSection] headers, dividers, uncounted `Column` spacing gaps, and optional
+ * persistent header or wordmark chrome.
+ */
+@Immutable
+internal data class ShellRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+private fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
+
+/**
+ * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
+ * [ShellCompactRailHeaderSection] + [ThemedHorizontalDivider] and/or a persistent custom header
+ * (such as [ShellStackedRailWordmark]).
+ *
+ * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
+ * [fontScale] values are clamped to `1f`.
+ *
+ * Because [computeFitRailMetrics] allocates at most 1 header slot (and therefore 1 header-to-item
+ * gap), each additional fixed child rendered inside the rail `Column` when [mergeHeaderIntoRail]
+ * is `true` adds 1 uncounted `Column` spacing gap to [ShellRailChromeBudget.extraFixedHeight]:
+ * - With no persistent custom header and a merged divider (`hasMergedDivider = true`),
+ *   `extraFixedHeight` includes `dividerThickness + baseGap`.
+ * - With a persistent custom header and a merged divider, `extraFixedHeight` includes
+ *   `dividerThickness + baseGap * 2`.
+ */
+internal fun resolveShellRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp = 0.dp,
+    hasMergedDivider: Boolean = true,
+    customBaseHeaderHeight: Dp = 0.dp,
+    customMinHeaderHeight: Dp = 0.dp,
+    customMinHeaderFontScaledHeight: Dp = 0.dp,
+    baseExtraFixedHeight: Dp = 0.dp,
+    fontScale: Float = 1f,
+): ShellRailChromeBudget {
+    val safeGap = sanitizeShellRailBudgetDp(baseGap)
+    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeBaseExtraFixed = sanitizeShellRailBudgetDp(baseExtraFixedHeight)
+
+    val safeCustomMinHeader = sanitizeShellRailBudgetDp(customMinHeaderHeight) +
+        sanitizeShellRailBudgetDp(customMinHeaderFontScaledHeight) * safeFontScale
+    val safeCustomBaseHeader = maxOf(
+        sanitizeShellRailBudgetDp(customBaseHeaderHeight),
+        safeCustomMinHeader,
+    )
+    val hasCustomHeader = safeCustomBaseHeader > 0.dp
+
+    if (!mergeHeaderIntoRail) {
+        return ShellRailChromeBudget(
+            baseHeaderHeight = safeCustomBaseHeader,
+            minHeaderHeight = if (hasCustomHeader) safeCustomMinHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = safeBaseExtraFixed,
+        )
+    }
+
+    val uncountedGaps = (if (hasMergedDivider) 1 else 0) + (if (hasCustomHeader) 1 else 0)
+    val mergedDividerHeight = if (hasMergedDivider) safeDivider else 0.dp
+    return ShellRailChromeBudget(
+        baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomBaseHeader,
+        minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomMinHeader,
+        extraFixedHeight = safeBaseExtraFixed + mergedDividerHeight + safeGap * uncountedGaps,
+    )
+}
+
+/**
  * Solved vertical layout budget for a wide-screen navigation rail produced by [computeFitRailMetrics].
  */
 internal data class FitRailMetrics(
@@ -2985,14 +3057,16 @@ internal fun AdaptiveM3NavigationRail(
     NavigationRail(
         containerColor = containerColor,
         contentColor = contentColor,
-        windowInsets = windowInsets,
+        windowInsets = WindowInsets(0, 0, 0, 0),
         modifier = modifier
-            .fillMaxHeight()
-            .then(adaptiveWidthModifier),
+            .fillMaxHeight(),
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .weight(1f),
+                .weight(1f)
+                .windowInsetsPadding(windowInsets)
+                .consumeWindowInsets(windowInsets)
+                .then(adaptiveWidthModifier),
         ) {
             val availableHeight = if (maxHeight.isFinite) {
                 (maxHeight - topSpacerHeight).coerceAtLeast(0.dp)
@@ -3023,63 +3097,71 @@ internal fun AdaptiveM3NavigationRail(
 
             Column(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .fillMaxHeight()
-                    .verticalScroll(scrollState)
-                    .padding(bottom = overflowClearance)
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .semantics { shellRailFitMetrics = fitMetrics },
             ) {
-                if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
+                if (showTopOverflow) {
+                    AdaptiveRailOverflowButton(
+                        isTop = true,
+                        scrollState = scrollState,
+                        fadeColor = overflowFadeColor,
+                    )
                 }
-                val columnScope: ColumnScope = this
-                val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
-                    override val fitMetrics: FitRailMetrics = fitMetrics
-                    override val itemHeight: Dp = fitMetrics.itemHeight
-                    override val subItemHeight: Dp = fitMetrics.subItemHeight
-                    override val headerHeight: Dp = fitMetrics.headerHeight
-                    override val itemSpacing: Dp = fitMetrics.itemSpacing
-                    override val isOverflowing: Boolean = isOverflowing
-                    override val remainingHeight: Dp = remainingHeight
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .verticalScroll(scrollState)
+                            .padding(bottom = overflowClearance)
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(fitMetrics.itemSpacing),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (topSpacerHeight > 0.dp && fitMetrics.compressionPass == 0) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(topSpacerHeight))
+                        }
+                        val columnScope: ColumnScope = this
+                        val railScope = object : AdaptiveShellRailScope, ColumnScope by columnScope {
+                            override val fitMetrics: FitRailMetrics = fitMetrics
+                            override val itemHeight: Dp = fitMetrics.itemHeight
+                            override val subItemHeight: Dp = fitMetrics.subItemHeight
+                            override val headerHeight: Dp = fitMetrics.headerHeight
+                            override val itemSpacing: Dp = fitMetrics.itemSpacing
+                            override val isOverflowing: Boolean = isOverflowing
+                            override val remainingHeight: Dp = remainingHeight
 
-                    @Composable
-                    override fun Modifier.railItemModifier(
-                        selected: Boolean,
-                        minHeight: Dp,
-                        applyMinHeight: Boolean,
-                        destination: NavDestination?,
-                    ): Modifier {
-                        val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                        val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
-                        LaunchedEffect(selected, isScrollable) {
-                            if (selected && isScrollable) {
-                                bringIntoViewRequester.bringIntoView()
+                            @Composable
+                            override fun Modifier.railItemModifier(
+                                selected: Boolean,
+                                minHeight: Dp,
+                                applyMinHeight: Boolean,
+                                destination: NavDestination?,
+                            ): Modifier {
+                                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                                val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
+                                LaunchedEffect(selected, isScrollable) {
+                                    if (selected && isScrollable) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                                return this
+                                    .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                    .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
+                                    .bringIntoViewRequester(bringIntoViewRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.hasFocus) {
+                                            val _ = coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
+                                        }
+                                    }
                             }
                         }
-                        return this
-                            .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
-                            .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .onFocusChanged { focusState ->
-                                if (focusState.hasFocus) {
-                                    val _ = coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
-                                }
-                            }
-                    }
-                }
-                railScope.content()
-            }
-
-            if (showTopOverflow || showBottomOverflow) {
-                Box(modifier = Modifier.matchParentSize()) {
-                    if (showTopOverflow) {
-                        AdaptiveRailOverflowButton(
-                            isTop = true,
-                            scrollState = scrollState,
-                            fadeColor = overflowFadeColor,
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
+                        railScope.content()
                     }
                     if (showBottomOverflow) {
                         AdaptiveRailOverflowButton(

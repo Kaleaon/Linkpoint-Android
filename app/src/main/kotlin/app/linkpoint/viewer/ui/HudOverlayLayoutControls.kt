@@ -1096,6 +1096,7 @@ private fun HudOverlayLayoutPreview(
         settings.horizontalPaddingPercent,
         settings.topPaddingPercent,
         settings.bottomPaddingPercent,
+        Hud2dClusterId.entries.size,
     )
 
     ThemedSurface(
@@ -1103,7 +1104,7 @@ private fun HudOverlayLayoutPreview(
         containerColor = cs.surfaceContainerLowest,
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = previewCd },
+            .semantics(mergeDescendants = true) { contentDescription = previewCd },
     ) {
         Canvas(
             modifier = Modifier

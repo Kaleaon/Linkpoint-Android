@@ -580,6 +580,7 @@ internal fun ProfileExtrasDialog(
                 )
             }
 
+            val imeVisible = rememberImeVisible()
             // Scrollable body
             Column(
                 modifier = Modifier
@@ -642,22 +643,40 @@ internal fun ProfileExtrasDialog(
                         )
                     }
                 }
+                if (imeVisible) {
+                    QuickActionsBar(
+                        host = host,
+                        id = id,
+                        isOwnProfile = isOwnProfile,
+                        showSocialQuickActions = showSocialQuickActions,
+                        isConnected = isConnected,
+                        isBlocked = isBlocked,
+                        friendRecord = friendRecord,
+                        isFriendOfferSent = isFriendOfferSent,
+                        resolvedTitle = resolvedTitle,
+                        onSendIm = onSendIm,
+                        onPayResident = onPayResident,
+                        onDismiss = dismissDialog,
+                    )
+                }
             }
 
-            QuickActionsBar(
-                host = host,
-                id = id,
-                isOwnProfile = isOwnProfile,
-                showSocialQuickActions = showSocialQuickActions,
-                isConnected = isConnected,
-                isBlocked = isBlocked,
-                friendRecord = friendRecord,
-                isFriendOfferSent = isFriendOfferSent,
-                resolvedTitle = resolvedTitle,
-                onSendIm = onSendIm,
-                onPayResident = onPayResident,
-                onDismiss = dismissDialog,
-            )
+            if (!imeVisible) {
+                QuickActionsBar(
+                    host = host,
+                    id = id,
+                    isOwnProfile = isOwnProfile,
+                    showSocialQuickActions = showSocialQuickActions,
+                    isConnected = isConnected,
+                    isBlocked = isBlocked,
+                    friendRecord = friendRecord,
+                    isFriendOfferSent = isFriendOfferSent,
+                    resolvedTitle = resolvedTitle,
+                    onSendIm = onSendIm,
+                    onPayResident = onPayResident,
+                    onDismiss = dismissDialog,
+                )
+            }
         }
 
         if (showEditDisplayName) {

@@ -3167,6 +3167,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .testTag("login_idle_status_footer"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4641,7 +4642,8 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
