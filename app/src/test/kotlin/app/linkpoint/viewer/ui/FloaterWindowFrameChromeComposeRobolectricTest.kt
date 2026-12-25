@@ -2136,6 +2136,62 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun compactFloaterOverflowShadeAndMinimiseEmitMatchingSemanticAudioCues() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var shaded by mutableStateOf(false)
+        var minimiseClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(40, 40, 216, 260),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = shaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shaded = !shaded },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("chat_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open overflow menu and click Shade -> SELECTION_TICK
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_overflow_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+
+        // Open overflow menu and click Minimise -> DRAWER_CLOSE
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, minimiseClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+    }
+
+    @Test
     fun lcarsFloaterAt360dpRendersAllFourCaptionButtonsInline() {
         composeRule.setContent {
             LinkpointTheme(
