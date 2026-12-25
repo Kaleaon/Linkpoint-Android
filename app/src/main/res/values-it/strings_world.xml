@@ -572,7 +572,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream inviato alla parcella: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Ringraziato %1$s</string>
     <string name="performance_deck_feedback_track_announced">Brano annunciato in chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Importo: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Posizione nascosta</string>
     <string name="performance_deck_no_station">Nessuna stazione attiva</string>
     <string name="performance_deck_notif_summary_desc">Mostra lo stato del set live nella notifica in primo piano</string>
@@ -588,7 +588,7 @@
     <string name="performance_deck_status_idle">In attesa</string>
     <string name="performance_deck_status_live">Dal vivo</string>
     <string name="performance_deck_stream_switcher_title">Selettore stream del locale</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Importo: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Ringrazia</string>
     <string name="performance_deck_thank_template_label">Modello ringraziamento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Ringraziato</string>
