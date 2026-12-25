@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">クリエイタープロフィール</string>
     <string name="commerce_grid_search_destination_coords_unavailable">%1$s の目的地座標が利用できません</string>
     <string name="commerce_grid_search_duration_minutes">%1$s分</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">日付指定</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">開催予定</string>
+    <string name="commerce_grid_search_event_day_today">今日</string>
+    <string name="commerce_grid_search_event_day_tomorrow">明日</string>
+    <string name="commerce_grid_search_event_day_yesterday">昨日</string>
     <string name="commerce_grid_search_event_details_unavailable">%1$s のイベント詳細を取得できません</string>
     <string name="commerce_grid_search_fallback_classified">クラシファイド</string>
     <string name="commerce_grid_search_fallback_event">イベント #%1$s</string>
