@@ -104,11 +104,13 @@ class StudioProjectStore(
     /**
      * Atomically writes [project] to [projectFile] via a sibling `.pfs.tmp` file, rotating
      * existing backups by rename up to [maxBackups]. Optionally clears `journal.jsonl` once the
-     * snapshot is safely committed on disk.
+     * snapshot is safely committed on disk. A sequence watermark removes only entries already
+     * covered by that snapshot, preserving edits captured while it was being encoded.
      */
     fun saveAtomic(
         project: PrimforgeProject,
         clearJournal: Boolean = true,
+        clearJournalThroughSequence: Long? = null,
     ): PfsExportResult = synchronized(dirLock) {
         ensureDirectoryExists()
         val exportResult = FileOutputStream(tempFile).use { fos ->
@@ -127,8 +129,18 @@ class StudioProjectStore(
         moveReplacing(tempFile, projectFile)
 
         if (clearJournal && journalFile.exists()) {
-            val _ = journalFile.delete()
-            dirLock.knownJournalEntryCount = 0
+            if (clearJournalThroughSequence == null) {
+                val _ = journalFile.delete()
+                dirLock.knownJournalEntryCount = 0
+            } else {
+                val bounded = readBoundedJournalLocked()
+                val retained = bounded.retainedEntries.zip(bounded.retainedLines)
+                    .filter { (entry, _) -> entry.sequence > clearJournalThroughSequence }
+                // Atomic replacement (even for an empty tail) avoids losing later entries
+                // if the process is interrupted during journal pruning.
+                writeCompactedJournalLocked(retained.map { it.second })
+                dirLock.knownJournalEntryCount = retained.size
+            }
         }
         exportResult
     }

@@ -220,11 +220,30 @@ internal class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME)
+                    // Capture the scene and journal watermark together on the scene owner.
+                    val (prims, watermark) = withContext(mainDispatcher) {
+                        synchronized(journalStateLock) {
+                            state.buildLocalScenePrims() to journalSequence.get()
+                        }
+                    }
+                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims)
                     val store = projectStore()
                     drainPendingJournalEntriesLocked(store)
-                    val exported = store.saveAtomic(project, clearJournal = true)
-                    firstSessionJournalSequence.set(Long.MAX_VALUE)
+                    val exported = store.saveAtomic(
+                        project,
+                        clearJournal = true,
+                        clearJournalThroughSequence = watermark,
+                    )
+                    synchronized(journalStateLock) {
+                        // Preserve the current-session floor for edits made after capture.
+                        // Confirmed recovery must still discard those unsaved edits.
+                        if (firstSessionJournalSequence.get() <= watermark) {
+                            firstSessionJournalSequence.set(
+                                if (journalSequence.get() > watermark) watermark + 1L else Long.MAX_VALUE,
+                            )
+                        }
+                    }
+                    drainPendingJournalEntriesLocked(store)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
                     _persistenceState.update { current ->
@@ -488,8 +507,10 @@ internal class OfflineBuildStudioController(
 
     private fun drainPendingJournalEntriesLocked(store: StudioProjectStore) {
         while (true) {
-            val entry = pendingJournalEntries.poll() ?: break
-            val _ = runCatching { store.appendJournalEntry(entry) }
+            val entry = pendingJournalEntries.peek() ?: break
+            // Keep a failed append queued rather than silently discarding the edit.
+            store.appendJournalEntry(entry)
+            val _ = pendingJournalEntries.poll()
         }
     }
 
@@ -547,10 +568,12 @@ internal class OfflineBuildStudioController(
         }
     }
 
-    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = withContext(mainDispatcher) {
-            state.buildLocalScenePrims()
-        }
+    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject = buildProjectSnapshot(
+        projectName,
+        withContext(mainDispatcher) { state.buildLocalScenePrims() },
+    )
+
+    private fun buildProjectSnapshot(projectName: String, prims: List<LocalScenePrim>): PrimforgeProject {
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,
