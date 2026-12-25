@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -121,6 +122,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -496,6 +498,8 @@ internal fun FloaterWindowFrame(
     val offsetYPx = with(density) { clampedRect.yDp.dp.roundToPx() }
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val focusInteractionSource = remember(panelId) { MutableInteractionSource() }
+    var focusedByPointer by remember(panelId) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -513,13 +517,26 @@ internal fun FloaterWindowFrame(
             .focusRequester(focusRequester)
             .onFocusChanged { focusState ->
                 val focused = focusState.hasFocus
+                if (!focusState.isFocused) {
+                    focusedByPointer = false
+                }
                 if (hasComposeFocus != focused) {
                     hasComposeFocus = focused
                     currentOnComposeFocusChanged?.invoke(focused)
                 }
                 if (focused) currentOnFocus()
             }
-            .linkpointFocusable(shape = chrome.shape)
+            .then(
+                if (focusedByPointer) {
+                    Modifier
+                } else {
+                    Modifier.linkpointFocusRing(
+                        interactionSource = focusInteractionSource,
+                        shape = chrome.shape,
+                    )
+                },
+            )
+            .focusable(interactionSource = focusInteractionSource)
             .onKeyEvent { event ->
                 handleFloaterKeyEvent(
                     event = event,
@@ -540,6 +557,7 @@ internal fun FloaterWindowFrame(
                     if (event.type == PointerEventType.Press) {
                         currentOnFocus()
                         if (!hasComposeFocus) {
+                            focusedByPointer = true
                             val _ = runCatching { focusRequester.requestFocus() }
                                 .onFailure { if (it is CancellationException) throw it }
                         }

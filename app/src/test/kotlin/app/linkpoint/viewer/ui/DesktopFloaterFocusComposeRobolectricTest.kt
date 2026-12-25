@@ -30,7 +30,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import app.linkpoint.core.gestures.ActiveGesture
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
@@ -186,22 +186,22 @@ class DesktopFloaterFocusComposeRobolectricTest {
         assertEquals(0, gestureTriggerCount)
         assertFalse(
             "Gamepad sticks must not move avatar while desktop floater holds focus",
-            input.onGamepadAxes(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0.8f, rawRightY = 0f),
+            input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0.8f, rawRightY = 0f),
         )
         assertEquals(0f, input.axes.value.moveForward, 0.001f)
-        assertEquals(0f, input.axes.value.turn, 0.001f)
+        assertEquals(0f, input.axes.value.turnYaw, 0.001f)
 
         // Clicking back into the 3D world restores keyboard and gamepad controls.
         input.viewportFocused = true
         assertTrue(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)))
         assertTrue(input.axes.value.moveForward > 0.5f)
-        assertTrue(input.onGamepadAxes(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
+        assertTrue(input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
 
         // Opening a desktop modal dialog sets overlayOpen = true and immediately clears held axes.
         input.overlayOpen = true
         assertEquals(0f, input.axes.value.moveForward, 0.001f)
         assertFalse(input.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W)))
-        assertFalse(input.onGamepadAxes(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
+        assertFalse(input.dispatchMotionDirect(rawLeftX = 0f, rawLeftY = -1f, rawRightX = 0f, rawRightY = 0f))
     }
 
     @Test
@@ -225,7 +225,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
                         Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
                     },
                     panelContentOverride = { panelId ->
-                        Box(Modifier.fillMaxSize().testTag("floater_body_$panelId")) {
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
                             Text(text = "Panel $panelId")
                         }
                     },
@@ -243,7 +243,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
         assertFalse("Initially no floater should hold Compose focus", desktopFloaterFocused)
 
         // Clicking a non-text area of Chat transfers Compose focus to the Chat floater.
-        composeRule.onNodeWithTag("floater_body_chat").performClick()
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
         composeRule.waitForIdle()
 
         assertTrue("Expected desktopFloaterFocused to be true after clicking Chat floater", desktopFloaterFocused)
@@ -265,8 +265,10 @@ class DesktopFloaterFocusComposeRobolectricTest {
 
     @Test
     fun escapeClosesFocusedFloaterAndTransfersFocusToNextTopFloaterThenViewport() {
+        // Chat is defaultOpen=true and non-closeable; minimise it so only radar and friends are visible floaters.
+        host.minimiseLayoutPanel("chat")
         host.floatLayoutPanel("radar", LpRect(xDp = 960, yDp = 40, widthDp = 340, heightDp = 320))
-        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
+        host.floatLayoutPanel("friends", LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320))
 
         var desktopFloaterFocused by mutableStateOf(false)
         var returnFocusCount by mutableIntStateOf(0)
@@ -284,7 +286,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
                         Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
                     },
                     panelContentOverride = { panelId ->
-                        Box(Modifier.fillMaxSize().testTag("floater_body_$panelId")) {
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
                             Text(text = "Panel $panelId")
                         }
                     },
@@ -299,18 +301,18 @@ class DesktopFloaterFocusComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("floater_body_chat").performClick()
+        composeRule.onNodeWithTag("test_floater_content_friends").performClick()
         composeRule.waitForIdle()
         assertTrue(desktopFloaterFocused)
-        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsFocused()
 
-        // Pressing Escape on focused closeable Chat floater closes it and focuses Radar.
-        composeRule.onNodeWithTag("desktop_floater_chat").performKeyInput {
+        // Pressing Escape on focused closeable Friends floater closes it and focuses Radar.
+        composeRule.onNodeWithTag("desktop_floater_friends").performKeyInput {
             pressKey(Key.Escape)
         }
         composeRule.waitForIdle()
 
-        assertFalse("Chat floater should be closed after Escape", host.layoutState.value.panels["chat"]?.open == true)
+        assertFalse("Friends floater should be closed after Escape", host.layoutState.value.panels["friends"]?.open == true)
         assertTrue("Radar should remain open", host.layoutState.value.panels["radar"]?.open == true)
         assertTrue("Focus should transfer to remaining top floater", desktopFloaterFocused)
         composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
@@ -462,7 +464,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
                         Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
                     },
                     panelContentOverride = { panelId ->
-                        Box(Modifier.fillMaxSize().testTag("floater_body_$panelId")) {
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
                             Text(text = "Panel $panelId")
                         }
                     },
@@ -477,7 +479,7 @@ class DesktopFloaterFocusComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("floater_body_chat").performClick()
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
         composeRule.waitForIdle()
         assertTrue(desktopFloaterFocused)
 
