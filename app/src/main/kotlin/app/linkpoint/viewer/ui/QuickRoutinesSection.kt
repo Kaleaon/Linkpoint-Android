@@ -145,7 +145,7 @@ fun QuickRoutinesSection(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = errorColors.container,
-                borderColor = cs.error.copy(alpha = 0.5f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -203,7 +203,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    borderColor = cs.primary.copy(alpha = 0.5f),
+                    borderColor = cs.primary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(progressText)
@@ -256,7 +256,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    borderColor = cs.secondary.copy(alpha = 0.45f),
+                    borderColor = cs.secondary,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(st.summary)
@@ -330,7 +330,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = cs.error.copy(alpha = 0.5f),
+                    borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(cancelledText)
@@ -423,7 +423,7 @@ fun QuickRoutinesSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = cs.error.copy(alpha = 0.6f),
+                    borderColor = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(failedText)
