@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui.components
 
 import android.view.KeyEvent
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -15,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -31,6 +36,8 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -3970,6 +3977,76 @@ class AccessibleControlsTest {
             ),
             violations,
         )
+    }
+
+    @Test
+    fun linkpointFocusableHeaderDefaultsUseCompactNonPillShapeAndClearInsetFocusRing() {
+        val defaultShape = AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE
+        assertTrue(
+            "Default focusable header shape must be a compact RoundedCornerShape",
+            defaultShape is RoundedCornerShape,
+        )
+        val headerSize = Size(width = 240f, height = 24f)
+        val density = Density(density = 1f)
+        val headerOutline = defaultShape.createOutline(headerSize, LayoutDirection.Ltr, density)
+        assertTrue(
+            "Default focusable header outline must be Outline.Rounded",
+            headerOutline is Outline.Rounded,
+        )
+        val headerRoundRect = (headerOutline as Outline.Rounded).roundRect
+        assertTrue(
+            "Default focusable header corner radius (${headerRoundRect.topLeftCornerRadius.x}px) must stay compact and non-pill (<= 6px)",
+            headerRoundRect.topLeftCornerRadius.x in 1f..6f,
+        )
+        assertTrue(
+            "Default focusable header corner radius must remain strictly smaller than single-line pill half-height (${headerSize.height / 2f}px)",
+            headerRoundRect.topLeftCornerRadius.x < headerSize.height / 2f,
+        )
+
+        // LCARS tileShape uses 22.dp (clamped to pill half-height on single-line titles) and
+        // cornerSmall uses 999.dp; verify the default header focus shape is strictly tighter.
+        val lcarsPalette = Palettes.byKey("lcars_tng")
+        val lcarsLook = LookResolver.resolve(
+            layout = LayoutPacks.LCARS,
+            colorScheme = buildLinkpointColorScheme(lcarsPalette),
+            extra = buildLinkpointExtraColors(lcarsPalette),
+        )
+        val lcarsTileOutline = lcarsLook.tileShape.createOutline(headerSize, LayoutDirection.Ltr, density) as Outline.Rounded
+        assertTrue(
+            "Default focusable header corner radius must be strictly smaller than LCARS tileShape radius",
+            headerRoundRect.topLeftCornerRadius.x < lcarsTileOutline.roundRect.topLeftCornerRadius.x,
+        )
+
+        val totalFocusStroke = DEFAULT_FOCUS_RING_WIDTH + DEFAULT_FOCUS_HALO_WIDTH * 2
+        assertTrue(
+            "Horizontal header padding must be at least 6.dp and clear the inset focus stroke ($totalFocusStroke)",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= 6.dp &&
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING >= totalFocusStroke,
+        )
+        assertTrue(
+            "Vertical header padding must be between 2.dp and 4.dp and clear the inset focus ring",
+            AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING in 2.dp..4.dp,
+        )
+
+        val padding = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateLeftPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+                padding.calculateRightPadding(direction),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateTopPadding(),
+            )
+            assertEquals(
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING,
+                padding.calculateBottomPadding(),
+            )
+        }
     }
 }
 

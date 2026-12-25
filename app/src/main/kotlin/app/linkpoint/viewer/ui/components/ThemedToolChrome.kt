@@ -82,6 +82,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -2909,6 +2910,7 @@ fun ThemedToolPanel(
                         Modifier.semantics { heading() }
                     },
                 ),
+                hasFocusableHeaderPadding = headerFocusRequester != null,
                 subtitle = subtitle,
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
@@ -3207,6 +3209,7 @@ internal fun PanelChromeHeader(
     accentColor: Color,
     modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
+    hasFocusableHeaderPadding: Boolean = false,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -3309,6 +3312,30 @@ internal fun PanelChromeHeader(
                     accentColor = accentColor,
                 )
             }
+            val horizontalBleed = if (hasFocusableHeaderPadding) {
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING
+            } else {
+                0.dp
+            }
+            val hasLeadingHeaderControl = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE
+            val hasTrailingHeaderControl = onClose != null || isCollapsible || (includeInlineActions && headerActions != null)
+            val startBleed = if (hasLeadingHeaderControl) {
+                horizontalBleed.coerceAtMost(style.headerSpacing)
+            } else {
+                horizontalBleed
+            }
+            val endBleed = if (hasTrailingHeaderControl) {
+                horizontalBleed.coerceAtMost(style.headerSpacing)
+            } else {
+                horizontalBleed
+            }
+            val effectiveTitleModifier = if (startBleed > 0.dp || endBleed > 0.dp) {
+                Modifier
+                    .bleedHeaderFocusPadding(startBleed = startBleed, endBleed = endBleed)
+                    .then(titleModifier)
+            } else {
+                titleModifier
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = style.formatTitle(title),
@@ -3316,7 +3343,7 @@ internal fun PanelChromeHeader(
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = titleModifier,
+                    modifier = effectiveTitleModifier,
                 )
                 if (showSubtitleInHeader) {
                     Text(
@@ -3416,6 +3443,34 @@ internal fun PanelChromeHeader(
                 modifier = Modifier.padding(style.subtitleBelowPadding),
             )
         }
+    }
+}
+
+/**
+ * Compensates for [Modifier.linkpointFocusableHeader]'s horizontal inset padding inside
+ * [PanelChromeHeader] so the title glyphs align flush with the header subtitle and keep full
+ * horizontal budget on compact 2.0x font-scale viewports while the focus ring bleeds cleanly into
+ * adjacent header margin/spacing.
+ */
+private fun Modifier.bleedHeaderFocusPadding(
+    startBleed: Dp,
+    endBleed: Dp,
+): Modifier = layout { measurable, constraints ->
+    val startPx = startBleed.roundToPx().coerceAtLeast(0)
+    val endPx = endBleed.roundToPx().coerceAtLeast(0)
+    val totalBleedPx = startPx + endPx
+    val expandedConstraints = if (constraints.hasBoundedWidth && totalBleedPx > 0) {
+        constraints.copy(
+            maxWidth = constraints.maxWidth + totalBleedPx,
+        )
+    } else {
+        constraints
+    }
+    val placeable = measurable.measure(expandedConstraints)
+    val reportedWidth = (placeable.width - totalBleedPx)
+        .coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(reportedWidth, placeable.height) {
+        placeable.placeRelative(x = -startPx, y = 0)
     }
 }
 

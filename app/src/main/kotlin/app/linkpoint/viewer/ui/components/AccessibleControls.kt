@@ -44,6 +44,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -283,6 +284,32 @@ enum class EntityActionButtonStyle {
 object AccessibleControlsDefaults {
     val MIN_CONTROL_ROW_HEIGHT: Dp = 48.dp
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
+
+    /**
+     * Compact default focus ring shape for [Modifier.linkpointFocusableHeader] so single-line
+     * modal and panel titles never inherit pill-clamped container radii (such as LCARS
+     * `tileShape` / `cornerSmall`).
+     */
+    val FOCUSABLE_HEADER_FOCUS_SHAPE: Shape = RoundedCornerShape(4.dp)
+
+    /**
+     * Default horizontal inset padding inside [Modifier.linkpointFocusableHeader] so the inset
+     * focus ring (`2.dp` ring + `1.dp` halo on each side, plus Retro OS `2.dp` extra inset) clears
+     * title glyphs in both LTR and RTL.
+     */
+    val FOCUSABLE_HEADER_HORIZONTAL_PADDING: Dp = 6.dp
+
+    /**
+     * Default vertical inset padding inside [Modifier.linkpointFocusableHeader] so the inset focus
+     * ring frames single-line and wrapped header text without intersecting glyphs.
+     */
+    val FOCUSABLE_HEADER_VERTICAL_PADDING: Dp = 4.dp
+
+    /** Default inner content padding applied inside [Modifier.linkpointFocusableHeader]. */
+    val FOCUSABLE_HEADER_CONTENT_PADDING: PaddingValues = PaddingValues(
+        horizontal = FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+        vertical = FOCUSABLE_HEADER_VERTICAL_PADDING,
+    )
 
     fun formatPercent(normalizedValue: Float): String = "${(normalizedValue * 100f).roundToInt()}%"
 
@@ -1988,18 +2015,27 @@ fun Modifier.linkpointDpadCapture(
 }
 
 /**
- * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], and
- * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
- * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ * Focus-managed panel or overlay heading composing [focusRequester], [linkpointFocusable], inner
+ * [contentPadding], and `semantics { heading() }` so initial focus landings from
+ * [NonModalPanelFocusEffect] and Tab navigation always display a visible focus ring without
+ * clipping title glyphs in LTR or RTL (WCAG 2.2 SC 2.4.3, SC 2.4.7).
+ *
+ * When [shape] is `null`, defaults to [AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE]
+ * instead of inheriting pill-clamped container shapes such as LCARS `tileShape`.
  */
 @Composable
 fun Modifier.linkpointFocusableHeader(
     focusRequester: FocusRequester,
     shape: Shape? = null,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING,
 ): Modifier = this
     .focusRequester(focusRequester)
-    .linkpointFocusable(shape = shape, enabled = enabled)
+    .linkpointFocusable(
+        shape = shape ?: AccessibleControlsDefaults.FOCUSABLE_HEADER_FOCUS_SHAPE,
+        enabled = enabled,
+    )
+    .padding(contentPadding)
     .semantics { heading() }
 
 /**

@@ -728,6 +728,7 @@ fun ThemedDialog(
                 style = style,
                 accentColor = accentColor,
                 titleModifier = Modifier.linkpointFocusableHeader(focusRequester),
+                hasFocusableHeaderPadding = true,
                 subtitle = subtitle,
                 onClose = if (showCloseButton) handleDismiss else null,
                 closeTestTag = closeTestTag,
