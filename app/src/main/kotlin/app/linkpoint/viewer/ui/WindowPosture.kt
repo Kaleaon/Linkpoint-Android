@@ -148,6 +148,24 @@ data class ModalSafePanePx(
     val bottomPx: Float get() = topPx + heightPx
 }
 
+/**
+ * Physical pixel window insets already covered by the opposite foldable pane and hinge gap
+ * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame].
+ */
+internal data class HingeSafeConsumedInsetsPx(
+    val leftPx: Int = 0,
+    val topPx: Int = 0,
+    val rightPx: Int = 0,
+    val bottomPx: Int = 0,
+) {
+    val hasAny: Boolean
+        get() = leftPx > 0 || topPx > 0 || rightPx > 0 || bottomPx > 0
+
+    companion object {
+        val ZERO = HingeSafeConsumedInsetsPx()
+    }
+}
+
 internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
 internal val MEDIUM_WIDTH_BREAKPOINT: Dp = MEDIUM_WIDTH_BREAKPOINT_DP.dp
 internal const val COMPACT_PHONE_MAX_WIDTH_DP = MEDIUM_WIDTH_BREAKPOINT_DP
@@ -512,18 +530,19 @@ internal fun resolveMinHingeGapDp(posture: WindowPostureState): Float = if (post
 /**
  * Resolves whether `LinkpointNavChromeShell` should render a wide left navigation rail.
  *
- * Flat viewports and tabletop foldables switch to the wide rail at [WIDE_RAIL_MIN_WIDTH_DP]
- * (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]). Book-posture foldables below
- * [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact bottom navigation so the leading
- * split pane keeps the full left half beside the vertical hinge.
+ * Separating tabletop foldables (`posture.isTabletop`) always suppress the wide rail so vertical
+ * chrome never crosses the horizontal hinge. Flat viewports switch to the wide rail at
+ * [WIDE_RAIL_MIN_WIDTH_DP] (720dp, aligned with [LpLayoutModel.NARROW_BREAKPOINT_DP]).
+ * Book-posture foldables below [BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP] (840dp) stay in compact
+ * bottom navigation so the leading split pane keeps the full left half beside the vertical hinge.
  */
 internal fun shouldUseWideNavChrome(
     availWidthDp: Float,
     posture: WindowPostureState,
-): Boolean = if (posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP) {
-    false
-} else {
-    availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
+): Boolean = when {
+    posture.isTabletop -> false
+    posture.isBook && availWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP -> false
+    else -> availWidthDp >= WIDE_RAIL_MIN_WIDTH_DP
 }
 
 /**
@@ -942,6 +961,76 @@ internal fun resolveHingeSafeOverlayConsumedBottomInsetPx(
     val containerBottomToWindowBottomPx =
         (windowHeightPx - (containerOriginY + containerHeightPx)).coerceAtLeast(0f)
     return (lowerCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+}
+
+/**
+ * Pure, JVM-testable resolver computing the physical pixel window insets already covered on every
+ * hinge-facing edge of a constrained [ModalSafePanePx] (opposite pane + hinge gap + any offset
+ * between the host container edge and the outer window edge).
+ *
+ * Returns [HingeSafeConsumedInsetsPx.ZERO] when [safePanePx] is unconstrained, and returns `0` for
+ * every edge that still touches the host container boundary so outer system bar, cutout, and IME
+ * insets remain intact.
+ */
+internal fun resolveHingeSafeModalConsumedInsetsPx(
+    safePanePx: ModalSafePanePx,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    containerOriginX: Float = 0f,
+    containerOriginY: Float = 0f,
+    windowWidthPx: Float = containerOriginX + containerWidthPx,
+    windowHeightPx: Float = containerOriginY + containerHeightPx,
+): HingeSafeConsumedInsetsPx {
+    if (!safePanePx.isConstrained) return HingeSafeConsumedInsetsPx.ZERO
+
+    val safeContainerWidth = containerWidthPx.coerceAtLeast(0f)
+    val safeContainerHeight = containerHeightPx.coerceAtLeast(0f)
+    val safeOriginX = containerOriginX.coerceAtLeast(0f)
+    val safeOriginY = containerOriginY.coerceAtLeast(0f)
+    val safeWindowWidth = windowWidthPx.coerceAtLeast(0f)
+    val safeWindowHeight = windowHeightPx.coerceAtLeast(0f)
+
+    val leftCoveredPx = safePanePx.leftPx.coerceAtLeast(0f)
+    val topCoveredPx = safePanePx.topPx.coerceAtLeast(0f)
+    val rightCoveredPx = (safeContainerWidth - safePanePx.rightPx).coerceAtLeast(0f)
+    val bottomCoveredPx = (safeContainerHeight - safePanePx.bottomPx).coerceAtLeast(0f)
+
+    val containerRightToWindowRightPx =
+        (safeWindowWidth - (safeOriginX + safeContainerWidth)).coerceAtLeast(0f)
+    val containerBottomToWindowBottomPx =
+        (safeWindowHeight - (safeOriginY + safeContainerHeight)).coerceAtLeast(0f)
+
+    val consumedLeftPx =
+        if (leftCoveredPx >= 0.5f) {
+            (safeOriginX + leftCoveredPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedTopPx =
+        if (topCoveredPx >= 0.5f) {
+            (safeOriginY + topCoveredPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedRightPx =
+        if (rightCoveredPx >= 0.5f) {
+            (rightCoveredPx + containerRightToWindowRightPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedBottomPx =
+        if (bottomCoveredPx >= 0.5f) {
+            (bottomCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+
+    return HingeSafeConsumedInsetsPx(
+        leftPx = consumedLeftPx,
+        topPx = consumedTopPx,
+        rightPx = consumedRightPx,
+        bottomPx = consumedBottomPx,
+    )
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

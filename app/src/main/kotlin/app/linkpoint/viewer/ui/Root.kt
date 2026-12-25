@@ -1628,6 +1628,7 @@ internal fun Main(
                         isCompactHeight = isCompactHeight,
                         windowWidthDp = maxWidth,
                         keypadActive = keypadActive,
+                        posture = shellWindowClass.posture,
                     )
                     val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
@@ -4835,25 +4836,6 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
 }
 
 /**
- * Adjusts [ShellCompactHeightPolicy] for [LcarsSplitFrameShell] when the device is in a
- * separating tabletop posture so the full-height LCARS start rail does not cross the horizontal
- * hinge and navigation switches to the compact bottom bar (`shell_lcars_bar`).
- */
-internal fun resolveLcarsCompactHeightPolicy(
-    basePolicy: ShellCompactHeightPolicy,
-    posture: WindowPostureState,
-): ShellCompactHeightPolicy = if (posture.isTabletop) {
-    basePolicy.copy(
-        useStartRail = false,
-        hideBottomBar = false,
-        collapseHeaderToSingleLine = basePolicy.isCompactHeight,
-        mergeHeaderIntoRail = false,
-    )
-} else {
-    basePolicy
-}
-
-/**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
  */
@@ -4874,8 +4856,6 @@ private fun LcarsSplitFrameShell(
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val imeVisible = rememberImeVisible()
-    val posture = LocalWindowPosture.current
-    val isTabletop = posture.isTabletop
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -4908,11 +4888,8 @@ private fun LcarsSplitFrameShell(
                 "12-SYS",
             )
 
-        val compactPolicy = resolveLcarsCompactHeightPolicy(
-            basePolicy = rememberShellCompactHeightPolicy(state),
-            posture = posture,
-        )
-        val useWideLcarsFrame = state.isWide && !isTabletop
+        val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -6013,6 +5990,26 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     }
 }
 
+/**
+ * Resolves a WCAG 2.1 AA non-text contrast (>= 3.0:1) active tab indicator color for
+ * [RuleAndRailShell]'s wide left rail bar and compact bottom bar stripe against
+ * [primaryContainer].
+ *
+ * Keeps raw [primary] when it already meets [ColorContrast.WCAG_AA_CHROME] against
+ * [primaryContainer], falls back to [onPrimaryContainer] when [primary] fails, and adjusts
+ * lightness via [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
+ */
+internal fun resolveRuleAndRailActiveTabIndicatorColor(
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+): Color = ColorContrast.bestOnColor(
+    container = primaryContainer,
+    preferred = primary,
+    alternate = onPrimaryContainer,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -6030,6 +6027,11 @@ private fun RuleAndRailShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        onPrimaryContainer = cs.onPrimaryContainer,
+    )
 
     Row(
         modifier =
@@ -6145,7 +6147,7 @@ private fun RuleAndRailShell(
                             Modifier
                                 .width(3.dp)
                                 .height(32.dp)
-                                .background(if (active) cs.primary else Color.Transparent),
+                                .background(if (active) activeTabIndicatorColor else Color.Transparent),
                         )
                         Column(
                             modifier =
@@ -6348,7 +6350,7 @@ private fun RuleAndRailShell(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
                                     .height(3.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
+                                    .background(if (active) activeTabIndicatorColor else Color.Transparent),
                             )
                             Column(
                                 modifier = Modifier.padding(
