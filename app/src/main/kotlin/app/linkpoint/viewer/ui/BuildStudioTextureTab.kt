@@ -546,16 +546,24 @@ internal fun BuildStudioTextureTab(
                                 }
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
-                                val appliedLabel = swatch.label.ifBlank {
-                                    resources.getString(
-                                        R.string.world_build_studio_swatch_default_face_label,
-                                        (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                if (outcome.partialFailure) {
+                                    onStatus(
+                                        outcome.errorMessage?.takeIf { it.isNotBlank() }
+                                            ?: resources.getString(R.string.world_build_studio_swatch_apply_failed),
+                                        true,
+                                    )
+                                } else {
+                                    val appliedLabel = swatch.label.ifBlank {
+                                        resources.getString(
+                                            R.string.world_build_studio_swatch_default_face_label,
+                                            (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                        )
+                                    }
+                                    onStatus(
+                                        resources.getString(R.string.world_build_studio_swatch_applied_status, appliedLabel),
+                                        false,
                                     )
                                 }
-                                onStatus(
-                                    resources.getString(R.string.world_build_studio_swatch_applied_status, appliedLabel),
-                                    false,
-                                )
                             }
                         }
                     } finally {

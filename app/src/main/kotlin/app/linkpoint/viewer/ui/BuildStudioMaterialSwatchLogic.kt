@@ -139,6 +139,8 @@ internal sealed interface SwatchApplyOutcome {
         val appliedPbr: Boolean,
         val appliedLegacyMaterial: Boolean,
         val appliedTexture: Boolean,
+        val partialFailure: Boolean = false,
+        val errorMessage: String? = null,
     ) : SwatchApplyOutcome
 
     data class Blocked(
@@ -435,6 +437,10 @@ internal object BuildStudioMaterialSwatchLogic {
             SwatchCapabilityCheck.Allowed -> Unit
         }
 
+        val pbrObjectId = targetObject.fullId
+        if (channels.pbrMaterial && swatch.hasPbr && pbrObjectId == null) {
+            return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
+        }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
         val currentTe = currentTextureSnapshot.toTextureEntry()
         var nextTexSnap = currentTextureSnapshot
@@ -444,6 +450,21 @@ internal object BuildStudioMaterialSwatchLogic {
         var appliedLegacy = false
         var appliedPbr = false
         var lastError: String? = null
+
+        fun failed(): SwatchApplyOutcome = if (appliedTexture || appliedLegacy || appliedPbr) {
+            SwatchApplyOutcome.Applied(
+                nextTextureSnapshot = nextTexSnap,
+                nextLegacyMaterialSnapshot = nextLegacySnap,
+                nextPbrMaterialSnapshot = nextPbrSnap,
+                appliedPbr = appliedPbr,
+                appliedLegacyMaterial = appliedLegacy,
+                appliedTexture = appliedTexture,
+                partialFailure = true,
+                errorMessage = lastError,
+            )
+        } else {
+            SwatchApplyOutcome.Blocked(errorMessage = lastError)
+        }
 
         // 1. Legacy diffuse / UV channels (ObjectImage UDP / offline scene)
         if (channels.diffuse || channels.uvScale) {
@@ -461,7 +482,7 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!ok) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 nextTexSnap = BuildTextureSnapshot.from(updatedTe)
                 appliedTexture = true
@@ -478,7 +499,7 @@ internal object BuildStudioMaterialSwatchLogic {
                 onError = { lastError = it },
             )
             if (!ok) {
-                return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                return failed()
             }
             val nextFaces = currentLegacyMaterialSnapshot.faces.toMutableMap()
             for (f in targetFaces) {
@@ -494,8 +515,7 @@ internal object BuildStudioMaterialSwatchLogic {
 
         // 3. glTF PBR base material & overrides (ModifyMaterialParams POST / offline scene)
         if (channels.pbrMaterial && swatch.hasPbr) {
-            val objectId = targetObject.fullId
-                ?: return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE)
+            val objectId = requireNotNull(pbrObjectId)
             val nextBaseIds = currentPbrMaterialSnapshot.baseMaterialIds.toMutableMap()
             val nextOverrides = currentPbrMaterialSnapshot.overrides.toMutableMap()
 
@@ -509,17 +529,21 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!baseOk) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 for (f in targetFaces) {
                     nextBaseIds[f] = baseId
-                    if (swatch.pbrOverride == null) {
+                    if (backend.isLiveSession || swatch.pbrOverride == null) {
                         val _ = nextOverrides.remove(f)
                         if (!backend.isLiveSession) {
                             backend.scene.setLocalFaceOverride(targetObject.localId, f, null)
                         }
                     }
                 }
+                nextPbrSnap = BuildPbrMaterialSnapshot(
+                    baseMaterialIds = nextBaseIds.toMap(),
+                    overrides = nextOverrides.toMap(),
+                )
                 appliedPbr = true
             }
 
@@ -533,7 +557,7 @@ internal object BuildStudioMaterialSwatchLogic {
                     onError = { lastError = it },
                 )
                 if (!overrideOk) {
-                    return SwatchApplyOutcome.Blocked(errorMessage = lastError)
+                    return failed()
                 }
                 for (f in targetFaces) {
                     nextOverrides[f] = overrideMat
