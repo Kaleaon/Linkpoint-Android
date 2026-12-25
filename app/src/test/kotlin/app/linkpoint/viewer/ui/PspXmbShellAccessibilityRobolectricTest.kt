@@ -140,10 +140,24 @@ class PspXmbShellAccessibilityRobolectricTest {
             )
 
             val contentDescriptions = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            val fullLabel = app.getString(dest.labelRes)
             if (dest == NavDestination.CHAT) {
                 assertEquals(
                     "Inactive tab with unread badge must expose unread count without duplicating tab label",
                     listOf(expectedUnreadSemantics),
+                    contentDescriptions,
+                )
+            } else if (
+                dest in setOf(
+                    NavDestination.INVENTORY,
+                    NavDestination.MUTE_LIST,
+                    NavDestination.TRANSACTIONS,
+                ) && !expectedLabel.equals(fullLabel, ignoreCase = true)
+            ) {
+                // Abbreviated rail labels preserve the full destination name for TalkBack.
+                assertEquals(
+                    "Inactive tab ${dest.name} with abbreviated rail label must expose full label",
+                    listOf(fullLabel),
                     contentDescriptions,
                 )
             } else {

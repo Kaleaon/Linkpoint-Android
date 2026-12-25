@@ -3167,6 +3167,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .testTag("login_idle_status_footer"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
