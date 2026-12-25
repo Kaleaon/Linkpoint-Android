@@ -2775,4 +2775,8 @@
     <string name="theme_studio_unsaved_message">닫기 전에 사용자 지정 테마 변경 사항을 저장하거나 버리고 마지막으로 저장한 테마를 복원하세요.</string>
     <string name="theme_studio_unsaved_save">저장</string>
     <string name="theme_studio_unsaved_title">저장되지 않은 테마 변경 사항</string>
+    <string name="theme_studio_void_override_badge">재정의: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s 레이아웃은 OLED Void 표면을 적용합니다. 저장된 표면 색상은 다른 레이아웃을 위해 그대로 유지됩니다.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s 레이아웃은 OLED Void 표면과 밝은 팔레트 텍스트 재정의를 적용합니다. 저장된 색상은 다른 레이아웃을 위해 그대로 유지됩니다.</string>
+    <string name="theme_studio_void_override_layout_fallback">이 레이아웃</string>
 </resources>
