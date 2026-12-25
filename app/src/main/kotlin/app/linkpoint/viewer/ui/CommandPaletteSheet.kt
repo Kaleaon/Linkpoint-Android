@@ -467,8 +467,12 @@ internal fun CommandPaletteSheetContent(
                         throw e
                     } catch (e: Exception) {
                         performHaptic(HapticEffect.REJECT)
-                        val detail = e.toUserFacingError(context, R.string.world_action_error_request_failed)
-                        val message = context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
+                        val detail = e.toUserFacingError(context)
+                        val message = if (detail != null) {
+                            context.getString(R.string.world_command_palette_tool_failed_detail, entry.title, detail)
+                        } else {
+                            context.getString(R.string.world_command_palette_tool_failed, entry.title)
+                        }
                         feedback = CommandPaletteFeedback(
                             message = message,
                             isError = true,

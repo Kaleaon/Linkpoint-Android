@@ -90,6 +90,7 @@ internal object BulkUploadSpooler {
         if (writeResult.isFailure) {
             val _ = runCatching { targetFile.delete() }
             val err = writeResult.exceptionOrNull()
+            // Retain the typed cause; the caller maps it to safe localized copy.
             return BulkSpoolWriteResult.Error(err)
         }
         return BulkSpoolWriteResult.Written(file = targetFile, byteSize = payloadSize)

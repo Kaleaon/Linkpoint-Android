@@ -1057,9 +1057,10 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
             val _ = fullScanRootLookup()
         }
 
-        // Measure scoped resolution vs full-scene snapshot scan on the 800+ object scene.
+        // Scoped resolution must return exactly the full-scene snapshot scan's
+        // roots on the 800+ object scene. No wall-clock speedup assertion:
+        // timing belongs in benchmarkTest, not the unit guardrail.
         val iterations = 50
-        val scopedStartNs = System.nanoTime()
         var scopedRoots = emptyList<AttachmentComplexity>()
         repeat(iterations) {
             scopedRoots = resolveInspectedAttachmentRoots(
@@ -1068,19 +1069,11 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
                 scene = session.scene,
             )
         }
-        val scopedElapsedNs = System.nanoTime() - scopedStartNs
-
-        val fullScanStartNs = System.nanoTime()
         var fullScanRootIds = emptySet<Long>()
         repeat(iterations) {
             fullScanRootIds = fullScanRootLookup()
         }
-        val fullScanElapsedNs = System.nanoTime() - fullScanStartNs
         assertEquals(fullScanRootIds, scopedRoots.map { it.localId }.toSet())
-        assertTrue(
-            "Expected scoped bodyAttachmentsOf resolution (${scopedElapsedNs}ns) to be faster than full snapshot scan (${fullScanElapsedNs}ns)",
-            scopedElapsedNs < fullScanElapsedNs,
-        )
 
         var resolveRootsCalls = 0
         var metadataFetchEffectStarts = 0

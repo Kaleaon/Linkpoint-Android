@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -139,6 +139,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
@@ -1885,7 +1886,7 @@ fun PipBoySegmentedPhosphorGauge(
                     if (filled) {
                         Modifier.background(colors.segmentFilled)
                     } else {
-                        Modifier.border(width = 1.dp, color = colors.segmentEmpty)
+                        Modifier.themedBorder(width = 1.dp, color = colors.segmentEmpty)
                     },
                 )
                 .let { base ->
@@ -3239,9 +3240,11 @@ internal fun PanelChromeHeader(
             .fillMaxWidth()
             .then(headerBgModifier),
     ) {
+        val effectiveFontScale = currentEffectiveFontScale()
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
             maxWidth = maxWidth,
             hasHeaderActions = headerActions != null,
+            fontScale = effectiveFontScale,
         )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
@@ -3317,14 +3320,19 @@ internal fun PanelChromeHeader(
                 ) {
                     headerPrimaryContent(false)
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (style.headerSpacing > 0.dp) {
                         Arrangement.spacedBy(style.headerSpacing, Alignment.End)
                     } else {
                         Arrangement.End
                     },
+                    verticalArrangement = if (style.headerSpacing > 0.dp) {
+                        Arrangement.spacedBy(style.headerSpacing)
+                    } else {
+                        Arrangement.Top
+                    },
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
                         headerActions()
@@ -3357,12 +3365,20 @@ internal fun PanelChromeHeader(
     }
 }
 
-internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 330.dp
+internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 380.dp
+
+internal val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
+
+internal const val PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT: Float = 1.5f
 
 internal fun shouldUseCompactTwoRowPanelHeader(
     maxWidth: Dp,
     hasHeaderActions: Boolean,
-): Boolean = hasHeaderActions && maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT
+    fontScale: Float = 1f,
+): Boolean = hasHeaderActions && (
+    maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT ||
+        (fontScale >= PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT && maxWidth < PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT)
+    )
 
 @Composable
 fun ThemedToolPanelCollapseButton(
@@ -3787,6 +3803,8 @@ fun ThemedHudIconButton(
         ),
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        active = active,
+        drawBevelRim = !tokens.drawExplicitBorder,
         content = content,
     )
 }

@@ -272,25 +272,25 @@ internal fun queryColladaExportAllocatableSpaceBytes(
 }
 
 internal fun formatOfflineColladaExportError(
-    context: Context,
+    resources: Resources,
     error: Throwable,
 ): String = when (error) {
-    is PrimToColladaExporter.FaceLimitExceededException -> context.getString(
+    is PrimToColladaExporter.FaceLimitExceededException -> resources.getString(
         R.string.offline_build_collada_face_limit_error,
         error.primName,
         error.faceCount,
         error.maxFaces,
     )
 
-    is InsufficientColladaStorageException -> context.getString(
+    is InsufficientColladaStorageException -> resources.getString(
         R.string.offline_build_collada_insufficient_storage_error,
         AssetCacheManager.formatBytes(error.requiredBytes),
         AssetCacheManager.formatBytes(error.availableBytes),
     )
 
-    else -> context.getString(
+    else -> resources.getString(
         R.string.offline_build_collada_export_failed,
-        error.toUserFacingError(context, R.string.shell_dest_unknown_error),
+        resources.getString(R.string.shell_dest_unknown_error),
     )
 }
 
@@ -608,7 +608,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -669,7 +669,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -721,7 +721,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -907,7 +907,7 @@ internal fun OfflineBuildStudioScreen(
                     },
                     onFailure = { err ->
                         BuildStudioStatus(
-                            message = formatOfflineColladaExportError(ctx, err),
+                            message = formatOfflineColladaExportError(resources, err),
                             isError = true,
                         )
                     },
@@ -1074,7 +1074,7 @@ internal fun OfflineBuildStudioScreen(
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,
-                                    e.toUserFacingError(ctx, R.string.shell_dest_unknown_error),
+                                    e.toUserFacingError(ctx),
                                 ),
                                 isError = true,
                             )
@@ -1235,7 +1235,7 @@ internal fun OfflineBuildStudioScreen(
                         },
                         onFailure = { err ->
                             statusBanner = BuildStudioStatus(
-                                message = formatOfflineColladaExportError(ctx, err),
+                                message = formatOfflineColladaExportError(resources, err),
                                 isError = true,
                             )
                         },
@@ -2334,7 +2334,7 @@ internal fun OfflineBuildStudioScreen(
         splitSelection = splitSelection,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
+        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2519,7 +2519,7 @@ private fun OfflineBuildViewportFallbackCard(
                 text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -2571,7 +2571,7 @@ internal fun OfflineBuildViewportControlBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_build_viewport_controls"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedHudChip(

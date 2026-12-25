@@ -62,7 +62,7 @@ class LocalizedErrorModelsRobolectricTest {
     fun offlineColladaFailureDoesNotExposeRawExceptionDetails() {
         val context = germanContext()
         val rawDetail = "private-file-identifier-6a0995"
-        val message = formatOfflineColladaExportError(context, IllegalStateException(rawDetail))
+        val message = formatOfflineColladaExportError(context.resources, IllegalStateException(rawDetail))
         assertFalse(message.contains(rawDetail))
         assertTrue(message.contains(context.getString(R.string.shell_dest_unknown_error)))
     }
@@ -70,7 +70,7 @@ class LocalizedErrorModelsRobolectricTest {
     @Test
     fun offlineColladaStorageFailureKeepsLocalizedCapacityDetails() {
         val context = germanContext()
-        val message = formatOfflineColladaExportError(context, InsufficientColladaStorageException(0L, 1024L))
+        val message = formatOfflineColladaExportError(context.resources, InsufficientColladaStorageException(0L, 1024L))
         assertEquals(
             context.getString(
                 R.string.offline_build_collada_insufficient_storage_error,

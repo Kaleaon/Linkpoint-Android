@@ -771,7 +771,7 @@
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
-    <string name="roleplay_persona_titler_command_hint">напр. title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
     <string name="roleplay_persona_titler_command_label">Команда титлера</string>
     <string name="roleplay_strip_toggle_cd">Показать или скрыть инструменты ролевой игры</string>
     <string name="sketchpad_brush_size_label">Размер кисти</string>
@@ -1652,6 +1652,24 @@
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
     <string name="world_build_copy_to_inventory_cd">Скопировать предмет в инвентарь</string>
+    <string name="world_build_default_perms_category_gestures">Жесты</string>
+    <string name="world_build_default_perms_category_notecards">Заметки</string>
+    <string name="world_build_default_perms_category_objects">Объекты</string>
+    <string name="world_build_default_perms_category_scripts">Скрипты</string>
+    <string name="world_build_default_perms_category_uploads">Загрузки</string>
+    <string name="world_build_default_perms_category_wearables">Одежда</string>
+    <string name="world_build_default_perms_chip">Права по умолчанию</string>
+    <string name="world_build_default_perms_copy">Копирование</string>
+    <string name="world_build_default_perms_everyone_copy">Разрешить всем копировать</string>
+    <string name="world_build_default_perms_modify">Изменение</string>
+    <string name="world_build_default_perms_next_owner_rule">Следующий владелец должен сохранить как минимум копирование или передачу.</string>
+    <string name="world_build_default_perms_reset">Сбросить</string>
+    <string name="world_build_default_perms_saved_status">Права создания по умолчанию сохранены</string>
+    <string name="world_build_default_perms_section_next_owner">Следующий владелец</string>
+    <string name="world_build_default_perms_section_sharing">Совместный доступ</string>
+    <string name="world_build_default_perms_share_group">Поделиться с группой</string>
+    <string name="world_build_default_perms_title">Права создания по умолчанию</string>
+    <string name="world_build_default_perms_transfer">Передача</string>
     <string name="world_build_edit_kind_features">Функции</string>
     <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
@@ -2225,7 +2243,7 @@
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
         <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объекта в инвентарь…</item>
         <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
         <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
     </plurals>
