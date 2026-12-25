@@ -262,7 +262,7 @@ fun AutoPilotFloatingChip(
         shape = LocalLinkpointLook.current.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),

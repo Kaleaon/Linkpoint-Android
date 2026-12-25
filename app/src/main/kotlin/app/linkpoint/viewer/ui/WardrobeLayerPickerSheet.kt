@@ -403,7 +403,7 @@ private fun WardrobeCandidateRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant),
+        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),

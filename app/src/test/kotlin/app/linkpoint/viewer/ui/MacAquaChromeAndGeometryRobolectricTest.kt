@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1277,7 +1278,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
     @Test
     fun macAquaCompressedWideRailRendersInlineBadgeWithoutOverlappingLabelOrIcon() {
         val aquaPinstripe = Palettes.ALL.first { it.key == "aqua_pinstripe" }
-        var badgeCount by mutableStateOf(3)
+        var badgeCount by mutableIntStateOf(3)
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {

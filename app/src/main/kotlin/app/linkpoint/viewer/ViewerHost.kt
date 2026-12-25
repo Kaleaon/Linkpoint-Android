@@ -268,6 +268,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.SoundRadarVoiceCaption
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
@@ -276,6 +277,8 @@ import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -2989,6 +2992,82 @@ class ViewerHost(
             )
         },
     )
+    internal val eventReadyKitCoordinator = EventReadyKitCoordinator(
+        scope = scope,
+        isConnected = { session.state.value == ConnectionState.CONNECTED },
+        currentRegionFlow = session.region,
+        equipOutfit = { folderId, awaitWearablesSync ->
+            shortcutOutfitEquipCoordinator.launchEquip(
+                folderId = folderId,
+                awaitWearablesSync = awaitWearablesSync,
+            )
+        },
+        findLookPreset = { presetId ->
+            savedLookPresets.value.firstOrNull { it.id == presetId }
+        },
+        applyLookPreset = { preset ->
+            applySavedLookPreset(preset)
+        },
+        requestTeleport = { request ->
+            preTeleportReadinessCoordinator.requestTeleport(request)
+        },
+        executeTeleport = { regionName, x, y, z ->
+            session.teleport(regionName = regionName, x = x, y = y, z = z)
+        },
+        resolveInviteTargets = { friendIds ->
+            val friendsById = session.friends.value.associateBy { it.id }
+            val online = ArrayList<Pair<UUID, String>>()
+            val offline = ArrayList<Pair<UUID, String>>()
+            for (id in friendIds) {
+                val friend = friendsById[id]
+                val name = friend?.name?.takeIf { it.isNotBlank() }
+                    ?: session.knownName(id)?.takeIf { it.isNotBlank() }
+                    ?: id.toString().take(8)
+                if (friend?.online == true) {
+                    online += id to name
+                } else {
+                    offline += id to name
+                }
+            }
+            online to offline
+        },
+        startTeleportRally = { title, onlineTargets, offlineTargets, message, sendOfflineSlurl ->
+            teleportRallyController.startTeleportRally(
+                title = title,
+                onlineTargets = onlineTargets,
+                offlineTargets = offlineTargets,
+                message = message,
+                sendOfflineSlurl = sendOfflineSlurl,
+            )
+        },
+        postNotice = { message ->
+            session.postErrorNotice(
+                message = message,
+                expectedUserError = true,
+            )
+        },
+        formatMissingOutfitNotice = { label ->
+            LocalizedContextProvider.wrap(app).getString(
+                R.string.event_ready_kit_missing_outfit_notice,
+                label,
+            )
+        },
+        formatMissingLookPresetNotice = { name ->
+            LocalizedContextProvider.wrap(app).getString(
+                R.string.event_ready_kit_missing_look_notice,
+                name,
+            )
+        },
+        formatInviteMessage = { eventTitle ->
+            val localized = LocalizedContextProvider.wrap(app)
+            if (eventTitle.isNotBlank()) {
+                localized.getString(R.string.event_ready_kit_invite_message_with_title, eventTitle)
+            } else {
+                localized.getString(R.string.event_ready_kit_invite_message_default)
+            }
+        },
+        navigateToWorld = { requestAppNavigation(tab = "WORLD") },
+    )
     val roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
     val activeRoleplayPersonaId = MutableStateFlow<String?>(null)
     val roleplayOocMode = MutableStateFlow(false)
@@ -5179,6 +5258,7 @@ class ViewerHost(
         val slurl: String,
         val reminderGridScope: String,
         val activeGridScope: String,
+        val reminderId: String? = null,
     )
 
     val pendingCrossGridReminderTeleport = MutableStateFlow<CrossGridReminderTeleportPrompt?>(null)
@@ -6405,6 +6485,7 @@ class ViewerHost(
                         safeArrivalOverrideController.reset()
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
+                        eventReadyKitCoordinator.cancelActive()
                         roleplayPersonaSwitchCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
@@ -10848,30 +10929,67 @@ class ViewerHost(
     }
 
     /**
-     * Routes a teleport SLURL originating from a scheduled event reminder. If [reminderGridScope]
-     * is non-blank and does not match the active grid scope, queues an explicit cross-grid
-     * confirmation prompt instead of routing onto the wrong grid.
+     * Routes a teleport SLURL (and optional attached [app.linkpoint.viewer.calendar.EventReadyKit])
+     * originating from a scheduled event reminder. If [reminderGridScope] is non-blank and does not
+     * match the active grid scope, queues an explicit cross-grid confirmation prompt before
+     * running any outfit, look preset, teleport, or invite actions.
      */
-    fun handleReminderSlurl(rawUri: String, reminderGridScope: String): Boolean {
+    fun handleReminderSlurl(
+        rawUri: String,
+        reminderGridScope: String,
+        reminderId: String? = null,
+    ): Boolean {
         val trimmedUri = rawUri.trim()
-        if (trimmedUri.isEmpty()) return false
-        val normalizedReminderScope = reminderGridScope.trim().takeIf { it.isNotEmpty() }?.let(prefs::resolveGridScope).orEmpty()
+        val cleanReminderId = reminderId?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmedUri.isEmpty() && cleanReminderId == null) return false
+        val persistedReminder = cleanReminderId?.let { id ->
+            EventReminderStore.findById(app, id)
+        }
+        val effectiveScope = reminderGridScope.trim().ifEmpty {
+            persistedReminder?.gridScope.orEmpty().trim()
+        }
+        val normalizedReminderScope = effectiveScope.takeIf { it.isNotEmpty() }?.let(prefs::resolveGridScope).orEmpty()
         val currentScope = prefs.resolveGridScope(activeGridCacheKey.value)
         if (normalizedReminderScope.isNotEmpty() && !normalizedReminderScope.equals(currentScope, ignoreCase = true)) {
             pendingCrossGridReminderTeleport.value = CrossGridReminderTeleportPrompt(
-                slurl = trimmedUri,
+                slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
                 reminderGridScope = normalizedReminderScope,
                 activeGridScope = currentScope,
+                reminderId = cleanReminderId,
             )
             return true
         }
-        return handleExternalSlurl(trimmedUri)
+        return dispatchReminderAction(
+            slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
+            reminder = persistedReminder,
+        )
     }
 
     fun confirmCrossGridReminderTeleport() {
         val prompt = pendingCrossGridReminderTeleport.value ?: return
         pendingCrossGridReminderTeleport.value = null
-        val _ = handleExternalSlurl(prompt.slurl)
+        val persistedReminder = prompt.reminderId?.let { id ->
+            EventReminderStore.findById(app, id)
+        }
+        val _ = dispatchReminderAction(
+            slurl = prompt.slurl,
+            reminder = persistedReminder,
+        )
+    }
+
+    private fun dispatchReminderAction(
+        slurl: String,
+        reminder: ScheduledEventReminder?,
+    ): Boolean {
+        if (reminder != null && reminder.hasReadyKit) {
+            val _ = eventReadyKitCoordinator.launch(
+                reminder = reminder,
+                slurlOverride = slurl.takeIf { it.isNotBlank() },
+            )
+            return true
+        }
+        if (slurl.isBlank()) return false
+        return handleExternalSlurl(slurl)
     }
 
     fun dismissCrossGridReminderTeleport() {
@@ -11245,6 +11363,7 @@ class ViewerHost(
         pendingInboundTextShare.value = null
         pendingShortcutAction.value = null
         shortcutOutfitEquipCoordinator.cancelPending()
+        eventReadyKitCoordinator.cancelAll()
     }
 
     private fun flushPendingInboundActionsOnConnect() {
@@ -11262,6 +11381,7 @@ class ViewerHost(
         if (pendingInboundUpload.value != null) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
+        val _ = eventReadyKitCoordinator.onConnected()
         val shortcut = pendingShortcutAction.value ?: return
         pendingShortcutAction.value = null
         when (shortcut) {
@@ -11827,6 +11947,9 @@ class ViewerHost(
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
         prefs.soundRadarMode = n.soundRadarMode
+        if (_hudClusterVisibility.value.soundRadarMode != n.soundRadarMode) {
+            _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
+        }
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
         prefs.spokenReadoutRate = n.spokenReadoutRate
@@ -16464,6 +16587,9 @@ class ViewerHost(
     fun setHudMacroStripVisible(visible: Boolean) {
         prefs.hudMacroStripVisible = visible
         _hudMacroStripVisible.value = visible
+        if (_hudClusterVisibility.value.showMacroStrip != visible) {
+            _hudClusterVisibility.update { it.copy(showMacroStrip = visible) }
+        }
     }
 
     fun addHudTapMacro(macro: HudTapMacro): Boolean {
@@ -16644,6 +16770,26 @@ class ViewerHost(
         updateHudOverlayLayoutSettings { it.copy(perfOverlayScale = scale) }
     }
 
+    fun setHudDesktopCameraHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(desktopCameraHudScale = scale) }
+    }
+
+    fun setHudMacroStripScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(macroStripScale = scale) }
+    }
+
+    fun setHudVoiceCaptionsScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(voiceCaptionsScale = scale) }
+    }
+
+    fun setHudHopItineraryScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(hopItineraryScale = scale) }
+    }
+
+    fun setHudSoundRadarScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(soundRadarScale = scale) }
+    }
+
     fun setHudHorizontalPadding(padding: Float) {
         updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
     }
@@ -16761,18 +16907,51 @@ class ViewerHost(
     }
 
     fun setDesktopCameraHudVisible(visible: Boolean) {
-        if (_desktopCameraHudVisible.value == visible) return
+        if (_desktopCameraHudVisible.value == visible && _hudClusterVisibility.value.showDesktopCameraHud == visible) return
         prefs.hudShowDesktopCameraHud = visible
         _desktopCameraHudVisible.value = visible
+        _hudClusterVisibility.update { it.copy(showDesktopCameraHud = visible) }
     }
 
     fun toggleDesktopCameraHudVisible() {
         setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
     }
 
+    fun setHudHopItineraryVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showHopItinerary == visible) return
+        prefs.hudShowHopItinerary = visible
+        _hudClusterVisibility.update { it.copy(showHopItinerary = visible) }
+    }
+
+    fun setSoundRadarVisible(visible: Boolean) {
+        val currentMode = audioSettings.value.soundRadarMode
+        val nextMode = if (visible) {
+            if (currentMode == SoundRadarMode.OFF) {
+                SoundRadarMode.ALWAYS_ON
+            } else {
+                currentMode
+            }
+        } else {
+            SoundRadarMode.OFF
+        }
+        if (nextMode != currentMode) {
+            setAudio { it.copy(soundRadarMode = nextMode) }
+        } else if (_hudClusterVisibility.value.soundRadarMode != nextMode) {
+            _hudClusterVisibility.update { it.copy(soundRadarMode = nextMode) }
+        }
+    }
+
+    internal fun syncVoiceLiveCaptionsVisibility(enabled: Boolean) {
+        if (_hudClusterVisibility.value.showVoiceCaptions != enabled) {
+            _hudClusterVisibility.update { it.copy(showVoiceCaptions = enabled) }
+        }
+    }
+
     internal fun reloadHudClusterVisibilityFromPrefs() {
-        _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
-        _desktopCameraHudVisible.value = prefs.hudShowDesktopCameraHud
+        val loaded = prefs.hudClusterVisibilitySettings
+        _hudClusterVisibility.value = loaded
+        _desktopCameraHudVisible.value = loaded.showDesktopCameraHud
+        _hudMacroStripVisible.value = loaded.showMacroStrip
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
