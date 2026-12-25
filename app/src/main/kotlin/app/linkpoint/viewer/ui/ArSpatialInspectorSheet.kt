@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -37,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -84,10 +82,11 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
@@ -889,42 +888,30 @@ private fun ArInspectorBottomDock(
                 val trueScaleLabel = stringResource(R.string.ar_inspector_scale_true)
                 val trueScaleCd = stringResource(R.string.ar_inspector_scale_true_cd)
 
-                ThemedSurface(
-                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    shape = look.segShape,
-                    containerColor = look.segInactiveContainer,
-                    borderColor = cs.hudOverlayBorderColor(look),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ar_spatial_inspector_scale_toggle"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        SegmentedScaleOption(
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = ArSpatialScalePreset.TABLETOP,
                             label = tabletopLabel,
-                            contentDescriptionText = tabletopCd,
-                            selected = state.scalePreset == ArSpatialScalePreset.TABLETOP,
-                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TABLETOP) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ar_spatial_inspector_scale_tabletop"),
-                        )
-                        SegmentedScaleOption(
+                            contentDescription = tabletopCd,
+                            testTag = "ar_spatial_inspector_scale_tabletop",
+                        ),
+                        ThemedSegmentedOption(
+                            value = ArSpatialScalePreset.TRUE_SCALE,
                             label = trueScaleLabel,
-                            contentDescriptionText = trueScaleCd,
-                            selected = state.scalePreset == ArSpatialScalePreset.TRUE_SCALE,
-                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TRUE_SCALE) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ar_spatial_inspector_scale_true"),
-                        )
-                    }
-                }
+                            contentDescription = trueScaleCd,
+                            testTag = "ar_spatial_inspector_scale_true",
+                        ),
+                    ),
+                    selectedValue = state.scalePreset,
+                    onSelect = onSelectScalePreset,
+                    role = Role.RadioButton,
+                    fillMaxWidth = true,
+                    scrollable = false,
+                    compact = true,
+                    minTouchTargetHeight = 48.dp,
+                    containerTestTag = "ar_spatial_inspector_scale_toggle",
+                )
             }
 
             // Row 2: Compact LOD Selector (only for AssetInspection.Mesh uploads)
@@ -1015,52 +1002,6 @@ private fun ArInspectorBottomDock(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SegmentedScaleOption(
-    label: String,
-    contentDescriptionText: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.segShape,
-        containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
-        contentColor = if (selected) look.segActiveContent else look.segInactiveContent,
-        useDefaultBorder = false,
-        bevelRaised = !selected,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.segShape)
-            .semantics {
-                contentDescription = contentDescriptionText
-                this.selected = selected
-            }
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) look.segActiveContent else look.segInactiveContent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
