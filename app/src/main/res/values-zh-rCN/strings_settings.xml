@@ -483,17 +483,24 @@
     <string name="settings_audio_voice_master_note">控制世界音效、音乐和地块媒体音量。</string>
     <string name="settings_audio_voice_master_volume_label">主音量</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">打开界面音效与预览</string>
+    <string name="settings_audio_voice_open_voice_button">打开语音混音与路由</string>
     <string name="settings_audio_voice_panel_title">音频与语音</string>
     <string name="settings_audio_voice_parcel_media_summary">播放共享的地块视频与网页媒体</string>
     <string name="settings_audio_voice_parcel_media_title">自动播放地块媒体 (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">进入地块时自动播放音乐流链接</string>
     <string name="settings_audio_voice_parcel_music_title">地块音乐流</string>
+    <string name="settings_audio_voice_ptt_summary">在触发按键通话前保持麦克风静音</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">按住按键通话以发言，松开后静音</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">轻点一次开始发言，再次轻点静音</string>
+    <string name="settings_audio_voice_ptt_toggle_title">切换式按键通话</string>
     <string name="settings_audio_voice_spatial_avatar_summary">听觉位置跟随化身身体而非镜头</string>
     <string name="settings_audio_voice_spatial_camera_summary">听觉位置跟随镜头而非化身</string>
     <string name="settings_audio_voice_spatial_camera_title">以镜头为中心空间化</string>
     <string name="settings_audio_voice_subtitle_active">主音量 %1$d%% · 空间音频已开启</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">主音量 0% · 已静音</string>
     <string name="settings_audio_voice_subtitle_spatial_off">主音量 %1$d%% · 空间音频已关闭</string>
+    <string name="settings_audio_voice_voice_section">语音偏好设置</string>
     <string name="settings_auto_replace_add_entry">添加条目</string>
     <string name="settings_auto_replace_add_entry_dialog_title">添加自动替换条目</string>
     <string name="settings_auto_replace_back_cd">返回</string>
@@ -672,6 +679,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">批量上传暂存区</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA 导出暂存</string>
     <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
@@ -2570,6 +2578,7 @@
     <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
     <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
     <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
+    <string name="sound_notif_vip_dnd_status_unknown">忽略勿扰模式：—</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>

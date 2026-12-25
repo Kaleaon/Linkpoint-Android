@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
@@ -390,8 +391,17 @@ internal fun BodyShapeStudioContent(
         )
     }
 
+    val shapeListState = rememberLazyListState()
+    LaunchedEffect(trimmedQuery) {
+        // Header + search + category chips fill the first screen; bring the
+        // first matching slider into view when a search is entered.
+        if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
+            shapeListState.scrollToItem(4)
+        }
+    }
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = shapeListState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("shape_studio_list"),

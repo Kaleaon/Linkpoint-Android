@@ -71,6 +71,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -79,6 +80,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -110,7 +112,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -1519,7 +1520,13 @@ fun NonModalPanelFocusEffect(
     focusKey: Any? = Unit,
 ) {
     LaunchedEffect(focusKey) {
-        val _ = runCatching { panelFocusRequester.requestFocus() }
+        // Sheet/modal containers can attach (and steal focus) a few frames after this
+        // effect first runs; a single request is silently lost in that window.
+        // Re-request across the opening frames so the heading ends up focused.
+        repeat(30) {
+            val _ = runCatching { panelFocusRequester.requestFocus() }
+            withFrameNanos { }
+        }
     }
     DisposableEffect(restoreFocusRequester) {
         onDispose {
@@ -1853,6 +1860,7 @@ fun Modifier.linkpointDpadCapture(
     val currentOnExitCapture by rememberUpdatedState(onExitCapture)
     val currentOnNavigationKeyEvent by rememberUpdatedState(onNavigationKeyEvent)
     val currentOnCapturedKeyEvent by rememberUpdatedState(onCapturedKeyEvent)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
 
     var captured by remember { mutableStateOf(false) }
     var swallowNextExitKeyUp by remember { mutableStateOf<Key?>(null) }
@@ -1861,33 +1869,39 @@ fun Modifier.linkpointDpadCapture(
     val fallbackShape = shape ?: LocalFocusRingShape.current ?: LocalLinkpointLook.current.cardShape
     val capturedStateLabel = stringResource(R.string.a11y_dpad_capture_active)
 
-    val exitCapture: () -> Unit = remember {
-        {
+    val exitCapture: (Boolean) -> Unit = remember {
+        { emitAudio ->
             if (captured) {
                 captured = false
+                if (emitAudio) {
+                    currentPerformUiAudio(UiInteractionSound.TOGGLE_OFF)
+                }
                 currentOnCaptureChanged?.invoke(false)
                 currentOnExitCapture?.invoke()
             }
         }
     }
+    val exitCaptureWithAudio: () -> Unit = remember {
+        { exitCapture(true) }
+    }
 
     LaunchedEffect(enabled, captureEnabled) {
         if ((!enabled || !captureEnabled) && captured) {
-            exitCapture()
+            exitCapture(false)
         }
     }
 
     DisposableEffect(coordinator, captured) {
         if (coordinator != null && captured) {
-            coordinator.register(exitCapture)
-            onDispose { coordinator.unregister(exitCapture) }
+            coordinator.register(exitCaptureWithAudio)
+            onDispose { coordinator.unregister(exitCaptureWithAudio) }
         } else {
             onDispose {}
         }
     }
 
     BackHandler(enabled = captured) {
-        exitCapture()
+        exitCapture(true)
     }
 
     return this
@@ -1924,7 +1938,7 @@ fun Modifier.linkpointDpadCapture(
             if (!focusState.hasFocus) {
                 swallowNextExitKeyUp = null
                 if (captured) {
-                    exitCapture()
+                    exitCapture(false)
                 }
             }
         }
@@ -1936,7 +1950,7 @@ fun Modifier.linkpointDpadCapture(
             }
             if (captured && isDpadCaptureExitKey(event.key, event.type)) {
                 swallowNextExitKeyUp = event.key
-                exitCapture()
+                exitCapture(true)
                 return@onPreviewKeyEvent true
             }
             false
@@ -1946,12 +1960,13 @@ fun Modifier.linkpointDpadCapture(
             if (captured) {
                 if (isDpadCaptureExitKey(event.key, event.type)) {
                     swallowNextExitKeyUp = event.key
-                    exitCapture()
+                    exitCapture(true)
                     return@onKeyEvent true
                 }
                 currentOnCapturedKeyEvent(event)
             } else if (currentCaptureEnabled && isDpadCaptureEnterKey(event.key, event.type, event.isShiftPressed)) {
                 captured = true
+                currentPerformUiAudio(UiInteractionSound.TOGGLE_ON)
                 currentOnCaptureChanged?.invoke(true)
                 true
             } else {
@@ -2880,6 +2895,7 @@ fun ThemedDropdownSelector(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    showLabel: Boolean = false,
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     menuContent: @Composable ColumnScope.() -> Unit,
@@ -2917,14 +2933,31 @@ fun ThemedDropdownSelector(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = selectedValue,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (showLabel && label.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = selectedValue,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = selectedValue,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.ArrowDropDown,
                     contentDescription = null,
@@ -3267,6 +3300,7 @@ fun ThemedLabeledSlider(
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember(editing) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
@@ -3278,6 +3312,9 @@ fun ThemedLabeledSlider(
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
+        // Clear focus explicitly: removing the field from composition does not
+        // reliably blur it, which left worldInput.textInputFocused stuck true.
+        focusManager.clearFocus(force = true)
         editing = false
         if (parsed != null) {
             config.onNumericCommit(parsed)
@@ -3980,7 +4017,6 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {
@@ -4028,7 +4064,6 @@ fun ThemedEntityFilterChip(
                 text = label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clearAndSetSemantics {},
             )
         },
         modifier = modifier

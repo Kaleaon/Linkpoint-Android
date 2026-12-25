@@ -491,17 +491,24 @@
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">UI-Klänge &amp; Vorschauen öffnen</string>
+    <string name="settings_audio_voice_open_voice_button">Sprachmixer &amp; Routing öffnen</string>
     <string name="settings_audio_voice_panel_title">Audio &amp; Sprache</string>
     <string name="settings_audio_voice_parcel_media_summary">Gemeinsame Parzellen-Videos und Webmedien abspielen</string>
     <string name="settings_audio_voice_parcel_media_title">Parzellenmedien automatisch abspielen (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Parzellen-Musik-URLs beim Betreten automatisch abspielen</string>
     <string name="settings_audio_voice_parcel_music_title">Parzellen-Musikstream</string>
+    <string name="settings_audio_voice_ptt_summary">Mikrofon stummgeschaltet lassen, bis Push-to-Talk aktiviert wird</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Push-to-Talk zum Sprechen gedrückt halten und zum Stummschalten loslassen</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Push-to-Talk einmal antippen zum Sprechen und erneut zum Stummschalten</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Push-to-Talk umschalten</string>
     <string name="settings_audio_voice_spatial_avatar_summary">Hörposition folgt dem Avatar statt der Kamera</string>
     <string name="settings_audio_voice_spatial_camera_summary">Hörposition folgt der Kamera statt dem Avatar</string>
     <string name="settings_audio_voice_spatial_camera_title">Raumklang ab Kamera</string>
     <string name="settings_audio_voice_subtitle_active">Master %1$d%% · Raumklang an</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Master 0% · Stummgeschaltet</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Master %1$d%% · Raumklang aus</string>
+    <string name="settings_audio_voice_voice_section">Spracheinstellungen</string>
     <string name="settings_auto_replace_add_entry">Eintrag hinzufügen</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Auto-Ersetzungseintrag hinzufügen</string>
     <string name="settings_auto_replace_back_cd">Zurück</string>
@@ -691,6 +698,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Build-Studio-Projekte</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Zwischenspeicher für Massen-Uploads</string>
     <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA-Export-Zwischenspeicher</string>
     <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
@@ -2629,6 +2637,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
     <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
     <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Bitte nicht stören ignorieren: —</string>
     <string name="sound_ui_categories_section">Klangkategorien</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>

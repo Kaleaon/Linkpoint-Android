@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -144,6 +145,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -4463,9 +4465,18 @@ internal fun LoginCardShell(
 ) {
     val cs = MaterialTheme.colorScheme
     if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = look.cardShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = layout,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            modifier = modifier.macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
+                cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+            ),
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,
@@ -4543,11 +4554,19 @@ internal fun LoginCardShell(
                 shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
                 applySurfaceTreatment = false,
             ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                    content = formContent,
-                )
+                FrostedBackdropScope(
+                    active = glassEnabled,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = look.cardContentColor,
+                    glassAlpha = 0.84f,
+                    refractionStrength = 1.0f,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                        content = formContent,
+                    )
+                }
             }
         }
 
@@ -4662,7 +4681,7 @@ internal fun LoginCardShell(
                         accentColor = cs.primary,
                         containerColor = look.cardSurface,
                         colorScheme = cs,
-                        cutSize = layout.cornerLarge,
+                        cutSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 

@@ -499,17 +499,24 @@
     <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principale</string>
     <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">Apri suoni interfaccia e anteprime</string>
+    <string name="settings_audio_voice_open_voice_button">Apri mixer vocale e routing</string>
     <string name="settings_audio_voice_panel_title">Audio e voce</string>
     <string name="settings_audio_voice_parcel_media_summary">Riproduci video e contenuti web condivisi della parcella</string>
     <string name="settings_audio_voice_parcel_media_title">Riproduzione automatica media parcella (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">Riproduci automaticamente gli URL musicali della parcella all\'ingresso</string>
     <string name="settings_audio_voice_parcel_music_title">Stream musicale della parcella</string>
+    <string name="settings_audio_voice_ptt_summary">Mantieni il microfono silenziato finché non attivi Push-to-Talk</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">Tieni premuto Push-to-Talk per trasmettere e rilascia per silenziare</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">Tocca Push-to-Talk una volta per trasmettere e di nuovo per silenziare</string>
+    <string name="settings_audio_voice_ptt_toggle_title">Attiva/disattiva Push-to-Talk</string>
     <string name="settings_audio_voice_spatial_avatar_summary">L\'ascolto segue la posizione dell\'avatar anziché la telecamera</string>
     <string name="settings_audio_voice_spatial_camera_summary">L\'ascolto segue la posizione della telecamera anziché l\'avatar</string>
     <string name="settings_audio_voice_spatial_camera_title">Spazializza dalla telecamera</string>
     <string name="settings_audio_voice_subtitle_active">Principale %1$d%% · Audio spaziale attivo</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">Principale 0% · Disattivato</string>
     <string name="settings_audio_voice_subtitle_spatial_off">Principale %1$d%% · Audio spaziale disattivo</string>
+    <string name="settings_audio_voice_voice_section">Preferenze vocali</string>
     <string name="settings_auto_replace_add_entry">Aggiungi voce</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Aggiungi voce di sostituzione automatica</string>
     <string name="settings_auto_replace_back_cd">Indietro</string>
@@ -710,6 +717,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Area temporanea caricamenti multipli</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Area temporanea di esportazione COLLADA</string>
     <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
@@ -2688,6 +2696,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Consenti Ignora Non disturbare</string>
     <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignora Non disturbare: —</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>

@@ -712,18 +712,20 @@ fun canonicalRegionIdentity(region: RegionInfo?): String {
 
 /**
  * Deterministic SHA-256 hash of all wire-applied properties for a [LocalScenePrim] at
- * [targetPosition], used to detect local `.pfs` edits between sync runs.
+ * [targetPosition] and canonical world [targetRotation], used to detect local `.pfs` edits
+ * between sync runs.
  */
 internal fun computeProjectPrimHash(
     prim: LocalScenePrim,
     targetPosition: Vec3,
+    targetRotation: Quat = prim.rotation,
     promotedTextures: Map<UUID, UUID> = emptyMap(),
     promotedMaterials: Map<UUID, UUID> = emptyMap(),
 ): String {
     val sb = StringBuilder(512)
     sb.append("v1|name=").append(prim.name.take(63))
     sb.append("|pos=").append(formatVec3(targetPosition))
-    sb.append("|rot=").append(formatQuat(prim.rotation.normalized()))
+    sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
     sb.append("|scale=").append(formatVec3(Vec3(prim.sx, prim.sy, prim.sz)))
     sb.append("|flags=").append(prim.updateFlags and WIRE_OBJECT_FLAGS_MASK)
     sb.append("|click=").append(prim.clickAction)

@@ -927,11 +927,25 @@
     <string name="group_preferences_subtitle">الإخطارات المتعلقة بالضوابط وقائمة البيانات الخاصة بهذه المجموعة</string>
     <string name="group_preferences_title">الأفضليات</string>
     <string name="group_role_abilities_clear">مسح</string>
-    <string name="group_role_abilities_count">تم تفعيل %1$d من %2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="zero">تم تفعيل %1$d من %2$d</item>
+        <item quantity="one">تم تفعيل %1$d من %2$d</item>
+        <item quantity="two">تم تفعيل %1$d من %2$d</item>
+        <item quantity="few">تم تفعيل %1$d من %2$d</item>
+        <item quantity="many">تم تفعيل %1$d من %2$d</item>
+        <item quantity="other">تم تفعيل %1$d من %2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">المفعّلة فقط</string>
     <string name="group_role_abilities_heading">الصلاحيات</string>
     <string name="group_role_abilities_no_matches">لا توجد صلاحيات تطابق الفلتر.</string>
-    <string name="group_role_abilities_overflow_chip">&#x2066;+%1$d&#x2069; إضافية</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="zero">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="one">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="two">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="few">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="many">&#x2066;+%1$d&#x2069; إضافية</item>
+        <item quantity="other">&#x2066;+%1$d&#x2069; إضافية</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="zero">البحث في الصلاحيات (%1$d)…</item>
@@ -1482,7 +1496,6 @@
     <string name="inventory_nav_back_cd">رجوع</string>
     <string name="inventory_nav_forward_cd">تقدم</string>
     <string name="inventory_nav_target_missing">المجلد السابق لم يعد متاحا.</string>
-    <string name="inventory_new_window_short">نافذة جديدة</string>
     <string name="inventory_open_folder_action">فتح المجلد</string>
     <string name="inventory_open_item_action">فتح العنصر</string>
     <string name="inventory_picker_root_my_inventory">مخزوني</string>
@@ -1996,7 +2009,7 @@
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_active_resident_label">المقيم النشط: %1$s</string>
     <string name="offline_grid_asset_add_btn">إضافة</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم &#x2066;L$%3$d&#x2069; عبر خدمة رفع المخزون.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (&#x2066;L$0&#x2069;).</string>
     <string name="offline_grid_asset_fee_confirm_title">تأكيد الرفع إلى Second Life</string>
     <string name="offline_grid_asset_quoting">جارٍ طلب عرض رسوم الرفع في Second Life…</string>
@@ -2011,7 +2024,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية الرفع NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>
@@ -2184,20 +2197,87 @@
     <string name="outfits_hygiene_button_cd">فتح تدقيق خزانة الملابس</string>
     <string name="outfits_hygiene_cancel">إلغاء</string>
     <string name="outfits_hygiene_clean_badge">لا توجد مشكلات</string>
-    <string name="outfits_hygiene_cleaned_broken">عدد الروابط المعطلة التي أزيلت: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">عدد الروابط المعطلة التي أزيلت: %1$d؛ والمجلدات الفارغة التي حُذفت: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">عدد مجلدات الأزياء الفارغة التي حُذفت: %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="zero">لم تتم إزالة أي روابط معطلة (%1$d).</item>
+        <item quantity="one">تمت إزالة رابط معطل واحد (%1$d).</item>
+        <item quantity="two">تمت إزالة رابطين معطلين (%1$d).</item>
+        <item quantity="few">تمت إزالة %1$d روابط معطلة.</item>
+        <item quantity="many">تمت إزالة %1$d رابطًا معطلًا.</item>
+        <item quantity="other">تمت إزالة %1$d رابط معطل.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="zero">لم تتم إزالة أي روابط معطلة (%1$d)</item>
+        <item quantity="one">تمت إزالة رابط معطل واحد (%1$d)</item>
+        <item quantity="two">تمت إزالة رابطين معطلين (%1$d)</item>
+        <item quantity="few">تمت إزالة %1$d روابط معطلة</item>
+        <item quantity="many">تمت إزالة %1$d رابطًا معطلًا</item>
+        <item quantity="other">تمت إزالة %1$d رابط معطل</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s و%2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="zero">لم يتم حذف أي مجلدات ملابس فارغة (%1$d).</item>
+        <item quantity="one">تم حذف مجلد ملابس فارغ واحد (%1$d).</item>
+        <item quantity="two">تم حذف مجلدي ملابس فارغين (%1$d).</item>
+        <item quantity="few">تم حذف %1$d مجلدات ملابس فارغة.</item>
+        <item quantity="many">تم حذف %1$d مجلد ملابس فارغًا.</item>
+        <item quantity="other">تم حذف %1$d مجلد ملابس فارغ.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="zero">لم يتم حذف أي مجلدات ملابس فارغة (%1$d)</item>
+        <item quantity="one">تم حذف مجلد ملابس فارغ واحد (%1$d)</item>
+        <item quantity="two">تم حذف مجلدي ملابس فارغين (%1$d)</item>
+        <item quantity="few">تم حذف %1$d مجلدات ملابس فارغة</item>
+        <item quantity="many">تم حذف %1$d مجلد ملابس فارغًا</item>
+        <item quantity="other">تم حذف %1$d مجلد ملابس فارغ</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">جارٍ تنظيف خزانة الملابس…</string>
     <string name="outfits_hygiene_cleanup_failed">تعذر إكمال بعض إجراءات تنظيف خزانة الملابس.</string>
     <string name="outfits_hygiene_close_cd">إغلاق تدقيق خزانة الملابس</string>
     <string name="outfits_hygiene_confirm_action">التنظيف الآن</string>
-    <string name="outfits_hygiene_confirm_broken_body">إزالة الروابط المعطلة من أزيائي (%1$d)؟ لا تُعدّل روابط الزي الحالي النشط أو المكتبة مطلقًا.</string>
-    <string name="outfits_hygiene_confirm_combined_body">إزالة الروابط المعطلة (%1$d) ونقل مجلدات الأزياء الفارغة إلى سلة المهملات (%2$d)؟</string>
-    <string name="outfits_hygiene_confirm_empty_body">نقل مجلدات الأزياء الفارغة إلى سلة المهملات (%1$d)؟</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="zero">إزالة الروابط المعطلة (%1$d) من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+        <item quantity="one">إزالة رابط معطل واحد (%1$d) من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+        <item quantity="two">إزالة رابطين معطلين (%1$d) من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+        <item quantity="few">إزالة %1$d روابط معطلة من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+        <item quantity="many">إزالة %1$d رابطًا معطلًا من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+        <item quantity="other">إزالة %1$d رابط معطل من ملابسي؟ لا يتم تعديل روابط الملابس الحالية النشطة والمكتبة أبدًا.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="zero">إزالة الروابط المعطلة (%1$d)</item>
+        <item quantity="one">إزالة رابط معطل واحد (%1$d)</item>
+        <item quantity="two">إزالة رابطين معطلين (%1$d)</item>
+        <item quantity="few">إزالة %1$d روابط معطلة</item>
+        <item quantity="many">إزالة %1$d رابطًا معطلًا</item>
+        <item quantity="other">إزالة %1$d رابط معطل</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s و%2$s؟</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="zero">نقل مجلدات الملابس الفارغة (%1$d) إلى المهملات؟</item>
+        <item quantity="one">نقل مجلد ملابس فارغ واحد (%1$d) إلى المهملات؟</item>
+        <item quantity="two">نقل مجلدي ملابس فارغين (%1$d) إلى المهملات؟</item>
+        <item quantity="few">نقل %1$d مجلدات ملابس فارغة إلى المهملات؟</item>
+        <item quantity="many">نقل %1$d مجلد ملابس فارغًا إلى المهملات؟</item>
+        <item quantity="other">نقل %1$d مجلد ملابس فارغ إلى المهملات؟</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="zero">نقل مجلدات الملابس الفارغة (%1$d) إلى المهملات</item>
+        <item quantity="one">نقل مجلد ملابس فارغ واحد (%1$d) إلى المهملات</item>
+        <item quantity="two">نقل مجلدي ملابس فارغين (%1$d) إلى المهملات</item>
+        <item quantity="few">نقل %1$d مجلدات ملابس فارغة إلى المهملات</item>
+        <item quantity="many">نقل %1$d مجلد ملابس فارغًا إلى المهملات</item>
+        <item quantity="other">نقل %1$d مجلد ملابس فارغ إلى المهملات</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">تأكيد تنظيف خزانة الملابس</string>
     <string name="outfits_hygiene_crawl_incomplete">لا تزال مزامنة المخزون جارية. ينتظر فحص الروابط المعطلة تحميل جميع المجلدات لتفادي النتائج الإيجابية الخاطئة.</string>
     <string name="outfits_hygiene_delete_empty_folders">حذف المجلدات الفارغة</string>
-    <string name="outfits_hygiene_duplicate_summary">العناصر المطابقة: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="zero">لا عناصر مطابقة (%1$d)</item>
+        <item quantity="one">عنصر مطابق واحد (%1$d)</item>
+        <item quantity="two">عنصران مطابقان (%1$d)</item>
+        <item quantity="few">%1$d عناصر مطابقة</item>
+        <item quantity="many">%1$d عنصرًا مطابقًا</item>
+        <item quantity="other">%1$d عنصر مطابق</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">العناصر المكررة (%1$d)</string>
     <string name="outfits_hygiene_empty_category">لم تُكتشف مشكلات في هذه الفئة.</string>
     <string name="outfits_hygiene_empty_folders_row">المجلدات الفارغة (%1$d)</string>
