@@ -134,7 +134,7 @@ class RegionEstateAdminTest {
             EstateAccessDeltaFlags.NO_REPLY,
         )
         assertEquals(deltaBits.size, deltaBits.toSet().size)
-        assertEquals(2047, deltaBits.fold(0) { acc, bit -> acc or bit })
+        assertEquals(2047, deltaBits.fold(0) { acc: Int, bit -> acc or bit })
 
         // EstateAccessListFlags (setaccess reply bits).
         assertEquals(1, EstateAccessListFlags.ALLOWED_AGENTS)

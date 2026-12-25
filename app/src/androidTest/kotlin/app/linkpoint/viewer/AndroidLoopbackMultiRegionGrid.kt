@@ -62,6 +62,7 @@ internal class AndroidLoopbackMultiRegionGrid(
     private val primTexturesPerRegion: Int = DEFAULT_PRIM_TEXTURES_PER_REGION,
     private val meshesPerRegion: Int = DEFAULT_MESHES_PER_REGION,
     private val advertisedHost: String = "127.0.0.1",
+    private val extraAvatarsPerRegion: Int = DEFAULT_EXTRA_AVATARS_PER_REGION,
 ) : AutoCloseable {
 
     data class SoakRegion(
@@ -75,6 +76,7 @@ internal class AndroidLoopbackMultiRegionGrid(
         val pbrMaterialIds: List<UUID>,
         val riggedMeshAssetIds: List<UUID>,
         val textureSizePx: Int,
+        val extraAvatarCount: Int = 0,
     ) {
         val meshAssetId: UUID
             get() = meshAssetIds.first()
@@ -82,9 +84,10 @@ internal class AndroidLoopbackMultiRegionGrid(
         val regionHandle: Long
             get() = ((gridX.toLong() * 256L) shl 32) or (gridY.toLong() * 256L)
 
-        // prims + static meshes + 1 Animesh rigged mesh + 1 self avatar + 1 rigged BoM avatar attachment
+        // prims + static meshes + 1 Animesh rigged mesh + 1 self avatar + 1 rigged BoM avatar attachment +
+        // 2 objects (avatar + rigged BoM attachment) per extra remote avatar
         val expectedObjectCount: Int
-            get() = primTextureIds.size + meshAssetIds.size + 3
+            get() = primTextureIds.size + meshAssetIds.size + 3 + (extraAvatarCount * 2)
 
         val uncompressedPrimTextureBytes: Long
             get() = primTextureIds.size.toLong() * textureSizePx.toLong() * textureSizePx.toLong() * 4L
@@ -100,6 +103,13 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     private val effectivePrimTexturesPerRegion = primTexturesPerRegion.coerceAtLeast(1)
     private val effectiveMeshesPerRegion = meshesPerRegion.coerceAtLeast(1)
+    private val effectiveExtraAvatarsPerRegion = extraAvatarsPerRegion.coerceAtLeast(0)
+    internal val regionLocalIdStride: Long = LiveThermalSoakConfig.computeRegionLocalIdStride(
+        primTexturesPerRegion = effectivePrimTexturesPerRegion,
+        meshesPerRegion = effectiveMeshesPerRegion,
+        extraAvatarsPerRegion = effectiveExtraAvatarsPerRegion,
+        minStride = REGION_LOCAL_ID_STRIDE,
+    )
 
     val regions: List<SoakRegion> = List(regionCount.coerceAtLeast(2)) { idx ->
         SoakRegion(
@@ -121,19 +131,21 @@ internal class AndroidLoopbackMultiRegionGrid(
                 regionUuid(0xD0D0D0D2L, idx, slot + 1)
             },
             textureSizePx = textureSizePx,
+            extraAvatarCount = effectiveExtraAvatarsPerRegion,
         )
     }
 
     private val regionByHandle: Map<Long, SoakRegion> = regions.associateBy { it.regionHandle }
     private val regionByLowerName: Map<String, SoakRegion> = regions.associateBy { it.name.lowercase() }
+    private val textureSeedBandStride: Int = maxOf(64, effectivePrimTexturesPerRegion + 4)
     private val textureSeedById: Map<UUID, Int> = buildMap {
         for (region in regions) {
             val seedBand = region.index % J2K_SEED_BANDS
             region.primTextureIds.forEachIndexed { slot, id ->
-                val _ = put(id, seedBand * 64 + slot + 1)
+                val _ = put(id, seedBand * textureSeedBandStride + slot + 1)
             }
             region.terrainTextureIds.forEachIndexed { slot, id ->
-                val _ = put(id, seedBand * 64 + effectivePrimTexturesPerRegion + slot + 1)
+                val _ = put(id, seedBand * textureSeedBandStride + effectivePrimTexturesPerRegion + slot + 1)
             }
         }
     }
@@ -657,8 +669,8 @@ internal class AndroidLoopbackMultiRegionGrid(
 
         // Stream all textured prims (with PBR materials on a subset) + static meshes +
         // 1 Animesh rigged multi-LOD object + self avatar (with BoM baked textures + animation) +
-        // 1 rigged BoM avatar attachment.
-        val localIdBase = 100L + region.index * REGION_LOCAL_ID_STRIDE
+        // 1 rigged BoM avatar attachment + optional rigged remote avatars.
+        val localIdBase = 100L + region.index * regionLocalIdStride
         region.primTextureIds.forEachIndexed { idx, texId ->
             if (generation != scenarioGeneration.get()) return
             val x = 126f + (idx % 4) * 2.5f
@@ -801,6 +813,77 @@ internal class AndroidLoopbackMultiRegionGrid(
             ),
             target,
         )
+        for (avatarIdx in 0 until region.extraAvatarCount) {
+            if (generation != scenarioGeneration.get()) return
+            val remoteAvatarLocalId = attachmentLocalId + 1L + (avatarIdx.toLong() * 2L)
+            val remoteAttachmentLocalId = remoteAvatarLocalId + 1L
+            val remoteAvatarId = regionUuid(0x12340004L, region.index, avatarIdx + 1)
+            val remoteAttachmentId = regionUuid(0x12340005L, region.index, avatarIdx + 1)
+            val angle = (avatarIdx.toDouble() / region.extraAvatarCount.coerceAtLeast(1).toDouble()) * (2.0 * PI)
+            val radius = 4.5f + (avatarIdx % 3) * 1.4f
+            val avatarX = 122f + (cos(angle).toFloat() * radius)
+            val avatarY = 122f + (sin(angle).toFloat() * radius)
+            val avatarZ = 26f
+            val rotatedTextures = List(region.primTextureIds.size) { slot ->
+                region.primTextureIds[(slot + avatarIdx) % region.primTextureIds.size]
+            }
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = remoteAvatarLocalId,
+                        fullId = remoteAvatarId,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(avatarX, avatarY, avatarZ),
+                        scale = Vec3(0.45f, 0.6f, 1.9f),
+                        textureEntry = ByteArray(0),
+                        meshAssetId = null,
+                    ),
+                    false,
+                ),
+                target,
+            )
+            send(
+                Outgoing(
+                    Msg.AvatarAppearance,
+                    encodeAvatarAppearance(
+                        avatarId = remoteAvatarId,
+                        bakedTextures = buildBomBakedTextureMap(rotatedTextures),
+                        defaultTextureId = rotatedTextures.first(),
+                    ),
+                    false,
+                ),
+                target,
+            )
+            val animId = if (avatarIdx % 2 == 0) AvatarAnimations.WALK_ID else AvatarAnimations.STAND_ID
+            send(
+                Outgoing(
+                    Msg.AvatarAnimation,
+                    encodeAvatarAnimation(remoteAvatarId, listOf(animId)),
+                    false,
+                ),
+                target,
+            )
+            send(
+                Outgoing(
+                    Msg.ObjectUpdate,
+                    encodeFullObjectUpdate(
+                        localId = remoteAttachmentLocalId,
+                        fullId = remoteAttachmentId,
+                        pcode = PCode.PRIM,
+                        position = Vec3(0f, 0f, 0f),
+                        scale = Vec3(0.6f, 0.45f, 0.9f),
+                        textureEntry = encodeSingleTextureEntry(AvatarTextureSlots.BOM_UPPER),
+                        meshAssetId = region.riggedMeshAssetIds[avatarIdx % region.riggedMeshAssetIds.size],
+                        pbrMaterialId = region.pbrMaterialIds[avatarIdx % region.pbrMaterialIds.size],
+                        state = ATTACHMENT_POINT_CHEST,
+                        parentId = remoteAvatarLocalId,
+                    ),
+                    false,
+                ),
+                target,
+            )
+        }
     }
 
     private fun encodeSyntheticJ2k(seed: Int): ByteArray {
@@ -837,6 +920,7 @@ internal class AndroidLoopbackMultiRegionGrid(
         const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
         const val DEFAULT_PRIM_TEXTURES_PER_REGION: Int = 16
         const val DEFAULT_MESHES_PER_REGION: Int = 4
+        const val DEFAULT_EXTRA_AVATARS_PER_REGION: Int = 0
         private const val DEFAULT_PBR_MATERIALS_PER_REGION: Int = 2
         private const val ATTACHMENT_POINT_CHEST: Int = 1
         private const val J2K_SEED_BANDS: Int = 2

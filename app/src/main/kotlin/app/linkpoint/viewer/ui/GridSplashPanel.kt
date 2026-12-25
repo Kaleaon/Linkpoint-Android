@@ -605,7 +605,7 @@ internal fun GridInfoDetails(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -941,7 +941,7 @@ internal fun SlurlWebViewErrorFallback(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                    borderColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
