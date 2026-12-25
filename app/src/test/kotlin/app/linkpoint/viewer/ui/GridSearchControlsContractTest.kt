@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.GridSearchFilter
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
 
 class GridSearchControlsContractTest {
 
@@ -88,5 +94,30 @@ class GridSearchControlsContractTest {
 
         // Accessibility: no sub-48dp buttons
         assertFalse("GridSearchScreen must not use 40dp buttons", src.contains("minHeight = 40.dp"))
+    }
+
+    @Test
+    fun formatEventSearchDateSltUsesPacificTimeZoneAndDayOffset() {
+        // 2026-12-25T03:00:00Z is still Thu, Dec 24 in America/Los_Angeles (UTC-8),
+        // verifying that SLT is used rather than UTC.
+        val fixedClock = Clock.fixed(Instant.parse("2026-12-25T03:00:00Z"), ZoneOffset.UTC)
+        assertEquals("America/Los_Angeles", SECOND_LIFE_TIME_ZONE.id)
+        assertEquals("Wed, Dec 23", formatEventSearchDateSlt(dayOffset = -1, clock = fixedClock, locale = Locale.ENGLISH))
+        assertEquals("Thu, Dec 24", formatEventSearchDateSlt(dayOffset = 0, clock = fixedClock, locale = Locale.ENGLISH))
+        assertEquals("Fri, Dec 25", formatEventSearchDateSlt(dayOffset = 1, clock = fixedClock, locale = Locale.ENGLISH))
+    }
+
+    @Test
+    fun stepEventDayOffsetClampsWithinSafeWindow() {
+        assertEquals(-1, stepEventDayOffset(currentOffset = 0, deltaDays = -1))
+        assertEquals(1, stepEventDayOffset(currentOffset = 0, deltaDays = 1))
+        assertEquals(
+            GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+            stepEventDayOffset(currentOffset = GridSearchFilter.EVENT_DAY_OFFSET_MIN, deltaDays = -1),
+        )
+        assertEquals(
+            GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+            stepEventDayOffset(currentOffset = GridSearchFilter.EVENT_DAY_OFFSET_MAX, deltaDays = 1),
+        )
     }
 }

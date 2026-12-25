@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PrimforgeProject
 import java.util.UUID
 import kotlin.math.abs
@@ -354,21 +355,69 @@ object OfflineLandImpactEstimator {
         )
     }
 
-    /** Estimate combined advisory Land Impact weights for a [PrimforgeProject]. */
+    /**
+     * Estimate combined advisory Land Impact weights for a [PrimforgeProject].
+     *
+     * Prims are grouped by linkset root via [LocalScenePrim.parentId] (guarding against missing
+     * parents and cycles), each linkset is evaluated independently with its own accounting mode,
+     * task-inventory script counts, and PBR face material overrides, and per-linkset Land Impact
+     * and component weights are summed.
+     */
     fun estimatePrimforgeProject(project: PrimforgeProject): AdvisoryLandImpactEstimate {
         if (project.prims.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
+        val byLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
+        for (prim in project.prims) {
+            byLocalId[prim.localId] = prim
+        }
+        val groups = LinkedHashMap<Long, MutableList<LocalScenePrim>>()
+        for (prim in project.prims) {
+            val rootId = resolveRootLocalId(prim, byLocalId)
+            val group = groups.getOrPut(rootId) { ArrayList(2) }
+            val _ = group.add(prim)
+        }
+        if (groups.size == 1) {
+            return estimatePrimforgeLinkset(groups.values.first())
+        }
+        var totalDownload = 0.0
+        var totalPhysics = 0.0
+        var totalServer = 0.0
+        var totalLandImpact = 0
+        var anyUsesMeshAccounting = false
+        for (linksetPrims in groups.values) {
+            val linksetEstimate = estimatePrimforgeLinkset(linksetPrims)
+            totalDownload += linksetEstimate.downloadWeight
+            totalPhysics += linksetEstimate.physicsWeight
+            totalServer += linksetEstimate.serverWeight
+            totalLandImpact += linksetEstimate.landImpact
+            if (linksetEstimate.usesMeshAccounting) {
+                anyUsesMeshAccounting = true
+            }
+        }
+        return AdvisoryLandImpactEstimate(
+            primCount = project.prims.size,
+            downloadWeight = totalDownload,
+            physicsWeight = totalPhysics,
+            serverWeight = totalServer,
+            usesMeshAccounting = anyUsesMeshAccounting,
+            aggregatedLandImpact = totalLandImpact,
+        )
+    }
+
+    private fun estimatePrimforgeLinkset(prims: Collection<LocalScenePrim>): AdvisoryLandImpactEstimate {
+        if (prims.isEmpty()) return AdvisoryLandImpactEstimate.EMPTY
         var totalDownload = 0.0
         var totalPhysics = 0.0
         var totalServer = 0.0
         var usesMeshAccounting = false
-        for (prim in project.prims) {
+        for (prim in prims) {
             val scale = Vec3(prim.sx, prim.sy, prim.sz)
             val usePhysics = (prim.updateFlags and FLAGS_USE_PHYSICS) != 0L
             val isPhantom = (prim.updateFlags and FLAGS_PHANTOM) != 0L
             val isFlexible = prim.flexible != null
             val isSculptOrMesh = prim.sculpt != null && prim.sculpt.kind != SculptKind.NONE
             val physicsShapeType = normalizePhysicsShapeType(prim.physicsData?.physicsShapeType)
-            val hasPbrMaterial = hasNonZeroMaterial(prim.materialIds)
+            val hasPbrMaterial = prim.faceMaterialOverrides.isNotEmpty() || hasNonZeroMaterial(prim.materialIds)
+            val scriptCount = prim.taskInventory.count { it.isScript }
             if (primUsesMeshAccounting(isSculptOrMesh, hasPbrMaterial, physicsShapeType)) {
                 usesMeshAccounting = true
             }
@@ -387,10 +436,13 @@ object OfflineLandImpactEstimator {
                 isSculptOrMesh = isSculptOrMesh,
                 physicsShapeType = physicsShapeType,
             )
-            totalServer += computeServerWeight(usePhysics = usePhysics)
+            totalServer += computeServerWeight(
+                usePhysics = usePhysics,
+                scriptCount = scriptCount,
+            )
         }
         return AdvisoryLandImpactEstimate(
-            primCount = project.prims.size,
+            primCount = prims.size,
             downloadWeight = totalDownload,
             physicsWeight = totalPhysics,
             serverWeight = totalServer,
@@ -594,6 +646,39 @@ object OfflineLandImpactEstimator {
                 var cycleMin = parent.localId
                 var node = byLocalId[parent.parentId]
                 while (node != null && node.localId != parent.localId) {
+                    if (node.localId < cycleMin) {
+                        cycleMin = node.localId
+                    }
+                    node = byLocalId[node.parentId]
+                }
+                return cycleMin
+            }
+            current = parent
+        }
+        return current.localId
+    }
+
+    private fun resolveRootLocalId(
+        prim: LocalScenePrim,
+        byLocalId: Map<Long, LocalScenePrim>,
+    ): Long {
+        if (prim.parentId == 0L) return prim.localId
+        val firstParent = byLocalId[prim.parentId] ?: return prim.localId
+        if (firstParent.parentId == 0L) return firstParent.localId
+        var current = firstParent
+        val seen = HashSet<Long>(4)
+        val _ = seen.add(prim.localId)
+        if (!seen.add(current.localId)) {
+            return current.localId
+        }
+        while (current.parentId != 0L) {
+            val parent = byLocalId[current.parentId] ?: return current.localId
+            if (!seen.add(parent.localId)) {
+                var cycleMin = parent.localId
+                val cycleSeen = HashSet<Long>(4)
+                val _ = cycleSeen.add(parent.localId)
+                var node = byLocalId[parent.parentId]
+                while (node != null && cycleSeen.add(node.localId)) {
                     if (node.localId < cycleMin) {
                         cycleMin = node.localId
                     }
