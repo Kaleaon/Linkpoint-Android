@@ -14,6 +14,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -164,6 +165,19 @@ class ObjectBuyDeliveryAndSyncTest {
             }
             session.fetchInventoryFolder(receivedId)
             val fetchesAfterPrime = fetchedFolders.size
+
+            // A stale preview must never buy a different object that reused the local ID.
+            val staleObjectId = UUID.randomUUID()
+            session.scene.putForTest(SimObject(localId = 2099L, fullId = UUID.randomUUID()))
+            sim.packets.clear()
+            val stale = session.buyObjectAsync(
+                localId = 2099L,
+                saleType = 2,
+                salePrice = 0,
+                objectId = staleObjectId,
+            )
+            assertTrue(stale is BuyObjectResult.InvalidSale)
+            assertFalse(sim.packets.any { it.first == Msg.ObjectBuy })
 
             // 1. Copy (saleType == 2) purchase receives live BulkUpdateInventory -> no fallback fetch
             val copyItemId = UUID.randomUUID()
