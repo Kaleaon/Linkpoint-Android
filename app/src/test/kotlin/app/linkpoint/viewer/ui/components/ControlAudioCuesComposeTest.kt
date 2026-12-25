@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -49,6 +50,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -1696,6 +1698,7 @@ class ControlAudioCuesComposeTest {
         var tonalBellClicks = 0
         var settingsClicks = 0
         var showNotifications by mutableStateOf(false)
+        var showSoundScreen by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
@@ -1706,6 +1709,8 @@ class ControlAudioCuesComposeTest {
                             onDismiss = { showNotifications = false },
                             onOpenNotificationSettings = { settingsClicks++ },
                         )
+                    } else if (showSoundScreen) {
+                        SoundScreen(host = app.host)
                     } else {
                         Column {
                             WorldZenToggleButton(
@@ -1745,7 +1750,6 @@ class ControlAudioCuesComposeTest {
                                 triggerTestTag = "test_silent_overflow_trigger",
                                 playInteractionSound = false,
                             )
-                            SoundScreen(host = app.host)
                         }
                     }
                 }
@@ -1788,13 +1792,21 @@ class ControlAudioCuesComposeTest {
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
+        // Give the full screen its own viewport and materialize the lazy mixer item.
+        showSoundScreen = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 
