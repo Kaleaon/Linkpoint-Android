@@ -296,39 +296,6 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         )
                     }
 
-                    TopCenterBannerKind.HOP_ITINERARY -> {
-                        val hopState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-                        hopState.activeItinerary?.let { activeTour ->
-                            HopItineraryHudPill(
-                                itinerary = activeTour,
-                                paused = hopState.activePaused,
-                                collapsed = hopState.hudCollapsed,
-                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
-                                onNextStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.teleportToNextStop()
-                                },
-                                onSkipStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.skipCurrentStop()
-                                },
-                                onTogglePause = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (hopState.activePaused) {
-                                        host.hopItineraryController.resumeActiveItinerary()
-                                    } else {
-                                        host.hopItineraryController.pauseActiveItinerary()
-                                    }
-                                },
-                                onExit = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.hopItineraryController.exitActiveItinerary()
-                                },
-                                maxWidth = effectiveMaxWidth,
-                            )
-                        }
-                    }
-
                     TopCenterBannerKind.CAMERA_RESET -> {
                         DecoupledCameraResetPill(
                             camMode = camMode,

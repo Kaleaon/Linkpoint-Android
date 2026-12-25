@@ -604,6 +604,16 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
                     customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
                 )
+                val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+                val showHopItineraryHud = !zenMode &&
+                    !effectiveOneHandedMode.isActive &&
+                    !anyBottomSheetExpanded &&
+                    hudVisibility.showHopItinerary &&
+                    hopItineraryState.isHudVisible
+                val hopItineraryInDefaultSlot = showHopItineraryHud &&
+                    !hud2dEditLayoutMode &&
+                    hudOverlayLayout.clusterPositionFor(Hud2dClusterId.HOP_ITINERARY, active2dOrientation) == null
+                val measuredHopItineraryHeightDp = (hud2dClusterSizesDp[Hud2dClusterId.HOP_ITINERARY]?.second ?: 0f).dp
                 val minimapClearance = computeMinimapAndBannerClearance(
                     viewportWidthDp = maxWidth,
                     viewportMaxHeightDp = viewportMaxHeight,
@@ -644,6 +654,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     } else {
                         Dp.Unspecified
                     },
+                    hopItineraryInDefaultSlot = hopItineraryInDefaultSlot,
+                    measuredHopItineraryHeight = measuredHopItineraryHeightDp,
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
@@ -671,7 +683,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     topStartEndPadding
                 }
 
-                val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
                 val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
                 val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
                 val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
@@ -684,10 +695,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     hud2dEditLayoutMode = hud2dEditLayoutMode,
                     activeToolPresentationMode = activeTool.presentationMode,
                 )
-                val showHopItineraryHud = !zenMode &&
-                    !effectiveOneHandedMode.isActive &&
-                    hudVisibility.showHopItinerary &&
-                    hopItineraryState.isHudVisible
                 val showDesktopCameraHudCluster = desktopCameraHudPlacement != null &&
                     desktopCameraHudVisible &&
                     !effectiveOneHandedMode.isActive
@@ -1058,6 +1065,61 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     }
                 }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
+                if (showHopItineraryHud) {
+                    hopItineraryState.activeItinerary?.let { activeTour ->
+                        val hopItineraryTopPadding = computeHopItineraryTopClearance(
+                            hudTopClearance = hudTopClearance,
+                            bannerActive = activeTopBanner != null,
+                            measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
+                        )
+                        val hopItineraryStartPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+                        val hopItineraryEndPadding = maxOf(
+                            hopItineraryStartPadding,
+                            minimapClearance.topBannerLayout.endPaddingDp,
+                            trailingDrawerClearance,
+                        )
+                        WorldHud2dClusterSlot(
+                            boxScope = this,
+                            metrics = metrics,
+                            clusterId = Hud2dClusterId.HOP_ITINERARY,
+                            defaultAlignment = Alignment.TopCenter,
+                            defaultModeModifier = Modifier.padding(
+                                top = hopItineraryTopPadding,
+                                start = hopItineraryStartPadding,
+                                end = hopItineraryEndPadding,
+                            ),
+                        ) {
+                            HopItineraryHudPill(
+                                itinerary = activeTour,
+                                paused = hopItineraryState.activePaused,
+                                collapsed = hopItineraryState.hudCollapsed,
+                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
+                                onNextStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.teleportToNextStop()
+                                },
+                                onSkipStop = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    val _ = host.hopItineraryController.skipCurrentStop()
+                                },
+                                onTogglePause = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    if (hopItineraryState.activePaused) {
+                                        host.hopItineraryController.resumeActiveItinerary()
+                                    } else {
+                                        host.hopItineraryController.pauseActiveItinerary()
+                                    }
+                                },
+                                onExit = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.hopItineraryController.exitActiveItinerary()
+                                },
+                                maxWidth = minimapClearance.topBannerLayout.maxWidthDp,
+                                scale = hudOverlayLayout.hopItineraryScale,
+                            )
+                        }
+                    }
+                }
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 if (showMacroStripCluster) {
                     WorldHud2dClusterSlot(
@@ -1090,49 +1152,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                 macroStripHeightPx = size.height
                             },
                         )
-                    }
-                }
-                if (showHopItineraryHud) {
-                    hopItineraryState.activeItinerary?.let { activeTour ->
-                        WorldHud2dClusterSlot(
-                            boxScope = this,
-                            metrics = metrics,
-                            clusterId = Hud2dClusterId.HOP_ITINERARY,
-                            defaultAlignment = Alignment.TopCenter,
-                            defaultModeModifier = Modifier.padding(
-                                top = hudTopClearance + extraHudPadTop,
-                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
-                                end = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance),
-                            ),
-                        ) {
-                            HopItineraryHudPill(
-                                itinerary = activeTour,
-                                paused = hopItineraryState.activePaused,
-                                collapsed = hopItineraryState.hudCollapsed,
-                                onToggleCollapsed = host.hopItineraryController::toggleHudCollapsed,
-                                onNextStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.teleportToNextStop()
-                                },
-                                onSkipStop = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val _ = host.hopItineraryController.skipCurrentStop()
-                                },
-                                onTogglePause = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (hopItineraryState.activePaused) {
-                                        host.hopItineraryController.resumeActiveItinerary()
-                                    } else {
-                                        host.hopItineraryController.pauseActiveItinerary()
-                                    }
-                                },
-                                onExit = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.hopItineraryController.exitActiveItinerary()
-                                },
-                                scale = hudOverlayLayout.hopItineraryScale,
-                            )
-                        }
                     }
                 }
                 if (showDesktopCameraHudCluster) {
