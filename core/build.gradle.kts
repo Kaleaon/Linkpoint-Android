@@ -89,15 +89,24 @@ tasks.named<Jar>("jar") {
     from(mcpSchema.output)
 }
 
-// Keep the JAR and both unjarred class-directory variants equivalent. AGP may
-// consume runtimeElements/classes when dexing local JVM project dependencies.
-listOf("apiElements", "runtimeElements").forEach { elements ->
-    configurations.named(elements) {
-        outgoing.variants.matching { it.name == "classes" }.configureEach {
-            mcpSchema.output.classesDirs.forEach { classesDir ->
-                artifact(classesDir) {
-                    builtBy(mcpSchema.classesTaskName)
-                }
+configurations.named("apiElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        mcpSchema.output.classesDirs.forEach { classesDir ->
+            artifact(classesDir) {
+                builtBy(mcpSchema.classesTaskName)
+            }
+        }
+    }
+}
+
+// Android consumers dex the runtimeElements classes variant, not the jar:
+// without this, mcpSchema classes (McpAccessScope et al.) compile but are
+// missing from the APK and crash on first class load.
+configurations.named("runtimeElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        mcpSchema.output.classesDirs.forEach { classesDir ->
+            artifact(classesDir) {
+                builtBy(mcpSchema.classesTaskName)
             }
         }
     }

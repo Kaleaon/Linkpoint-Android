@@ -435,7 +435,11 @@ class GesturesScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
 
         // Re-enable via the muted banner button: Play buttons become enabled and invoke callbacks
-        val _ = composeRule.onNodeWithTag("gestures_enable_banner_button").performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gestures_enable_banner_button")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
 
         assertTrue(gesturesEnabled)
