@@ -286,50 +286,59 @@ class RoutingParityAndSplitCockpitComposeTest {
     fun profileAndCacheScreensRespondToShellSubViewSelections() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.subViews.reset()
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
+        val originalOverview = host.cacheOverview.value
+        try {
+            host.subViews.reset()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life")
 
-        var showCache by mutableStateOf(false)
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                if (showCache) {
-                    CacheScreen(host = host)
-                } else {
-                    ProfileScreen(host = host)
+            var showCache by mutableStateOf(false)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showCache) {
+                        CacheScreen(host = host)
+                    } else {
+                        ProfileScreen(host = host)
+                    }
                 }
             }
-        }
 
-        val _ = composeRule.onNodeWithTag("profile_screen").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
-        composeRule.runOnUiThread {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
-        }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("profile_screen").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
 
-        showCache = true
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("cache_subview_cache").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_clear_all").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_bucket_card_textures").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_cache_budget_slider").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_cache_external_switch").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_cache_autopurge_switch").assertDoesNotExist()
+            composeRule.runOnUiThread { showCache = true }
+            composeRule.waitForIdle()
+            // This is a routing test, not a storage scan. Pin the existing snapshot after mount
+            // so a live refresh cannot insert panels above the texture switch during scrolling.
+            composeRule.runOnUiThread { host.setCacheOverviewForTest(originalOverview) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("cache_subview_cache").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_all").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_bucket_card_textures").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_cache_budget_slider").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_external_switch").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_autopurge_switch").assertDoesNotExist()
 
-        composeRule.runOnUiThread {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "prefs")
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "prefs")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("cache_subview_prefs").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_budget_slider").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_external_switch").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_autopurge_switch").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_cache_clear_current_grid").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_clear_all").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_cache_toggle_textures").assertDoesNotExist()
+        } finally {
+            host.cacheOverview.value = originalOverview
+            host.subViews.reset()
         }
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("cache_subview_prefs").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_budget_slider").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_external_switch").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("settings_cache_autopurge_switch").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_cache_clear_current_grid").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_cache_clear_all").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_cache_toggle_textures").assertDoesNotExist()
-        host.subViews.reset()
     }
 }
