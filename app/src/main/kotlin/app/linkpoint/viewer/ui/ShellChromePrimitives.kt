@@ -2475,6 +2475,7 @@ private fun resolveRailScrollContentPadding(
 internal fun DecoratedScrollableShellRail(
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     railModifier: Modifier = Modifier,
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
@@ -2508,7 +2509,7 @@ internal fun DecoratedScrollableShellRail(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = border,
         tonalElevation = tonalElevation,

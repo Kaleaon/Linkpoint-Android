@@ -1713,6 +1713,12 @@ internal fun PspXmbShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+    val railBudget = resolveCompactDockRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Box(
         modifier = Modifier
@@ -1727,6 +1733,7 @@ internal fun PspXmbShell(
             if (compactPolicy.useStartRail) {
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerLow,
+                    contentColor = chromeColors.primaryForeground,
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     border = chromeBorder,
                     tonalElevation = chromeElevation,
@@ -1740,10 +1747,13 @@ internal fun PspXmbShell(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    baseGap = panelGap.coerceIn(6.dp, 12.dp),
+                    baseGap = railBaseGap,
                     baseItemHeight = 71.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
                     primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    minHeaderHeight = railBudget.minHeaderHeight,
                     secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    extraFixedHeight = railBudget.extraFixedHeight,
                 ) {
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
