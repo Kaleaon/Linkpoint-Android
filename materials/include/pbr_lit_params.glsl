@@ -1,4 +1,8 @@
         { type : float4, name : uColor },
+//!ifdef PBR_LIT_INSTANCED_TINT
+        { type : float,  name : uUseInstanceColors, default : 0.0 },
+        { type : float4[64], name : uInstanceColors },
+//!endif
         { type : float,  name : uRoughness },
         { type : float,  name : uMetallic },
         { type : float3, name : uEmissive },

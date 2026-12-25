@@ -452,6 +452,8 @@
     <string name="more_outfits_subtitle">يبدو، شكل ملحقات</string>
     <string name="more_parcel_label">صالون الأرض</string>
     <string name="more_parcel_subtitle">معلومات موجزة، أدوات الوصول إلى وسائط الإعلام</string>
+    <string name="more_performance_deck_label">لوحة الأداء</string>
+    <string name="more_performance_deck_subtitle">مذيع الأغاني، صندوق الإكراميات، إشارات المضيف وبث المكان</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
     <string name="more_section_social_and_grid">التواصل الاجتماعي والشبكة</string>
@@ -511,6 +513,7 @@
     <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
     <string name="offline_build_collada_format_title">التنسيق</string>
     <string name="offline_build_collada_inspecting_faces">جارٍ فحص حدود وجوه العناصر…</string>
+    <string name="offline_build_collada_insufficient_storage_error">لا توجد مساحة تخزين حرة كافية لتصدير COLLADA (يلزم توفر %1$s على الأقل، والمتاح %2$s). حرّر مساحة على الجهاز أو امسح ذاكرة التخزين المؤقت للتطبيق ثم أعد المحاولة.</string>
     <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
     <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
     <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
@@ -578,13 +581,9 @@
     <string name="offline_build_shape_prism">منشور</string>
     <string name="offline_build_shape_sphere">كرة</string>
     <string name="offline_build_shape_torus">حلقة</string>
-    <string name="offline_build_studio_alpha">الشفافية</string>
-    <string name="offline_build_studio_blank_texture">فارغ</string>
-    <string name="offline_build_studio_clear_texture">مسح</string>
     <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
-    <string name="offline_build_studio_position_section">الموضع (م)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="zero">%1$d مجسمات · %2$d محددة</item>
         <item quantity="one">مجسم واحد (%1$d) · %2$d محدد</item>
@@ -595,7 +594,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
-    <string name="offline_build_studio_texture_label">الخامة: %1$s</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_cd">منفذ العرض 3D لاستوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_fallback_body">معاينة 3D متوقفة مؤقتاً أو غير متاحة على هذا الجهاز. تظل عناصر التحكم الرقمية للكائن والخامة والمحاذاة نشطة بالكامل.</string>
@@ -655,6 +653,8 @@
     <string name="offline_grid_iar_limit_entries">يتجاوز الأرشيف حد الإدخالات (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">يتجاوز عنصر الأرشيف حد الحجم (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
@@ -1102,6 +1102,14 @@
     <string name="service_live_update_rally_content_short">تجمع · وصل %1$d/%2$d</string>
     <string name="service_region_restart_content">إعادة تشغيل المنطقة</string>
     <string name="service_status_audio_muted">صوت العالم مكتوم</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="zero">%1$d حساب بديل متصل</item>
+        <item quantity="one">%1$d حساب بديل متصل</item>
+        <item quantity="two">%1$d حسابان بديلان متصلان</item>
+        <item quantity="few">%1$d حسابات بديلة متصلة</item>
+        <item quantity="many">%1$d حسابًا بديلًا متصلًا</item>
+        <item quantity="other">%1$d حساب بديل متصل</item>
+    </plurals>
     <string name="service_status_connected">متصل</string>
     <string name="service_status_connecting_grid">جارٍ الاتصال بالشبكة…</string>
     <string name="service_status_connecting_region">جارٍ الاتصال بـ %1$s…</string>
@@ -1501,6 +1509,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · متصل</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d إ/ث</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">غير متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_online">متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">جارٍ إعادة الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">تباطؤ المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">المحاكي يعمل بشكل سليم</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">تحذير المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">جارٍ الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">معدل الإطارات: %1$s، الحالة: %2$s، المنطقة: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">غير متاح</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
@@ -1801,6 +1819,11 @@
     <string name="shell_login_biometric_failed_lockout">محاولات كثيرة جداً. انتظر قليلاً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_failed_timeout">انتهت مهلة المطالبة. حاول مجدداً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">الفتح البيومتري غير مسجل</string>
+    <string name="shell_login_biometric_readiness_off">الفتح البيومتري متوقف</string>
+    <string name="shell_login_biometric_readiness_ready">الفتح البيومتري جاهز</string>
+    <string name="shell_login_biometric_readiness_security_update">يلزم تحديث أمان للفتح البيومتري</string>
+    <string name="shell_login_biometric_readiness_unavailable">الفتح البيومتري غير متاح</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
     <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
@@ -1849,6 +1872,7 @@
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
+    <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
     <string name="shell_login_language_cd">اللغة: %1$s</string>
     <string name="shell_login_last_location">آخر موقع</string>
@@ -1897,6 +1921,9 @@
     <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
+    <string name="shell_login_save_profile">حفظ الملف الشخصي</string>
+    <string name="shell_login_save_profile_name_required">أدخل اسم المقيم قبل حفظ الملف الشخصي.</string>
+    <string name="shell_login_save_profile_saved">تم حفظ الملف الشخصي لـ %1$s على %2$s.</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>
     <string name="shell_login_send_bug_report_cd">إرسال تقرير خطأ إلى GitHub أو عرض تقارير الأعطال المحفوظة</string>
     <plurals name="shell_login_send_bug_report_saved">

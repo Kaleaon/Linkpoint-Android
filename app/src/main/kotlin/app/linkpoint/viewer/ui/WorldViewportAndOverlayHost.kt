@@ -124,8 +124,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         },
         center = SoftKeyAction(
             label = worldSoftKeySelectLabel,
-            enabled = false,
-            onInvoke = {},
+            legendOnly = true,
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
@@ -137,11 +136,51 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         enabled = shouldEnableWorldSoftKeys(
             isActive = isActive,
             isInPip = isInPip,
+            zenMode = zenMode,
             theaterCockpitActive = theaterCockpitActive,
             anyOverlayOpen = anyOverlayOpen,
             textInputFocused = textInputFocused,
             imeVisible = imeVisible,
         ),
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { chatMiniFeedExpanded = false },
+        ),
+        enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { hudEditLayoutMode = false },
+        ),
+        enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
+    )
+
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = worldSoftKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = worldSoftKeyBackLabel,
+            onInvoke = { exitHud2dEditLayoutMode() },
+        ),
+        enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,
     )
 
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
@@ -794,16 +833,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         )
                         val effectivePadW = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp().value } else fallbackPadW.value
                         val effectivePadH = if (movementPadHeightPx > 0) with(density) { movementPadHeightPx.toDp().value } else fallbackPadH.value
-                        val fallbackActionW = (
-                            computeActionClusterFallbackWidthDp(
-                                compactActionRows = isNarrowActionStack,
-                                isSeated = isSeated,
-                                isGroundSitting = isGroundSitting,
-                                isFlying = isFlying,
-                                hasWornHud = hasWornHud,
-                                hudAdjustActive = hudEditLayoutMode,
-                            ).value * hudOverlayLayout.actionClusterScale
-                            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                        val fallbackActionW = computeActionClusterFallbackWidthDp(
+                            compactActionRows = isNarrowActionStack,
+                            isSeated = isSeated,
+                            isGroundSitting = isGroundSitting,
+                            isFlying = isFlying,
+                            hasWornHud = hasWornHud,
+                            hudAdjustActive = hudEditLayoutMode,
+                            actionClusterScale = hudOverlayLayout.actionClusterScale,
+                        ).value
                         val fallbackActionH = computeActionClusterFallbackHeightDp(
                             compactActionRows = isNarrowActionStack,
                             isSeated = isSeated,
@@ -944,7 +982,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             confirmLabel = stringResource(R.string.world_hud_macro_save_button),
                             onConfirm = { label -> savePendingHudMacro(label) },
                             onDismiss = { pendingMacroDraftHit = null },
-                            textFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+                            modifier = Modifier.worldTextInputFocus(host.worldInput),
                         )
                     }
                 }
@@ -1086,16 +1124,15 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         movementPadScale = hudOverlayLayout.movementPadScale,
     )
     val hasWornHud = displayedHud != null && rlvaCanShowHud
-    val fallbackActionWidth = (
-        computeActionClusterFallbackWidthDp(
-            compactActionRows = isNarrowActionStack,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = hasWornHud,
-            hudAdjustActive = hudEditLayoutMode,
-        ).value * hudOverlayLayout.actionClusterScale
-        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
     val fallbackActionHeight = computeActionClusterFallbackHeightDp(
         compactActionRows = isNarrowActionStack,
         isSeated = isSeated,

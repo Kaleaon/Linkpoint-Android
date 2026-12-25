@@ -994,6 +994,12 @@ class WorldHudOverlaysComposeRobolectricTest {
             inputBounds.width >= 180.dp,
         )
 
+        // Preserve the two leading touch targets while reserving the input budget.
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
         // Secondary actions collapse into compact overflow menu with >= 48dp target
         val overflowToggle = composeRule.onNodeWithTag("world_chat_overflow_toggle")
         val _ = overflowToggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
@@ -1011,6 +1017,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.onNodeWithTag("world_chat_input").performTextInput("Hello world")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_send").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val typedInputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue("Compact input must retain >= 180.dp with send visible", typedInputBounds.width >= 180.dp)
     }
 
     @Test

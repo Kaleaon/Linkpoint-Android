@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -139,6 +140,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -483,12 +485,14 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // Null/blank/invisible/default-avatar/BoM sentinel asset IDs name no
+    // readable script asset:
     // task scripts must load via task transfer, never a ViewerAsset fetch.
     fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null ||
         (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
         assetId == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(
@@ -1818,6 +1822,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_load_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1927,6 +1932,7 @@ private fun LslScriptEditorDialogContent(
                                         editorBringIntoViewRequester.bringIntoView()
                                     }
                                 }
+                                val editorInteractionSource = remember { MutableInteractionSource() }
                                 BasicTextField(
                                     value = editorValue,
                                     onValueChange = { next ->
@@ -1937,6 +1943,7 @@ private fun LslScriptEditorDialogContent(
                                         }
                                     },
                                     readOnly = readOnly,
+                                    interactionSource = editorInteractionSource,
                                     onTextLayout = { textLayoutResult = it },
                                     textStyle = editorCodeStyle.copy(
                                         color = cs.onSurface,
@@ -1945,6 +1952,7 @@ private fun LslScriptEditorDialogContent(
                                     visualTransformation = lslTransformation,
                                     modifier = Modifier
                                         .weight(1f)
+                                        .linkpointFocusRing(interactionSource = editorInteractionSource)
                                         .horizontalScroll(hScroll)
                                         .bringIntoViewRequester(editorBringIntoViewRequester)
                                         .onFocusChanged { focusState ->
@@ -2102,7 +2110,6 @@ private fun LslScriptEditorDialogContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
                         .background(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
@@ -3984,12 +3991,16 @@ internal fun formatLslPreprocessorDiagnostic(
         LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT ->
             context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
-        LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED ->
-            context.getString(
-                R.string.world_lsl_preproc_diag_output_size_limit_exceeded,
-                arg0.toIntOrNull() ?: 0,
-                arg1.toIntOrNull() ?: 0,
+        LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
+            val count = arg0.toIntOrNull() ?: 0
+            val limit = arg1.toIntOrNull() ?: 0
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
+                count,
+                count,
+                limit,
             )
+        }
     }
     val fileSuffix = diagnostic.file?.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
     val line = diagnostic.line

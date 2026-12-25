@@ -120,6 +120,19 @@ private class InMemorySharedPreferences : SharedPreferences {
 class PrefsCustomGridTest {
 
     @Test
+    fun addingOrEditingExistingPinnedGridCannotReplaceOrDropItsFingerprint() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val pin = List(32) { "AA" }.joinToString(":")
+        val grid = Grid(key = "custom-pinned-lan", label = "LAN", loginUrl = "https://192.168.1.42:9000/login", tlsFingerprintSha256 = pin)
+        val _ = prefs.addCustomGrid(grid)
+        for (replacement in listOf(grid.copy(tlsFingerprintSha256 = null), grid.copy(tlsFingerprintSha256 = List(32) { "BB" }.joinToString(":")), grid.copy(allowInsecureTls = true))) {
+            assertTrue(runCatching { prefs.addCustomGrid(replacement) }.isFailure)
+            assertTrue(runCatching { prefs.updateCustomGrid(grid.key, replacement) }.isFailure)
+            assertEquals(pin, prefs.loadCustomGrids().single().tlsFingerprintSha256)
+        }
+    }
+
+    @Test
     fun customGridsPersistDeduplicateAndResetActiveGridOnDelete() {
         val sp = InMemorySharedPreferences()
         val prefs = Prefs(sp)

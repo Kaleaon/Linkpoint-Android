@@ -552,6 +552,7 @@ internal class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
+    var telemetryVerbosity by mutableStateOf(host.telemetryVerbosity.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var showHudsInMouselook by mutableStateOf(host.showHudsInMouselook.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
@@ -577,7 +578,7 @@ internal class WorldScreenState(
     var effectiveShowVoiceCaptionBubbles by mutableStateOf(false)
     var effectiveShowEdgeVoiceCaptionPills by mutableStateOf(false)
     var rlvaCanReceiveChat by mutableStateOf(true)
-    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
+    var chatBubbleOpacity by mutableFloatStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -698,6 +699,7 @@ internal class WorldScreenState(
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
+        cameraPassthroughState.active ||
         showSnapshotPreview ||
         capturing360 ||
         pendingMacroDraftHit != null ||
@@ -1644,6 +1646,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
+    val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showHudsInMouselook) {
@@ -1724,6 +1727,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
+    this.telemetryVerbosity = telemetryVerbosity
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.showHudsInMouselook = showHudsInMouselook
     this.hapticsEnabled = hapticsEnabled
@@ -2226,7 +2230,9 @@ internal fun WorldScreenState.SyncDisplayPowerTelemetry() {
 @Composable
 internal fun WorldScreenState.SyncAvatarPoseState() {
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
+    LaunchedEffect(renderer, multiAvatarPoseState) { renderer.multiAvatarPoseState = multiAvatarPoseState }
     this.avatarPoseState = avatarPoseState
 }
 
@@ -2492,16 +2498,15 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
         isTabletViewport = isTabletViewport,
         movementPadScale = hudOverlayLayout.movementPadScale,
     )
-    val fallbackActionWidth = (
-        computeActionClusterFallbackWidthDp(
-            compactActionRows = isNarrowActionStack,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = displayedHud != null && rlvaCanShowHud,
-            hudAdjustActive = hudEditLayoutMode,
-        ).value * hudOverlayLayout.actionClusterScale
-        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = displayedHud != null && rlvaCanShowHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
     val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
     val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
     val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(

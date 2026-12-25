@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -53,8 +52,10 @@ import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -133,6 +134,10 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+        val singleRowTopEssentials = maxWidth < 360.dp ||
+            maxHeight < 520.dp ||
+            currentEffectiveFontScale() > 1.3f ||
+            (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -494,9 +499,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+        } else if (singleRowTopEssentials) {
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier.testTag("world_top_essentials_bar"),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -521,6 +526,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -534,7 +540,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
         captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
         worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
-        tryOnSandboxActive = !zenMode && tryOnSession != null,
+        tryOnSandboxActive = !zenMode && (tryOnSession != null || tryOnHandoff != null),
         hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
         cameraDecoupled = !zenMode && isCameraDecoupled,
     )
@@ -675,6 +681,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
+                                    telemetryVerbosity = telemetryVerbosity,
                                 )
                             }
                         } else {
@@ -1090,6 +1097,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
+                    active2dOrientation = active2dOrientation,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         resetHud2dClusterPositionsWithUndo(

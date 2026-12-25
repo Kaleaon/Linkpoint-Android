@@ -67,6 +67,8 @@ open class FakeWorldRenderEngine(
     override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
     override var cinematicLookComparison: CinematicLookComparisonState = CinematicLookComparisonState.DEFAULT
     override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
+    override var multiAvatarPoseState: app.linkpoint.core.scene.MultiAvatarPoseState =
+        app.linkpoint.core.scene.MultiAvatarPoseState.EMPTY
     override var selfLiveFaceOverrides: LiveFacialOverride = LiveFacialOverride.EMPTY
     override var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride> = emptyMap()
     override val latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
@@ -77,6 +79,7 @@ open class FakeWorldRenderEngine(
     override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
     override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+    override var buildModeSelectionActive: Boolean = false
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false

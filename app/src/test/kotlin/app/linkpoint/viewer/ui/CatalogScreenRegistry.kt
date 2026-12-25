@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -566,6 +568,16 @@ object CatalogScreenRegistry {
             splitDestination = NavDestination.MORE,
             setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> SoundScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "performance_deck",
+            displayName = "Performance Deck",
+            tier = "android_only",
+            composableName = "PerformanceDeckScreen",
+            primaryRootTag = "performance_deck_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> PerformanceDeckScreen(host = host) },
         ),
         CatalogScreenEntry(
             id = "asset_blacklist",
@@ -1660,7 +1672,23 @@ object CatalogScreenRegistry {
                                 viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
-                            screenBody()
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            val layoutDirection = LocalLayoutDirection.current
+                            val isWorld = selectedDestination == NavDestination.WORLD
+                            if (isWorld) {
+                                screenBody()
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            start = overlayInsets.calculateStartPadding(layoutDirection),
+                                            top = overlayInsets.calculateTopPadding(),
+                                        ),
+                                ) {
+                                    screenBody()
+                                }
+                            }
                         }
                     } else {
                         screenBody()

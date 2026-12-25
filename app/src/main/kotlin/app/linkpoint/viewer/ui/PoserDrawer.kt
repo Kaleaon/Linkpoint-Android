@@ -38,10 +38,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BoneRotationDeg
@@ -49,10 +52,13 @@ import app.linkpoint.core.scene.BvhToAnimEncoder
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceRetargetOptions
+import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -119,16 +125,43 @@ fun PoserDrawer(
     onSelectGroupOverride: ((PoseBoneGroup) -> Unit)? = null,
     selectedBoneOverride: String? = null,
     onSelectBoneOverride: ((String) -> Unit)? = null,
+    nearbyAvatarsOverride: List<NearbyAvatar>? = null,
+    nearbyComplexityOverride: Map<UUID, AvatarComplexityReport>? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snack = LocalSnackbarHostState.current
-    val poseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val selfPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val multiPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     val timelineState by host.avatarPoseTimelineState.collectAsStateWithLifecycle()
     val canUndoPose by host.canUndoAvatarPose.collectAsStateWithLifecycle()
     val canRedoPose by host.canRedoAvatarPose.collectAsStateWithLifecycle()
     val customPresets by host.customPosePresets.collectAsStateWithLifecycle()
+    val customGroupPresets by host.customGroupPosePresets.collectAsStateWithLifecycle()
+    val liveNearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val liveComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
+
+    val selfAvatarId = host.session.selfId
+    val nearbyAvatars = remember(nearbyAvatarsOverride, liveNearbyAvatars, selfAvatarId) {
+        (nearbyAvatarsOverride ?: liveNearbyAvatars).filter { it.id != selfAvatarId }
+    }
+    val complexityByAvatar = nearbyComplexityOverride ?: liveComplexity
+    val activeTargetId = multiPoseState.activeTargetAvatarId
+    val isSelfTarget =
+        activeTargetId == null ||
+            activeTargetId == selfAvatarId ||
+            activeTargetId == AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID
+    val effectiveTargetKey =
+        if (isSelfTarget) {
+            selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID
+        } else {
+            activeTargetId
+        }
+    val poseState = if (isSelfTarget) selfPoseState else multiPoseState.poseFor(effectiveTargetKey)
+    val activeSpatialOffset = multiPoseState.spatialOffsetFor(effectiveTargetKey)
+    val selectedTargetIsJellyDoll = !isSelfTarget && (complexityByAvatar[effectiveTargetKey]?.isJellyDoll == true)
+    val stagedAvatarCount = multiPoseState.stagedAvatarCountIncludingSelf(selfAvatarId, selfPoseState)
 
     LaunchedEffect(timelineState.isPlaying) {
         if (!timelineState.isPlaying) return@LaunchedEffect
@@ -149,7 +182,9 @@ fun PoserDrawer(
     val selectedGroup = selectedGroupOverride ?: localSelectedGroup
     val selectedBone = selectedBoneOverride ?: localSelectedBone
     var saveName by remember { mutableStateOf("") }
+    var groupSaveName by remember { mutableStateOf("") }
     var pendingDeletePreset by remember { mutableStateOf<PosePreset?>(null) }
+    var pendingDeleteGroupPreset by remember { mutableStateOf<GroupPosePreset?>(null) }
 
     val activeJoint = selectedGroup.joints.firstOrNull { it.boneName == selectedBone } ?: selectedGroup.joints.first()
     val currentRot = poseState.rotations[activeJoint.boneName] ?: BoneRotationDeg.ZERO
@@ -164,14 +199,23 @@ fun PoserDrawer(
         }
     }
 
+    val panelSubtitle = when {
+        stagedAvatarCount > 1 ->
+            pluralStringResource(R.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount, stagedAvatarCount)
+
+        poseState.enabled ->
+            pluralStringResource(R.plurals.world_poser_panel_subtitle_active, poseState.activeBoneCount, poseState.activeBoneCount)
+
+        !activeSpatialOffset.isZero ->
+            pluralStringResource(R.plurals.world_poser_panel_subtitle_staged, stagedAvatarCount.coerceAtLeast(1), stagedAvatarCount.coerceAtLeast(1))
+
+        else ->
+            stringResource(R.string.world_poser_panel_subtitle_idle)
+    }
+
     ThemedToolPanel(
         title = stringResource(R.string.world_poser_panel_title),
-        subtitle =
-        if (poseState.enabled) {
-            pluralStringResource(R.plurals.world_poser_panel_subtitle_active, poseState.activeBoneCount, poseState.activeBoneCount)
-        } else {
-            stringResource(R.string.world_poser_panel_subtitle_idle)
-        },
+        subtitle = panelSubtitle,
         accentColor = cs.secondary,
         onClose = onClose,
         showBody = !collapsed,
@@ -198,6 +242,16 @@ fun PoserDrawer(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            PoserTargetAvatarPickerSection(
+                isSelfTarget = isSelfTarget,
+                activeTargetId = activeTargetId,
+                nearbyAvatars = nearbyAvatars,
+                complexityByAvatar = complexityByAvatar,
+                selectedTargetIsJellyDoll = selectedTargetIsJellyDoll,
+                onSelectTarget = { host.selectPoserTargetAvatar(it) },
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_poser_enable_local_title),
                 summary =
@@ -313,6 +367,56 @@ fun PoserDrawer(
                     }
                 }
             }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            PoserSpatialAlignmentSection(
+                offset = activeSpatialOffset,
+                hasReferenceAvatar = nearbyAvatars.isNotEmpty(),
+                hasAnyStagedState = stagedAvatarCount > 0 || !activeSpatialOffset.isZero || poseState.activeBoneCount > 0,
+                onNudge = { dx, dy, dz, dyaw ->
+                    host.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
+                },
+                onFaceTarget = {
+                    val (sourcePos, sourceRot, targetPos) = resolveAlignmentReferenceTransforms(
+                        host = host,
+                        isSelfTarget = isSelfTarget,
+                        activeTargetId = activeTargetId,
+                        nearbyAvatars = nearbyAvatars,
+                    )
+                    host.facePoserTargetAvatar(
+                        sourcePos = sourcePos,
+                        sourceBaseRot = sourceRot,
+                        targetPos = targetPos,
+                    )
+                },
+                onMatchHeight = {
+                    val (sourcePos, _, targetPos) = resolveAlignmentReferenceTransforms(
+                        host = host,
+                        isSelfTarget = isSelfTarget,
+                        activeTargetId = activeTargetId,
+                        nearbyAvatars = nearbyAvatars,
+                    )
+                    host.matchPoserTargetHeight(
+                        sourcePos = sourcePos,
+                        targetPos = targetPos,
+                    )
+                },
+                onResetTarget = { host.resetPoserTargetAvatar() },
+                onResetAllAvatars = {
+                    val previousMulti = multiPoseState
+                    val previousSelf = selfPoseState
+                    host.resetAllPoserAvatars()
+                    if (snack != null && (previousMulti.stagedAvatarCount > 0 || previousSelf.activeBoneCount > 0)) {
+                        val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
+                        val undoLabel = ctx.getString(R.string.shell_undo_action)
+                        scope.launch {
+                            showUndoSnackbar(snack, msg, undoLabel) {
+                                host.restoreMultiAvatarPoseState(previousMulti, previousSelf)
+                            }
+                        }
+                    }
+                },
+            )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(R.string.world_poser_section_body_group_joint))
@@ -442,6 +546,31 @@ fun PoserDrawer(
             }
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            PoserGroupPresetsSection(
+                host = host,
+                customGroupPresets = customGroupPresets,
+                groupSaveName = groupSaveName,
+                onGroupSaveNameChange = { groupSaveName = it.take(32) },
+                canSaveGroupPreset = groupSaveName.isNotBlank() && stagedAvatarCount > 0,
+                onApplyGroupPreset = { preset ->
+                    val slotAssignments = buildList {
+                        add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
+                        nearbyAvatars.forEach { add(it.id) }
+                    }
+                    host.applyGroupPosePreset(preset, slotAssignments)
+                },
+                onSaveGroupPreset = {
+                    val participantOrder = buildList {
+                        add(selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID)
+                        nearbyAvatars.forEach { add(it.id) }
+                    }
+                    val _ = host.saveCurrentGroupPosePreset(groupSaveName, participantOrder)
+                    groupSaveName = ""
+                },
+                onRequestDeleteGroupPreset = { pendingDeleteGroupPreset = it },
+            )
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -490,6 +619,335 @@ fun PoserDrawer(
             onDismiss = { pendingDeletePreset = null },
             confirmTestTag = "poser_delete_preset_confirm",
         )
+    }
+
+    pendingDeleteGroupPreset?.let { preset ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_poser_confirm_delete_group_preset_title),
+            message = stringResource(R.string.world_poser_confirm_delete_group_preset_message, preset.name),
+            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            onConfirm = {
+                pendingDeleteGroupPreset = null
+                host.deleteCustomGroupPosePreset(preset.id)
+            },
+            onDismiss = { pendingDeleteGroupPreset = null },
+            confirmTestTag = "poser_delete_group_preset_confirm",
+        )
+    }
+}
+
+private const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
+private const val POSER_SPATIAL_YAW_STEP_DEG = 15f
+private const val POSER_NEARBY_PICKER_LIMIT = 12
+
+private fun resolveAlignmentReferenceTransforms(
+    host: ViewerHost,
+    isSelfTarget: Boolean,
+    activeTargetId: UUID?,
+    nearbyAvatars: List<NearbyAvatar>,
+): Triple<Vec3, Quat, Vec3> {
+    val scene = host.session.scene
+    val selfId = host.session.selfId
+    val avatars = scene.avatars()
+
+    fun findTransform(uuid: UUID?): Pair<Vec3, Quat>? {
+        if (uuid == null) return null
+        val obj = avatars.firstOrNull { it.fullId == uuid } ?: return null
+        return scene.worldTransform(obj)
+    }
+
+    fun fallbackPosition(uuid: UUID?): Vec3 {
+        if (uuid == null) return Vec3.ZERO
+        val nearby = nearbyAvatars.firstOrNull { it.id == uuid } ?: return Vec3.ZERO
+        return Vec3(nearby.x.toFloat(), nearby.y.toFloat(), nearby.z.toFloat())
+    }
+
+    val sourceUuid = if (isSelfTarget) selfId else activeTargetId
+    val referenceUuid =
+        if (isSelfTarget) {
+            nearbyAvatars.firstOrNull()?.id
+        } else {
+            selfId ?: nearbyAvatars.firstOrNull { it.id != activeTargetId }?.id
+        }
+
+    val sourceTransform = findTransform(sourceUuid)
+    val sourcePos = sourceTransform?.first ?: fallbackPosition(sourceUuid)
+    val sourceRot = sourceTransform?.second ?: Quat.IDENTITY
+    val refPos = findTransform(referenceUuid)?.first ?: fallbackPosition(referenceUuid)
+    return Triple(sourcePos, sourceRot, refPos)
+}
+
+@Composable
+private fun PoserTargetAvatarPickerSection(
+    isSelfTarget: Boolean,
+    activeTargetId: UUID?,
+    nearbyAvatars: List<NearbyAvatar>,
+    complexityByAvatar: Map<UUID, AvatarComplexityReport>,
+    selectedTargetIsJellyDoll: Boolean,
+    onSelectTarget: (UUID?) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_poser_section_target_avatar))
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup().testTag("poser_avatar_picker"),
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        ThemedChip(
+            selected = isSelfTarget,
+            onClick = { onSelectTarget(null) },
+            label = { Text(stringResource(R.string.world_poser_target_self)) },
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("poser_target_self"),
+        )
+        for (avatar in nearbyAvatars.take(POSER_NEARBY_PICKER_LIMIT)) {
+            val isJellyDoll = complexityByAvatar[avatar.id]?.isJellyDoll == true
+            val baseName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
+            val label =
+                if (isJellyDoll) {
+                    stringResource(R.string.world_poser_target_jellydoll_badge, baseName)
+                } else {
+                    baseName
+                }
+            ThemedChip(
+                selected = !isSelfTarget && activeTargetId == avatar.id,
+                onClick = { onSelectTarget(avatar.id) },
+                label = { Text(label) },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_target_${avatar.id}"),
+            )
+        }
+    }
+    if (selectedTargetIsJellyDoll) {
+        Text(
+            text = stringResource(R.string.world_poser_target_jellydoll_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("poser_target_jellydoll_notice"),
+        )
+    }
+}
+
+@Composable
+private fun PoserSpatialAlignmentSection(
+    offset: AvatarSpatialOffset,
+    hasReferenceAvatar: Boolean,
+    hasAnyStagedState: Boolean,
+    onNudge: (deltaX: Float, deltaY: Float, deltaZ: Float, deltaYawDeg: Float) -> Unit,
+    onFaceTarget: () -> Unit,
+    onMatchHeight: () -> Unit,
+    onResetTarget: () -> Unit,
+    onResetAllAvatars: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("poser_spatial_alignment_section"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_poser_section_spatial_alignment))
+        PoserSpatialStepperRow(
+            label = stringResource(R.string.world_poser_spatial_offset_x),
+            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaX, decimals = 2, template = "%s m"),
+            tagPrefix = "poser_offset_x",
+            onDecrease = { onNudge(-POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
+            onIncrease = { onNudge(POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
+        )
+        PoserSpatialStepperRow(
+            label = stringResource(R.string.world_poser_spatial_offset_y),
+            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaY, decimals = 2, template = "%s m"),
+            tagPrefix = "poser_offset_y",
+            onDecrease = { onNudge(0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
+            onIncrease = { onNudge(0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
+        )
+        PoserSpatialStepperRow(
+            label = stringResource(R.string.world_poser_spatial_offset_z),
+            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaZ, decimals = 2, template = "%s m"),
+            tagPrefix = "poser_offset_z",
+            onDecrease = { onNudge(0f, 0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
+            onIncrease = { onNudge(0f, 0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
+        )
+        PoserSpatialStepperRow(
+            label = stringResource(R.string.world_poser_spatial_offset_yaw),
+            formattedValue = stringResource(
+                R.string.world_poser_spatial_degrees_value,
+                LocaleFormatters.formatSignedDecimal(offset.yawDeg, decimals = 0),
+            ),
+            tagPrefix = "poser_offset_yaw",
+            onDecrease = { onNudge(0f, 0f, 0f, -POSER_SPATIAL_YAW_STEP_DEG) },
+            onIncrease = { onNudge(0f, 0f, 0f, POSER_SPATIAL_YAW_STEP_DEG) },
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_poser_align_face_target),
+                icon = LinkpointIcons.Avatar.Profile,
+                enabled = hasReferenceAvatar,
+                onClick = onFaceTarget,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_face_target"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_poser_align_match_height),
+                icon = LinkpointIcons.Action.MoveObject,
+                enabled = hasReferenceAvatar,
+                onClick = onMatchHeight,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_match_height"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_poser_reset_target),
+                icon = LinkpointIcons.Action.ResetUndo,
+                onClick = onResetTarget,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_target_button"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_poser_reset_all_avatars),
+                icon = LinkpointIcons.Action.ResetUndo,
+                enabled = hasAnyStagedState,
+                onClick = onResetAllAvatars,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_all_avatars_button"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PoserSpatialStepperRow(
+    label: String,
+    formattedValue: String,
+    tagPrefix: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        ThemedIconButton(
+            onClick = onDecrease,
+            modifier = Modifier.size(48.dp).testTag("${tagPrefix}_dec"),
+        ) {
+            Icon(
+                LinkpointIcons.Action.Decrease,
+                contentDescription = stringResource(R.string.world_poser_spatial_dec_cd, label),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = formattedValue,
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("${tagPrefix}_value"),
+        )
+        ThemedIconButton(
+            onClick = onIncrease,
+            modifier = Modifier.size(48.dp).testTag("${tagPrefix}_inc"),
+        ) {
+            Icon(
+                LinkpointIcons.Action.Add,
+                contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PoserGroupPresetsSection(
+    host: ViewerHost,
+    customGroupPresets: List<GroupPosePreset>,
+    groupSaveName: String,
+    onGroupSaveNameChange: (String) -> Unit,
+    canSaveGroupPreset: Boolean,
+    onApplyGroupPreset: (GroupPosePreset) -> Unit,
+    onSaveGroupPreset: () -> Unit,
+    onRequestDeleteGroupPreset: (GroupPosePreset) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("poser_group_presets_section"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_poser_section_group_presets))
+        Text(
+            text = stringResource(R.string.world_poser_group_preset_apply_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            for (preset in AvatarPoser.BUILT_IN_GROUP_PRESETS) {
+                ThemedHudChip(
+                    label = preset.name,
+                    icon = LinkpointIcons.Avatar.NearbyGroup,
+                    onClick = { onApplyGroupPreset(preset) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
+                )
+            }
+            for (preset in customGroupPresets) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemedHudChip(
+                        label = preset.name,
+                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                        onClick = { onApplyGroupPreset(preset) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
+                    )
+                    ThemedIconButton(
+                        onClick = { onRequestDeleteGroupPreset(preset) },
+                        modifier = Modifier.size(48.dp).testTag("poser_delete_group_preset_${preset.id}"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Trash,
+                            contentDescription = stringResource(R.string.world_poser_delete_group_preset_cd, preset.name),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedTextField(
+                value = groupSaveName,
+                onValueChange = onGroupSaveNameChange,
+                label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .weight(1f)
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("poser_save_group_name_input"),
+            )
+            ThemedButton(
+                onClick = onSaveGroupPreset,
+                enabled = canSaveGroupPreset,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("poser_save_group_preset_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.world_poser_save))
+            }
+        }
     }
 }
 

@@ -316,7 +316,7 @@ internal fun ShapeXmlImportPreviewSheet(
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
         scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -498,7 +498,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(cs.surfaceContainerHigh.copy(alpha = 0.45f))
+                                        .background(LocalLinkpointLook.current.sectionSurface)
                                         .defaultMinSize(minHeight = 48.dp)
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,

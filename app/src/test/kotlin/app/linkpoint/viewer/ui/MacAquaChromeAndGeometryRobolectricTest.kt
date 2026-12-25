@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
@@ -22,11 +25,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -65,6 +76,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 class MacAquaChromeAndGeometryRobolectricTest {
@@ -102,6 +116,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
+        destinationBadges: Map<NavDestination, Int> = emptyMap(),
     ): ShellChromeState = ShellChromeState(
         title = "World",
         subtitle = "Welcome Island · 128,128",
@@ -109,6 +124,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
         isWide = isWide,
         snack = SnackbarHostState(),
         host = testHost(),
+        destinationBadges = destinationBadges,
         onOpenBalance = {},
         onOpenMyProfile = {},
         onOpenAppearance = {},
@@ -1256,5 +1272,156 @@ class MacAquaChromeAndGeometryRobolectricTest {
             "Non-Aqua SAY button must preserve primary BackgroundElement",
             polishedSayMods.any { (name, _) -> name == "BackgroundElement" },
         )
+    }
+
+    @Test
+    fun macAquaCompressedWideRailRendersInlineBadgeWithoutOverlappingLabelOrIcon() {
+        val aquaPinstripe = Palettes.ALL.first { it.key == "aqua_pinstripe" }
+        var badgeCount by mutableStateOf(3)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = aquaPinstripe, layout = LayoutPacks.MAC_AQUA) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    MacAquaShell(
+                        state = makeShellState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            destinationBadges = mapOf(NavDestination.CHAT to badgeCount),
+                        ),
+                    ) {
+                        Text("Aqua compressed rail content")
+                    }
+                }
+            }
+        }
+
+        for ((count, sel) in listOf(3 to NavDestination.WORLD, 120 to NavDestination.CHAT)) {
+            composeRule.runOnUiThread {
+                badgeCount = count
+                selected = sel
+            }
+            composeRule.waitForIdle()
+
+            val chatTabNode = composeRule.onNodeWithTag("nav_tab_chat", useUnmergedTree = true)
+            val _ = chatTabNode.assertIsDisplayed()
+            val tabBounds = chatTabNode.getUnclippedBoundsInRoot()
+
+            val badgeNode = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true)
+            val _ = badgeNode.assertIsDisplayed()
+            val badgeBounds = badgeNode.getUnclippedBoundsInRoot()
+
+            val labelNode = composeRule.onNode(
+                hasText("Chat") and hasAnyAncestor(hasTestTag("nav_tab_chat")),
+                useUnmergedTree = true,
+            )
+            val _ = labelNode.assertIsDisplayed()
+            val labelBounds = labelNode.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "count=$count: badge ($badgeBounds) must stay inside nav_tab_chat ($tabBounds)",
+                badgeBounds.left >= tabBounds.left - 0.5.dp &&
+                    badgeBounds.right <= tabBounds.right + 0.5.dp &&
+                    badgeBounds.top >= tabBounds.top - 0.5.dp &&
+                    badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
+            )
+            assertTrue(
+                "count=$count: Chat label (${labelBounds.left}) must leave >= 18.dp for the leading icon inside nav_tab_chat (${tabBounds.left})",
+                labelBounds.left - tabBounds.left >= 18.dp,
+            )
+            assertTrue(
+                "count=$count: badge ($badgeBounds) must sit to the right of Chat label ($labelBounds) without overlapping icon or label",
+                badgeBounds.left >= labelBounds.right - 0.5.dp,
+            )
+            if (sel == NavDestination.CHAT) {
+                val activeDotBounds = composeRule.onNodeWithTag("mac_aqua_active_dot_chat", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "count=$count: active dot ($activeDotBounds) must sit to the left of Chat label ($labelBounds)",
+                    activeDotBounds.right <= labelBounds.left + 0.5.dp,
+                )
+            }
+
+            val badgeDescriptions = badgeNode.fetchSemanticsNode().config
+                .getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+            assertTrue(
+                "count=$count: badge must preserve unread TalkBack semantics, got: $badgeDescriptions",
+                badgeDescriptions.any { it.contains(count.toString()) },
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun macAquaCompactDockOverflowGutterUsesSurfaceContainerHighAtFontScale150() {
+        val aquaPinstripe = Palettes.ALL.first { it.key == "aqua_pinstripe" }
+        val scheme = buildLinkpointColorScheme(aquaPinstripe, LayoutPacks.MAC_AQUA)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = aquaPinstripe, layout = LayoutPacks.MAC_AQUA) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        MacAquaShell(
+                            state = makeShellState(
+                                isWide = false,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Text("Aqua compact dock overflow content")
+                        }
+                    }
+                }
+            }
+        }
+
+        val dockBounds = composeRule.onNodeWithTag("shell_mac_aqua_dock").getUnclippedBoundsInRoot()
+        val overflowEndNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
+        val _ = overflowEndNode.assertIsDisplayed()
+        val overflowEndBounds = overflowEndNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact dock overflow gutter ($overflowEndBounds) must sit inside shell_mac_aqua_dock ($dockBounds)",
+            overflowEndBounds.left >= dockBounds.left - 0.5.dp &&
+                overflowEndBounds.right <= dockBounds.right + 0.5.dp &&
+                overflowEndBounds.top >= dockBounds.top - 0.5.dp &&
+                overflowEndBounds.bottom <= dockBounds.bottom + 0.5.dp,
+        )
+
+        val rootView = requireNotNull(hostView) { "Compose host view must be attached" }
+        val overflowRect = overflowEndNode.fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val sampleX = (overflowRect.left + overflowRect.width * 0.88f)
+            .roundToInt()
+            .coerceIn(0, fullBitmap.width - 1)
+        val sampleY = (overflowRect.top + overflowRect.height * 0.15f)
+            .roundToInt()
+            .coerceIn(0, fullBitmap.height - 1)
+        val sampledColor = Color(fullBitmap.getPixel(sampleX, sampleY))
+        fullBitmap.recycle()
+
+        val distToContainerHigh = colorDistance(sampledColor, scheme.surfaceContainerHigh)
+        val distToSurface = colorDistance(sampledColor, scheme.surface)
+        assertTrue(
+            "Mac Aqua dock overflow fade pixel ($sampledColor) must match surfaceContainerHigh " +
+                "(${scheme.surfaceContainerHigh}, dist=$distToContainerHigh) closer than surface " +
+                "(${scheme.surface}, dist=$distToSurface)",
+            distToContainerHigh <= 0.08f && distToContainerHigh < distToSurface,
+        )
+    }
+
+    private fun colorDistance(a: Color, b: Color): Float {
+        val dr = a.red - b.red
+        val dg = a.green - b.green
+        val db = a.blue - b.blue
+        return sqrt(dr * dr + dg * dg + db * db)
     }
 }

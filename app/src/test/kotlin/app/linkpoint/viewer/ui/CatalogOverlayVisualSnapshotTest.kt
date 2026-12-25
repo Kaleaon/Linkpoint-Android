@@ -33,7 +33,9 @@ import java.util.TimeZone
  * Shared specification for the canonical catalog overlay Roborazzi snapshot matrix and its
  * completeness guardrail in [CatalogVisualSnapshotCompletenessTest].
  */
-object CatalogOverlayVisualSnapshotSpec {
+object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "CatalogOverlayVisualSnapshotTest"
+
     const val SNAPSHOT_PREFIX = "overlay_catalog_"
 
     const val BUCKET_PHONE_360DP = "phone_360dp"
@@ -100,6 +102,14 @@ object CatalogOverlayVisualSnapshotSpec {
 
     val INVARIANT_CONFIG_NAMES: Set<String> = (REQUIRED_FORM_FACTOR_BUCKETS + STRESS_BUCKETS)
         .mapTo(linkedSetOf()) { invariantConfigName(it) }
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = ALL_EXPECTED_SNAPSHOTS
+
+    override val invariantConfigNames: Set<String>
+        get() = INVARIANT_CONFIG_NAMES
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith(SNAPSHOT_PREFIX)
 }
 
 /**

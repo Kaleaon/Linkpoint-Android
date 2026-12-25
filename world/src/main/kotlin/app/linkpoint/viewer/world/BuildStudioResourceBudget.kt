@@ -17,14 +17,15 @@ import com.google.android.filament.Texture
 import java.util.UUID
 
 /**
- * Returns the [TextureColorSpace] required for a glTF PBR [TextureSlot]:
- * - [TextureColorSpace.SRGB] for color/emissive/specular maps
+ * Returns the [TextureColorSpace] required for a bound glTF PBR [TextureSlot], or `null` for
+ * slots that [OfflineBuildStudioRenderer] does not bind (`SPECULAR`):
+ * - [TextureColorSpace.SRGB] for base color and emissive maps
  * - [TextureColorSpace.LINEAR] for normal, metallic-roughness, and occlusion data maps
+ * - `null` for [TextureSlot.SPECULAR] (unbound in offline Build Studio)
  */
-internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpace = when (slot) {
+internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpace? = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
-    TextureSlot.SPECULAR,
     TextureSlot.SHEEN_COLOR,
     -> TextureColorSpace.SRGB
 
@@ -37,15 +38,18 @@ internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpa
     TextureSlot.SHEEN_ROUGHNESS,
     TextureSlot.ANISOTROPY,
     -> TextureColorSpace.LINEAR
+
+    TextureSlot.SPECULAR -> null
 }
 
 /**
  * Collects all non-null texture [UUID]s referenced by renderable prims in [objects] along with the
  * required [TextureColorSpace]s for each UUID, preserving deterministic encounter order.
  *
- * Includes legacy [FaceAppearance] textures ([TextureColorSpace.SRGB]) and all active glTF PBR
- * base-material and [MaterialOverride] slots (`BASE_COLOR`, `NORMAL`, `METALLIC_ROUGHNESS`,
- * `EMISSIVE`, `OCCLUSION`, and `SPECULAR`).
+ * Includes legacy [FaceAppearance] textures ([TextureColorSpace.SRGB]) and the five glTF PBR
+ * base-material and [MaterialOverride] slots bound by [OfflineBuildStudioRenderer] (`BASE_COLOR`,
+ * `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, and `OCCLUSION`). Unbound `SPECULAR` maps are
+ * excluded so they do not consume GPU texture budget.
  */
 internal fun collectActiveBuildStudioTextureColorSpaces(
     objects: Iterable<SimObject>,
@@ -90,7 +94,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                 val baseMat = baseId?.let(baseMaterialLookup)
                 val resolved = ResolvedPbr.resolve(baseMat, override)
                 for ((slot, texId) in resolved.textures) {
-                    record(texId, buildStudioColorSpaceForPbrSlot(slot))
+                    val colorSpace = buildStudioColorSpaceForPbrSlot(slot) ?: continue
+                    record(texId, colorSpace)
                 }
             }
         }

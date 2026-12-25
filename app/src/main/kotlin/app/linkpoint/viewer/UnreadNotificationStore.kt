@@ -208,6 +208,21 @@ internal class UnreadNotificationStore(
     fun clearConversation(conversationKey: String): Int? = conversations.remove(conversationKey)?.notificationId
 
     @Synchronized
+    fun clearConversationsWithPrefix(prefix: String): Set<Int> {
+        val ids = LinkedHashSet<Int>()
+        val iter = conversations.entries.iterator()
+        while (iter.hasNext()) {
+            val (key, convo) = iter.next()
+            if (key.startsWith(prefix)) {
+                val _ = ids.add(convo.notificationId)
+                iter.remove()
+            }
+        }
+        val _ = ids.remove(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID)
+        return ids
+    }
+
+    @Synchronized
     fun clearAll(): Set<Int> {
         val ids = LinkedHashSet<Int>()
         val _ = ids.addAll(allocator.allAssignedIds())

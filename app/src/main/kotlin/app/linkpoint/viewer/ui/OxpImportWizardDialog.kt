@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -423,6 +424,7 @@ internal fun OxpImportWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -1178,7 +1180,7 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 }
 
 @Composable
-private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_disconnected)
 
@@ -1209,6 +1211,13 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
             R.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
+        )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
         )
 }
 

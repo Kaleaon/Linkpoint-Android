@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -305,11 +306,6 @@ class TranscriptSearchState(
 }
 
 @Composable
-fun rememberTranscriptSearchState(conversationKey: Any?): TranscriptSearchState = remember(conversationKey) {
-    TranscriptSearchState()
-}
-
-@Composable
 fun rememberPersistedTranscriptSearchState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
@@ -532,9 +528,14 @@ fun InlineTranscriptSearchBar(
                 val inputShape = MaterialTheme.shapes.small
                 val placeholderText = stringResource(R.string.chat_inline_search_placeholder)
                 val queryValue = currentQuery.value
+                val searchInteractionSource = remember { MutableInteractionSource() }
                 Row(
                     modifier = inputModifier
                         .heightIn(min = 48.dp)
+                        .linkpointFocusRing(
+                            interactionSource = searchInteractionSource,
+                            shape = inputShape,
+                        )
                         .then(
                             if (inputLook.retroControlBevel.enabled) {
                                 Modifier.retroInputWell(
@@ -555,6 +556,7 @@ fun InlineTranscriptSearchBar(
                         value = queryValue,
                         onValueChange = { currentOnQueryChange.value(it) },
                         singleLine = true,
+                        interactionSource = searchInteractionSource,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
                         cursorBrush = SolidColor(inputCs.secondary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

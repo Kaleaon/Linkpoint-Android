@@ -205,6 +205,7 @@ class GlobAndClassificationTest(unittest.TestCase):
             "tools/ci/check_repo_guardrails.sh",
             "tools/ci/setup_filament_matc.sh",
             "tools/ci/filament_matc.sha256",
+            "tools/ci/ccache.sha256",
         )
         for path in protected_ci_paths:
             with self.subTest(protected=path):

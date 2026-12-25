@@ -402,6 +402,8 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
+    <string name="more_performance_deck_label">퍼포먼스 데크</string>
+    <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_social_and_grid">소셜 및 그리드</string>
@@ -451,6 +453,7 @@
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
     <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -498,19 +501,14 @@
     <string name="offline_build_shape_prism">프리즘</string>
     <string name="offline_build_shape_sphere">구</string>
     <string name="offline_build_shape_torus">토러스</string>
-    <string name="offline_build_studio_alpha">알파</string>
-    <string name="offline_build_studio_blank_texture">빈 텍스처</string>
-    <string name="offline_build_studio_clear_texture">지우기</string>
     <string name="offline_build_studio_create_prim">프림 생성</string>
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
-    <string name="offline_build_studio_position_section">위치 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
     </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
-    <string name="offline_build_studio_texture_label">텍스처: %1$s</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
     <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>
@@ -560,6 +558,8 @@
     <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
     <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
@@ -947,6 +947,9 @@
     <string name="service_live_update_rally_content_short">집결 · %1$d/%2$d 도착</string>
     <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">부계정 %1$d개 온라인</item>
+    </plurals>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>
     <string name="service_status_connecting_region">%1$s에 연결 중…</string>
@@ -1246,6 +1249,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · 온라인</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d 프레임</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">오프라인</string>
+    <string name="shell_cyberpunk_telemetry_status_online">온라인</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">재연결 중</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">시뮬레이터 지연</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">시뮬레이터 정상</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">시뮬레이터 경고</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">연결 중</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">프레임 속도: %1$s, 상태: %2$s, 지역: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">사용 불가</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
     <string name="shell_design_pack_link">링크</string>
@@ -1531,6 +1544,11 @@
     <string name="shell_login_biometric_failed_lockout">시도가 너무 많습니다. 잠시 기다리거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_failed_timeout">프롬프트 시간이 초과되었습니다. 다시 시도하거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_not_found">이 계정에 저장된 비밀번호를 찾을 수 없습니다. 비밀번호를 직접 입력하세요.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">생체 인증 잠금 해제 미등록</string>
+    <string name="shell_login_biometric_readiness_off">생체 인증 잠금 해제 꺼짐</string>
+    <string name="shell_login_biometric_readiness_ready">생체 인증 잠금 해제 준비됨</string>
+    <string name="shell_login_biometric_readiness_security_update">생체 인증 보안 업데이트 필요</string>
+    <string name="shell_login_biometric_readiness_unavailable">생체 인증 잠금 해제 사용 불가</string>
     <string name="shell_login_biometric_subtitle">%1$s의 저장된 비밀번호를 입력하려면 본인 확인을 완료하세요</string>
     <string name="shell_login_biometric_title">저장된 계정 잠금 해제</string>
     <string name="shell_login_biometric_unavailable">생체 인식 잠금 해제를 사용할 수 없습니다. 비밀번호를 직접 입력하세요.</string>
@@ -1574,6 +1592,7 @@
     <string name="shell_login_handoff_banner_tab">핸드오프를 계속합니다(%1$s 탭).</string>
     <string name="shell_login_hide_password_cd">비밀번호 숨기기</string>
     <string name="shell_login_home">홈</string>
+    <string name="shell_login_idle_status_last_session">최근: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">올바른 http:// 또는 https:// 로그인 URI를 입력하세요</string>
     <string name="shell_login_language_cd">언어: %1$s</string>
     <string name="shell_login_last_location">호텔 위치</string>
@@ -1622,6 +1641,9 @@
     <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
+    <string name="shell_login_save_profile">프로필 저장</string>
+    <string name="shell_login_save_profile_name_required">프로필을 저장하기 전에 레지던트 이름을 입력하세요.</string>
+    <string name="shell_login_save_profile_saved">%2$s의 %1$s 프로필이 저장되었습니다.</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
     <string name="shell_login_send_bug_report_cd">GitHub에 버그 신고 보내기 또는 저장된 충돌 보고서 보기</string>
     <plurals name="shell_login_send_bug_report_saved">

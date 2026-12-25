@@ -246,8 +246,15 @@ object LayoutInvariantBaseline {
         configName: String,
         observedViolations: List<LayoutInvariantViolation>,
         baselineEntries: Set<String> = loadEntries(),
+        screenIds: Set<String>? = null,
     ): LayoutInvariantBaselineEvaluation {
-        val expectedForConfig = entriesForConfig(baselineEntries, configName)
+        val expectedForConfig = entriesForConfig(baselineEntries, configName).filterTo(linkedSetOf()) { entry ->
+            if (screenIds == null) {
+                true
+            } else {
+                entry.substringBefore('|') in screenIds
+            }
+        }
         val observedKeys = observedViolations.mapTo(linkedSetOf()) { it.baselineKey }
 
         val newViolations = observedViolations
