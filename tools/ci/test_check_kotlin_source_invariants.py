@@ -25,6 +25,7 @@ from check_kotlin_source_invariants import (
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
     find_creative_studio_sheet_spec_usage_violations,
@@ -50,6 +51,49 @@ from check_kotlin_source_invariants import (
 
 
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
+    def test_branded_loader_migration_preserves_wrapper_and_secondary_contracts(self) -> None:
+        prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+        wrapper = prefix + "components/ThemedControls.kt"
+        sources = {
+            wrapper: (
+                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
+                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
+            ),
+            prefix + "InfoScreens.kt": "LinkpointLoadingState(",
+            prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
+            prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
+            prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
+            prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ErrorRecoveryComponents.kt": (
+                "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
+                "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
+            ),
+        }
+        self.assertEqual([], find_branded_loading_state_violations(sources))
+
+        variants = [
+            (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
+            (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
+            (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
+            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
+            (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
+        ]
+        for path, replacement in variants:
+            with self.subTest(path=path, replacement=replacement):
+                changed = dict(sources)
+                changed[path] = replacement
+                self.assertTrue(find_branded_loading_state_violations(changed))
+        missing = dict(sources)
+        del missing[wrapper]
+        self.assertTrue(find_branded_loading_state_violations(missing))
+
+    def test_branded_loader_raw_call_is_rejected_in_sparse_fixture(self) -> None:
+        path = UI_KOTLIN_REL_PATH.as_posix() + "/Synthetic.kt"
+        self.assertTrue(find_branded_loading_state_violations({path: "CircularProgressIndicator()"}))
+        self.assertEqual([], find_branded_loading_state_violations({path: "LinkpointLoadingState()"}))
+
     # --- Invariant 1: Raw Compose Dialog ---
 
     def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:
