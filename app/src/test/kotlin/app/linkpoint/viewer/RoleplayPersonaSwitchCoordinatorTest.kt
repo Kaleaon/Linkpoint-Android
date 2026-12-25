@@ -174,4 +174,29 @@ class RoleplayPersonaSwitchCoordinatorTest {
         assertTrue(pendingJob.isCancelled)
         assertFalse(disconnectCoordinator.isActive)
     }
+
+    @Test
+    fun staleAccountSwitchDoesNotApplyOrPublishPersona() = runTest {
+        var current = true
+        var defaults = 0
+        var titler = 0
+        val outcomes = mutableListOf<PersonaSwitchOutcome>()
+        val coordinator = RoleplayPersonaSwitchCoordinator(
+            scope = this,
+            isConnected = { true },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.NotConnected },
+            selectAoSet = { true },
+            sendTitlerCommand = { _, _ -> titler++ },
+            applyChatDefaults = { _, _ -> defaults++ },
+            formatOutfitOutcome = { FormattedOutfitActionOutcome("ok", isError = false) },
+            onSwitchOutcome = { outcomes += it },
+        )
+        val persona = RoleplayPersona(id = "old", displayName = "Old Account", titlerChannel = 9, titlerCommand = "title private")
+        val _ = coordinator.launchSwitch(persona) { current }
+        current = false
+        advanceUntilIdle()
+        assertEquals(0, defaults)
+        assertEquals(0, titler)
+        assertTrue(outcomes.isEmpty())
+    }
 }
