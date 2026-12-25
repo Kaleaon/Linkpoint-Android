@@ -16,12 +16,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -540,5 +543,88 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+    }
+
+    @Test
+    fun wideTabletopPipBoyShell_rendersBottomNavDockAndSingleHeaderTelemetryStrip() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.INVENTORY)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 700, right = 1680, bottom = 740),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = selected.name,
+                subtitle = "Connected",
+                balance = "L$ 900",
+                isWide = true,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+            )
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) {
+                        Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                            Text("PipBoy wide tabletop body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Start rail is suppressed on separating tabletop foldables; bottom nav dock replaces it.
+        composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").assertIsDisplayed()
+
+        // Only a single telemetry strip renders (in the header), with no duplicate in the bottom bar.
+        val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
+        val telemetryBounds = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("pipboy_test_body").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Tabletop telemetry strip ($telemetryBounds) must sit above body ($bodyBounds)",
+            telemetryBounds.bottom <= bodyBounds.top + 2.dp,
+        )
+        assertTrue(
+            "Tabletop bottom nav dock ($dockBounds) must sit below body ($bodyBounds)",
+            dockBounds.top >= bodyBounds.bottom - 2.dp,
+        )
+
+        // All compact primary tabs render inside shell_pipboy_bottom_dock and switch destinations on click.
+        val inBottomDock = hasAnyAncestor(hasTestTag("shell_pipboy_bottom_dock"))
+        NavDestination.COMPACT_ITEMS.forEach { dest ->
+            val _ = composeRule
+                .onNode(inBottomDock and hasTestTag("nav_tab_${dest.testTagKey}"))
+                .assertIsDisplayed()
+        }
+
+        val _ = composeRule
+            .onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.MAP.testTagKey}"))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MAP, selected)
+        val _ = composeRule.onAllNodesWithTag("shell_pipboy_telemetry_bar").assertCountEquals(1)
+
+        // Switching to WORLD keeps the bottom nav dock active while collapsing the header telemetry strip.
+        val _ = composeRule
+            .onNode(inBottomDock and hasTestTag("nav_tab_${NavDestination.WORLD.testTagKey}"))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selected)
+        val _ = composeRule.onNodeWithTag("shell_pipboy_bottom_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
     }
 }
