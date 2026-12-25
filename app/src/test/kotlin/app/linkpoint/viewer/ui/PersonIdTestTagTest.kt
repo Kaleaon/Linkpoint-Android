@@ -27,6 +27,29 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun compositeTagOmitsWholeTagForNilUuid() {
+        assertNull(personIdTestTag("friend_set_badge", UUID(0L, 0L), "set-1"))
+        assertNull(personIdTestTag("radar_set_badge", UUID(0L, 0L), "set-1"))
+    }
+
+    @Test
+    fun compositeTagKeepsExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "friend_set_badge_123e4567-e89b-12d3-a456-426614174000_set-1",
+            personIdTestTag("friend_set_badge", id, "set-1"),
+        )
+        assertEquals(
+            "friend_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("friend_row", id),
+        )
+        assertEquals(
+            "radar_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("radar_row", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",
