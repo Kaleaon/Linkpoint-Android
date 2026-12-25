@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -37,7 +36,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -61,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -77,16 +76,18 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorRenderer
 import app.linkpoint.viewer.world.ArSpatialInspectorState
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialInspectorViewportRenderer
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.ArSpatialScalePreset
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -147,12 +149,13 @@ internal fun ArSpatialInspectorSheet(
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
     enableNativeRenderer: Boolean = true,
+    rendererFactory: ((Context, DeviceTier) -> ArSpatialInspectorViewportRenderer?)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var state by remember(subject) {
-        mutableStateOf(ArSpatialInspectorReducer.initial(subject))
+        mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
     var cameraPermissionGranted by remember(context, initialPermissionGranted) {
@@ -230,16 +233,18 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    val activeRenderer = remember(
+    val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        deviceTier,
         memoryBudgetProfile,
         assetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
+        rendererFactory,
     ) {
-        if (preFlight == null || !preFlight.isFilamentSupported) {
+        if (rendererFactory != null) {
+            rendererFactory(context, deviceTier)
+        } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
             runCatching {
@@ -266,6 +271,10 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
+    LaunchedEffect(activeRenderer, deviceTier) {
+        activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
@@ -284,7 +293,8 @@ internal fun ArSpatialInspectorSheet(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow) {
+    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
+        if (registerAsActiveEngine != null) return@LaunchedEffect
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
@@ -403,7 +413,7 @@ internal fun ArSpatialInspectorSheet(
 internal fun ArSpatialInspectorContent(
     subject: ArSpatialInspectorSubject,
     state: ArSpatialInspectorState,
-    renderer: ArSpatialInspectorRenderer?,
+    renderer: ArSpatialInspectorViewportRenderer?,
     onDismiss: () -> Unit,
     onSelectScalePreset: (ArSpatialScalePreset) -> Unit,
     onPinchScale: (Float) -> Unit,
@@ -661,8 +671,8 @@ private fun ArInspectorTopPill(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit,
-    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    isCompactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -752,14 +762,17 @@ private fun ArInspectorMetricCallouts(
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimX),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_x"),
+                    compact = true,
                 )
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimY),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_y"),
+                    compact = true,
                 )
                 MetricCalloutPill(
                     text = stringResource(R.string.ar_inspector_metric_callout_format, dimZ),
                     modifier = Modifier.testTag("ar_spatial_inspector_dim_z"),
+                    compact = true,
                 )
             }
         } else {
@@ -817,6 +830,7 @@ private fun ArInspectorMetricCallouts(
 private fun MetricCalloutPill(
     text: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -828,9 +842,17 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum",
+                lineHeight = metadataLineHeight(MaterialTheme.typography.labelSmall.fontSize, 18.sp),
+            ),
             color = cs.primary,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            // The center slot can be only one metadata line tall in landscape.
+            // Keep the full text metrics; reclaim padding from non-interactive callouts.
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = if (compact) 2.dp else 4.dp,
+            ),
         )
     }
 }
@@ -879,42 +901,30 @@ private fun ArInspectorBottomDock(
                 val trueScaleLabel = stringResource(R.string.ar_inspector_scale_true)
                 val trueScaleCd = stringResource(R.string.ar_inspector_scale_true_cd)
 
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.segShape,
-                    containerColor = look.segInactiveContainer,
-                    borderColor = cs.hudOverlayBorderColor(look),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ar_spatial_inspector_scale_toggle"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        SegmentedScaleOption(
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = ArSpatialScalePreset.TABLETOP,
                             label = tabletopLabel,
-                            contentDescriptionText = tabletopCd,
-                            selected = state.scalePreset == ArSpatialScalePreset.TABLETOP,
-                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TABLETOP) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ar_spatial_inspector_scale_tabletop"),
-                        )
-                        SegmentedScaleOption(
+                            contentDescription = tabletopCd,
+                            testTag = "ar_spatial_inspector_scale_tabletop",
+                        ),
+                        ThemedSegmentedOption(
+                            value = ArSpatialScalePreset.TRUE_SCALE,
                             label = trueScaleLabel,
-                            contentDescriptionText = trueScaleCd,
-                            selected = state.scalePreset == ArSpatialScalePreset.TRUE_SCALE,
-                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TRUE_SCALE) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ar_spatial_inspector_scale_true"),
-                        )
-                    }
-                }
+                            contentDescription = trueScaleCd,
+                            testTag = "ar_spatial_inspector_scale_true",
+                        ),
+                    ),
+                    selectedValue = state.scalePreset,
+                    onSelect = onSelectScalePreset,
+                    role = Role.RadioButton,
+                    fillMaxWidth = true,
+                    scrollable = false,
+                    compact = true,
+                    minTouchTargetHeight = 48.dp,
+                    containerTestTag = "ar_spatial_inspector_scale_toggle",
+                )
             }
 
             // Row 2: Compact LOD Selector (only for AssetInspection.Mesh uploads)
@@ -1010,52 +1020,6 @@ private fun ArInspectorBottomDock(
 }
 
 @Composable
-private fun SegmentedScaleOption(
-    label: String,
-    contentDescriptionText: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.segShape,
-        containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
-        contentColor = if (selected) look.segActiveContent else look.segInactiveContent,
-        useDefaultBorder = false,
-        bevelRaised = !selected,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.segShape)
-            .semantics {
-                contentDescription = contentDescriptionText
-                this.selected = selected
-            }
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) look.segActiveContent else look.segInactiveContent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun InspectorDockActionPill(
     label: String,
     contentDescriptionText: String,
@@ -1068,6 +1032,7 @@ private fun InspectorDockActionPill(
         label = label,
         icon = icon,
         active = active,
+        checked = active,
         role = Role.Button,
         contentDescription = contentDescriptionText,
         onClick = onClick,

@@ -34,15 +34,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -61,6 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -97,9 +97,14 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
@@ -467,6 +472,7 @@ internal fun KeywordAlertsSettingsPanel(
                 )
             }
         }
+        NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
@@ -523,26 +529,22 @@ internal fun NotificationsSettingsPanel(
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
-    var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
-    var postNotificationsGranted by remember(ctx, permissionVersion) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var postNotificationsGranted by remember(ctx, permissionVersion, lifecycleOwner) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
     val osNotificationsEnabled = rememberOsNotificationsEnabled(
         context = ctx,
-        refreshKey = permissionVersion to osStatusRefreshNonce,
+        lifecycle = lifecycleOwner.lifecycle,
+        permissionVersions = host.notificationPermissionVersion,
         initialEnabled = postNotificationsGranted,
         ioDispatcher = ioDispatcher,
         checker = osNotificationsEnabledChecker,
     )
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, ctx) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-                osStatusRefreshNonce += 1
-            }
+        val observer = lifecycleOwner.lifecycle.observeFutureResumes {
+            postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -550,7 +552,6 @@ internal fun NotificationsSettingsPanel(
     ) { granted ->
         host.onNotificationPermissionResult(granted)
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-        osStatusRefreshNonce += 1
     }
 
     val extraChannelStates = listOf(
@@ -660,7 +661,7 @@ internal fun NotificationsSettingsPanel(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
@@ -913,7 +914,7 @@ internal fun FriendPresenceAlertsSubsection(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
             Text(
@@ -926,15 +927,19 @@ internal fun FriendPresenceAlertsSubsection(
     }
 }
 
+private val CONNECTION_CACHE_QUICK_PRESETS_MB = listOf(256, 512, 1024, 2048)
+
 /**
- * Top-level Connection & Background settings panel exposing auto-reconnect, Wi-Fi keep-awake,
- * and Android battery optimization status with ON_RESUME refresh.
+ * Top-level Connection & Background settings panel exposing foreground UDP bandwidth cap presets,
+ * disk cache quick-select chips, an advanced Cache Manager shortcut, auto-reconnect, Wi-Fi
+ * keep-awake, and Android battery optimization status with ON_RESUME refresh.
  */
 @Composable
 internal fun ConnectionSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    onOpenCacheManager: (() -> Unit)? = null,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -945,6 +950,8 @@ internal fun ConnectionSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
+    val maxBandwidthKbps by host.maxBandwidthKbps.collectAsStateWithLifecycle()
+    val cacheTotalLimitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
     val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
     val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
     val androidHandoffEnabled by host.androidHandoffEnabled.collectAsStateWithLifecycle()
@@ -1032,6 +1039,86 @@ internal fun ConnectionSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_CONNECTION_PANEL_KEY),
     ) {
+        val densityTokens = LocalLinkpointLook.current.densityTokens
+        val bandwidthLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetKbps in Messages.BANDWIDTH_CAP_PRESETS_KBPS) {
+                val formattedKbps = remember(presetKbps, bandwidthLocaleTags) {
+                    LocaleFormatters.formatInteger(presetKbps)
+                }
+                ThemedHudChip(
+                    label = stringResource(R.string.settings_connection_bandwidth_kbps, formattedKbps),
+                    selected = maxBandwidthKbps == presetKbps,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setMaxBandwidthKbps(presetKbps) },
+                    modifier = Modifier.testTag("settings_max_bandwidth_$presetKbps"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.settings_connection_max_bandwidth_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.settings_connection_disk_cache_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            for (presetMb in CONNECTION_CACHE_QUICK_PRESETS_MB) {
+                val presetLabel = if (presetMb >= 1024 && presetMb % 1024 == 0) {
+                    stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
+                } else {
+                    stringResource(R.string.settings_cache_size_mb, presetMb)
+                }
+                ThemedHudChip(
+                    label = presetLabel,
+                    selected = cacheTotalLimitMb == presetMb,
+                    accent = panelAccent,
+                    role = Role.RadioButton,
+                    onClick = { host.setCacheTotalLimitMb(presetMb) },
+                    modifier = Modifier.testTag("settings_connection_cache_preset_$presetMb"),
+                )
+            }
+        }
+        if (onOpenCacheManager != null) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedButton(
+                onClick = onOpenCacheManager,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_cache_manager_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.System.StorageCache,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(densityTokens.compactSpacing))
+                Text(stringResource(R.string.settings_connection_open_cache_manager))
+            }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(R.string.settings_connection_auto_reconnect_title),
             summary = if (autoReconnect) {
@@ -1415,21 +1502,48 @@ private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Bu
 @Composable
 internal fun rememberOsNotificationsEnabled(
     context: Context,
-    refreshKey: Any?,
+    lifecycle: Lifecycle,
+    permissionVersions: StateFlow<Int>,
     initialEnabled: Boolean,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     checker: (Context) -> Boolean = ::isOsNotificationsEnabled,
 ): Boolean {
     val appContext = remember(context) { context.applicationContext ?: context }
+    val currentChecker by rememberUpdatedState(checker)
     val enabled by produceState(
         initialValue = initialEnabled,
-        keys = arrayOf(appContext, refreshKey, ioDispatcher, checker),
+        keys = arrayOf(appContext, lifecycle, permissionVersions, ioDispatcher),
     ) {
-        value = withContext(ioDispatcher) {
-            checker(appContext)
+        // Refresh events belong to one long-lived producer, not to recomposition keys.
+        // The permission result already increments permissionVersions; its launcher
+        // must not also schedule another query.
+        val resumes = MutableStateFlow(0L)
+        val observer = lifecycle.observeFutureResumes { resumes.value += 1 }
+        try {
+            combine(permissionVersions, resumes) { permission, resume -> permission to resume }
+                .collectLatest {
+                    val check = currentChecker
+                    value = withContext(ioDispatcher) { check(appContext) }
+                }
+        } finally {
+            lifecycle.removeObserver(observer)
         }
     }
     return enabled
+}
+
+/**
+ * Ignore only lifecycle catch-up during observer registration. The panel's initial
+ * produceState check already covers the current permission/OS state.
+ */
+internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
+    var observingLiveEvents = false
+    val observer = LifecycleEventObserver { _, event ->
+        if (observingLiveEvents && event == Lifecycle.Event.ON_RESUME) onResume()
+    }
+    addObserver(observer)
+    observingLiveEvents = true
+    return observer
 }
 
 private fun isOsNotificationsEnabled(context: Context): Boolean {

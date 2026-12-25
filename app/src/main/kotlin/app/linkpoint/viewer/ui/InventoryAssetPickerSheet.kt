@@ -182,6 +182,7 @@ internal fun InventoryAssetPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("inventory_asset_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -311,7 +312,8 @@ internal fun InventoryAssetPickerSheet(
                             )
                         }
                     }
-                    val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { "Folder" } }
+                    val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+                    val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { folderFallback } }
                         .ifBlank { stringResource(R.string.world_build_studio_picker_root) }
                     Text(
                         text = pathText,

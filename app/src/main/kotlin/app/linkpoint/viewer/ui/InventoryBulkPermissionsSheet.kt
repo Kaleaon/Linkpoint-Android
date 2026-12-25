@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,7 +62,7 @@ internal data class BulkPermissionsApplyRequest(
     val everyoneEditableBits: Long = InventoryPermissions.PERM_COPY,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryBulkPermissionsSheet(
     resolution: BulkPermissionsResolution,
@@ -151,6 +150,7 @@ internal fun InventoryBulkPermissionsSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.inventory_bulk_permissions_title),
         canDismiss = !applying,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_bulk_permissions_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

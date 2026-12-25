@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
@@ -98,7 +100,8 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
  * **Outfits & Appearance Editor**:
  * - Tab 0 (`outfits` / `WORN`): **Worn** (Active Outfit Hero Card + grouped Body & Shape, Clothing & Layers, Attachments & Worn HUDs)
  * - Tab 1 (`saved` / `SAVED`): **Saved** (Active Outfit Hero Card + Saved Outfits grid/list with Wear, Add, Expand, Pin, Rename, Delete)
- * - Tab 2 (`appearance` / `APP`): **Appearance** (Body Shape, Skin, Hair, Eyes, worn Clothing/BoM layers, and Live 3D Preview launcher to [BodyShapeStudioSheet])
+ * - Tab 2 (`starters` / `STARTERS`): **Starters** (Read-only Library Starter Avatars picker with category filters, search, Grid/List toggle, and one-tap Wear)
+ * - Tab 3 (`appearance` / `APP`): **Appearance** (Body Shape, Skin, Hair, Eyes, worn Clothing/BoM layers, and Live 3D Preview launcher to [BodyShapeStudioSheet])
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,7 +129,7 @@ fun OutfitsAppearanceScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
-                "outfits", "saved" -> if (showLayerManager) {
+                "outfits", "saved", "starters" -> if (showLayerManager) {
                     PredictiveBackContentHost(
                         enabled = true,
                         onBack = { showLayerManager = false },
@@ -140,7 +143,11 @@ fun OutfitsAppearanceScreen(
                 } else {
                     OutfitsAndWornTab(
                         host = host,
-                        subView = if (activeSubView == "saved") OutfitsSubViewMode.SAVED else OutfitsSubViewMode.WORN,
+                        subView = when (activeSubView) {
+                            "saved" -> OutfitsSubViewMode.SAVED
+                            "starters" -> OutfitsSubViewMode.STARTERS
+                            else -> OutfitsSubViewMode.WORN
+                        },
                         onOpenLayerManager = { showLayerManager = true },
                     )
                 }
@@ -156,6 +163,7 @@ fun OutfitsAppearanceScreen(
 private enum class OutfitsSubViewMode {
     WORN,
     SAVED,
+    STARTERS,
 }
 
 private enum class QuickStripAction {
@@ -192,8 +200,11 @@ private fun OutfitsAndWornTab(
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
-    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    var equippingStarterFolderId by remember { mutableStateOf<UUID?>(null) }
+    var starterBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    val sessionBusyOutfitId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val busyOutfitId = equippingStarterFolderId ?: sessionBusyOutfitId
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -380,8 +391,41 @@ private fun OutfitsAndWornTab(
         )
     }
 
-    if (subView == OutfitsSubViewMode.SAVED) {
-        OutfitsSavedSubView(
+    val hasStarterOutfits =
+        outfitsSnapshot.starterOutfitsRootId != null || outfitsSnapshot.starterOutfitFolders.isNotEmpty()
+    val showStarterOnboardingBanner =
+        outfitsSnapshot.savedOutfitFolders.isEmpty() && hasStarterOutfits && !starterBannerDismissed
+    val onOpenStartersSubView: () -> Unit = {
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+    }
+
+    when (subView) {
+        OutfitsSubViewMode.STARTERS -> OutfitsStartersSubView(
+            host = host,
+            outfitsSnapshot = outfitsSnapshot,
+            isConnected = isConnected,
+            isOutfitMutationBusy = isOutfitMutationBusy,
+            busyOutfitId = busyOutfitId,
+            status = status,
+            onStatus = { status = it },
+            onWearStarter = { folder ->
+                if (!isConnected || isOutfitMutationBusy) return@OutfitsStartersSubView
+                equippingStarterFolderId = folder.id
+                scope.launch {
+                    try {
+                        status = ctx.executeOutfitWearAction(folder.name, replace = true) {
+                            host.session.wearOutfitFolderResult(folder.id, replace = true)
+                        }
+                    } finally {
+                        if (equippingStarterFolderId == folder.id) {
+                            equippingStarterFolderId = null
+                        }
+                    }
+                }
+            },
+        )
+
+        OutfitsSubViewMode.SAVED -> OutfitsSavedSubView(
             host = host,
             outfitsSnapshot = outfitsSnapshot,
             isConnected = isConnected,
@@ -400,10 +444,13 @@ private fun OutfitsAndWornTab(
             onRename = { renameTarget = it },
             onDelete = { deleteTarget = it },
             onStatus = { status = it },
+            showStarterOnboardingBanner = showStarterOnboardingBanner,
+            onOpenStartersSubView = onOpenStartersSubView,
+            onDismissStarterBanner = { starterBannerDismissed = true },
             heroHeader = heroHeader,
         )
-    } else {
-        OutfitsWornSubView(
+
+        OutfitsSubViewMode.WORN -> OutfitsWornSubView(
             host = host,
             outfitsSnapshot = outfitsSnapshot,
             isConnected = isConnected,
@@ -413,6 +460,9 @@ private fun OutfitsAndWornTab(
             onStatus = { status = it },
             onRequestRemoveAllClothes = { confirmStripAction = QuickStripAction.REMOVE_ALL_CLOTHES },
             onRebakeAction = onRebakeAction,
+            showStarterOnboardingBanner = showStarterOnboardingBanner,
+            onOpenStartersSubView = onOpenStartersSubView,
+            onDismissStarterBanner = { starterBannerDismissed = true },
             heroHeader = heroHeader,
         )
     }
@@ -577,6 +627,8 @@ private fun OutfitsHeroHeaderSection(
                     host.session.scene.wornHudCandidates(it.localId)
             }.orEmpty()
         }
+    val ctx = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val wornAttachments =
         remember(
             outfitsSnapshot.cofItems,
@@ -588,6 +640,7 @@ private fun OutfitsHeroHeaderSection(
             meObj,
             attachmentFallbackLabel,
             selfAttachmentRevision,
+            activeLocaleTags,
         ) {
             mergeWornAttachments(
                 cofItems = outfitsSnapshot.cofItems,
@@ -600,6 +653,8 @@ private fun OutfitsHeroHeaderSection(
                 attachmentFallbackLabel = attachmentFallbackLabel,
                 isWearableItem = host.session::isWearableItem,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+                pointFallbackNameFormatter = { ptLabel -> ctx.getString(R.string.world_attachment_point_fallback, ptLabel) },
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -666,6 +721,9 @@ private fun OutfitsSavedSubView(
     onRename: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onDelete: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    showStarterOnboardingBanner: Boolean,
+    onOpenStartersSubView: () -> Unit,
+    onDismissStarterBanner: () -> Unit,
     heroHeader: @Composable () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onSavedSubViewComposed()
@@ -674,6 +732,7 @@ private fun OutfitsSavedSubView(
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -929,7 +988,15 @@ private fun OutfitsSavedSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
-            if (tryOnSession != null) {
+            if (showStarterOnboardingBanner) {
+                item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    OutfitsStarterOnboardingBanner(
+                        onChooseStarterAvatar = onOpenStartersSubView,
+                        onDismiss = onDismissStarterBanner,
+                    )
+                }
+            }
+            if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(
                         host = host,
@@ -984,15 +1051,30 @@ private fun OutfitsSavedSubView(
             }
             if (filteredOutfitFolders.isEmpty() && !loading) {
                 item(key = "no_saved_outfits", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        when {
-                            myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
-                            isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
-                            else -> stringResource(R.string.settings_outfits_no_saved_folders)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            when {
+                                myOutfitsId == null -> stringResource(R.string.settings_outfits_no_my_outfits_folder)
+                                isSearchActive && outfitFolders.isNotEmpty() -> stringResource(R.string.outfits_no_matching_saved)
+                                else -> stringResource(R.string.settings_outfits_no_saved_folders)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        if (outfitFolders.isEmpty()) {
+                            ThemedButton(
+                                onClick = onOpenStartersSubView,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("outfits_saved_choose_starter_button"),
+                            ) {
+                                Text(stringResource(R.string.outfits_choose_starter_avatar))
+                            }
+                        }
+                    }
                 }
             }
             if (gridViewMode) {
@@ -1066,13 +1148,13 @@ private fun OutfitsSavedLookbookCardItem(
     onRename: () -> Unit,
     onEditTags: () -> Unit,
     tags: List<OutfitTag>,
+    modifier: Modifier = Modifier,
     dominantColors: List<Int> = emptyList(),
     targetColorArgb: Int? = null,
     onDelete: () -> Unit,
     onFindOriginalItem: (InventoryItem) -> Unit,
     onEditWearableItem: (WornWearable) -> Unit,
     compactMode: Boolean,
-    modifier: Modifier = Modifier,
 ) {
     val wornWearables = if (isExpanded) {
         host.session.wornWearables.collectAsStateWithLifecycle().value
@@ -1134,6 +1216,9 @@ private fun OutfitsWornSubView(
     onStatus: (OutfitStatusMessage) -> Unit,
     onRequestRemoveAllClothes: () -> Unit,
     onRebakeAction: () -> Unit,
+    showStarterOnboardingBanner: Boolean,
+    onOpenStartersSubView: () -> Unit,
+    onDismissStarterBanner: () -> Unit,
     heroHeader: @Composable () -> Unit,
 ) {
     LocalOutfitsRecompositionObserver.current?.onWornSubViewComposed()
@@ -1143,6 +1228,7 @@ private fun OutfitsWornSubView(
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val cs = MaterialTheme.colorScheme
@@ -1185,6 +1271,7 @@ private fun OutfitsWornSubView(
                     host.session.scene.wornHudCandidates(it.localId)
             }.orEmpty()
         }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val wornAttachments =
         remember(
             wornItems,
@@ -1196,6 +1283,7 @@ private fun OutfitsWornSubView(
             meObj,
             attachmentFallbackLabel,
             selfAttachmentRevision,
+            activeLocaleTags,
         ) {
             mergeWornAttachments(
                 cofItems = wornItems,
@@ -1208,6 +1296,8 @@ private fun OutfitsWornSubView(
                 attachmentFallbackLabel = attachmentFallbackLabel,
                 isWearableItem = host.session::isWearableItem,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+                pointFallbackNameFormatter = { ptLabel -> ctx.getString(R.string.world_attachment_point_fallback, ptLabel) },
             )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
@@ -1224,6 +1314,7 @@ private fun OutfitsWornSubView(
             meObj,
             sortWornByArc,
             selfComplexity,
+            activeLocaleTags,
         ) {
             val filtered = filterMergedWornAttachments(wornAttachments, searchQuery) { entry ->
                 resolveMergedWornAttachmentLabel(
@@ -1232,6 +1323,7 @@ private fun OutfitsWornSubView(
                     fallback = attachmentFallbackLabel,
                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
                     ownerLocalId = meObj?.localId,
+                    pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
                 )
             }
             if (sortWornByArc) {
@@ -1374,7 +1466,15 @@ private fun OutfitsWornSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
-            if (tryOnSession != null) {
+            if (showStarterOnboardingBanner) {
+                item(key = "outfits_starter_onboarding_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    OutfitsStarterOnboardingBanner(
+                        onChooseStarterAvatar = onOpenStartersSubView,
+                        onDismiss = onDismissStarterBanner,
+                    )
+                }
+            }
+            if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(
                         host = host,
@@ -1486,16 +1586,33 @@ private fun OutfitsWornSubView(
                     wornGroups.attachmentsAndHuds.forEach { entry ->
                         val fallbackLabel = attachmentFallbackLabel
                         val resolvedSlotLabel =
-                            remember(entry, fallbackLabel, selfAttachmentRevision, meObj) {
+                            remember(entry, fallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
                                 resolveMergedWornAttachmentLabel(
                                     entry = entry,
                                     scene = host.session.scene,
                                     fallback = fallbackLabel,
                                     resolveTrackedPointId = host.session::resolveAttachmentPointId,
                                     ownerLocalId = meObj?.localId,
+                                    pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
                                 )
                             }
-                        val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
+                        val resolvedPointId =
+                            remember(entry, selfAttachmentRevision, meObj) {
+                                resolveWornAttachmentPointId(
+                                    entry = entry,
+                                    scene = host.session.scene,
+                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                                    ownerLocalId = meObj?.localId,
+                                )
+                            }
+                        val resolvedPointName =
+                            remember(resolvedPointId) {
+                                if (resolvedPointId > 0) {
+                                    AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
+                                } else {
+                                    ""
+                                }
+                            }
                         val matchedComplexity = remember(entry, selfComplexity) {
                             matchAttachmentComplexity(entry, selfComplexity)
                         }
@@ -1644,16 +1761,31 @@ private fun OutfitsWornSubView(
         wornAttachments.firstOrNull { it.key == key }
     }
     if (activeSheetAttachment != null) {
-        val sheetSlotLabel = remember(activeSheetAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj) {
+        val sheetSlotLabel = remember(activeSheetAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
             resolveMergedWornAttachmentLabel(
                 entry = activeSheetAttachment,
                 scene = host.session.scene,
                 fallback = attachmentFallbackLabel,
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
                 ownerLocalId = meObj?.localId,
+                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
             )
         }
-        val sheetPointName = if (sheetSlotLabel != attachmentFallbackLabel) sheetSlotLabel.lowercase() else ""
+        val sheetPointId = remember(activeSheetAttachment, selfAttachmentRevision, meObj) {
+            resolveWornAttachmentPointId(
+                entry = activeSheetAttachment,
+                scene = host.session.scene,
+                resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                ownerLocalId = meObj?.localId,
+            )
+        }
+        val sheetPointName = remember(sheetPointId) {
+            if (sheetPointId > 0) {
+                AttachmentPoints.ALL.firstOrNull { it.first == sheetPointId }?.second?.lowercase().orEmpty()
+            } else {
+                ""
+            }
+        }
         val liveLocalId = remember(activeSheetAttachment, selfAttachmentRevision, meObj) {
             resolveLiveWornAttachmentLocalId(
                 entry = activeSheetAttachment,

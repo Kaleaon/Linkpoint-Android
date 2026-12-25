@@ -1,10 +1,14 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.LiveLatencyReportDirArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
+import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -17,17 +21,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val hasLocalTestSuites =
-    rootProject.layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        rootProject.layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 val hasTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasUnitTestSources =
@@ -75,6 +69,11 @@ if (hasTestFixtures) {
         compileClasspath += mcpSchema.output
         runtimeClasspath += mcpSchema.output
     }
+    tasks.named<Copy>("processTestFixturesResources") {
+        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+            into("app/linkpoint/core/benchmark")
+        }
+    }
 }
 
 kotlin.target.compilations.getByName("main").associateWith(
@@ -93,11 +92,38 @@ tasks.named<Jar>("jar") {
 
 configurations.named("apiElements") {
     outgoing.variants.matching { it.name == "classes" }.configureEach {
-        mcpSchema.output.classesDirs.forEach { classesDir ->
-            artifact(classesDir) {
-                builtBy(mcpSchema.classesTaskName)
+        // Kotlin-only source set: its java classes dir is never created
+        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
+        // missing runtime-classpath directory, so publish only the
+        // kotlin classes dir.
+        mcpSchema.output.classesDirs
+            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
+            .forEach { classesDir ->
+                artifact(classesDir) {
+                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+                    builtBy(mcpSchema.classesTaskName)
+                }
             }
-        }
+    }
+}
+
+// Android consumers dex the runtimeElements classes variant, not the jar:
+// without this, mcpSchema classes (McpAccessScope et al.) compile but are
+// missing from the APK and crash on first class load.
+configurations.named("runtimeElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        // Kotlin-only source set: its java classes dir is never created
+        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
+        // missing runtime-classpath directory, so publish only the
+        // kotlin classes dir.
+        mcpSchema.output.classesDirs
+            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
+            .forEach { classesDir ->
+                artifact(classesDir) {
+                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+                    builtBy(mcpSchema.classesTaskName)
+                }
+            }
     }
 }
 
@@ -219,6 +245,7 @@ val configuredCoreTestForkEvery =
         moduleProp = "linkpoint.coreTestForkEvery",
         defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
     )
+val coreUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
 val coreTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.coreTestMaxHeapSize")
@@ -240,7 +267,7 @@ tasks.test {
     useJUnit()
     maxHeapSize = coreTestMaxHeapSize
     configureAdaptiveMaxParallelForks(this, configuredCoreTestMaxParallelForks, coreTestDefaultMaxForksCap)
-    timeout.set(Duration.ofMinutes(10))
+    timeout.set(Duration.ofMinutes(coreUnitTestTimeoutMinutes))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL
@@ -257,7 +284,7 @@ if (liveTest != null) {
     tasks.named("check") {
         dependsOn("compileLiveTestKotlin")
     }
-    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency").get().asFile
+    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency")
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -269,9 +296,9 @@ if (liveTest != null) {
         // so parallel forks collide with LoginFailure.
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(20))
-        systemProperty("linkpoint.liveLatency.reportDir", liveLatencyReportDir.absolutePath)
+        jvmArgumentProviders.add(LiveLatencyReportDirArgProvider(liveLatencyReportDir))
         doFirst {
-            liveLatencyReportDir.mkdirs()
+            liveLatencyReportDir.get().asFile.mkdirs()
         }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

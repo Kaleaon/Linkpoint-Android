@@ -14,6 +14,7 @@ if _TOOLS_CI_DIR not in sys.path:
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
+    CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
     ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
@@ -24,8 +25,10 @@ from check_kotlin_source_invariants import (
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
+    find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
@@ -48,6 +51,49 @@ from check_kotlin_source_invariants import (
 
 
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
+    def test_branded_loader_migration_preserves_wrapper_and_secondary_contracts(self) -> None:
+        prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+        wrapper = prefix + "components/ThemedControls.kt"
+        sources = {
+            wrapper: (
+                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
+                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
+            ),
+            prefix + "InfoScreens.kt": "LinkpointLoadingState(",
+            prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
+            prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
+            prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
+            prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ErrorRecoveryComponents.kt": (
+                "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
+                "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
+            ),
+        }
+        self.assertEqual([], find_branded_loading_state_violations(sources))
+
+        variants = [
+            (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
+            (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
+            (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
+            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
+            (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
+        ]
+        for path, replacement in variants:
+            with self.subTest(path=path, replacement=replacement):
+                changed = dict(sources)
+                changed[path] = replacement
+                self.assertTrue(find_branded_loading_state_violations(changed))
+        missing = dict(sources)
+        del missing[wrapper]
+        self.assertTrue(find_branded_loading_state_violations(missing))
+
+    def test_branded_loader_raw_call_is_rejected_in_sparse_fixture(self) -> None:
+        path = UI_KOTLIN_REL_PATH.as_posix() + "/Synthetic.kt"
+        self.assertTrue(find_branded_loading_state_violations({path: "CircularProgressIndicator()"}))
+        self.assertEqual([], find_branded_loading_state_violations({path: "LinkpointLoadingState()"}))
+
     # --- Invariant 1: Raw Compose Dialog ---
 
     def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:
@@ -1635,6 +1681,240 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         self.assertEqual(len(violations), 1)
         self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
         self.assertIn("ScrollableToolSheet", violations[0])
+
+    def test_filament_effective_draw_distance_wiring_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_filament_effective_draw_distance_violations,
+        )
+
+        particle_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
+        )
+        scene_sync_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        )
+        env_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
+        )
+
+        valid_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    val effectiveDrawDistance = effectiveDrawDistanceMeters()
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = effectiveDrawDistance,
+    )
+}
+""",
+        }
+        self.assertEqual(find_filament_effective_draw_distance_violations(valid_sources), [])
+
+        # Regressing any of the four paths back to raw drawDistanceMeters must be flagged.
+        broken_sources = {
+            particle_rel: """
+fun stepParticles(dt: Float) {
+    particleStepCoordinator.step(
+        dt = dt,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            scene_sync_rel: """
+fun sync() {
+    gizmoController.updateFrame(
+        nearPlane = CAMERA_NEAR,
+        farPlane = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.scheduleAsync(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    predictivePreloadCoordinator.run(
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+            env_rel: """
+fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
+    FilamentRenderPolicy.resolveViewFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+    FilamentRenderPolicy.resolveAerialFog(
+        auroraFrame = aurora,
+        drawDistanceMeters = drawDistanceMeters,
+    )
+}
+""",
+        }
+        violations = find_filament_effective_draw_distance_violations(broken_sources)
+        self.assertEqual(len(violations), 6)
+        self.assertTrue(any("particleStepCoordinator.step" in v for v in violations))
+        self.assertTrue(any("gizmoController.updateFrame" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.scheduleAsync" in v for v in violations))
+        self.assertTrue(any("predictivePreloadCoordinator.run" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveViewFog" in v for v in violations))
+        self.assertTrue(any("FilamentRenderPolicy.resolveAerialFog" in v for v in violations))
+
+    # --- Invariant 18: CREATIVE_STUDIO sheet LocalAdaptiveSheetSpec / allowlist ---
+
+    def test_creative_studio_sheet_rejects_unallowlisted_single_column_sheet(self) -> None:
+        sources = {
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PickerSheet.kt": (
+                "fun PickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        Text(\"Single column picker\")\n"
+                "    }\n"
+                "}\n"
+            ),
+        }
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset(),
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("PickerSheet.kt:2:", violations[0])
+        self.assertIn("LocalAdaptiveSheetSpec.current", violations[0])
+
+    def test_creative_studio_sheet_allows_spec_readers_and_explicit_allowlist_and_rejects_stale(
+        self,
+    ) -> None:
+        spec_reader = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveStudioSheet.kt"
+        allowlisted_studio = "app/src/main/kotlin/app/linkpoint/viewer/ui/AllowlistedStudioSheet.kt"
+        stale_entry = "app/src/main/kotlin/app/linkpoint/viewer/ui/ReclassifiedPickerSheet.kt"
+        sources = {
+            spec_reader: (
+                "fun AdaptiveStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        val spec = LocalAdaptiveSheetSpec.current\n"
+                "    }\n"
+                "}\n"
+            ),
+            allowlisted_studio: (
+                "fun AllowlistedStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+            stale_entry: (
+                "fun ReclassifiedPickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+        }
+        self.assertEqual(
+            find_creative_studio_sheet_spec_usage_violations(
+                sources,
+                allowlist=frozenset({allowlisted_studio}),
+            ),
+            [],
+        )
+        stale_violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset({allowlisted_studio, spec_reader, stale_entry}),
+        )
+        self.assertEqual(len(stale_violations), 2)
+        self.assertTrue(any(spec_reader in v and "stale" in v for v in stale_violations))
+        self.assertTrue(any(stale_entry in v and "stale" in v for v in stale_violations))
+
+    def test_real_repo_overlay_archetype_reclassifications_and_allowlist_pass(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        change_thumb = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", change_thumb)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", change_thumb)
+
+        roleplay_ui = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", roleplay_ui)
+        self.assertIn("LocalAdaptiveSheetSpec.current", roleplay_ui)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        routines = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
+        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        shared_media = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", shared_media)
+        self.assertIn("LocalAdaptiveSheetSpec.current", shared_media)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        link_manager = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", link_manager)
+        self.assertIn("LocalAdaptiveSheetSpec.current", link_manager)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        pose_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
+
+        backup_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -55,7 +58,10 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
+import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
@@ -340,6 +346,21 @@ object VirtualJoystickAccessibility {
     )
 }
 
+internal fun resolveJoystickGestureExclusionRect(
+    inputEnabled: Boolean,
+    size: IntSize,
+): Rect {
+    if (!inputEnabled || size.width <= 0 || size.height <= 0) {
+        return Rect.Zero
+    }
+    return Rect(
+        left = 0f,
+        top = 0f,
+        right = size.width.toFloat(),
+        bottom = size.height.toFloat(),
+    )
+}
+
 /**
  * Theme-faithful on-screen virtual analog thumbstick for one-handed 3D avatar movement.
  * Uses only `MaterialTheme.colorScheme`, `LocalLinkpointLook`, and `LocalLinkpointLayout` tokens so
@@ -355,6 +376,7 @@ fun VirtualTouchJoystick(
     onDiscreteStep: ((JoystickDirection) -> Unit)? = null,
     onSwitchToDpad: (() -> Unit)? = null,
     inputEnabled: Boolean = true,
+    recessed: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -498,6 +520,18 @@ fun VirtualTouchJoystick(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(diameter)
+            .then(
+                if (inputEnabled) {
+                    Modifier.systemGestureExclusion { layoutCoordinates ->
+                        resolveJoystickGestureExclusionRect(
+                            inputEnabled = true,
+                            size = layoutCoordinates.size,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .onFocusChanged { focusState ->
                 if (!focusState.isFocused && (pressedDirections.isNotEmpty() || isPressed)) {
                     resetToNeutral()
@@ -604,9 +638,11 @@ fun VirtualTouchJoystick(
     ) {
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
-        val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val isAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-            layout.navChrome == NavChrome.FRUTIGER_AERO
+        val useFrostedGlass = !recessed && look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+        val isAeroGloss = !recessed && (
+            look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                layout.navChrome == NavChrome.FRUTIGER_AERO
+            )
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
@@ -614,6 +650,8 @@ fun VirtualTouchJoystick(
             isPressed = isPressed,
             isRunDetent = isRunDetent,
             opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss) && !glassEnabled,
+            look = look,
+            recessed = recessed,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -843,14 +881,20 @@ internal fun resolveJoystickContrastColors(
     isPressed: Boolean,
     isRunDetent: Boolean,
     opaqueBaseFill: Boolean = false,
+    look: ResolvedLook? = null,
+    recessed: Boolean = false,
 ): JoystickContrastColors {
-    val baseFill = colorScheme.surface.copy(
-        alpha = when {
-            opaqueBaseFill -> 1f
-            isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
-            else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
-        },
-    )
+    val baseFill = if (recessed && look != null) {
+        colorScheme.hudRecessedOverlaySurface(look)
+    } else {
+        colorScheme.surface.copy(
+            alpha = when {
+                opaqueBaseFill -> 1f
+                isPressed -> JOYSTICK_BASE_FILL_PRESSED_ALPHA
+                else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
+            },
+        )
+    }
     val frostedBaseTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = baseFill,
         alpha = JOYSTICK_FROSTED_BASE_ALPHA,
@@ -865,8 +909,27 @@ internal fun resolveJoystickContrastColors(
         refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
     )
     val outerBorder = when {
+        recessed && look != null && isRunDetent -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.tertiary,
+            surfaceBackground = baseFill,
+        )
+
+        recessed && look != null && isPressed -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.primary,
+            surfaceBackground = baseFill,
+        )
+
+        recessed && look != null -> colorScheme.hudRecessedOverlayBorderColor(
+            look = look,
+            surfaceBackground = baseFill,
+        )
+
         isRunDetent -> colorScheme.tertiary
+
         isPressed -> colorScheme.primary
+
         else -> extra.trackOutline
     }
     val outerHalo = ColorContrast.bestOnColor(

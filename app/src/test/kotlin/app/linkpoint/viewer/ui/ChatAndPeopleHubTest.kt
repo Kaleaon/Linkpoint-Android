@@ -91,6 +91,57 @@ class ChatAndPeopleHubTest {
     }
 
     @Test
+    fun matchTranscriptLuresForPeerMergesResolvedAndPendingWithoutDuplicates() {
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val acceptedLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Come check out the new gallery build!",
+            fromAgentId = peerA,
+        )
+        val declinedLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "alice resident",
+            text = "Earlier invite",
+            fromAgentId = Messages.NULL_UUID,
+        )
+        val otherPeerResolved = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Bob Resident",
+            text = "Bob's lure",
+            fromAgentId = peerB,
+        )
+        val pendingLure = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Meet us over at the plaza too",
+            fromAgentId = peerA,
+        )
+
+        val merged = matchTranscriptLuresForPeer(
+            offers = listOf(pendingLure),
+            resolvedLures = listOf(
+                app.linkpoint.core.model.ResolvedLure(acceptedLure, app.linkpoint.core.model.LureResponseStatus.ACCEPTED, 1_000L),
+                app.linkpoint.core.model.ResolvedLure(declinedLure, app.linkpoint.core.model.LureResponseStatus.DECLINED, 2_000L),
+                app.linkpoint.core.model.ResolvedLure(otherPeerResolved, app.linkpoint.core.model.LureResponseStatus.ACCEPTED, 3_000L),
+                app.linkpoint.core.model.ResolvedLure(pendingLure, app.linkpoint.core.model.LureResponseStatus.DECLINED, 4_000L),
+            ),
+            peerId = peerA,
+            peerName = "Alice Resident",
+        )
+
+        assertEquals(
+            listOf(
+                TranscriptLureItem(acceptedLure, app.linkpoint.core.model.LureResponseStatus.ACCEPTED),
+                TranscriptLureItem(declinedLure, app.linkpoint.core.model.LureResponseStatus.DECLINED),
+                TranscriptLureItem(pendingLure, app.linkpoint.core.model.LureResponseStatus.PENDING),
+            ),
+            merged,
+        )
+    }
+
+    @Test
     fun buildImThreadSummariesMergesMessagesLuresAndOpenPeer() {
         val selfId = UUID.randomUUID()
         val peerA = UUID.randomUUID()
@@ -453,7 +504,7 @@ class ChatAndPeopleHubTest {
                 richSrc.contains("landmark_card_view_map") &&
                 richSrc.contains("landmark_card_save"),
         )
-        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchLuresForPeer(") && chatSrc.contains("LureCard("))
+        assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchTranscriptLuresForPeer(") && chatSrc.contains("LureCard("))
         assertTrue(
             "ChatScreen must wire LureCard to acceptOffer and declineOffer",
             chatSrc.contains("host.session.acceptOffer(") && chatSrc.contains("host.session.declineOffer("),
@@ -462,12 +513,9 @@ class ChatAndPeopleHubTest {
         // Group participant roster
         assertTrue("GroupsChat must expose group_roster_toggle", chatSrc.contains("group_roster_toggle"))
         assertTrue("GroupsChat must derive roster via buildGroupRosterParticipants", chatSrc.contains("buildGroupRosterParticipants("))
-        assertTrue(
-            "GroupRosterPanel must expose profile and block actions",
-            richSrc.contains("group_roster_sheet") &&
-                richSrc.contains("group_roster_profile_") &&
-                richSrc.contains("group_roster_block_"),
-        )
+        // Actual profile/block tag, callback and touch-target behavior is exercised by
+        // GroupRosterModerationComposeRobolectricTest rather than scraping implementation names.
+        assertTrue("GroupRosterPanel must expose roster sheet", richSrc.contains("group_roster_sheet"))
     }
 
     @Test

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -709,6 +708,7 @@ internal fun ContactSetsManagerSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
@@ -1493,7 +1493,6 @@ internal fun FriendsTeleportRallyOverlays(
 /**
  * Compact live status card displayed in [FriendsScreen] while a batch teleport rally is active.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TeleportRallyStatusCard(
     rally: TeleportRallyState,
@@ -1655,6 +1654,7 @@ internal fun TeleportRallyDetailSheet(
         onDismissRequest = onCloseSheet,
         paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         TeleportRallyDetailContent(
@@ -1672,7 +1672,6 @@ internal fun TeleportRallyDetailSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TeleportRallyDetailContent(
     rally: TeleportRallyState,
@@ -1785,7 +1784,7 @@ internal fun TeleportRallyDetailContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .heightIn(max = 360.dp)
+                .heightIn(min = 72.dp, max = 360.dp)
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {

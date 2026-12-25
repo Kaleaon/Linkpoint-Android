@@ -418,7 +418,13 @@
     <string name="hud_layout_cluster_action_cluster_label">Aktionsgruppe</string>
     <string name="hud_layout_cluster_chat_bar">Chat-Leiste</string>
     <string name="hud_layout_cluster_chat_bar_label">Chat-Leiste</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">Desktop-Kamera-HUD</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">Desktop-Kamera-HUD</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (ausgeblendet)</string>
+    <string name="hud_layout_cluster_hop_itinerary">Sprungroute</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">Sprungroute</string>
+    <string name="hud_layout_cluster_macro_strip">Makroleiste</string>
+    <string name="hud_layout_cluster_macro_strip_label">Makroleiste</string>
     <string name="hud_layout_cluster_minimap">Minikarte</string>
     <string name="hud_layout_cluster_minimap_label">Minikarte</string>
     <string name="hud_layout_cluster_movement_pad">Steuerungsfeld</string>
@@ -426,8 +432,11 @@
     <string name="hud_layout_cluster_perf_lag">Leistung &amp; Lag</string>
     <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
     <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_sound_radar_label">Sound-Radar</string>
     <string name="hud_layout_cluster_top_essentials">Obere Leiste</string>
     <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>
+    <string name="hud_layout_cluster_voice_captions">Sprachuntertitel</string>
+    <string name="hud_layout_cluster_voice_captions_label">Sprachuntertitel</string>
     <string name="hud_layout_edit_2d_banner_announce">2D-HUD-Layout wird bearbeitet. Ziehe einen Gruppen-Griff zum Einrasten am Sicherheitsraster oder nutze Bedienungshilfen zum schrittweisen Verschieben.</string>
     <string name="hud_layout_edit_2d_banner_hint">Ziehe einen Griff zum Einrasten am Raster</string>
     <string name="hud_layout_edit_2d_banner_title">2D-HUD-Layout bearbeiten</string>
@@ -437,9 +446,9 @@
     <string name="hud_layout_edit_2d_nudge_left">%1$s eine Rasterzelle nach links verschieben</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s eine Rasterzelle nach rechts verschieben</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s eine Rasterzelle nach oben verschieben</string>
-    <string name="hud_layout_edit_2d_reset_button">Layout zurücksetzen</string>
+    <string name="hud_layout_edit_2d_reset_button">%1$s-Positionen zurücksetzen</string>
     <string name="hud_layout_edit_2d_reset_cluster">%1$s auf Standardposition zurücksetzen</string>
-    <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Clusterpositionen auf Standard zurückgesetzt</string>
+    <string name="hud_layout_edit_2d_reset_undo">2D-HUD-Positionen (%1$s) auf Standard zurückgesetzt</string>
     <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
     <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung je HUD.</string>
     <string name="hud_layout_one_handed_label">Einhand-Daumenbogen</string>
@@ -447,6 +456,8 @@
     <string name="hud_layout_one_handed_off">Aus</string>
     <string name="hud_layout_one_handed_right">Rechter Daumen</string>
     <string name="hud_layout_one_handed_summary">Bewegung, Aktionen, Werkzeuge und Banner auf Hochformat-Telefonen in einer unteren Ecke andocken</string>
+    <string name="hud_layout_orientation_landscape">Querformat</string>
+    <string name="hud_layout_orientation_portrait">Hochformat</string>
     <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>
     <string name="hud_layout_padding_custom_badge">Benutzerdefiniert</string>
     <string name="hud_layout_padding_horizontal_label">Horizontaler Abstand</string>
@@ -458,16 +469,22 @@
     <string name="hud_layout_padding_top_label">Oberer Abstand</string>
     <string name="hud_layout_panel_subtitle">Skalierung %1$d%% · Abstand H %2$d%% · O %3$d%% · U %4$d%%</string>
     <string name="hud_layout_panel_summary">Skaliere getragene HUDs global und passe den Randabstand des Ansichtsfensters an, damit Overlays frei von Aussparungen, abgerundeten Kanten und unteren Steuerelementen bleiben.</string>
-    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
-    <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
-    <string name="hud_layout_reset_undo">HUD-Layout auf Standard zurückgesetzt</string>
+    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts (%1$s, %2$d/%7$d sichtbar) mit Skalierung %3$d%% und Abstand horizontal %4$d%%, oben %5$d%%, unten %6$d%%</string>
+    <string name="hud_layout_reset_button">Alle Skalierungen, Abstände &amp; Positionen zurücksetzen</string>
+    <string name="hud_layout_reset_undo">Alle HUD-Skalierungen, Abstände sowie Hoch- und Querformatpositionen auf Standard zurückgesetzt</string>
     <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
     <string name="hud_visibility_action_cluster_summary">Flug-, Kamera- und getragene HUD-Steuerung</string>
     <string name="hud_visibility_action_cluster_title">Aktionsgruppe</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Lokaler Chat-Eingabebereich und Schnellverlauf</string>
     <string name="hud_visibility_bottom_chat_bar_title">Untere Chatleiste</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">Schwebendes Desktop-Kamerafeld zum Umkreisen und Umsehen</string>
+    <string name="hud_visibility_desktop_camera_hud_title">Desktop-Kamera-HUD</string>
+    <string name="hud_visibility_hop_itinerary_summary">Fortschrittsanzeige für aktive Regionen-Touren mit mehreren Stopps</string>
+    <string name="hud_visibility_hop_itinerary_title">Sprungrouten-Leiste</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Schnellleiste für Kameravoreinstellungen und Grafikwerte</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline-Kamera-/Grafikleiste</string>
+    <string name="hud_visibility_macro_strip_summary">Angeheftete Ein-Tipp-Makro-Schnellzugriffe für getragene HUDs</string>
+    <string name="hud_visibility_macro_strip_title">HUD-Makroleiste</string>
     <string name="hud_visibility_minimap_summary">Schwebendes 3D-Regions-Minikarten-Overlay</string>
     <string name="hud_visibility_minimap_title">Minikarte</string>
     <string name="hud_visibility_movement_pad_summary">Bildschirm-Joystick oder Richtungstasten</string>
@@ -475,9 +492,13 @@
     <string name="hud_visibility_performance_summary">Render-Statistiken, FPS-Monitor und Lag-Anzeige</string>
     <string name="hud_visibility_performance_title">Leistungs-Overlays</string>
     <string name="hud_visibility_section_title">2D-HUD-Sichtbarkeit</string>
-    <string name="hud_visibility_show_all_button">Alle HUDs einblenden</string>
+    <string name="hud_visibility_show_all_button">Primäres HUD einblenden</string>
+    <string name="hud_visibility_sound_radar_summary">Vollbild-Richtungs-Sound-Radar-Ring und Randbeschriftungen</string>
+    <string name="hud_visibility_sound_radar_title">Sound-Radar-Overlay</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
+    <string name="hud_visibility_voice_captions_summary">Live-Untertitel für Sprache auf dem Bildschirm während Sprachsitzungen</string>
+    <string name="hud_visibility_voice_captions_title">Sprach-Live-Untertitel</string>
     <string name="land_watchdog_action_calendar">Kalender</string>
     <string name="land_watchdog_action_delete">Löschen</string>
     <string name="land_watchdog_action_edit">Bearbeiten</string>
@@ -548,6 +569,60 @@
     <string name="outfits_avatar_health_open_button">Öffnen</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
     <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
+    <string name="performance_deck_announce_now">Titel jetzt ansagen</string>
+    <string name="performance_deck_announcer_settings">Einstellungen</string>
+    <string name="performance_deck_auto_announce_summary">Kanal %1$d · Abklingzeit %2$ds</string>
+    <string name="performance_deck_auto_announce_title">Auto-Ansage</string>
+    <string name="performance_deck_bookmarks_empty">Speichere Stream-Lesezeichen unter Sound, um Club-Streams hier zu wechseln.</string>
+    <string name="performance_deck_channel_label">Chat-Kanal</string>
+    <string name="performance_deck_cooldown_label">Abklingzeit (min. 15s)</string>
+    <string name="performance_deck_cue_label_field">Schaltflächenname</string>
+    <string name="performance_deck_cue_message_field">Chat-Nachricht</string>
+    <string name="performance_deck_cue_pad_title">Host-Cue-Pad</string>
+    <string name="performance_deck_done">Fertig</string>
+    <string name="performance_deck_edit_cues">Bearbeiten</string>
+    <string name="performance_deck_end_set_timer">Set beenden · %1$s</string>
+    <string name="performance_deck_feedback_cue_sent">Cue gesendet: %1$s</string>
+    <string name="performance_deck_feedback_invalid_url">Stream-URL ist für Parzellen-Audio nicht zulässig.</string>
+    <string name="performance_deck_feedback_no_track">Noch kein aktiver Titel zum Ansagen.</string>
+    <string name="performance_deck_feedback_not_connected">Mit einem Grid verbinden, um im Chat zu senden.</string>
+    <string name="performance_deck_feedback_parcel_push_failed">Parzellen-Musikstream konnte nicht aktualisiert werden.</string>
+    <string name="performance_deck_feedback_parcel_pushed">Stream an Parzelle gesendet: %1$s</string>
+    <string name="performance_deck_feedback_supporter_thanked">%1$s gedankt</string>
+    <string name="performance_deck_feedback_track_announced">Titel im Chat angesagt.</string>
+    <string name="performance_deck_linden_amount">Betrag: L$ %1$s</string>
+    <string name="performance_deck_location_hidden">Standort ausgeblendet</string>
+    <string name="performance_deck_no_station">Kein aktiver Sender</string>
+    <string name="performance_deck_notif_summary_desc">Live-Set-Status in der Vordergrund-Benachrichtigung anzeigen</string>
+    <string name="performance_deck_notif_summary_title">Benachrichtigungsstatus</string>
+    <string name="performance_deck_now_playing_title">Aktueller Titel &amp; Ansager</string>
+    <string name="performance_deck_parcel_readonly_hint">Lesezeichen können lokal abgespielt werden, aber zum Senden an die Parzelle sind Parzellenrechte erforderlich.</string>
+    <string name="performance_deck_play_local">Lokal abspielen</string>
+    <string name="performance_deck_push_to_parcel">An Parzelle senden</string>
+    <string name="performance_deck_rlva_chat_blocked">RLVa blockiert öffentlichen Chat auf Kanal 0. Wechsle auf einen benutzerdefinierten Kanal.</string>
+    <string name="performance_deck_save_cue">Cue speichern</string>
+    <string name="performance_deck_save_settings">Einstellungen speichern</string>
+    <string name="performance_deck_start_set">Set starten</string>
+    <string name="performance_deck_status_idle">Bereit</string>
+    <string name="performance_deck_status_live">Auf Sendung</string>
+    <string name="performance_deck_stream_switcher_title">Club-Stream-Wechsler</string>
+    <string name="performance_deck_supporter_meta">Betrag: L$ %1$s · %2$s</string>
+    <string name="performance_deck_thank_action">Danken</string>
+    <string name="performance_deck_thank_template_label">Dankesvorlage ({supporter}, {amount})</string>
+    <string name="performance_deck_thanked_action">Gedankt</string>
+    <string name="performance_deck_time_just_now">gerade eben</string>
+    <string name="performance_deck_time_minutes_ago">vor %1$d Min.</string>
+    <plurals name="performance_deck_tip_count">
+        <item quantity="one">%1$d Trinkgeld</item>
+        <item quantity="other">%1$d Trinkgelder</item>
+    </plurals>
+    <string name="performance_deck_tip_jar_empty">Starte ein Set, um eingehende Trinkgelder hier zu verfolgen.</string>
+    <string name="performance_deck_tip_jar_title">Live-Set-Trinkgeldglas</string>
+    <string name="performance_deck_tip_reset">Zurücksetzen</string>
+    <string name="performance_deck_title">Performance-Deck</string>
+    <string name="performance_deck_track_template_label">Titelvorlage ({track}, {station})</string>
+    <string name="phototools_action_stage_avatars">Avatare aufstellen</string>
+    <string name="phototools_action_stage_avatars_count">Avatare aufstellen (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Schiene %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">A lösen</string>
     <string name="phototools_clear_reference_a_cd">Angehefteten Referenz-Look A entfernen</string>
@@ -650,6 +725,45 @@
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan konnte diese GPU (%1$s) nicht initialisieren. Filament wechselte automatisch zu OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1+ Hardware-Unterstützung ist auf diesem Gerät nicht verfügbar. Filament wechselte automatisch zu OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Dieses Gerät meldet Vulkan %1$d.%2$d, während Linkpoint Vulkan 1.1+ benötigt. Filament wechselt automatisch zu OpenGL ES.</string>
+    <string name="roleplay_dice_expression_hint">z. B. 2d6+3 oder 1d20</string>
+    <string name="roleplay_dice_expression_label">Würfelausdruck</string>
+    <string name="roleplay_dice_private_result">(Privat) %1$s</string>
+    <string name="roleplay_dice_private_summary">Erscheint nur im lokalen Chat-Feed und wird nicht an andere gesendet</string>
+    <string name="roleplay_dice_private_title">Privater Wurf (nur für dich sichtbar)</string>
+    <string name="roleplay_dice_quick_cd">%1$s würfeln</string>
+    <string name="roleplay_dice_roll_action">Würfeln</string>
+    <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
+    <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
+    <string name="roleplay_persona_active_badge">Aktiv</string>
+    <string name="roleplay_persona_ao_section">AO-Set</string>
+    <string name="roleplay_persona_cancel_action">Abbrechen</string>
+    <string name="roleplay_persona_chip_ao">AO-Set: %1$s</string>
+    <string name="roleplay_persona_chip_outfit">Kleidung: %1$s</string>
+    <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_delete_cd">Persona %1$s löschen</string>
+    <string name="roleplay_persona_edit_cd">Persona %1$s bearbeiten</string>
+    <string name="roleplay_persona_empty_summary">Erstelle eine Persona, um Outfit, AO-Set, Titler-Befehl und Chat-Reichweite mit einem Tippen zu wechseln.</string>
+    <string name="roleplay_persona_empty_title">Noch keine Personas gespeichert</string>
+    <string name="roleplay_persona_error_name_required">Gib einen Persona-Namen ein.</string>
+    <string name="roleplay_persona_error_titler_channel">Der Titler-Kanal muss eine Ganzzahl ungleich 0 sein (Kanal 0 ist gesperrt).</string>
+    <string name="roleplay_persona_name_hint">z. B. Kapitänin Lyra</string>
+    <string name="roleplay_persona_name_label">Persona-Name</string>
+    <string name="roleplay_persona_new_action">Neu</string>
+    <string name="roleplay_persona_none_option">Keine</string>
+    <string name="roleplay_persona_ooc_style_section">OOC-Klammerstil</string>
+    <string name="roleplay_persona_outfit_section">Outfit-Ordner</string>
+    <string name="roleplay_persona_pill_cd">Aktive Persona: %1$s. Persona-Studio öffnen</string>
+    <string name="roleplay_persona_range_section">Standard-Chat-Reichweite</string>
+    <string name="roleplay_persona_save_action">Persona speichern</string>
+    <string name="roleplay_persona_studio_title">Persona-Studio</string>
+    <string name="roleplay_persona_switch_action">Wechseln</string>
+    <string name="roleplay_persona_switch_done">Zu Persona %1$s gewechselt</string>
+    <string name="roleplay_persona_switch_partial">Zu %1$s gewechselt mit Hinweisen: %2$s</string>
+    <string name="roleplay_persona_titler_channel_label">Titler-Kanal</string>
+    <string name="roleplay_persona_titler_command_hint">z. B. title Kapitänin Lyra</string>
+    <string name="roleplay_persona_titler_command_label">Titler-Befehl</string>
+    <string name="roleplay_strip_toggle_cd">Rollenspiel-Werkzeuge ein-/ausblenden</string>
     <string name="sketchpad_brush_size_label">Pinselgröße</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV-Textur-Zeichenfläche</string>
@@ -791,6 +905,9 @@
     <string name="unpack_banner_working_label">Box wird entpackt…</string>
     <string name="unpack_banner_working_title">%1$s wird entpackt</string>
     <string name="unpack_box_did_not_rez">Box konnte hier nicht gerezzt werden. Prüfe, ob diese Parzelle Bauen/Rezzen erlaubt, oder wechsle zu einer Sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s kopiert und %2$s in \"%3$s\" verschoben.</string>
+    <string name="unpack_copied_and_moved_returned">%1$s kopiert und %2$s in \"%3$s\" verschoben, Box ins Inventar zurückgegeben.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s kopiert und %2$s in \"%3$s\" verschoben, %4$s angezogen.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d Objekt in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
@@ -817,9 +934,20 @@
         <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
+    <string name="unpack_fallback_item">Entpacktes Objekt</string>
+    <string name="unpack_fallback_object">Entpackter Gegenstand</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
+    </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s in \"%2$s\" verschoben und %3$s angezogen.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben.</item>
     </plurals>
     <string name="unpack_no_copyable">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuklicken).</string>
     <string name="unpack_no_copyable_returned">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuziehen oder anzuklicken). Box wurde ins Inventar zurückgegeben.</string>
@@ -837,6 +965,11 @@
     <string name="unpack_reading_named_box_contents">Inhalt von \"%1$s\" wird gelesen…</string>
     <string name="unpack_returning_box">Box wird ins Inventar zurückgegeben…</string>
     <string name="unpack_rezzing_box">Box wird vor dem Avatar gerezzt…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d Objekt übersprungen</item>
+        <item quantity="other">%1$d Objekte übersprungen</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Zeitüberschreitung beim Lesen von \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Zeitüberschreitung beim Lesen von \"%1$s\". Box wurde ins Inventar zurückgegeben.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -944,12 +1077,14 @@
     <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
     <string name="world_action_inspect_attachments">Anhänge prüfen</string>
+    <string name="world_action_inspect_picked_attachment">Anhang prüfen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
     <string name="world_action_render_override_always_render">Immer rendern</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Bewohneraktionen</string>
     <string name="world_action_resident_blocked">Bewohner gesperrt</string>
     <string name="world_action_resident_unblocked">Bewohner entsperrt</string>
     <string name="world_action_scan_sign">Schild scannen</string>
@@ -1399,6 +1534,24 @@
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
     <string name="world_build_copy_to_inventory_cd">Objekt ins Inventar kopieren</string>
+    <string name="world_build_default_perms_category_gestures">Gesten</string>
+    <string name="world_build_default_perms_category_notecards">Notizkarten</string>
+    <string name="world_build_default_perms_category_objects">Objekte</string>
+    <string name="world_build_default_perms_category_scripts">Skripte</string>
+    <string name="world_build_default_perms_category_uploads">Uploads</string>
+    <string name="world_build_default_perms_category_wearables">Kleidung</string>
+    <string name="world_build_default_perms_chip">Standardberechtigungen</string>
+    <string name="world_build_default_perms_copy">Kopieren</string>
+    <string name="world_build_default_perms_everyone_copy">Allen das Kopieren erlauben</string>
+    <string name="world_build_default_perms_modify">Ändern</string>
+    <string name="world_build_default_perms_next_owner_rule">Der nächste Eigentümer muss mindestens Kopieren oder Übertragen behalten.</string>
+    <string name="world_build_default_perms_reset">Zurücksetzen</string>
+    <string name="world_build_default_perms_saved_status">Standardberechtigungen für Erstellung gespeichert</string>
+    <string name="world_build_default_perms_section_next_owner">Nächster Eigentümer</string>
+    <string name="world_build_default_perms_section_sharing">Teilen</string>
+    <string name="world_build_default_perms_share_group">Mit Gruppe teilen</string>
+    <string name="world_build_default_perms_title">Standardberechtigungen für Erstellung</string>
+    <string name="world_build_default_perms_transfer">Übertragen</string>
     <string name="world_build_edit_kind_features">Funktionen</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Objekt-Flags</string>
@@ -1419,6 +1572,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Die Spannweite des Linksets (%1$.1f m) überschreitet das zulässige Maximum (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
@@ -1483,7 +1637,10 @@
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Daten fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierter eingebetteter Asset-Datensatz fehlt. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+        <item quantity="other">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Datensätze fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
@@ -1574,8 +1731,10 @@
     <string name="world_build_section_target_face">Zielfläche</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
     <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Keine geladenen übertragbaren Inventarelemente stimmen überein. Öffne Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Nur übertragbare Elemente können Objekten hinzugefügt werden, die dir nicht gehören.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Planare Flächen auf %1$d Objekt ausgerichtet</item>
         <item quantity="other">Planare Flächen auf %1$d Objekten ausgerichtet</item>
@@ -1597,7 +1756,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha-Maskierung</string>
     <string name="world_build_studio_alpha_mode_none">Keine</string>
     <string name="world_build_studio_apply_shape_parameters">Anwenden von Formparametern</string>
-    <string name="world_build_studio_apply_texture_color">Tragen Sie Textur und Farbe auf</string>
     <string name="world_build_studio_apply_texture_material">Textur &amp; Material anwenden</string>
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
@@ -1657,10 +1815,12 @@
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">%1$d Objekt wird ins Inventar kopiert…</item>
         <item quantity="other">%1$d Objekte werden ins Inventar kopiert…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s werden kopiert, %2$s verschoben &amp; angezogen…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">%1$d Objekt wird kopiert &amp; angezogen…</item>
         <item quantity="other">%1$d Objekte werden kopiert &amp; angezogen…</item>
@@ -1712,6 +1872,16 @@
     <string name="world_build_studio_features_physics_density">Dichte (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Reibung</string>
     <string name="world_build_studio_features_physics_gravity">Schwerkraftfaktor</string>
+    <string name="world_build_studio_features_physics_material">Physikalisches Material</string>
+    <string name="world_build_studio_features_physics_material_current">Aktuelles Material: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Fleisch</string>
+    <string name="world_build_studio_features_physics_material_glass">Glas</string>
+    <string name="world_build_studio_features_physics_material_metal">Metall</string>
+    <string name="world_build_studio_features_physics_material_plastic">Kunststoff</string>
+    <string name="world_build_studio_features_physics_material_rubber">Gummi</string>
+    <string name="world_build_studio_features_physics_material_stone">Stein</string>
+    <string name="world_build_studio_features_physics_material_updated">Physikalisches Material aktualisiert</string>
+    <string name="world_build_studio_features_physics_material_wood">Holz</string>
     <string name="world_build_studio_features_physics_restitution">Elastizität</string>
     <string name="world_build_studio_features_physics_shape">Physik-Formtyp</string>
     <string name="world_build_studio_features_physics_shape_convex">Konvexe Hülle</string>
@@ -1790,7 +1960,14 @@
     <string name="world_build_studio_grid_units_label">Einheiten (m)</string>
     <string name="world_build_studio_grid_units_range_error">Wert zwischen 0,01 und 5,0 eingeben</string>
     <string name="world_build_studio_hide_uuid">Verstecken UUID</string>
+    <string name="world_build_studio_hole_size_x">Lochgröße X</string>
+    <string name="world_build_studio_hole_size_y">Lochgröße Y</string>
     <string name="world_build_studio_hollow">Hohlraum</string>
+    <string name="world_build_studio_hollow_shape">Hohlraumform</string>
+    <string name="world_build_studio_hollow_shape_circle">Kreis</string>
+    <string name="world_build_studio_hollow_shape_default">Standard</string>
+    <string name="world_build_studio_hollow_shape_square">Quadrat</string>
+    <string name="world_build_studio_hollow_shape_triangle">Dreieck</string>
     <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
@@ -1892,6 +2069,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" ist nicht kopierbar. Durch das Verschieben in dieses Objekt wird es aus deinem Inventar entfernt.</string>
     <string name="world_build_studio_move_no_copy_confirm">In Objekt verschieben</string>
     <string name="world_build_studio_move_no_copy_title">Nicht kopierbares Objekt verschieben?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">%1$d Objekt wird ins Inventar verschoben…</item>
+        <item quantity="other">%1$d Objekte werden ins Inventar verschoben…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">%1$d Objekt wird verschoben &amp; angezogen…</item>
+        <item quantity="other">%1$d Objekte werden verschoben &amp; angezogen…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Mehrfachauswahl</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">Neues Skript</string>
@@ -2006,9 +2191,11 @@
     <string name="world_build_studio_prev_part">Vorheriges Teil</string>
     <string name="world_build_studio_price_l">Preis (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Skulptiert</string>
     <string name="world_build_studio_profile_cut_begin">Profilschnitt Beginn</string>
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
+    <string name="world_build_studio_radius_offset">Radiusversatz</string>
     <string name="world_build_studio_read">Lesen</string>
     <string name="world_build_studio_region_pos_section">Regionsposition (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Regionsposition %1$s, %2$s, %3$s</string>
@@ -2016,6 +2203,7 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
     <string name="world_build_studio_rot_y">Dreh. Y</string>
@@ -2093,6 +2281,18 @@
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Skulpturparameter anwenden</string>
+    <string name="world_build_studio_sculpt_invert">Invertieren</string>
+    <string name="world_build_studio_sculpt_map_label">Skulpturtextur</string>
+    <string name="world_build_studio_sculpt_map_pick">Textur auswählen</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Skulpturtextur auswählen</string>
+    <string name="world_build_studio_sculpt_mirror">Spiegeln</string>
+    <string name="world_build_studio_sculpt_status_updated">Aktualisierung der Skulpturparameter gesendet</string>
+    <string name="world_build_studio_sculpt_stitching">Nahttyp</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
@@ -2103,6 +2303,7 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -2123,6 +2324,7 @@
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>
+    <string name="world_build_studio_skew">Scherung</string>
     <string name="world_build_studio_specular_color">Glanzfarbe</string>
     <string name="world_build_studio_specular_map">Specular-Map</string>
     <string name="world_build_studio_specular_uv">Specular-UV</string>
@@ -2240,6 +2442,7 @@
     <string name="world_chat_error_usage_mapto">Verwendung: %1$smapto &lt;Region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Nachricht nach /%1$s eingeben</string>
     <string name="world_chat_error_usage_message_command">Verwendung: /%1$s &lt;Nachricht&gt;</string>
+    <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Verwendung: /tp x y [z] oder /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Verwendung: %1$stp2 &lt;Name des Bewohners&gt;</string>
     <string name="world_chat_error_usage_tp2cam">Verwendung: %1$stp2cam</string>
@@ -2279,7 +2482,6 @@
     <string name="world_command_palette_category_routines">Routinen</string>
     <string name="world_command_palette_category_settings">Einstellungen</string>
     <string name="world_command_palette_category_social">Sozial</string>
-    <string name="world_command_palette_chip_cd">Befehlspalette öffnen</string>
     <string name="world_command_palette_chip_label">Befehle</string>
     <string name="world_command_palette_clear_cd">Suche löschen</string>
     <string name="world_command_palette_confirm_title">Bestätigung erforderlich: %1$s</string>
@@ -2288,8 +2490,13 @@
     <string name="world_command_palette_kill_switch_banner">Der Not-Aus ist aktiv. Alle Befehlsausführungen sind deaktiviert, bis er im Agenten-Kontrollzentrum wieder freigegeben wird.</string>
     <string name="world_command_palette_listening">Hört zu… Befehl sprechen</string>
     <string name="world_command_palette_listening_muted_voice">Hört zu… Raumstimme vorübergehend stummgeschaltet</string>
-    <string name="world_command_palette_matches_announcement">%1$d Treffer. Bester Treffer: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d Treffer. Bester Treffer: %2$s</item>
+        <item quantity="other">%1$d Treffer. Bester Treffer: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Keine passenden Befehle</string>
+    <string name="world_command_palette_routine_busy">Eine andere Routine läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
     <string name="world_command_palette_routine_started">Routine gestartet: %1$s</string>
     <string name="world_command_palette_run">Ausführen</string>
     <string name="world_command_palette_run_cd">%1$s ausführen</string>
@@ -2300,6 +2507,8 @@
     <string name="world_command_palette_section_recent">Zuletzt verwendet</string>
     <string name="world_command_palette_shortcut_triggered">Geöffnet: %1$s</string>
     <string name="world_command_palette_title">Befehlspalette</string>
+    <string name="world_command_palette_tool_failed">Ausführen von %1$s fehlgeschlagen.</string>
+    <string name="world_command_palette_tool_failed_detail">Ausführen von %1$s fehlgeschlagen: %2$s</string>
     <string name="world_command_palette_undo">Rückgängig</string>
     <string name="world_command_palette_undone">Vorherige Umgebung und Einstellungen wiederhergestellt.</string>
     <string name="world_command_palette_voice_cd">Sprachbefehl</string>
@@ -2696,19 +2905,29 @@
     <string name="world_inline_cam_orbit_cd">Kamera in den Orbit-Modus wechseln</string>
     <string name="world_inline_gfx_battery_cd">Akkumodus: %1$s. Tippen zum Umschalten.</string>
     <string name="world_inline_gfx_battery_full">VOLL</string>
+    <string name="world_inline_gfx_battery_full_simple">Volle Leistung</string>
     <string name="world_inline_gfx_battery_label">AKKU</string>
     <string name="world_inline_gfx_battery_saver">SPAR</string>
+    <string name="world_inline_gfx_battery_saver_simple">Sparmodus</string>
     <string name="world_inline_gfx_draw_cd">Sichtweite: %1$s. Tippen zum Wechseln.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Sichtweite: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_draw_label">SICHT</string>
+    <string name="world_inline_gfx_draw_label_simple">SICHTWEITE</string>
     <string name="world_inline_gfx_fps_cd">Bildratenlimit: %1$s. Tippen zum Wechseln.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Bildrate: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">BILDRATE</string>
     <string name="world_inline_gfx_quality_cd">Grafikqualität: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_quality_label">QUALITÄT</string>
+    <string name="world_inline_gfx_quality_label_simple">GRAFIK</string>
     <string name="world_inline_gfx_shadows_all">ALLE</string>
+    <string name="world_inline_gfx_shadows_all_simple">Alle</string>
     <string name="world_inline_gfx_shadows_cd">Schatten: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_shadows_label">SCHATTEN</string>
     <string name="world_inline_gfx_shadows_off">AUS</string>
+    <string name="world_inline_gfx_shadows_off_simple">Deaktiviert</string>
     <string name="world_inline_gfx_shadows_sun">SONNE</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Sonne</string>
     <string name="world_inline_subview_cam_cd">Kamera-Voreinstellungen</string>
     <string name="world_inline_subview_gfx_cd">Schnelle Grafiksteuerung</string>
     <string name="world_inspect_attachments_blacklist">Sperrliste</string>
@@ -2737,9 +2956,22 @@
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
     <string name="world_inspector_card_geometry">Transformation &amp; Geometrie</string>
+    <string name="world_inspector_card_linkset_parts">Linkset-Teile (%1$d)</string>
     <string name="world_inspector_card_ownership">Eigentum &amp; Erstellung</string>
     <string name="world_inspector_card_permissions">Berechtigungsmatrix</string>
     <string name="world_inspector_card_scripts">Skript-Engine &amp; Laufzeit</string>
+    <string name="world_inspector_linkset_created_value">Erstellt: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">Ersteller: %1$s</string>
+    <string name="world_inspector_linkset_empty">Keine untergeordneten Prims im Linkset</string>
+    <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">Stamm</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (%1$d verbleibend)</item>
+        <item quantity="other">Mehr anzeigen (%1$d verbleibend)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>
     <string name="world_inspector_perm_mod_short">ÄND</string>
     <string name="world_inspector_perm_trans_short">ÜBERTR</string>
@@ -2801,6 +3033,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">Warte auf Simulator-Telemetrie.</string>
     <string name="world_lag_meter_cause_telemetry_stale">Telemetrie ist veraltet (%1$s); Simulator-Updates könnten verzögert sein.</string>
     <string name="world_lag_meter_client_chip">Gerät %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Bildrate %1$s</string>
     <string name="world_lag_meter_client_details">Zeichenaufrufe %1$s · %2$s kTris · Gezeichnet %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Taktung p50 %1$s · p95 %2$s · Avatare %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -2814,6 +3047,7 @@
     <string name="world_lag_meter_fps_value">%1$s B/s</string>
     <string name="world_lag_meter_hidden_state">Lag-Anzeige ausgeblendet</string>
     <string name="world_lag_meter_network_chip">Netzwerk %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Verbindung %1$s</string>
     <string name="world_lag_meter_network_summary">Ping-Latenz %1$s · Paketverlust %2$s</string>
     <string name="world_lag_meter_region_fallback">dieser Region</string>
     <string name="world_lag_meter_section_causes">Lag-Ursache</string>
@@ -2821,6 +3055,7 @@
     <string name="world_lag_meter_section_network">Netzwerk</string>
     <string name="world_lag_meter_section_simulator">Regionsserver</string>
     <string name="world_lag_meter_server_chip">Region %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Gebiet %1$s</string>
     <string name="world_lag_meter_severity_critical">Kritisch</string>
     <string name="world_lag_meter_severity_normal">Normal</string>
     <string name="world_lag_meter_severity_unknown">Unbekannt</string>
@@ -2877,11 +3112,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximale #include-Tiefe (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximale Gesamtanzahl an #include-Expansionen (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximale Anzahl Makroexpansionen (%1$d) beim Expandieren von %2$s überschritten</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Vorverarbeitete Skriptgröße (%1$d Byte) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+        <item quantity="other">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(...)-Ausdruck</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(…)-Ausdruck</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unerwartetes #elif ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unerwartetes #else ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unerwartetes #endif ohne passendes #if</string>
@@ -3053,6 +3291,7 @@
     <string name="world_map_enter_valid_destination">Gültigen Regionsnamen, Region/x/y/z oder SLurl eingeben</string>
     <string name="world_map_find">Finde</string>
     <string name="world_map_friend_dismiss">Entlassung</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · Raster %4$s, %5$s</string>
     <string name="world_map_friend_locating">%1$s auf der Karte finden…</string>
     <string name="world_map_friend_refresh">Erfrischend</string>
     <string name="world_map_friend_teleport">Teleportieren nach %1$s</string>
@@ -3108,7 +3347,6 @@
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>
@@ -3116,6 +3354,7 @@
         <item quantity="one">Minimierung · Nord nach oben · %1$d in der Nähe</item>
         <item quantity="other">Minimap · Nord nach oben · %1$d-Bewohner in der Nähe</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Minikarte · Norden oben</string>
     <string name="world_map_mini_title">Minikarte · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigation aktiv</string>
     <string name="world_map_no_regions_found">Keine Online-Regionen gefunden passend \"%1$s\".</string>
@@ -3203,6 +3442,8 @@
     <string name="world_map_tile_current_region">%1$s, aktuelle Region</string>
     <string name="world_map_tile_named">%1$s, Raster %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Offline-Wasserkachel bei %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">Kachel-CDN nicht erreichbar · Raster-Fallback</string>
+    <string name="world_map_tile_status_live">Live-SL-Kartenkachel · z%1$d</string>
     <string name="world_map_tile_unnamed">Region bei Raster %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Warten auf Regionsdaten.</string>
     <string name="world_media_filter_action_add">Hinzufügen</string>
@@ -3397,7 +3638,15 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Export gestoppt: %1$s überschreitet das Limit von %2$d MB pro Asset für dieses Gerät.</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d Assets und %2$d Inhaltselemente konnten nicht heruntergeladen werden.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d Asset konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Assets konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d Inhaltselement konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Inhaltselemente konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Erlaubte Skripte, Notizkarten, Sounds und Animationen einbinden</string>
     <string name="world_oxp_backup_include_contents_title">Objektinhalte einschließen</string>
@@ -3745,6 +3994,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Stehen</string>
     <string name="world_pose_stand_stance_t_pose">T-Haltung</string>
     <string name="world_pose_stand_title">Posierständer</string>
+    <string name="world_poser_align_face_target">Ziel ansehen</string>
+    <string name="world_poser_align_match_height">Höhe angleichen</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d Knochen lokal posiert</item>
         <item quantity="other">%1$d Knochen lokal posiert</item>
@@ -3798,8 +4049,11 @@
         <item quantity="one">%1$d Gelenk aus der Posenerfassung angewendet (tippe auf Rückgängig zum Zurücksetzen).</item>
         <item quantity="other">%1$d Gelenke aus der Posenerfassung angewendet (tippe auf Rückgängig zum Zurücksetzen).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">„%1$s“ aus den gespeicherten Gruppenszenen entfernen?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Gruppen-Vorlage löschen?</string>
     <string name="world_poser_confirm_delete_preset_message">Entfernt dauerhaft die gespeicherte benutzerdefinierte Pose-Preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Pose Preset löschen?</string>
+    <string name="world_poser_delete_group_preset_cd">Gruppen-Vorlage %1$s löschen</string>
     <string name="world_poser_delete_preset_cd">Vorlage %1$s löschen</string>
     <string name="world_poser_enable_local_title">Lokalen Poser aktivieren</string>
     <string name="world_poser_export_anim_action">.anim exportieren</string>
@@ -3810,6 +4064,7 @@
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Wendet Rollen lokal auf dich und nahe Avatare an</string>
     <string name="world_poser_invalid_pose">Ungültige Pose</string>
     <string name="world_poser_joint_pitch">%1$s Neigen</string>
     <string name="world_poser_joint_roll">%1$s Rollen</string>
@@ -3822,6 +4077,10 @@
         <item quantity="other">%1$d Knochen aktiv · Lokale Vorschau</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Live-Gelenkanpassungen &amp; Voreinstellungen</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d Avatar aufgestellt</item>
+        <item quantity="other">%1$d Avatare aufgestellt</item>
+    </plurals>
     <string name="world_poser_panel_title">Avatar-Poser-Studio</string>
     <string name="world_poser_publish_anim_action">Animation veröffentlichen</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3869,13 +4128,30 @@
     <string name="world_poser_publish_success">\"%1$s\" wurde in das Inventar Animationen hochgeladen.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" wurde in Animationen hochgeladen und in der Welt gestartet.</string>
     <string name="world_poser_publish_uploading">.anim wird in Animationen hochgeladen…</string>
+    <string name="world_poser_reset_all_avatars">Alle zurücksetzen</string>
+    <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_target">Ziel zurücksetzen</string>
     <string name="world_poser_save">Speichern</string>
+    <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
     <string name="world_poser_section_body_group_joint">Körpergruppe &amp; Gelenk</string>
+    <string name="world_poser_section_group_presets">Gruppenszenen-Vorlagen</string>
     <string name="world_poser_section_publish_capture">Veröffentlichen, Exportieren &amp; Erfassen</string>
     <string name="world_poser_section_quick_presets">Schnellposen-Vorlagen</string>
+    <string name="world_poser_section_spatial_alignment">Räumliche Ausrichtung (Lokal)</string>
+    <string name="world_poser_section_target_avatar">Ziel-Avatar</string>
+    <string name="world_poser_spatial_dec_cd">%1$s verringern</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">%1$s erhöhen</string>
+    <string name="world_poser_spatial_offset_x">Versatz X</string>
+    <string name="world_poser_spatial_offset_y">Versatz Y</string>
+    <string name="world_poser_spatial_offset_yaw">Drehung</string>
+    <string name="world_poser_spatial_offset_z">Höhe Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Vereinfacht)</string>
+    <string name="world_poser_target_jellydoll_notice">Dieser Avatar ist derzeit vereinfacht (JellyDoll). Lokale räumliche Ausrichtung funktioniert weiterhin; erhöhe die Komplexität oder rendere ihn immer, um Gelenkposen zu sehen.</string>
+    <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>
@@ -3973,8 +4249,10 @@
     <string name="world_radial_pie_cancel">ABBRECHEN</string>
     <string name="world_radial_pie_cancel_cd">Aktionen für %1$s abbrechen</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Radialmenü schließen</string>
+    <string name="world_radial_pie_inspect_attachment">Anhang prüfen</string>
     <string name="world_radial_pie_menu_cd">Objektaktionen für %1$s</string>
     <string name="world_radial_pie_more_actions">Mehr Aktionen</string>
+    <string name="world_radial_pie_resident">Bewohner</string>
     <string name="world_radial_pie_slice_inspect">PRÜFEN</string>
     <string name="world_radial_pie_slice_mute">STUMM</string>
     <string name="world_radial_pie_slice_pay">ZAHLEN</string>
@@ -4153,6 +4431,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Ton-Explorer</string>
     <string name="world_sound_head_tracked_spatial_audio">Kopfverfolgtes Raumklang-Audio</string>
+    <string name="world_sound_live_mixer_activity_high">Hohe Aktivität</string>
+    <string name="world_sound_live_mixer_activity_moderate">Mittel</string>
+    <string name="world_sound_live_mixer_activity_muted">Stummgeschaltet</string>
+    <string name="world_sound_live_mixer_activity_quiet">Leise</string>
+    <string name="world_sound_live_mixer_empty">Keine aktiven 3D-Schallquellen in der Nähe.</string>
+    <string name="world_sound_live_mixer_loudness_label">Live-Lautstärke</string>
+    <string name="world_sound_live_mixer_mute_session">Sitzung stummschalten</string>
+    <string name="world_sound_live_mixer_muted_badge">Für Sitzung stumm</string>
+    <string name="world_sound_live_mixer_reset_all">Alle zurücksetzen</string>
+    <string name="world_sound_live_mixer_session_note">Nur für diese Sitzung. Dauerhaftes Stummschalten bleibt im Sound-Explorer unten.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Lautstärke für %1$s</string>
+    <string name="world_sound_live_mixer_title">Live-Raummixer</string>
+    <string name="world_sound_live_mixer_unmute_session">Stummschaltung aufheben</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d aktiver Kanal · Kurz- &amp; 30-s-Schleifen</item>
         <item quantity="other">%1$d aktive Kanäle · Kurz- &amp; 30-s-Schleifen</item>
@@ -4168,6 +4459,7 @@
     <string name="world_sound_mute_world_audio">Welt-Audio stummschalten</string>
     <string name="world_sound_no_music_stream_hint">Diese Parzelle hat keine Musikstream-URL. Gib unten einen eigenen Stream ein, um jederzeit zu hören.</string>
     <string name="world_sound_open_externally">Extern offen</string>
+    <string name="world_sound_open_performance_deck">Performance-Deck</string>
     <string name="world_sound_parcel_media_none_subtitle">Keine auf der Parzelle</string>
     <string name="world_sound_parcel_media_panel_title">Parzellenmedien (Audio &amp; Video)</string>
     <string name="world_sound_parcel_media_volume_label">Parzellenmedien-Lautstärke</string>
@@ -4176,6 +4468,10 @@
     <string name="world_sound_parcel_video_stream_title">Parzellen-Videostream</string>
     <string name="world_sound_play_media">Medien abspielen</string>
     <string name="world_sound_play_stream">Stream abspielen</string>
+    <string name="world_sound_radar_blip_cd">%1$s, %2$s entfernt. Tippen für schnelle Lautstärke- und Stummschaltsteuerung.</string>
+    <string name="world_sound_radar_open_mixer">Mixer öffnen</string>
+    <string name="world_sound_radar_popover_close_cd">Schnellsteuerung für Ton schließen</string>
+    <string name="world_sound_radar_popover_hint">Nur Sitzungston · Zum Schließen außen tippen</string>
     <string name="world_sound_recent_tracks_clear">Verlauf löschen</string>
     <string name="world_sound_recent_tracks_clear_message">Dadurch wird der gesamte gespeicherte Titelverlauf auf diesem Gerät entfernt.</string>
     <string name="world_sound_recent_tracks_clear_title">Titelverlauf löschen?</string>
@@ -4233,6 +4529,15 @@
     <string name="world_sound_world_master_note">Schaltet 3D-Sound, Parzellenmusik und Parzellenmedien stumm. UI-Töne bleiben unabhängig.</string>
     <string name="world_sound_world_master_percent">Welt-Master %1$d%%</string>
     <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d Person in der Nähe%2$s</item>
+        <item quantity="other">%1$d Personen in der Nähe%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Sparmodus"</string>
+    <string name="world_stats_simple_fps_measuring">Bildrate wird gemessen…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d BpS)%3$s</string>
+    <string name="world_stats_simple_loading">Szenendetails werden geladen…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Schatten an"</string>
     <string name="world_target_picker_close_cd">Zielauswahl schließen</string>
     <string name="world_target_picker_empty_all">Keine Avatare oder Objekte im Umkreis von %1$s.</string>
     <string name="world_target_picker_empty_avatars">Keine Avatare im Umkreis von %1$s.</string>
@@ -4244,6 +4549,9 @@
     <string name="world_target_picker_title">Ziel auswählen</string>
     <string name="world_target_picker_type_avatar">Avatar</string>
     <string name="world_target_picker_type_object">Objekt</string>
+    <string name="world_telemetry_health_heavy">Stark belastet</string>
+    <string name="world_telemetry_health_moderate">Mäßig</string>
+    <string name="world_telemetry_health_smooth">Flüssig</string>
     <string name="world_teleport_destination_fallback">Ziel</string>
     <string name="world_teleport_failed_destination">Teleport fehlgeschlagen · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Auswahlmenü für letzte Teleportorte einklappen</string>

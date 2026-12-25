@@ -65,7 +65,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/BodyShapeStudioTest.kt 64
 app/src/test/kotlin/app/linkpoint/viewer/ui/BomLayerManagerLogicTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureLogicTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuyLandAndCommerceUiTest.kt 30
-app/src/test/kotlin/app/linkpoint/viewer/ui/ChatAndPeopleHubTest.kt 38
+app/src/test/kotlin/app/linkpoint/viewer/ui/ChatAndPeopleHubTest.kt 35
 app/src/test/kotlin/app/linkpoint/viewer/ui/ChatDraftStoreTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/ui/ChatLinkRenderingTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/ChatScreenRecompositionTest.kt 27
@@ -122,7 +122,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenContractTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/ui/PlanetScreenTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheetTest.kt 27
 app/src/test/kotlin/app/linkpoint/viewer/ui/PredictiveBackTest.kt 9
-app/src/test/kotlin/app/linkpoint/viewer/ui/ProfileIntegrationTest.kt 110
+app/src/test/kotlin/app/linkpoint/viewer/ui/ProfileIntegrationTest.kt 108
 app/src/test/kotlin/app/linkpoint/viewer/ui/QuickRoutinesContractTest.kt 20
 app/src/test/kotlin/app/linkpoint/viewer/ui/ReconnectingSimulatorGateTest.kt 89
 app/src/test/kotlin/app/linkpoint/viewer/ui/ReflowAndOverflowUiTest.kt 34
@@ -158,10 +158,9 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/WorldObjectSheetLogicTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldScreenOverlayScopingTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldScreenVerticalAndGroundSitTest.kt 31
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldToolHostSplitTest.kt 78
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/AccessibleControlsTest.kt 220
+app/src/test/kotlin/app/linkpoint/viewer/ui/components/AccessibleControlsTest.kt 228
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/AsyncUiStateAndViewTest.kt 40
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ControlAudioCuesComposeTest.kt 31
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/LinkpointLoadingStateTest.kt 23
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/SafeListItemLayoutTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedModalChromeContractTest.kt 25
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedToolPanelStyleTest.kt 13

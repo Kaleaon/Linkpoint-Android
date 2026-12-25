@@ -38,7 +38,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -480,7 +480,7 @@ internal fun ResidentPickerDialog(
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (rowEnabled) 1f else 0.5f)
+                                .themedEnabledState(rowEnabled)
                                 .testTag("inventory_share_recipient_${option.id}")
                                 .audioClickable(enabled = rowEnabled, role = Role.Button) {
                                     selectRecipient(option)
@@ -808,6 +808,7 @@ internal fun InventoryPropertiesSheet(
             null
         },
         modifier = Modifier.testTag("inventory_properties_sheet"),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(

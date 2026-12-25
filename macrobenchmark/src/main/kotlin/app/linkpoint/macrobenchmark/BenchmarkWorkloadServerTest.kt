@@ -1,6 +1,8 @@
 package app.linkpoint.macrobenchmark
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Incoming
@@ -18,9 +20,12 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,6 +37,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.UUID
 
@@ -47,6 +53,54 @@ import java.util.UUID
 class BenchmarkWorkloadServerTest {
 
     @Test
+    fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.DENSE_PBR).start().use { server ->
+            val textureId = server.regions.first().primTextureIds.first()
+            val missingId = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
+            val unknownPath = "/private-path-marker"
+            val requests = listOf(
+                "/tex?texture_id=$missingId",
+                "/tex?texture_id=$missingId",
+                "/tex",
+                "/tex?texture_id=invalid-value-marker",
+                "/mesh?mesh_id=$textureId",
+                "/asset?material_id=$missingId",
+                "/asset?texture_id=${FaceAppearance.NULL_ID}",
+                "/asset?mesh_id=$missingId",
+                "/asset?sound_id=$missingId",
+                "$unknownPath?token=private-query-marker",
+            )
+            requests.forEach { path -> assertEquals(404, httpGet(server.baseUrl + path).first) }
+            assertEquals(requests.size, server.notFoundResponseCount)
+            assertEquals(1, server.pbrMaterialNotFoundCount)
+            assertEquals(0, server.environmentTextureHits)
+            assertEquals(
+                mapOf(
+                    "tex:outside-fixture" to 2,
+                    "tex:missing-id" to 1,
+                    "tex:invalid-id" to 1,
+                    "mesh:fixture-texture" to 1,
+                    "asset-material:outside-fixture" to 1,
+                    "asset-texture:zero-id" to 1,
+                    "asset-mesh:outside-fixture" to 1,
+                    "asset-unrecognized:missing-id" to 1,
+                    "unhandled-route:not-applicable" to 1,
+                ),
+                server.httpNotFoundDiagnostics(),
+            )
+            val summary = server.diagnosticSummary()
+            assertTrue(summary.contains("http404Categories="))
+            listOf(
+                missingId.toString(),
+                textureId.toString(),
+                unknownPath,
+                "invalid-value-marker",
+                "private-query-marker",
+            ).forEach { raw -> assertFalse("Diagnostic must not contain request data", summary.contains(raw)) }
+        }
+    }
+
+    @Test
     fun densePbrCrowdedAvatarsAndTeleportChurnServeViewerAssetAndRenderMaterials() {
         for (workload in listOf(BenchmarkWorkload.DENSE_PBR, BenchmarkWorkload.CROWDED_AVATARS, BenchmarkWorkload.TELEPORT_CHURN)) {
             BenchmarkWorkloadServer(workload = workload).start().use { server ->
@@ -60,19 +114,27 @@ class BenchmarkWorkloadServerTest {
                 assertNotNull("Expected RenderMaterials capability in /seed for $workload", renderMaterialsUrl)
 
                 val region = server.regions.first()
-                val pbrId = region.pbrMaterialIds.first()
-                val assetResp = httpGet("$viewerAssetUrl?material_id=$pbrId")
-                assertEquals(200, assetResp.first)
-                val parsedMaterial = GltfMaterial.parseAsset(assetResp.second)
-                assertTrue(
-                    "Expected BASE_COLOR texture in parsed glTF material",
-                    TextureSlot.BASE_COLOR in parsedMaterial.textures,
-                )
-                assertTrue(
-                    "Expected NORMAL texture in parsed glTF material",
-                    TextureSlot.NORMAL in parsedMaterial.textures,
-                )
-                assertTrue("Expected non-zero ViewerAsset hits for $workload", server.viewerAssetHits > 0)
+                if (server.tierSpec.usesPbrMaterials) {
+                    assertEquals(server.tierSpec.pbrMaterialCount, region.pbrMaterialIds.size)
+                    val pbrId = region.pbrMaterialIds.first()
+                    val assetResp = httpGet("$viewerAssetUrl?material_id=$pbrId")
+                    assertEquals(200, assetResp.first)
+                    val parsedMaterial = GltfMaterial.parseAsset(assetResp.second)
+                    assertTrue(
+                        "Expected BASE_COLOR texture in parsed glTF material",
+                        TextureSlot.BASE_COLOR in parsedMaterial.textures,
+                    )
+                    assertTrue(
+                        "Expected NORMAL texture in parsed glTF material",
+                        TextureSlot.NORMAL in parsedMaterial.textures,
+                    )
+                    assertTrue("Expected non-zero ViewerAsset hits for $workload", server.viewerAssetHits > 0)
+                } else {
+                    assertTrue(
+                        "Expected no PBR materials for non-PBR canonical tier $workload",
+                        region.pbrMaterialIds.isEmpty(),
+                    )
+                }
 
                 val legacyIds = region.legacyMaterialIds
                 val postBody = LegacyMaterialCodec.encodeRequest(legacyIds)
@@ -366,6 +428,51 @@ class BenchmarkWorkloadServerTest {
     }
 
     @Test
+    fun defaultEnvironmentTexturesDecodeAndNeverSatisfyRegionWorkloadCounters() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val ids = listOf(
+                Env.DEFAULT_CLOUD_NOISE,
+                Env.DEFAULT_BLOOM,
+                Env.DEFAULT_MOON,
+                Env.DEFAULT_RAINBOW,
+                Env.DEFAULT_HALO,
+                Env.DEFAULT_WATER_NORMAL,
+            )
+            for (id in ids) {
+                val texture = httpGet("${server.baseUrl}/tex?texture_id=$id")
+                val viewerAsset = httpGet("${server.baseUrl}/asset?texture_id=$id")
+                assertEquals(200, texture.first)
+                assertEquals(200, viewerAsset.first)
+                assertTrue(texture.second.contentEquals(viewerAsset.second))
+                val decoded = J2kDecoder.decode(texture.second)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.width)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.height)
+            }
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            assertEquals(0, server.distinctTextureRegionsCount)
+            assertTrue(server.regions.all { server.textureFetchCountForRegion(it.index) == 0 })
+            assertEquals(0, server.notFoundResponseCount)
+            val unknown = UUID.fromString("11111111-2222-3333-4444-555555555556")
+            assertEquals(404, httpGet("${server.baseUrl}/tex?texture_id=$unknown").first)
+            assertEquals(404, httpGet("${server.baseUrl}/asset?texture_id=$unknown").first)
+            assertEquals(2, server.notFoundResponseCount)
+            assertEquals(
+                mapOf("tex:outside-fixture" to 1, "asset-texture:outside-fixture" to 1),
+                server.httpNotFoundDiagnostics(),
+            )
+            assertEquals(0, server.pbrMaterialNotFoundCount)
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            val prim = server.regions.first().primTextureIds.first()
+            assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=$prim").first)
+            assertEquals(1, server.textureHits)
+            assertEquals(1, server.textureFetchCountForRegion(0))
+            assertEquals(12, server.environmentTextureHits)
+        }
+    }
+
+    @Test
     fun textureEntryEncodesLegacyMaterialIdAndStartupEnforcesFiveIterations() {
         val texId = java.util.UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
         val legacyMatId = java.util.UUID.fromString("11111111-2222-4333-8444-555555555555")
@@ -492,6 +599,169 @@ class BenchmarkWorkloadServerTest {
             // Verify packet codec round-trip helper compiles and stays valid.
             val encoded = PacketCodec.encode(1, 0, Msg.StartPingCheck, byteArrayOf(1))
             assertTrue(encoded.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun allCanonicalTiersMatchSharedCanonicalWorkloadsContractOnWire() {
+        val cases = listOf(
+            BenchmarkWorkload.SPARSE_BASELINE to CanonicalWorkloads.SPARSE_BASELINE_ID,
+            BenchmarkWorkload.DENSE_PBR to CanonicalWorkloads.DENSE_PBR_ID,
+            BenchmarkWorkload.CROWDED_AVATARS to CanonicalWorkloads.CROWDED_AVATARS_ID,
+            BenchmarkWorkload.TELEPORT_CHURN to CanonicalWorkloads.TELEPORT_CHURN_ID,
+        )
+        for ((workload, tierId) in cases) {
+            val expected = CanonicalWorkloads.tierById(tierId)
+            BenchmarkWorkloadServer(workload = workload).start().use { server ->
+                assertEquals("Tier spec id mismatch for $workload", expected.id, server.tierSpec.id)
+                assertEquals("Region count mismatch for $tierId", expected.regionCount, server.regions.size)
+                val region0 = server.regions.first()
+                assertEquals(
+                    "Texture budget mismatch for $tierId",
+                    expected.textureBudgetPerRegion,
+                    region0.primTextureIds.size,
+                )
+                assertEquals(
+                    "PBR material count mismatch for $tierId",
+                    expected.pbrMaterialCount,
+                    region0.pbrMaterialIds.size,
+                )
+                assertEquals(
+                    "Sculpt texture presence mismatch for $tierId",
+                    expected.sculptCount > 0,
+                    region0.sculptTextureId != null,
+                )
+                if (region0.sculptTextureId != null) {
+                    val sculptResp = httpGet("${server.baseUrl}/tex?texture_id=${region0.sculptTextureId}")
+                    assertEquals("Sculpt texture should return HTTP 200 for $tierId", 200, sculptResp.first)
+                    val decodedSculpt = J2kDecoder.decode(sculptResp.second)
+                    assertTrue("Sculpt J2K should decode with positive dimensions", decodedSculpt.width > 0 && decodedSculpt.height > 0)
+                }
+
+                val loginResp = httpGet(server.loginUrl)
+                assertEquals(200, loginResp.first)
+                val udpPort = extractSimPort(String(loginResp.second, Charsets.UTF_8))
+
+                val objects = ArrayList<SimObject>()
+                val appearances = ArrayList<Incoming.AvatarAppearance>()
+                DatagramSocket().use { clientSocket ->
+                    clientSocket.soTimeout = 400
+                    val serverAddr = InetAddress.getByName("127.0.0.1")
+                    sendUdpPacket(
+                        clientSocket,
+                        serverAddr,
+                        udpPort,
+                        seq = 1,
+                        msgId = Msg.CompleteAgentMovement,
+                        body = app.linkpoint.core.net.WireWriter()
+                            .uuid(server.agentId)
+                            .uuid(server.sessionId)
+                            .u32(server.circuitCode.toLong())
+                            .toByteArray(),
+                    )
+                    val buf = ByteArray(4096)
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            clientSocket.receive(dp)
+                        } catch (_: SocketTimeoutException) {
+                            if (objects.isNotEmpty() && appearances.isNotEmpty()) break
+                            continue
+                        }
+                        val pkt = PacketCodec.decode(buf, dp.length)
+                        when (pkt.messageId) {
+                            Msg.ObjectUpdate -> {
+                                for (change in ObjectDecoder.decode(Msg.ObjectUpdate, pkt.body)) {
+                                    if (change is ObjectChange.Full) {
+                                        val _ = objects.add(change.obj)
+                                    }
+                                }
+                            }
+
+                            Msg.AvatarAppearance -> {
+                                val parsed = Messages.parse(Msg.AvatarAppearance, pkt.body) as? Incoming.AvatarAppearance
+                                if (parsed != null) {
+                                    val _ = appearances.add(parsed)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val avatars = objects.filter { it.pcode == PCode.AVATAR }
+                val remoteAvatars = avatars.filter { it.fullId != server.agentId }
+                val avatarLocalIds = avatars.mapTo(HashSet()) { it.localId }
+                val worldPrims = objects.filter { it.pcode == PCode.PRIM && it.parentId !in avatarLocalIds }
+                val rootWorldPrims = worldPrims.filter { it.parentId == 0L }
+                val childWorldPrims = worldPrims.filter { it.parentId != 0L }
+                val linksetParentIds = childWorldPrims.mapTo(HashSet()) { it.parentId }
+                val meshPrims = worldPrims.filter { it.sculpt?.kind == SculptKind.MESH }
+                val rootMeshPrims = rootWorldPrims.filter { it.sculpt?.kind == SculptKind.MESH }
+                val sculptPrims = worldPrims.filter { it.sculpt?.kind == SculptKind.SCULPT }
+                val animeshPrims = worldPrims.filter { it.isAnimesh }
+                val particlePrims = worldPrims.filter { it.particles != null }
+
+                assertEquals("totalPrimCount mismatch for $tierId", expected.totalPrimCount, worldPrims.size)
+                assertEquals("rootPrimCount mismatch for $tierId", expected.rootPrimCount, rootWorldPrims.size)
+                assertEquals("linksetCount mismatch for $tierId", expected.linksetCount, linksetParentIds.size)
+                assertEquals("linksetChildPrimCount mismatch for $tierId", expected.linksetChildPrimCount, childWorldPrims.size)
+                assertEquals("meshCount mismatch for $tierId", expected.meshCount, meshPrims.size)
+                assertEquals("rootMeshCount mismatch for $tierId", expected.rootMeshCount, rootMeshPrims.size)
+                assertEquals("sculptCount mismatch for $tierId", expected.sculptCount, sculptPrims.size)
+                assertEquals("animeshCount mismatch for $tierId", expected.animeshCount, animeshPrims.size)
+                assertEquals("particleEmitterCount mismatch for $tierId", expected.particleEmitterCount, particlePrims.size)
+                assertEquals("remoteAvatarCount mismatch for $tierId", expected.remoteAvatarCount, remoteAvatars.size)
+                assertEquals("Expected 1 local agent avatar for $tierId", 1, avatars.size - remoteAvatars.size)
+                assertEquals(
+                    "Expected AvatarAppearance for every avatar in $tierId",
+                    expected.remoteAvatarCount + 1,
+                    appearances.size,
+                )
+
+                val distinctPbrMaterials = worldPrims.flatMapTo(HashSet()) { it.materialIds }
+                if (expected.usesPbrMaterials) {
+                    assertEquals(
+                        "Distinct emitted PBR materials mismatch for $tierId",
+                        expected.pbrMaterialCount,
+                        distinctPbrMaterials.size,
+                    )
+                } else {
+                    assertTrue(
+                        "Expected no PBR materials emitted for $tierId",
+                        distinctPbrMaterials.isEmpty(),
+                    )
+                }
+
+                if (expected.usesWearableBakedVisualParams) {
+                    val wearables = BenchmarkWorkloadServer.buildBomWearables(
+                        textures = region0.primTextureIds,
+                        ownerId = server.agentId,
+                        offset = 0,
+                    )
+                    assertEquals("BoM wearable layer count mismatch for $tierId", expected.bomWearableCount, wearables.size)
+                    for (app in appearances) {
+                        assertEquals(
+                            "Expected standard 249-byte visualParams for BoM tier $tierId",
+                            VisualParams.STANDARD_PARAM_COUNT,
+                            app.visualParams.size,
+                        )
+                        assertTrue(
+                            "Expected non-zero visualParams bytes for BoM tier $tierId",
+                            app.visualParams.any { it.toInt() != 0 },
+                        )
+                    }
+                } else {
+                    for (app in appearances) {
+                        assertEquals(
+                            "Expected empty visualParams for non-BoM tier $tierId",
+                            0,
+                            app.visualParams.size,
+                        )
+                    }
+                }
+                assertEquals("Expected zero HTTP 404s for $tierId", 0, server.notFoundResponseCount)
+            }
         }
     }
 

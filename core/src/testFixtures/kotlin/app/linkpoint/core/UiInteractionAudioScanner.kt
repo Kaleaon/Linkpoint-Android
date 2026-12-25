@@ -77,30 +77,62 @@ object UiInteractionAudioScanner {
         "FilledTonalButton" to "ThemedButton",
         "OutlinedButton" to "ThemedButton(variant = ThemedButtonVariant.OUTLINED)",
         "TextButton" to "ThemedButton(variant = ThemedButtonVariant.TEXT)",
+        "ElevatedButton" to "ThemedButton",
+        "IconToggleButton" to "ThemedIconToggleButton or ThemedIconButton",
+        "FilledIconButton" to "ThemedIconButton",
+        "FilledTonalIconButton" to "ThemedIconButton",
+        "OutlinedIconButton" to "ThemedIconButton",
         "FloatingActionButton" to "ThemedFloatingActionButton",
         "Checkbox" to "ThemedCheckbox or ThemedCheckboxRow",
+        "TriStateCheckbox" to "ThemedCheckbox or Modifier.audioToggleable",
         "RadioButton" to "ThemedRadioButton or ThemedRadioRow",
         "FilterChip" to "ThemedFilterChip",
         "AssistChip" to "ThemedAssistChip",
+        "InputChip" to "ThemedFilterChip or ThemedAssistChip",
+        "SuggestionChip" to "ThemedAssistChip",
         "Slider" to "ThemedSlider or ThemedLabeledSlider",
+        "RangeSlider" to "ThemedSlider or ThemedLabeledSlider",
         "DropdownMenu" to "ThemedDropdownMenu",
         "DropdownMenuItem" to "ThemedDropdownMenuItem",
+        "ExposedDropdownMenuBox" to "ThemedExposedDropdownMenuBox or ThemedDropdownSelector",
+        "ExposedDropdownMenu" to "ThemedExposedDropdownMenu",
+        "Tab" to "ThemedTab or Modifier.audioSelectable",
+        "SegmentedButton" to "ThemedFilterChip or ThemedButton",
         "AlertDialog" to "ThemedDialog",
+        "BasicAlertDialog" to "ThemedDialog or ThemedAlertDialog",
         "ModalBottomSheet" to "ThemedBottomSheet",
         "NavigationBarItem" to "ThemedNavigationBarItem",
         "NavigationRailItem" to "ThemedNavigationRailItem",
+        "NavigationDrawerItem" to "ThemedNavigationDrawerItem or Modifier.audioSelectable",
         RAW_POPUP_VIOLATION to "ThemedPopup or ThemedDropdownMenu",
         RAW_DIALOG_VIOLATION to "ThemedDialog",
         DIRECT_SKIN_SLIDER_VIOLATION to "ThemedSlider or ThemedLabeledSlider",
     )
 
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
+    private val GLANCE_CLICKABLE_IMPORT_REGEX = Regex(
+        """^\s*import\s+androidx\.glance\.action\.clickable\b""",
+        RegexOption.MULTILINE,
+    )
+    private val COMPOSE_CLICKABLE_IMPORT_REGEX = Regex(
+        """^\s*import\s+androidx\.compose\.foundation\.(clickable|\*)""",
+        RegexOption.MULTILINE,
+    )
     private val RAW_CONTROL_REGEX = Regex(
         """(?<![A-Za-z0-9_])(${(setOf(RAW_SWITCH_VIOLATION) + RAW_CONTROL_GUIDANCE.keys).joinToString("|")})\s*\(""",
     )
     private val RAW_SURFACE_REGEX = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
     private val RAW_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])Card\s*\(""")
     private val TOP_LEVEL_ON_CLICK_REGEX = Regex("""(?<![A-Za-z0-9_])onClick\s*=""")
+
+    fun resolveViewerRoot(): File {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer"),
+            File("app/src/main/kotlin/app/linkpoint/viewer"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer from ${File(".").absolutePath}")
+    }
 
     fun resolveUiRoot(): File {
         val candidates = listOf(
@@ -111,13 +143,16 @@ object UiInteractionAudioScanner {
             ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
     }
 
-    fun scanDirectory(uiRoot: File): List<Violation> {
+    private fun isAllowedAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_AUDIO_PRIMITIVE_FILES ||
+        (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_AUDIO_PRIMITIVE_FILES)
+
+    fun scanDirectory(root: File): List<Violation> {
         val violations = mutableListOf<Violation>()
-        uiRoot.walkTopDown()
+        root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiRoot).path }
+            .sortedBy { it.relativeTo(root).path }
             .forEach { file ->
-                val relativePath = file.relativeTo(uiRoot).path.replace('\\', '/')
+                val relativePath = file.relativeTo(root).path.replace('\\', '/')
                 violations += scanSource(relativePath, file.readText())
             }
         return violations
@@ -128,15 +163,18 @@ object UiInteractionAudioScanner {
         source: String,
     ): List<Violation> {
         val normalizedPath = relativePath.replace('\\', '/')
-        if (normalizedPath in ALLOWED_AUDIO_PRIMITIVE_FILES) {
+        if (isAllowedAudioPrimitiveFile(normalizedPath)) {
             return emptyList()
         }
         val sanitized = maskCommentsAndStrings(source)
         val rawLines = source.lines()
         val indexedViolations = mutableListOf<Pair<Int, Violation>>()
+        val isGlanceOnlyClickable = GLANCE_CLICKABLE_IMPORT_REGEX.containsMatchIn(sanitized) &&
+            !COMPOSE_CLICKABLE_IMPORT_REGEX.containsMatchIn(sanitized)
 
         for (match in RAW_MODIFIER_REGEX.findAll(sanitized)) {
             val modifierName = match.groupValues[1]
+            if (modifierName == "clickable" && isGlanceOnlyClickable) continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
@@ -270,93 +308,5 @@ object UiInteractionAudioScanner {
         return count
     }
 
-    private fun maskCommentsAndStrings(source: String): String {
-        val out = StringBuilder(source.length)
-        var i = 0
-        val n = source.length
-        while (i < n) {
-            val c = source[i]
-            val next = if (i + 1 < n) source[i + 1] else '\u0000'
-            when {
-                c == '/' && next == '/' -> {
-                    out.append("  ")
-                    i += 2
-                    while (i < n && source[i] != '\n') {
-                        out.append(' ')
-                        i++
-                    }
-                }
-
-                c == '/' && next == '*' -> {
-                    out.append("  ")
-                    i += 2
-                    var depth = 1
-                    while (i < n && depth > 0) {
-                        when {
-                            source[i] == '/' && i + 1 < n && source[i + 1] == '*' -> {
-                                depth++
-                                out.append("  ")
-                                i += 2
-                            }
-
-                            source[i] == '*' && i + 1 < n && source[i + 1] == '/' -> {
-                                depth--
-                                out.append("  ")
-                                i += 2
-                            }
-
-                            source[i] == '\n' -> {
-                                out.append('\n')
-                                i++
-                            }
-
-                            else -> {
-                                out.append(' ')
-                                i++
-                            }
-                        }
-                    }
-                }
-
-                c == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"' -> {
-                    out.append("   ")
-                    i += 3
-                    while (i < n) {
-                        if (source[i] == '"' && i + 2 < n && source[i + 1] == '"' && source[i + 2] == '"') {
-                            out.append("   ")
-                            i += 3
-                            break
-                        }
-                        out.append(if (source[i] == '\n') '\n' else ' ')
-                        i++
-                    }
-                }
-
-                c == '"' -> {
-                    out.append(' ')
-                    i++
-                    while (i < n) {
-                        val ch = source[i]
-                        if (ch == '\\' && i + 1 < n) {
-                            out.append("  ")
-                            i += 2
-                        } else if (ch == '"') {
-                            out.append(' ')
-                            i++
-                            break
-                        } else {
-                            out.append(if (ch == '\n') '\n' else ' ')
-                            i++
-                        }
-                    }
-                }
-
-                else -> {
-                    out.append(c)
-                    i++
-                }
-            }
-        }
-        return out.toString()
-    }
+    private fun maskCommentsAndStrings(source: String): String = KotlinSourceMasking.maskCommentsAndStrings(source, preserveStringDelimiters = false)
 }

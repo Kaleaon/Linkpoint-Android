@@ -471,6 +471,7 @@ class WornAttachmentActionSheetRobolectricTest {
         composeRule.waitForIdle()
 
         val touchNode = composeRule.onNodeWithTag("inventory_sheet_touch_item")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
@@ -489,7 +490,7 @@ class WornAttachmentActionSheetRobolectricTest {
 
         // The reader sheet has a bounded, vertically scrollable body. Prove Detach
         // can actually be brought into view, rather than requiring all rows to fit at once.
-        detachNode.performScrollTo()
+        val _ = detachNode.performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()

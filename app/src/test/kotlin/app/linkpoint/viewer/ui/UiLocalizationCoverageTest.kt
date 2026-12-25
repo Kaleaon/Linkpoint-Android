@@ -15,11 +15,13 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchTab
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
@@ -32,6 +34,7 @@ import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -40,6 +43,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
@@ -53,6 +57,7 @@ import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
@@ -97,6 +102,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -137,6 +143,13 @@ class UiLocalizationCoverageTest {
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
+
+    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
+        val candidate = File(File(resDir, localeDirName), catalogFileName)
+        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
+        val merged = File(File(resDir, localeDirName), "strings.xml")
+        return if (merged.isFile) merged else candidate
+    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
@@ -427,6 +440,64 @@ class UiLocalizationCoverageTest {
         return results
     }
 
+    private val rawMappedEnumLabelRegex =
+        Regex("""\b(?:preset|pending\.category|category|wearableType|type)\.label\b""")
+    private val uiFallbackIfBlankRegex =
+        Regex("""\.ifBlank\s*\{\s*"((?:[^"\\]|\\.)+)"\s*\}""")
+    private val uiFallbackElvisRegex =
+        Regex("""\?:\s*"((?:[^"\\]|\\.)+)"""")
+    private val auditedEnglishFallbackNouns = setOf(
+        "Resident",
+        "Teleport offer",
+        "Unknown",
+        "Object",
+        "Folder",
+        "My Inventory",
+        "Conference",
+        "Group",
+        "Favorite Landmark",
+        "Outfit",
+        "Unpacked Item",
+        "Unpacked Object",
+        "Item",
+    )
+
+    internal fun findRawMappedEnumLabelFormatArgs(src: String): List<String> {
+        val results = mutableListOf<String>()
+        val monitoredFormatCalls = listOf(
+            "stringResource",
+            "getString",
+            "LocalizedStringSpec",
+            "formatApprovalRequest",
+            "mcpHudFormat",
+        )
+        for (callName in monitoredFormatCalls) {
+            for (argList in extractCallArgs(src, callName)) {
+                for (match in generateSequence(rawMappedEnumLabelRegex.find(argList)) { it.next() }) {
+                    results += "$callName(${match.value})"
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun findHardcodedUiFallbackLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (match in generateSequence(uiFallbackIfBlankRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "ifBlank { \"$lit\" }"
+            }
+        }
+        for (match in generateSequence(uiFallbackElvisRegex.find(src)) { it.next() }) {
+            val lit = match.groupValues[1]
+            if (lit in auditedEnglishFallbackNouns) {
+                results += "?: \"$lit\""
+            }
+        }
+        return results
+    }
+
     internal fun findNonExemptLocalVariableTextLiterals(src: String): List<String> {
         val results = mutableListOf<String>()
         for ((callOffset, argList) in extractCallArgsWithOffsets(src, "Text")) {
@@ -532,15 +603,20 @@ class UiLocalizationCoverageTest {
         var conditionalHardcodedCount = 0
         var localVarHardcodedCount = 0
         var uploadFlowLocalVarCount = 0
+        var rawMappedEnumLabelCount = 0
+        var hardcodedUiFallbackCount = 0
         val offenders = mutableListOf<String>()
         val conditionalOffenders = mutableListOf<String>()
         val localVarOffenders = mutableListOf<String>()
         val uploadFlowLocalVarOffenders = mutableListOf<String>()
+        val rawMappedEnumLabelOffenders = mutableListOf<String>()
+        val hardcodedUiFallbackOffenders = mutableListOf<String>()
         val uploadFlowFiles = setOf(
             "AssetUploadPreviewCards.kt",
             "AssetUploadBulkQueue.kt",
             "MeshUploadDialog.kt",
         )
+        val uiDirPath = File(viewerDir, "ui").path
 
         for (file in ktFiles) {
             val src = file.readText()
@@ -567,18 +643,43 @@ class UiLocalizationCoverageTest {
                     uploadFlowLocalVarOffenders += "${file.name}: $raw"
                 }
             }
+            for (raw in findRawMappedEnumLabelFormatArgs(src)) {
+                rawMappedEnumLabelCount++
+                if (rawMappedEnumLabelOffenders.size < 15) {
+                    rawMappedEnumLabelOffenders += "${file.name}: $raw"
+                }
+            }
+            if (file.path.startsWith(uiDirPath)) {
+                for (raw in findHardcodedUiFallbackLiterals(src)) {
+                    hardcodedUiFallbackCount++
+                    if (hardcodedUiFallbackOffenders.size < 15) {
+                        hardcodedUiFallbackOffenders += "${file.name}: $raw"
+                    }
+                }
+            }
         }
 
         val total = localizedCount + hardcodedEnglishCount
         assertTrue("Expected localized string calls across viewer files", total > 0)
         val coverage = localizedCount.toDouble() / total.toDouble()
         val maxAllowed = 0
-        val maxLocalVarRatchet = 25
+        val maxLocalVarRatchet = 9
 
         assertTrue(
             "Upload-flow files must have zero hardcoded local-variable Text literals " +
                 "(found $uploadFlowLocalVarCount): $uploadFlowLocalVarOffenders",
             uploadFlowLocalVarCount == 0,
+        )
+        assertTrue(
+            "Mapped core enums (PrimPreset, McpToolCategory, WearableType) must use @StringRes labelRes() " +
+                "instead of raw .label in formatted UI strings (found $rawMappedEnumLabelCount): " +
+                "$rawMappedEnumLabelOffenders",
+            rawMappedEnumLabelCount == 0,
+        )
+        assertTrue(
+            "UI files must not hardcode English fallback nouns in ifBlank or ?: expressions " +
+                "(found $hardcodedUiFallbackCount): $hardcodedUiFallbackOffenders",
+            hardcodedUiFallbackCount == 0,
         )
 
         assertTrue(
@@ -596,8 +697,41 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun indirectEnumLabelAndUiFallbackScannersDetectLeaksAndAllowLocalizedForms() {
+        val leakyEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, preset.label)
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, pending.category.label)
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(wearableType.label))
+            val d = LocalizedStringSpec(R.string.core_notice_cannot_remove_required_body_part_named, listOf(type.label))
+        """.trimIndent()
+        val enumHits = findRawMappedEnumLabelFormatArgs(leakyEnumSrc)
+        assertEquals(4, enumHits.size)
+
+        val localizedEnumSrc = """
+            val a = resources.getString(R.string.world_build_studio_status_changed_shape, resources.getString(preset.labelRes()))
+            val b = stringResource(R.string.settings_mcp_hud_wants_to_run, pending.clientName, pending.toolTitle, stringResource(pending.category.labelRes()))
+            val c = LocalizedStringSpec(R.string.core_notice_rlva_remove_wearable_restricted, listOf(LocalizedStringSpec(wearableType.labelRes())))
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findRawMappedEnumLabelFormatArgs(localizedEnumSrc))
+
+        val leakyFallbackSrc = """
+            val a = name.ifBlank { "Resident" }
+            val b = dest.name.ifBlank { "My Inventory" }
+            val c = label ?: "Folder"
+        """.trimIndent()
+        assertEquals(3, findHardcodedUiFallbackLiterals(leakyFallbackSrc).size)
+
+        val localizedFallbackSrc = """
+            val a = name.ifBlank { residentFallback }
+            val b = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
+            val c = label ?: folderFallback
+        """.trimIndent()
+        assertEquals(emptyList<String>(), findHardcodedUiFallbackLiterals(localizedFallbackSrc))
+    }
+
+    @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -723,7 +857,6 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -1532,10 +1665,32 @@ class UiLocalizationCoverageTest {
         return false
     }
 
-    private fun hasEmbeddedEnglishRun(text: String): Boolean {
+    // These exact protocol/product identifiers occur in the two bridge-help resources.
+    // The prim name must stay byte-for-byte intact for setup; the prose is still localized.
+    private val lslBridgeObjectNameRegex = Regex("""(?<![A-Za-z0-9_])#Linkpoint LSL Bridge v1\.0(?![A-Za-z0-9_]|\.[0-9])""")
+    private val lslBridgeProductNames = listOf(
+        Regex("""(?<![A-Za-z0-9_#])Firestorm LSL Bridge(?![A-Za-z0-9_])"""),
+        Regex("""(?<![A-Za-z0-9_#])Linkpoint LSL Bridge(?![A-Za-z0-9_])"""),
+    )
+
+    private fun hasEmbeddedEnglishRun(text: String, resourceLabel: String, baseText: String): Boolean {
         val withoutPlaceholders = formatPlaceholderStripRegex.replace(text, " ")
         val withoutUris = uriStripRegex.replace(withoutPlaceholders, " ")
-        val withoutExempt = exemptEnglishPhrasesRegex.replace(withoutUris, " ")
+        var withoutExempt = exemptEnglishPhrasesRegex.replace(withoutUris, " ")
+        if (resourceLabel == "string:lsl_bridge_setup_guide_body" ||
+            resourceLabel == "string:lsl_bridge_no_bridge_hint"
+        ) {
+            if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
+                lslBridgeObjectNameRegex.find(baseText) != null
+            ) {
+                withoutExempt = lslBridgeObjectNameRegex.replace(withoutExempt, " ")
+            }
+            for (product in lslBridgeProductNames) {
+                if (product.find(baseText) != null) {
+                    withoutExempt = product.replace(withoutExempt, " ")
+                }
+            }
+        }
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
@@ -1611,9 +1766,16 @@ class UiLocalizationCoverageTest {
         // 7. Embedded English prose run (3+ consecutive ASCII words) in non-Latin locales
         if (scriptRegex != null &&
             !isAllowlisted &&
-            hasEmbeddedEnglishRun(localizedText)
+            hasEmbeddedEnglishRun(localizedText, resourceLabel, baseText)
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [embedded_english] (\"$localizedText\")"
+        }
+
+        if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
+            lslBridgeObjectNameRegex.find(baseText) != null &&
+            lslBridgeObjectNameRegex.find(localizedText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [lsl_bridge_object_identifier_changed] (\"$localizedText\")"
         }
 
         // 8. Arabic RTL directional arrow must flip LTR → / ASCII -> to RTL ←
@@ -1770,6 +1932,10 @@ class UiLocalizationCoverageTest {
     @Test
     fun settingsCatalogHasFullTier1ParityAndSemanticQuality() {
         val resDir = resolveAppFile("src/main/res")
+        Assume.assumeTrue(
+            "Split values/strings_settings.xml required for isolated settings catalog parity",
+            !isExplicitSlimExport(resDir),
+        )
         assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
     }
 
@@ -2678,6 +2844,32 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun bridgeIdentifiersAllowOnlyExactNamesInLocalizedSetupProse() {
+        val guide = "lsl_bridge_setup_guide_body"
+        val hint = "lsl_bridge_no_bridge_hint"
+        val baseGuide = "Wear Firestorm LSL Bridge or name the prim #Linkpoint LSL Bridge v1.0."
+        val baseHint = "Wear an existing Firestorm LSL Bridge."
+        fun check(key: String, localized: String, base: String = baseGuide): List<String> = findSemanticQualityViolations(
+            localeDirName = "values-ru",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(key to localized),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(key to base),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+
+        val localizedGuide = "Наденьте Firestorm LSL Bridge или назовите прим «#Linkpoint LSL Bridge v1.0»."
+        assertEquals(emptyList<String>(), check(guide, localizedGuide))
+        assertEquals(emptyList<String>(), check(hint, "Наденьте существующий Firestorm LSL Bridge.", baseHint))
+        assertTrue(check(guide, "$localizedGuide Tap reconnect bridge now.").any { "[embedded_english]" in it })
+        assertTrue(check(guide, localizedGuide.replace("v1.0", "v1.1")).any { "[lsl_bridge_object_identifier_changed]" in it })
+        assertTrue(check(guide, localizedGuide.replace("v1.0", "v1.01")).any { "[lsl_bridge_object_identifier_changed]" in it })
+        assertTrue(check(guide, baseGuide).any { "[missing_target_script]" in it })
+        assertTrue(check("unrelated_help", localizedGuide).any { "[embedded_english]" in it })
+    }
+
+    @Test
     fun isoDateFormatExemptionAllowsIsoTimestampsWhileRejectingEmbeddedEnglish() {
         val ruViolations = findSemanticQualityViolations(
             localeDirName = "values-ru",
@@ -3120,9 +3312,72 @@ class UiLocalizationCoverageTest {
         StudioLightPlacement.entries.forEach { record("StudioLightPlacement.${it.name}", it.labelRes()) }
         TerraformAction.entries.forEach { record("TerraformAction.${it.name}", it.labelRes()) }
         ToneMapperCurve.entries.forEach { record("ToneMapperCurve.${it.name}", it.labelRes()) }
+        VideoPolicyBlockReason.entries.forEach { record("VideoPolicyBlockReason.${it.name}", it.labelRes()) }
         WearableCategory.entries.forEach { record("WearableCategory.${it.name}", it.labelRes()) }
         WearableType.entries.forEach { record("WearableType.${it.name}", it.labelRes()) }
         WeatherPreset.entries.forEach { record("WeatherPreset.${it.name}", it.labelRes()) }
+
+        // All 55 attachment points + all 11 BoM channels + wardrobe type badges
+        val positiveAttachmentPoints = AttachmentPoints.ALL.filter { it.first > 0 }
+        assertEquals(55, positiveAttachmentPoints.size)
+        val attachmentPointResIds = positiveAttachmentPoints.map { (id, name) ->
+            val resId = attachmentPointLabelResOrNull(id)
+            assertNotNull("Missing attachmentPointLabelResOrNull for point $id ($name)", resId)
+            record("AttachmentPoint.$id", resId!!)
+            resId
+        }
+        assertEquals(
+            "attachmentPointLabelResOrNull entries must be distinct",
+            positiveAttachmentPoints.size,
+            attachmentPointResIds.toSet().size,
+        )
+        assertEquals(
+            UiText.StringResource(R.string.enum_attachment_point_generic),
+            attachmentPointLabelUiText(0),
+        )
+        assertEquals(
+            UiText.StringResource(R.string.enum_attachment_point_numbered, 99),
+            attachmentPointLabelUiText(99),
+        )
+
+        assertEquals(11, AvatarTextureSlots.BOM_CHANNELS.size)
+        val bomLabelResIds = AvatarTextureSlots.BOM_CHANNELS.map { spec ->
+            val fullRes = bomChannelLabelResOrNull(spec.bakedSlot)
+            val shortRes = bomChannelShortLabelResOrNull(spec.bakedSlot)
+            assertNotNull("Missing bomChannelLabelResOrNull for ${spec.label}", fullRes)
+            assertNotNull("Missing bomChannelShortLabelResOrNull for ${spec.shortLabel}", shortRes)
+            assertEquals(fullRes, spec.labelRes())
+            assertEquals(shortRes, spec.shortLabelRes())
+            record("BomChannelSpec.${spec.bakedSlot}.label", fullRes!!)
+            record("BomChannelSpec.${spec.bakedSlot}.short", shortRes!!)
+            fullRes
+        }
+        assertEquals(
+            "bomChannelLabelResOrNull entries must be distinct",
+            AvatarTextureSlots.BOM_CHANNELS.size,
+            bomLabelResIds.toSet().size,
+        )
+        val dummyItem = InventoryItem(
+            id = java.util.UUID(0L, 1L),
+            parentId = java.util.UUID(0L, 2L),
+            name = "Sample",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+        )
+        for (assetType in listOf(49, 6, 13, 5, 0)) {
+            val candidate = InventoryWardrobeCandidate(
+                item = dummyItem,
+                targetItemId = dummyItem.id,
+                resolvedName = dummyItem.name,
+                folderBreadcrumb = "Objects",
+                wearableType = null,
+                effectiveAssetType = assetType,
+                isAlreadyWorn = false,
+            )
+            record("InventoryWardrobeCandidate.assetType.$assetType", candidate.typeBadgeLabelRes)
+        }
 
         // :app enums with @StringRes properties
         MovementControlStyle.entries.forEach {
@@ -3282,7 +3537,6 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
@@ -3958,8 +4212,8 @@ class UiLocalizationCoverageTest {
         )
         val factory = DocumentBuilderFactory.newInstance()
         for (localeDirName in allLocaleDirs) {
-            val socialXml = File(resDir, "$localeDirName/strings_social.xml")
-            assertTrue("Missing $localeDirName/strings_social.xml", socialXml.isFile)
+            val socialXml = resolveLocaleCatalogFile(resDir, localeDirName, "strings_social.xml")
+            assertTrue("Missing ${socialXml.path}", socialXml.isFile)
             val doc = factory.newDocumentBuilder().parse(socialXml)
             val foundStrings = HashSet<String>()
             val foundPlurals = HashSet<String>()
@@ -4173,7 +4427,7 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
                 "settings_estate_admin_terrain_xfer_invalid_file_size",
             )
-            val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
+            val settingsFile = resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
@@ -4212,7 +4466,7 @@ class UiLocalizationCoverageTest {
                 "world_build_rez_studio_plan_interrupted_before_linking",
                 "world_build_rez_studio_plan_parse_root_index_out_of_range",
             )
-            val worldFile = File(File(resDir, dirName), "strings_world.xml")
+            val worldFile = resolveLocaleCatalogFile(resDir, dirName, "strings_world.xml")
             assertTrue("Missing catalog ${worldFile.path}", worldFile.isFile)
             val worldDoc = factory.newDocumentBuilder().parse(worldFile)
             val worldStringKeys = mutableSetOf<String>()
@@ -4366,7 +4620,7 @@ class UiLocalizationCoverageTest {
         val missingKeys = mutableListOf<String>()
         for (dirName in localeDirs) {
             for ((catalogFile, requiredKeys) in requiredByCatalog) {
-                val xmlFile = File(File(resDir, dirName), catalogFile)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, catalogFile)
                 assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val found = mutableSetOf<String>()
@@ -4484,7 +4738,7 @@ class UiLocalizationCoverageTest {
         }
 
         // 1. Guard against the three mistranslated Frutiger Aero XML strings.
-        val esShell = parseStringMap(File(resDir, "values-es/strings_shell.xml"))
+        val esShell = parseStringMap(resolveLocaleCatalogFile(resDir, "values-es", "strings_shell.xml"))
         val esGridAccess = esShell["shell_login_aero_glass_grid_access"]
         assertNotNull("Missing shell_login_aero_glass_grid_access in values-es/strings_shell.xml", esGridAccess)
         assertFalse(
@@ -4493,7 +4747,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Aero Glass · Acceso al grid", esGridAccess)
 
-        val zhSettings = parseStringMap(File(resDir, "values-zh-rCN/strings_settings.xml"))
+        val zhSettings = parseStringMap(resolveLocaleCatalogFile(resDir, "values-zh-rCN", "strings_settings.xml"))
         val zhDaylightTagline = zhSettings["settings_settings_theme_style_tagline_daylight"]
         assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-zh-rCN/strings_settings.xml", zhDaylightTagline)
         assertFalse(
@@ -4505,7 +4759,7 @@ class UiLocalizationCoverageTest {
             "Aero" in zhDaylightTagline,
         )
 
-        val arSettings = parseStringMap(File(resDir, "values-ar/strings_settings.xml"))
+        val arSettings = parseStringMap(resolveLocaleCatalogFile(resDir, "values-ar", "strings_settings.xml"))
         val arDaylightTagline = arSettings["settings_settings_theme_style_tagline_daylight"]
         assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-ar/strings_settings.xml", arDaylightTagline)
         assertFalse(
@@ -4654,7 +4908,7 @@ class UiLocalizationCoverageTest {
         assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
-            val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
+            val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))
             for (key in requiredCatalogKeys) {
                 val value = catalog[key]
                 if (value.isNullOrBlank()) {
@@ -4687,7 +4941,7 @@ class UiLocalizationCoverageTest {
         val sgcByLocale = mutableMapOf<String, String>()
 
         for (dirName in localeDirs) {
-            val xmlFile = File(File(resDir, dirName), "strings_shell.xml")
+            val xmlFile = resolveLocaleCatalogFile(resDir, dirName, "strings_shell.xml")
             assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
             val doc = factory.newDocumentBuilder().parse(xmlFile)
             val children = doc.documentElement.childNodes
@@ -4741,6 +4995,10 @@ class UiLocalizationCoverageTest {
         assertEquals("シェブロン %1\$s・%2\$s", jaChevron)
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-zh-rCN"))
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
+        Assume.assumeTrue(
+            "Split values/strings_shell.xml required for isolated shell catalog parity",
+            !isExplicitSlimExport(resDir),
+        )
         assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
     }
 
@@ -4781,7 +5039,7 @@ class UiLocalizationCoverageTest {
         val missingOrInvalid = mutableListOf<String>()
         for (dirName in localeDirs) {
             for ((catalogFile, requiredKeys) in requiredByCatalog) {
-                val xmlFile = File(File(resDir, dirName), catalogFile)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, catalogFile)
                 assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val valuesByKey = mutableMapOf<String, String>()
@@ -4807,7 +5065,6 @@ class UiLocalizationCoverageTest {
             emptyList<String>(),
             missingOrInvalid,
         )
-        assertTier1CatalogParity(resDir, listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml"))
 
         // Verify GridConsoleSeverity maps exhaustively to localized @StringRes resources.
         val severityResByEnum = GridConsoleSeverity.entries.associateWith { GridConsoleLogic.severityLabelRes(it) }
@@ -4914,11 +5171,17 @@ class UiLocalizationCoverageTest {
             "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
             "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
         )
+        val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
+        Assume.assumeTrue(
+            "Split strings_shell.xml/strings_settings.xml/strings_commerce.xml required for isolated catalog parity",
+            !isExplicitSlimExport(resDir),
+        )
+        assertTier1CatalogParity(resDir, splitCatalogs)
     }
 
     @Test
     fun koreanWinampLoginDeckAvoidsDemoMistranslation() {
-        val koShellFile = File(resolveAppFile("src/main/res"), "values-ko/strings_shell.xml")
+        val koShellFile = resolveLocaleCatalogFile(resolveAppFile("src/main/res"), "values-ko", "strings_shell.xml")
         assertTrue("Missing XML catalog ${koShellFile.path}", koShellFile.isFile)
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(koShellFile)
         val strings = linkedMapOf<String, String>()
@@ -5071,16 +5334,24 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|layers?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            """%\d+\$[ds]\s+(?:[A-Za-z]+\s+){0,2}(?:assets?|bytes?|faces?|groups?|layers?|notices?|prims?|seconds?|sliders?|slots?|wearables?)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val unsuppressedIntegerCountPluralRegex = Regex(
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_build_rez_studio_plan_failed_missing_asset_payload",
+            "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_oxp_backup_cancelled_summary",
             "world_oxp_backup_completed_summary",
             "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_downloads_detail",
             "world_oxp_backup_failed_summary",
             "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_limit_exceeded_summary",
             "world_oxp_backup_summary_counts",
             "world_oxp_import_cancelled_summary",
             "world_oxp_import_completed_linked",
@@ -5105,11 +5376,13 @@ class UiLocalizationCoverageTest {
                 val ignoredChecks = node.getAttributeNS("http://schemas.android.com/tools", "ignore")
                     .split(',')
                     .map { it.trim() }
-                if (ignoredChecks.any { it == "PluralsCandidate" } &&
-                    name !in knownMultiCountExemptions &&
-                    countableNounRegex.find(text) != null
-                ) {
-                    violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                val ignoresPluralsCandidate = ignoredChecks.any { it == "PluralsCandidate" }
+                if (name !in knownMultiCountExemptions) {
+                    if (ignoresPluralsCandidate && countableNounRegex.find(text) != null) {
+                        violations += "$fileName/$name suppresses PluralsCandidate on countable noun: \"$text\""
+                    } else if (!ignoresPluralsCandidate && unsuppressedIntegerCountPluralRegex.find(text) != null) {
+                        violations += "$fileName/$name uses fixed-plural <string> for integer count: \"$text\""
+                    }
                 }
             }
         }
@@ -5202,7 +5475,7 @@ class UiLocalizationCoverageTest {
         val missing = mutableListOf<String>()
         for (dirName in allLocaleDirs) {
             for ((xmlName, expectedKeys) in requiredSurfaceKeys) {
-                val xmlFile = File(File(resDir, dirName), xmlName)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, xmlName)
                 assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val children = doc.documentElement.childNodes
@@ -5224,6 +5497,44 @@ class UiLocalizationCoverageTest {
             "All five localized surfaces and POSER_EMOTE_OPTIONS keys must exist across all 11 locales",
             emptyList<String>(),
             missing,
+        )
+    }
+
+    @Test
+    fun viewerUiDoesNotCallAttachmentPointsNameOfOrRenderRawBomChannelLabels() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        val attachmentNameOfRegex = Regex("""\bAttachmentPoints\s*(?:\.|::)\s*nameOf\b""")
+        val rawBomChannelLabelRegex = Regex("""\b(?:diag\.spec|it\.spec|channelSpec)\s*\??\.\s*(?:label|shortLabel)\b""")
+        val violations = mutableListOf<String>()
+
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val rel = file.relativeTo(uiDir).invariantSeparatorsPath
+                val content = readUtf8(file)
+                content.lineSequence().forEachIndexed { idx, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                    if (attachmentNameOfRegex.find(line) != null) {
+                        violations += "$rel:${idx + 1}: direct AttachmentPoints.nameOf call ($trimmed)"
+                    }
+                    if (rel != "LocalizedCoreEnums.kt" && rawBomChannelLabelRegex.find(line) != null) {
+                        val isTechnicalSketchpadFilename =
+                            rel == "BomLayerManagerTab.kt" && trimmed.startsWith("displayName = \"bom_")
+                        if (!isTechnicalSketchpadFilename) {
+                            violations += "$rel:${idx + 1}: raw BomChannelSpec label/shortLabel usage ($trimmed)"
+                        }
+                    }
+                }
+            }
+
+        assertEquals(
+            "viewer/ui/ must use LocalizedCoreEnums mappers instead of AttachmentPoints.nameOf or raw BomChannelSpec labels",
+            emptyList<String>(),
+            violations,
         )
     }
 }

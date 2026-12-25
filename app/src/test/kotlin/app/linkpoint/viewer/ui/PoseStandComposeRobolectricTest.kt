@@ -354,9 +354,9 @@ class PoseStandComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
         assertEquals(RectangleShape, observedLook?.statusDotShape)
 
-        val artDecoToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
-        val artDecoDotLeft = 12
-        val artDecoDotTop = ((artDecoToggle.height - 8) / 2).coerceAtLeast(0)
+        val artDecoToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_status_dot")
+        val artDecoDotLeft = 0
+        val artDecoDotTop = 0
         val artDecoCorner = Color(artDecoToggle.getPixel(artDecoDotLeft, artDecoDotTop))
         val artDecoCenter = Color(artDecoToggle.getPixel(artDecoDotLeft + 4, artDecoDotTop + 4))
         assertTrue(
@@ -372,9 +372,9 @@ class PoseStandComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("dot_shape_check_pose_stand_toggle").assertIsDisplayed()
         assertEquals(CircleShape, observedLook?.statusDotShape)
 
-        val lgToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_toggle")
-        val lgDotLeft = 12
-        val lgDotTop = ((lgToggle.height - 8) / 2).coerceAtLeast(0)
+        val lgToggle = captureNodeBitmap(rootView, "dot_shape_check_pose_stand_status_dot")
+        val lgDotLeft = 0
+        val lgDotTop = 0
         val lgCorner = Color(lgToggle.getPixel(lgDotLeft, lgDotTop))
         val lgCenter = Color(lgToggle.getPixel(lgDotLeft + 4, lgDotTop + 4))
         assertTrue(

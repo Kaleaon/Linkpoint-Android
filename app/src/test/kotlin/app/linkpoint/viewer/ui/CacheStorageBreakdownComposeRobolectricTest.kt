@@ -574,6 +574,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to 6L * mib,
             AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to 8L * mib,
             AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to 10L * mib,
+            AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to 5L * mib,
         )
         val totalShared = stagingContributors.values.sum()
         val testOverview = CacheOverview(
@@ -630,6 +631,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to app.getString(R.string.settings_cache_shared_inbound_shares_label),
                 AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to app.getString(R.string.settings_cache_shared_bulk_upload_spool_label),
                 AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to app.getString(R.string.settings_cache_shared_video_clip_temp_label),
+                AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to app.getString(R.string.settings_cache_shared_collada_export_stage_label),
             )
             for ((contributorId, bytes) in stagingContributors) {
                 val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
@@ -690,6 +692,57 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC}")
                 .assertTextContains(AssetCacheManager.formatBytes(syncBytes))
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
+    fun groupNoticeDigestContributorRendersLocalizedLabelAndByteSize() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val digestBytes = 64L * 1024L
+        val contributors = linkedMapOf(
+            AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST to digestBytes,
+        )
+        val testOverview = originalOverview.copy(
+            totalBytesUsed = digestBytes,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 0L, isActive = true),
+            ),
+            activeGridBytesUsed = 0L,
+            sharedExternalBytesUsed = digestBytes,
+            sharedExternalContributorBytes = contributors,
+            sharedReclaimableExternalBytes = digestBytes,
+            sharedPreservedExternalBytes = 0L,
+            clearAllReclaimableBytes = digestBytes,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedLabel = app.getString(R.string.settings_cache_shared_group_notice_digest_label)
+            val row = composeRule.onNodeWithTag("settings_cache_shared_row_${AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST}")
+            val _ = row.performScrollTo()
+            val _ = row.assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST}")
+                .assertTextContains(AssetCacheManager.formatBytes(digestBytes))
         } finally {
             host.cacheOverview.value = originalOverview
         }
