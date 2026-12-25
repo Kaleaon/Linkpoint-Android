@@ -3392,4 +3392,212 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(100f, snap.jankPercent, 0.01f)
         adpfController.close()
     }
+
+    @Test
+    fun `Filament SWAP_COMPLETION_WALL_TIME and GLES ACTIVE_GPU_EXECUTION follow distinct pacing and ADPF paths`() {
+        val filamentCoordinator = createCoordinator()
+        val glesCoordinator = createCoordinator()
+        val displayTelemetry = DisplayPowerTelemetry(refreshRateHz = 60f)
+        val _ = filamentCoordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val _ = glesCoordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val cpuWorkNs = 5_000_000L
+        val swapWaitNs = 2_000_000L
+        val gpuDurationNs = 22_000_000L // Exceeds 60fps 16.67ms + 2ms deadline threshold
+
+        // Seed initial presented timestamp on both coordinators.
+        val t0 = 1_000_000_000L
+        val _ = filamentCoordinator.recordRenderedFrame(
+            frameTimeNanos = t0,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = gpuDurationNs,
+            swapWaitNanos = swapWaitNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+        )
+        val _ = glesCoordinator.recordRenderedFrame(
+            frameTimeNanos = t0,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = gpuDurationNs,
+            swapWaitNanos = swapWaitNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.ACTIVE_GPU_EXECUTION,
+        )
+
+        // Frame 2 arrives on target (16.67ms presented interval):
+        // - Filament SWAP_COMPLETION_WALL_TIME must NOT treat VSync-inflated 22ms wall time as a deadline miss or ADPF GPU load.
+        // - GLES ACTIVE_GPU_EXECUTION MUST treat 22ms active GPU timer query as a deadline miss and ADPF GPU load.
+        val t1 = t0 + 16_666_667L
+        val filamentResult = filamentCoordinator.recordRenderedFrame(
+            frameTimeNanos = t1,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = gpuDurationNs,
+            swapWaitNanos = swapWaitNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+        )
+        val glesResult = glesCoordinator.recordRenderedFrame(
+            frameTimeNanos = t1,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = gpuDurationNs,
+            swapWaitNanos = swapWaitNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.ACTIVE_GPU_EXECUTION,
+        )
+
+        assertFalse("Filament swap-completion wall time must not trigger false deadline miss", filamentResult.deadlineMissed)
+        assertEquals(cpuWorkNs + swapWaitNs, filamentResult.effectiveFrameDurationNanos)
+        assertEquals(swapWaitNs, filamentResult.adpfGpuDurationNanos)
+        assertEquals(cpuWorkNs + swapWaitNs, filamentResult.adpfTotalDurationNanos)
+        assertEquals(gpuDurationNs, filamentResult.measuredGpuDurationNanos)
+
+        assertTrue("GLES active GPU execution exceeding deadline must trigger deadline miss", glesResult.deadlineMissed)
+        assertEquals(gpuDurationNs, glesResult.effectiveFrameDurationNanos)
+        assertEquals(gpuDurationNs, glesResult.adpfGpuDurationNanos)
+        assertTrue(glesResult.adpfTotalDurationNanos >= gpuDurationNs)
+        assertEquals(gpuDurationNs, glesResult.measuredGpuDurationNanos)
+
+        // Real Filament backpressure (explicitGpuFallenBehind = true) still activates ADPF backpressure floor.
+        val filamentBackpressure = filamentCoordinator.recordRenderedFrame(
+            frameTimeNanos = t1 + 16_666_667L,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = gpuDurationNs,
+            swapWaitNanos = swapWaitNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+        )
+        assertTrue(filamentBackpressure.adpfTotalDurationNanos > 16_666_667L)
+        assertTrue(filamentBackpressure.adpfGpuDurationNanos > swapWaitNs)
+    }
+
+    @Test
+    fun `Filament software GLES publishes labeled swap-phase wall fallback instead of unmeasured GPU time`() {
+        val useNativeCallback = shouldUseNativeFirstFrameCallback(postProcessingSupported = false)
+        assertFalse(useNativeCallback)
+
+        val gpuSource = resolveFilamentGpuDurationSource(useNativeCompletionCallback = useNativeCallback)
+        assertEquals(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK,
+            gpuSource,
+        )
+        assertEquals(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            resolveFilamentGpuDurationSource(useNativeCompletionCallback = true),
+        )
+
+        val scratch = LongArray(FilamentGpuCompletionTracker.DEFAULT_MAX_SLOTS)
+        val swapPhaseNs = 9_500_000L
+        val measuredGpuNs = resolveFilamentMeasuredGpuDurationNanos(
+            useNativeCompletionCallback = false,
+            drainedGpuCount = 0,
+            drainedGpuDurationsScratch = scratch,
+            swapPhaseNanos = swapPhaseNs,
+        )
+        assertEquals(swapPhaseNs, measuredGpuNs)
+
+        val coordinator = createCoordinator()
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+        telemetry.setGpuDurationSource(gpuSource)
+
+        val frameResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 24f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = measuredGpuNs,
+            swapWaitNanos = swapPhaseNs,
+            gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+        )
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = telemetry,
+            frameResult = frameResult,
+            syncNanos = 2_000_000L,
+            avatarSkinNanos = 1_000_000L,
+            uiNanos = 500_000L,
+            swapNanos = swapPhaseNs,
+            drawCalls = 50,
+            triangleCount = 12_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            drainedGpuDurationsNanos = scratch,
+            drainedGpuDurationCount = 0,
+        )
+
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, snap.gpuDurationSampleCount)
+        assertEquals(9.5f, snap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(9.5f, snap.gpuFrameMs, 0.01f)
+        assertEquals(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK,
+            snap.gpuDurationSource,
+        )
+    }
+
+    @Test
+    fun `Filament fallback VRAM matches post-trim VRAM when splitTransmissionThicknessGpuBytes is non-zero`() {
+        val mib = 1024L * 1024L
+        val textureBytesUsed = 48L * mib
+        val mediaTextureBytesUsed = 6L * mib
+        val splitSpecularBytes = 4L * mib
+        val splitTransmissionThicknessBytes = 12L * mib
+        val terrainTextureBytes = 8L * mib
+
+        val totalTextureBytes = computeTrackedGpuTextureBytes(
+            textureBytesUsed = textureBytesUsed,
+            mediaTextureBytesUsed = mediaTextureBytesUsed,
+            splitSpecularBytes = splitSpecularBytes,
+            splitTransmissionThicknessBytes = splitTransmissionThicknessBytes,
+            terrainTextureBytes = terrainTextureBytes,
+        )
+        assertEquals(78L * mib, totalTextureBytes)
+
+        // Fallback path (publishFrameTelemetryStats when snap.trackedGpuMemoryMb == 0).
+        val fallbackVramMb = FramePacingTelemetry.bytesToMb(totalTextureBytes)
+
+        // Post-trim path (refreshGpuMemoryStatsAfterTrim recording into FramePacingTelemetry).
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+        telemetry.recordGpuMemory(
+            textureBytes = totalTextureBytes,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+        )
+        val postTrimVramMb = telemetry.snapshot(nowNanos = 1_000_000_000L).trackedGpuMemoryMb
+
+        assertEquals(78, fallbackVramMb)
+        assertEquals(postTrimVramMb, fallbackVramMb)
+    }
 }

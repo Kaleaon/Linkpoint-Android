@@ -18,7 +18,6 @@ import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
-import com.google.android.filament.filamat.MaterialBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
@@ -1974,7 +1973,7 @@ class Materials(
     private val context: Context,
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
-    private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
+    private val targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     private val isTexturePendingDestroy: (Texture) -> Boolean = { false },
 ) {
@@ -5550,6 +5549,61 @@ class Materials(
     }
 
     /**
+     * Zero-allocation scalar-input variant of [bindLocalBoxProbeBucket] that checks transform,
+     * scale, mip level, intensity, weight, and texture identity before building
+     * [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
+     */
+    internal fun bindLocalBoxProbeBucketFromTransform(
+        probeLocalId: Long,
+        probeTexture: Texture?,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        halfExtentX: Float,
+        halfExtentY: Float,
+        halfExtentZ: Float,
+        maxMipLevel: Float,
+        iblIntensity: Float,
+        weight: Float,
+    ) {
+        if (probeLocalId == 0L) return
+        if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
+            val _ = localBoxProbeBuckets.updateProbe(
+                probeLocalId = probeLocalId,
+                texture = null,
+                uniforms = null,
+                isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+                applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+            )
+            return
+        }
+        val validTex = validBindableTexture(probeTexture)
+        val _ = localBoxProbeBuckets.updateProbeFromTransform(
+            probeLocalId = probeLocalId,
+            texture = validTex,
+            centerX = centerX,
+            centerY = centerY,
+            centerZ = centerZ,
+            rotX = rotX,
+            rotY = rotY,
+            rotZ = rotZ,
+            rotW = rotW,
+            halfExtentX = halfExtentX,
+            halfExtentY = halfExtentY,
+            halfExtentZ = halfExtentZ,
+            maxMipLevel = maxMipLevel,
+            iblIntensity = iblIntensity,
+            weight = weight,
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        )
+    }
+
+    /**
      * Unbind any previously bound per-probe buckets whose `localId` is no longer in
      * [activeProbeIds], resetting only those stale buckets back to [whiteCubemap] and weight `0f`.
      */
@@ -5559,6 +5613,17 @@ class Materials(
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
             applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
         )
+    }
+
+    /**
+     * Unbind all active and retired lit prim [MaterialInstance]s back to [whiteCubemap] with
+     * `uLocalProbeWeight = 0f` only when a global or per-probe bucket local box probe is currently
+     * bound. Returns immediately in O(1) with zero allocations and zero JNI calls when no local
+     * box probe is bound.
+     */
+    fun unbindLocalBoxProbeIfBound() {
+        if (!localBoxProbeState.hasBoundProbe && !localBoxProbeBuckets.hasAnyBoundProbe()) return
+        unbindLocalBoxProbeToWhiteCubemap()
     }
 
     /**
