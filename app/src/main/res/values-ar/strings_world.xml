@@ -756,11 +756,16 @@
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
     <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
+    <string name="roleplay_persona_ao_picker_title">اختر مجموعة AO</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
+    <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
+    <string name="roleplay_persona_confirm_delete_title">حذف الشخصية؟</string>
     <string name="roleplay_persona_delete_cd">حذف الشخصية %1$s</string>
     <string name="roleplay_persona_edit_cd">تعديل الشخصية %1$s</string>
     <string name="roleplay_persona_empty_summary">أنشئ شخصية لتبديل الزي ومجموعة AO وأمر اللقب ونطاق الدردشة بنقرة واحدة.</string>
@@ -772,7 +777,10 @@
     <string name="roleplay_persona_new_action">جديد</string>
     <string name="roleplay_persona_none_option">بلا</string>
     <string name="roleplay_persona_ooc_style_section">نمط أقواس OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">اختر مجلد الزي</string>
     <string name="roleplay_persona_outfit_section">مجلد الزي</string>
+    <string name="roleplay_persona_picker_empty_search">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="roleplay_persona_picker_search_hint">ابحث بالاسم…</string>
     <string name="roleplay_persona_pill_cd">الشخصية النشطة: %1$s. فتح استوديو الشخصيات</string>
     <string name="roleplay_persona_range_section">نطاق الدردشة الافتراضي</string>
     <string name="roleplay_persona_save_action">حفظ الشخصية</string>
