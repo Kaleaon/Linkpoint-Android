@@ -500,7 +500,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         stripped = line.strip()
                         if not stripped or stripped.startswith("#"):
                             continue
-                        if "./gradlew" in stripped:
+                        if "./gradlew" in stripped and "./gradlew --stop" not in stripped:
                             gradle_invocations.append(stripped)
                 self.assertTrue(
                     gradle_invocations,
@@ -624,10 +624,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         s for s in steps if isinstance(s, dict) and s.get("id") == "wear-tests"
                     )
                     wear_run = str(wear_step.get("run") or "")
+                    wear_build_invocations = wear_run.count("./gradlew") - wear_run.count("./gradlew --stop")
                     self.assertEqual(
-                        wear_run.count("./gradlew"),
+                        wear_build_invocations,
                         2,
                         "wear-tests must invoke ./gradlew separately for debug and release task graphs so main populates both config-cache entries",
+                    )
+                    self.assertIn('DAEMON_FLAG="--no-daemon"', wear_run)
+                    self.assertIn('DAEMON_FLAG="--daemon"', wear_run)
+                    self.assertIn("trap './gradlew --stop || true' EXIT", wear_run)
+                    release_block_idx = wear_run.index('./gradlew "${RELEASE_ARGS[@]}"')
+                    pre_snapshot_stop_idx = wear_run.index("./gradlew --stop", release_block_idx)
+                    snapshot_after_idx = wear_run.index('CONFIG_CACHE_AFTER="$(snapshot_config_cache)"')
+                    self.assertLess(
+                        pre_snapshot_stop_idx,
+                        snapshot_after_idx,
+                        "wear-tests must stop the job-scoped Gradle daemon before snapshotting configuration cache",
                     )
                     self.assertIn("DEBUG_RC=0", wear_run)
                     self.assertIn("RELEASE_RC=0", wear_run)
