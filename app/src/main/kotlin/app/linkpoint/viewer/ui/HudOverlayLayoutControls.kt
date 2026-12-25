@@ -306,6 +306,11 @@ fun HudOverlayLayoutControls(
     onChatBarScaleChange: (Float) -> Unit = {},
     onMinimapScaleChange: (Float) -> Unit = {},
     onPerfOverlayScaleChange: (Float) -> Unit = {},
+    onDesktopCameraHudScaleChange: (Float) -> Unit = {},
+    onMacroStripScaleChange: (Float) -> Unit = {},
+    onVoiceCaptionsScaleChange: (Float) -> Unit = {},
+    onHopItineraryScaleChange: (Float) -> Unit = {},
+    onSoundRadarScaleChange: (Float) -> Unit = {},
     tagPrefix: String = "hud_layout",
     showSummary: Boolean = false,
     visibility: HudClusterVisibilitySettings? = null,
@@ -321,6 +326,11 @@ fun HudOverlayLayoutControls(
     onMiniMapVisibleChange: ((Boolean) -> Unit)? = null,
     onPerformanceOverlaysVisibleChange: ((Boolean) -> Unit)? = null,
     onInlineCamGfxOverlayVisibleChange: ((Boolean) -> Unit)? = null,
+    onDesktopCameraHudVisibleChange: ((Boolean) -> Unit)? = null,
+    onMacroStripVisibleChange: ((Boolean) -> Unit)? = null,
+    onVoiceCaptionsVisibleChange: ((Boolean) -> Unit)? = null,
+    onHopItineraryVisibleChange: ((Boolean) -> Unit)? = null,
+    onSoundRadarVisibleChange: ((Boolean) -> Unit)? = null,
     onShowAllClusters: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -439,6 +449,36 @@ fun HudOverlayLayoutControls(
             value = normalized.perfOverlayScale,
             onValueChange = onPerfOverlayScaleChange,
             testTag = "${tagPrefix}_perf_overlay_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_desktop_camera_hud_label),
+            value = normalized.desktopCameraHudScale,
+            onValueChange = onDesktopCameraHudScaleChange,
+            testTag = "${tagPrefix}_desktop_camera_hud_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_macro_strip_label),
+            value = normalized.macroStripScale,
+            onValueChange = onMacroStripScaleChange,
+            testTag = "${tagPrefix}_macro_strip_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_voice_captions_label),
+            value = normalized.voiceCaptionsScale,
+            onValueChange = onVoiceCaptionsScaleChange,
+            testTag = "${tagPrefix}_voice_captions_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_hop_itinerary_label),
+            value = normalized.hopItineraryScale,
+            onValueChange = onHopItineraryScaleChange,
+            testTag = "${tagPrefix}_hop_itinerary_scale_slider",
+        )
+        ClusterScaleSlider(
+            label = stringResource(R.string.hud_layout_cluster_sound_radar_label),
+            value = normalized.soundRadarScale,
+            onValueChange = onSoundRadarScaleChange,
+            testTag = "${tagPrefix}_sound_radar_scale_slider",
         )
 
         Row(
@@ -588,6 +628,11 @@ fun HudOverlayLayoutControls(
                 onMiniMapVisibleChange = onMiniMapVisibleChange,
                 onPerformanceOverlaysVisibleChange = onPerformanceOverlaysVisibleChange,
                 onInlineCamGfxOverlayVisibleChange = onInlineCamGfxOverlayVisibleChange,
+                onDesktopCameraHudVisibleChange = onDesktopCameraHudVisibleChange,
+                onMacroStripVisibleChange = onMacroStripVisibleChange,
+                onVoiceCaptionsVisibleChange = onVoiceCaptionsVisibleChange,
+                onHopItineraryVisibleChange = onHopItineraryVisibleChange,
+                onSoundRadarVisibleChange = onSoundRadarVisibleChange,
                 onShowAllClusters = onShowAllClusters,
                 tagPrefix = tagPrefix,
             )
@@ -607,6 +652,11 @@ private fun HudClusterVisibilityControls(
     onShowAllClusters: () -> Unit,
     tagPrefix: String,
     onInlineCamGfxOverlayVisibleChange: ((Boolean) -> Unit)? = null,
+    onDesktopCameraHudVisibleChange: ((Boolean) -> Unit)? = null,
+    onMacroStripVisibleChange: ((Boolean) -> Unit)? = null,
+    onVoiceCaptionsVisibleChange: ((Boolean) -> Unit)? = null,
+    onHopItineraryVisibleChange: ((Boolean) -> Unit)? = null,
+    onSoundRadarVisibleChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -664,6 +714,51 @@ private fun HudClusterVisibilityControls(
                 checked = visibility.showInlineCamGfxOverlay,
                 onCheckedChange = onInlineCamGfxOverlayVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_inline_cam_gfx"),
+            )
+        }
+        if (onDesktopCameraHudVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_desktop_camera_hud_title),
+                summary = stringResource(R.string.hud_visibility_desktop_camera_hud_summary),
+                checked = visibility.showDesktopCameraHud,
+                onCheckedChange = onDesktopCameraHudVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_desktop_camera_hud"),
+            )
+        }
+        if (onMacroStripVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_macro_strip_title),
+                summary = stringResource(R.string.hud_visibility_macro_strip_summary),
+                checked = visibility.showMacroStrip,
+                onCheckedChange = onMacroStripVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_macro_strip"),
+            )
+        }
+        if (onVoiceCaptionsVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_voice_captions_title),
+                summary = stringResource(R.string.hud_visibility_voice_captions_summary),
+                checked = visibility.showVoiceCaptions,
+                onCheckedChange = onVoiceCaptionsVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_voice_captions"),
+            )
+        }
+        if (onHopItineraryVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_hop_itinerary_title),
+                summary = stringResource(R.string.hud_visibility_hop_itinerary_summary),
+                checked = visibility.showHopItinerary,
+                onCheckedChange = onHopItineraryVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_hop_itinerary"),
+            )
+        }
+        if (onSoundRadarVisibleChange != null) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.hud_visibility_sound_radar_title),
+                summary = stringResource(R.string.hud_visibility_sound_radar_summary),
+                checked = visibility.showSoundRadar,
+                onCheckedChange = onSoundRadarVisibleChange,
+                modifier = Modifier.testTag("${tagPrefix}_toggle_sound_radar"),
             )
         }
         Row(
@@ -733,7 +828,7 @@ internal data class HudOverlayPreviewBlock(
 
 /**
  * Returns whether [clusterId] should be rendered in [HudOverlayLayoutPreview].
- * When [visibility] is `null`, all six 2D cockpit clusters are rendered.
+ * When [visibility] is `null`, all bounded 2D cockpit clusters are rendered.
  */
 internal fun isPreviewClusterVisible(
     clusterId: Hud2dClusterId,
@@ -747,6 +842,10 @@ internal fun isPreviewClusterVisible(
         Hud2dClusterId.CHAT_BAR -> visibility.showBottomChatBar
         Hud2dClusterId.MINIMAP -> visibility.showMiniMap
         Hud2dClusterId.PERF_LAG -> visibility.showPerformanceOverlays
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> visibility.showDesktopCameraHud
+        Hud2dClusterId.MACRO_STRIP -> visibility.showMacroStrip
+        Hud2dClusterId.VOICE_CAPTIONS -> visibility.showVoiceCaptions
+        Hud2dClusterId.HOP_ITINERARY -> visibility.showHopItinerary
     }
 }
 
@@ -844,6 +943,42 @@ internal fun computeHudOverlayPreviewBlocks(
                 .coerceIn(minOf(9f.dpToPx(), hMax), hMax)
             w to h
         }
+
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> {
+            val w = (24f.dpToPx() * normalized.desktopCameraHudScale)
+                .coerceIn(minOf(12f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.24f).coerceAtMost(innerHeight)
+            val h = (12f.dpToPx() * normalized.desktopCameraHudScale)
+                .coerceIn(minOf(6f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.MACRO_STRIP -> {
+            val w = (36f.dpToPx() * normalized.macroStripScale)
+                .coerceIn(minOf(16f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val h = (7f.dpToPx() * normalized.macroStripScale)
+                .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.VOICE_CAPTIONS -> {
+            val w = (46f.dpToPx() * normalized.voiceCaptionsScale)
+                .coerceIn(minOf(20f.dpToPx(), innerWidth), innerWidth)
+            val hMax = (safeHeight * 0.22f).coerceAtMost(innerHeight)
+            val h = (8f.dpToPx() * normalized.voiceCaptionsScale)
+                .coerceIn(minOf(5f.dpToPx(), hMax), hMax)
+            w to h
+        }
+
+        Hud2dClusterId.HOP_ITINERARY -> {
+            val w = (30f.dpToPx() * normalized.hopItineraryScale)
+                .coerceIn(minOf(14f.dpToPx(), maxHalfW), maxHalfW)
+            val hMax = (safeHeight * 0.20f).coerceAtMost(innerHeight)
+            val h = (7f.dpToPx() * normalized.hopItineraryScale)
+                .coerceIn(minOf(4f.dpToPx(), hMax), hMax)
+            w to h
+        }
     }
 
     val customPositions = normalized.clusterPositionsFor(orientation)
@@ -869,6 +1004,10 @@ internal fun computeHudOverlayPreviewBlocks(
         Hud2dClusterId.TOP_ESSENTIALS,
         Hud2dClusterId.PERF_LAG,
         Hud2dClusterId.MINIMAP,
+        Hud2dClusterId.DESKTOP_CAMERA_HUD,
+        Hud2dClusterId.MACRO_STRIP,
+        Hud2dClusterId.VOICE_CAPTIONS,
+        Hud2dClusterId.HOP_ITINERARY,
         Hud2dClusterId.CHAT_BAR,
         Hud2dClusterId.MOVEMENT_PAD,
         Hud2dClusterId.ACTION_CLUSTER,
@@ -1033,6 +1172,10 @@ private fun HudOverlayLayoutPreview(
                     Hud2dClusterId.CHAT_BAR -> cs.secondary.copy(alpha = 0.88f)
                     Hud2dClusterId.MOVEMENT_PAD -> cs.primary.copy(alpha = 0.72f)
                     Hud2dClusterId.ACTION_CLUSTER -> cs.tertiary.copy(alpha = 0.72f)
+                    Hud2dClusterId.DESKTOP_CAMERA_HUD -> cs.secondary.copy(alpha = 0.72f)
+                    Hud2dClusterId.MACRO_STRIP -> cs.secondary.copy(alpha = 0.78f)
+                    Hud2dClusterId.VOICE_CAPTIONS -> cs.primary.copy(alpha = 0.78f)
+                    Hud2dClusterId.HOP_ITINERARY -> cs.tertiary.copy(alpha = 0.78f)
                 }
                 if (block.isCircular) {
                     drawRoundRect(
@@ -1172,6 +1315,10 @@ internal fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (cluste
     Hud2dClusterId.CHAT_BAR -> R.string.hud_layout_cluster_chat_bar
     Hud2dClusterId.MINIMAP -> R.string.hud_layout_cluster_minimap
     Hud2dClusterId.PERF_LAG -> R.string.hud_layout_cluster_perf_lag
+    Hud2dClusterId.DESKTOP_CAMERA_HUD -> R.string.hud_layout_cluster_desktop_camera_hud
+    Hud2dClusterId.MACRO_STRIP -> R.string.hud_layout_cluster_macro_strip
+    Hud2dClusterId.VOICE_CAPTIONS -> R.string.hud_layout_cluster_voice_captions
+    Hud2dClusterId.HOP_ITINERARY -> R.string.hud_layout_cluster_hop_itinerary
 }
 
 internal const val HUD_2D_SNAP_GRID_HALO_ALPHA: Float = 0.94f
