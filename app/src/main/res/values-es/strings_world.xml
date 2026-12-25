@@ -2276,6 +2276,44 @@
     <string name="world_build_studio_position_local_section">Posición (Local)</string>
     <string name="world_build_studio_position_pasted">Posición pegada</string>
     <string name="world_build_studio_position_reference_section">Posición (Referencia)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Contraer auditoría previa</string>
+    <string name="world_build_studio_preflight_expand_cd">Expandir auditoría previa</string>
+    <string name="world_build_studio_preflight_fix_all">Corregir elegibles</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">¿Actualizar los permisos del siguiente propietario de %1$d elemento elegible en \"%2$s\" a %3$s?</item>
+        <item quantity="many">¿Actualizar los permisos del siguiente propietario de %1$d elementos elegibles en \"%2$s\" a %3$s?</item>
+        <item quantity="other">¿Actualizar los permisos del siguiente propietario de %1$d elementos elegibles en \"%2$s\" a %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">¿Corregir permisos de elementos elegibles?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Permisos del siguiente propietario actualizados en %1$d elemento de %2$s</item>
+        <item quantity="many">Permisos del siguiente propietario actualizados en %1$d elementos de %2$s</item>
+        <item quantity="other">Permisos del siguiente propietario actualizados en %1$d elementos de %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Corregir</string>
+    <string name="world_build_studio_preflight_fix_item_status">Permisos de siguiente propietario actualizados para %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Fuga Copiar+Transferir</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">No coincide con ajuste</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Solo lectura</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Se detectó una fuga Copiar+Transferir en %1$d elemento. Los compradores podrían copiarlo y revenderlo.</item>
+        <item quantity="many">Se detectaron fugas Copiar+Transferir en %1$d elementos. Los compradores podrían copiarlos y revenderlos.</item>
+        <item quantity="other">Se detectaron fugas Copiar+Transferir en %1$d elementos. Los compradores podrían copiarlos y revenderlos.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Permisos del siguiente propietario: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copiar / Sin Transferir</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Permisos completos</string>
+    <string name="world_build_studio_preflight_preset_label">Política de creador</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copiar / Sin Transferir</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / Sin Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Sin Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_status_attention">Requiere revisión</string>
+    <string name="world_build_studio_preflight_status_ready">Listo</string>
+    <string name="world_build_studio_preflight_title">Auditoría previa de permisos</string>
+    <string name="world_build_studio_preflight_warning_default_name">El prim contenedor usa un nombre vacío o predeterminado \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">No se encontró ningún hito en el contenido.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">No se encontró ninguna nota de instrucciones en el contenido.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">No se encontró ningún script desempaquetador en el contenido.</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Precio (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
