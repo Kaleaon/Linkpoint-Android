@@ -1444,12 +1444,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n", exported_props)
         self.assertIn("org.gradle.parallel=true\n", exported_props)
         self.assertIn("org.gradle.workers.max=2\n", exported_props)
+        self.assertIn("linkpoint.exportedImportBuild=true\n", exported_props)
 
         # Verify the real repository's gradle.properties contract as well.
         repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
         self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
         self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+        self.assertNotRegex(repo_main_props, r"(?m)^linkpoint\.exportedImportBuild\s*=")
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
+        self.assertIn("linkpoint.exportedImportBuild=true\n", repo_tuned_props)
+        self.assertEqual(repo_tuned_props, export_sync_branches.tune_import_build_gradle_properties(repo_tuned_props))
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
         self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.workers\.max=2\b")

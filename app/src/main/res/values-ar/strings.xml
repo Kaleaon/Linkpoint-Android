@@ -2465,6 +2465,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">إيقاف صوت القطعة مؤقتاً</string>
     <string name="pocket_mode_parcel_audio_play_cd">تشغيل صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_playing">البث نشط</string>
+    <string name="pocket_mode_parcel_audio_state_muted">مكتوم</string>
+    <string name="pocket_mode_parcel_audio_state_paused">متوقف مؤقتًا</string>
+    <string name="pocket_mode_parcel_audio_state_playing">قيد التشغيل</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">غير مكتوم</string>
     <string name="pocket_mode_parcel_audio_title">صوت القطعة</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">إلغاء كتم صوت القطعة</string>
     <string name="pocket_mode_ptt_transmitting">جارٍ الإرسال…</string>
@@ -2478,6 +2482,8 @@
     <string name="pocket_mode_topbar_pill_label">3D متوقف</string>
     <string name="pocket_mode_topbar_state_active">العرض ثلاثي الأبعاد متوقف مؤقتاً</string>
     <string name="pocket_mode_view_radar">عرض الرادار</string>
+    <string name="pocket_mode_voice_mic_state_muted">الميكروفون مكتوم</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">الميكروفون نشط</string>
     <string name="pocket_mode_voice_ready">الصوت جاهز</string>
     <string name="pocket_mode_voice_route_bluetooth">بلوتوث</string>
     <string name="pocket_mode_voice_route_earpiece">سماعة الأذن</string>
