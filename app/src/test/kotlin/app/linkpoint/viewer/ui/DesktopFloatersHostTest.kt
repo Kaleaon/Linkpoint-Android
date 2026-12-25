@@ -2350,4 +2350,132 @@ class DesktopFloatersHostTest {
         composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
     }
+
+    @Test
+    fun secondaryInventoryFloaterMinimizesRestoresArbitratesFocusAndSyncsCoordinatorViaTaskbar() {
+        host.closeLayoutPanel("radar")
+        host.closeLayoutPanel("friends")
+        host.closeLayoutPanel("chat")
+        host.closeLayoutPanel("inventory")
+        host.floatLayoutPanel("chat", LpRect(40, 40, 340, 260))
+        host.floatLayoutPanel("inventory", LpRect(400, 40, 360, 280))
+        val secondaryId = host.openNewInventoryWindow()
+        assertEquals("inventory#2", secondaryId)
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory", "Inventory")
+        val _ = host.inventoryPaneCoordinator.onPaneMounted("inventory#2", "Inventory #2")
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val layoutState by host.layoutState.collectAsStateWithLifecycle()
+                val floaters = remember(layoutState) {
+                    buildDesktopFloatersFromLayout(layoutState = layoutState)
+                }
+                val chromeState = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 0",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = currentDestination,
+                    onSelectDestination = { currentDestination = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        floaters = floaters,
+                        onFloaterPillClick = { floaterId ->
+                            clickDesktopFloaterPillInWorkspace(
+                                floaterId = floaterId,
+                                host = host,
+                                isDesktopFloatersMode = true,
+                                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                                onSelectDestination = { currentDestination = it },
+                            )
+                        },
+                    ),
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            showMinimisedTray = false,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                    DesktopTaskbar(state = chromeState)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // inventory#2 was opened last, so it is focused and has a localized "Inventory #2" pill.
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active")
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").assertIsDisplayed()
+
+        // Clicking the underlying chat pill while inventory#2 is focused raises chat instead of minimizing it.
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["chat"]?.minimised == true)
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_unfocused").assertIsDisplayed()
+
+        // Clicking unfocused inventory#2 pill raises inventory#2 and marks it focused in inventoryPaneCoordinator.
+        val inv1OrderBefore = host.inventoryPaneCoordinator.paneState("inventory").lastFocusedOrder
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_unfocused").performClick()
+        composeRule.waitForIdle()
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        val inv2OrderAfterFocus = host.inventoryPaneCoordinator.paneState("inventory#2").lastFocusedOrder
+        assertTrue(inv2OrderAfterFocus > inv1OrderBefore)
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active").assertIsDisplayed()
+
+        // Minimizing inventory#2 hides the window and switches its taskbar pill to minimized (no tray fallback).
+        composeRule.onNodeWithTag("floater_minimise_inventory#2").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["inventory#2"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_minimised_tray").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_minimized")
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+
+        // Clicking the minimized taskbar pill restores inventory#2 in place without leaking an inventory slot.
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_minimized").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.layoutState.value.panels["inventory#2"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsDisplayed()
+        assertEquals("inventory#2", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(listOf("inventory", "inventory#2"), LpLayoutModel.openInventoryFloaterIds(host.layoutState.value))
+        assertTrue(host.inventoryPaneCoordinator.paneState("inventory#2").lastFocusedOrder > inv2OrderAfterFocus)
+        composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active").assertIsDisplayed()
+
+        // Keyboard cycling from inventory#2 wraps to chat, then inventory, then back to inventory#2.
+        val nextAfterInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = false)
+        assertEquals("chat", nextAfterInv2)
+        val prevBeforeInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = true)
+        assertEquals("inventory", prevBeforeInv2)
+    }
 }

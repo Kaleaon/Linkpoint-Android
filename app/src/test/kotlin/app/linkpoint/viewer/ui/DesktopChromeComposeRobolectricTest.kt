@@ -5333,6 +5333,78 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("Above keyboard"), sentMessages)
     }
 
+    @Test
+    fun desktopTaskbar_rendersLocalizedSecondaryInventoryPillsAndKeepsViewMenuAtTwentyItems() {
+        val base = app.linkpoint.viewer.layout.LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1024, heightDp = 768),
+        )
+        val closedPanels = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val invBase = closedPanels.getValue("inventory")
+        val stateWithSecondary = base.copy(
+            panels = closedPanels +
+                ("inventory" to invBase.copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory#2" to invBase.copy(open = true, minimised = false, stackIndex = 3)) +
+                ("inventory#3" to invBase.copy(open = true, minimised = true, stackIndex = 2)) +
+                ("inventory#4" to invBase.copy(open = true, minimised = false, stackIndex = 2)),
+        )
+        val floaters = buildDesktopFloatersFromLayout(stateWithSecondary)
+        val clickedPills = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                                clockText = "14:25",
+                                onFloaterPillClick = { clickedPills += it },
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#2_active")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #2")
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#3_minimized")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #3")
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#4_unfocused")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Inventory #4")
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory#3_minimized")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory#3"), clickedPills)
+
+        // View menu remains strictly 20 canonical floaters (no secondary inventory#2..#4 rows).
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#2").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#3").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory#4").assertDoesNotExist()
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,
