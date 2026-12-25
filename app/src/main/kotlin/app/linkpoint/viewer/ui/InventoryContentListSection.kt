@@ -434,6 +434,9 @@ internal fun ColumnScope.InventoryContentListSection(
         }
         if (showBulkActionBar) {
             val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+            val crossPanePlan = otherPaneTarget?.let { target ->
+                InventoryActionLogic.planCrossPaneBulkTransfer(inv, selectedTargets, target.folder.id)
+            }
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
                 busy = mutationBusy,
@@ -505,14 +508,9 @@ internal fun ColumnScope.InventoryContentListSection(
                 onShare = { showBulkSharePicker = true },
                 onPermissions = { showBulkPermissionsSheet = true },
                 otherPaneTarget = otherPaneTarget,
-                canCopyToOtherPane = selectedTargets.any { target ->
-                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
-                    item.canOwnerCopy && !item.isLink
-                },
-                canLinkToOtherPane = selectedTargets.any { target ->
-                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
-                    !item.isLink
-                },
+                canMoveToOtherPane = crossPanePlan?.canMove == true,
+                canCopyToOtherPane = crossPanePlan?.canCopy == true,
+                canLinkToOtherPane = crossPanePlan?.canLink == true,
                 onMoveToOtherPane = otherPaneTarget?.let { target ->
                     onMoveSelectionToOtherPane?.let { cb -> { cb(target) } }
                 },
@@ -579,6 +577,7 @@ private fun InventoryTargetFolderBanner(
 internal fun InventoryBulkActionBar(
     capabilities: InventoryBulkCapabilities,
     busy: Boolean,
+    modifier: Modifier = Modifier,
     outfitMutationBusy: Boolean = false,
     progress: Pair<Int, Int>?,
     progressVerb: String?,
@@ -594,12 +593,12 @@ internal fun InventoryBulkActionBar(
     onShare: () -> Unit,
     onPermissions: () -> Unit,
     otherPaneTarget: InventoryOtherPaneTarget? = null,
+    canMoveToOtherPane: Boolean = capabilities.canMove,
     canCopyToOtherPane: Boolean = false,
     canLinkToOtherPane: Boolean = false,
     onMoveToOtherPane: (() -> Unit)? = null,
     onCopyToOtherPane: (() -> Unit)? = null,
     onLinkToOtherPane: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -647,7 +646,7 @@ internal fun InventoryBulkActionBar(
                         if (onMoveToOtherPane != null) {
                             ThemedButton(
                                 onClick = onMoveToOtherPane,
-                                enabled = !busy && capabilities.canMove,
+                                enabled = !busy && canMoveToOtherPane,
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)

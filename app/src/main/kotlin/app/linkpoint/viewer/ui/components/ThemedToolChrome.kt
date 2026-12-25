@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -138,6 +139,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
@@ -341,7 +343,7 @@ internal fun panelChromeStyle(
     val border: BorderStroke? = when {
         (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
             look.card == CardStyle.GLOSS ||
-            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+            resolved.toolPanelChrome.frameOwnsOuterBorder -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -1021,9 +1023,10 @@ internal fun resolveChromeSurfaceContainerColor(
 
 /**
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader or Stargate tactical frame
- * already paints its own perimeter stroke, and restoring [border] when glass effects are disabled
- * or an opaque override is active on frosted packs.
+ * omitting the outer `Surface` border whenever the frosted shader or a frame-owned corner frame
+ * (such as Stargate tactical framing or Art Deco stepped framing) already paints its own perimeter
+ * stroke, and restoring [border] when glass effects are disabled or an opaque override is active
+ * on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
@@ -1031,7 +1034,7 @@ internal fun resolveChromeSurfaceBorder(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
 ): BorderStroke? = if (
-    pack.navChrome == NavChrome.STARGATE_COMMAND ||
+    LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
 ) {
     null
@@ -1801,10 +1804,21 @@ fun pipBoyTelemetryColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val isLight = ColorContrast.relativeLuminance(bg) > 0.35
+    val segmentEmptySeed = ColorContrast.blend(
+        a = bg,
+        b = contrastedAccent,
+        fraction = if (isLight) 0.68f else 0.45f,
+    )
+    val contrastedEmpty = ColorContrast.ensureMinContrast(
+        fg = segmentEmptySeed,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return PipBoyTelemetryColors(
         border = contrastedAccent,
         segmentFilled = contrastedAccent,
-        segmentEmpty = contrastedAccent.copy(alpha = 0.20f),
+        segmentEmpty = contrastedEmpty,
     )
 }
 
@@ -1836,8 +1850,9 @@ fun resolvePipBoyFpsGaugeSegments(
 
 /**
  * Shared Pip-Boy CRT segmented phosphor gauge primitive modeled on `PipBoyLinkGaugeCell` and
- * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so filled segments meet
- * WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor palettes.
+ * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so both filled and empty
+ * segments meet WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor
+ * palettes, rendering empty slots as hollow `1.dp` outlines to stay distinct from filled slots.
  */
 @Composable
 fun PipBoySegmentedPhosphorGauge(
@@ -1867,7 +1882,13 @@ fun PipBoySegmentedPhosphorGauge(
             val segModifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(if (filled) colors.segmentFilled else colors.segmentEmpty)
+                .then(
+                    if (filled) {
+                        Modifier.background(colors.segmentFilled)
+                    } else {
+                        Modifier.themedBorder(width = 1.dp, color = colors.segmentEmpty)
+                    },
+                )
                 .let { base ->
                     if (segmentTestTagPrefix != null) {
                         base.testTag(
@@ -2012,16 +2033,15 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
-    if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+    val toolPanelChrome = LookResolver.toolPanelChromeFor(pack)
+    if (toolPanelChrome.frameOwnsOuterBorder) {
+        val surfaceBorder = if (toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+            null
+        } else {
+            borderOverride
+        }
         return HudSurfaceBorderPolicy(
-            surfaceBorder = null,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
-        )
-    }
-    if (pack.navChrome == NavChrome.LEFT_RAIL) {
-        return HudSurfaceBorderPolicy(
-            surfaceBorder = borderOverride,
+            surfaceBorder = surfaceBorder,
             rimBorderColor = null,
             rimBorderWidth = 1.dp,
         )
@@ -2076,6 +2096,73 @@ internal fun resolveHudSurfaceTopStripColor(
     bg = surfaceBackground.copy(alpha = 1f),
     minRatio = ColorContrast.WCAG_AA_CHROME,
 )
+
+/**
+ * Resolves the [ArtDecoMetallicStyle] for shared chrome surfaces when [pack] uses
+ * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME], reading [LocalLinkpoint] metallic tokens alongside
+ * reduced-motion and high-contrast accessibility state. Returns `null` for non-Art-Deco packs.
+ */
+@Composable
+internal fun rememberChromeArtDecoMetallicStyle(
+    pack: LayoutPack,
+    accentColor: Color,
+): ArtDecoMetallicStyle? {
+    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+        return null
+    }
+    val metallic = LocalLinkpoint.current.metallic
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    return remember(metallic, accentColor, reducedMotion, highContrast) {
+        resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = accentColor,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+        )
+    }
+}
+
+/**
+ * Composable entry point for [themedChromeSurfaceDecoration] that automatically resolves
+ * [ArtDecoMetallicStyle] from [LocalLinkpoint] and accessibility state whenever [pack] uses
+ * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
+ */
+@Composable
+internal fun Modifier.rememberThemedChromeSurfaceDecoration(
+    pack: LayoutPack,
+    accentColor: Color,
+    colorScheme: ColorScheme,
+    glassAlpha: Float = 0.82f,
+    containerColorOverride: Color? = null,
+    bottomCornerRadius: Dp? = null,
+    rimBorderColor: Color? = null,
+    rimBorderWidth: Dp = 1.dp,
+    cornerRadius: Dp? = null,
+    drawRim: Boolean = true,
+    glassEnabled: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
+): Modifier {
+    val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
+        pack = pack,
+        accentColor = accentColor,
+    )
+    return themedChromeSurfaceDecoration(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        glassAlpha = glassAlpha,
+        containerColorOverride = containerColorOverride,
+        bottomCornerRadius = bottomCornerRadius,
+        rimBorderColor = rimBorderColor,
+        rimBorderWidth = rimBorderWidth,
+        cornerRadius = cornerRadius,
+        drawRim = drawRim,
+        glassEnabled = glassEnabled,
+        cornerRadii = cornerRadii,
+        artDecoMetallicStyle = artDecoMetallicStyle,
+    )
+}
 
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
@@ -2531,24 +2618,10 @@ fun ThemedHudSurface(
                 Modifier
             },
         )
-    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
-    val artDecoMetallicStyle = if (pack.navChrome == NavChrome.LEFT_RAIL) {
-        remember(lp.metallic, accentColor, reducedMotion, highContrast) {
-            resolveArtDecoMetallicStyle(
-                metallic = lp.metallic,
-                fallbackAccent = accentColor,
-                reducedMotion = reducedMotion,
-                highContrast = highContrast,
-            )
-        }
-    } else {
-        null
-    }
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
-        .themedChromeSurfaceDecoration(
+        .rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
             colorScheme = cs,
@@ -2561,7 +2634,6 @@ fun ThemedHudSurface(
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
-            artDecoMetallicStyle = artDecoMetallicStyle,
         )
 
     val elevation = chromeElevationFor(
@@ -2756,13 +2828,18 @@ fun ThemedToolPanel(
         }
     }
 
+    val effectiveBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = style.border,
+        glassEnabled = glassEnabled,
+    )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    val surfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
+    val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
-        drawRim = style.border == null,
+        drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
     )
 
@@ -3025,11 +3102,6 @@ fun ThemedToolPanel(
             fallbackContainerColor = resolvedLook.panelSurface,
             glassEnabled = glassEnabled,
         )
-        val effectiveBorder = resolveChromeSurfaceBorder(
-            pack = pack,
-            border = style.border,
-            glassEnabled = glassEnabled,
-        )
         val elevation = chromeElevationFor(
             shadowPolicy = style.shadowPolicy,
             elevatedShadow = 8.dp,
@@ -3168,9 +3240,11 @@ internal fun PanelChromeHeader(
             .fillMaxWidth()
             .then(headerBgModifier),
     ) {
+        val effectiveFontScale = currentEffectiveFontScale()
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
             maxWidth = maxWidth,
             hasHeaderActions = headerActions != null,
+            fontScale = effectiveFontScale,
         )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
@@ -3246,14 +3320,19 @@ internal fun PanelChromeHeader(
                 ) {
                     headerPrimaryContent(false)
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (style.headerSpacing > 0.dp) {
                         Arrangement.spacedBy(style.headerSpacing, Alignment.End)
                     } else {
                         Arrangement.End
                     },
+                    verticalArrangement = if (style.headerSpacing > 0.dp) {
+                        Arrangement.spacedBy(style.headerSpacing)
+                    } else {
+                        Arrangement.Top
+                    },
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
                         headerActions()
@@ -3286,12 +3365,20 @@ internal fun PanelChromeHeader(
     }
 }
 
-internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 330.dp
+internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 380.dp
+
+internal val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
+
+internal const val PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT: Float = 1.5f
 
 internal fun shouldUseCompactTwoRowPanelHeader(
     maxWidth: Dp,
     hasHeaderActions: Boolean,
-): Boolean = hasHeaderActions && maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT
+    fontScale: Float = 1f,
+): Boolean = hasHeaderActions && (
+    maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT ||
+        (fontScale >= PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT && maxWidth < PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT)
+    )
 
 @Composable
 fun ThemedToolPanelCollapseButton(
@@ -3716,6 +3803,8 @@ fun ThemedHudIconButton(
         ),
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        active = active,
+        drawBevelRim = !tokens.drawExplicitBorder,
         content = content,
     )
 }
@@ -3866,7 +3955,10 @@ internal fun hudChipBorder(
     when {
         resolvedLook.look.card == CardStyle.TONAL -> null
 
-        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
+        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.lcars.hudSurfaceBorderWidth,
+        )
 
         else -> resolvedLook.borderStroke(
             color = chipBorderColor,

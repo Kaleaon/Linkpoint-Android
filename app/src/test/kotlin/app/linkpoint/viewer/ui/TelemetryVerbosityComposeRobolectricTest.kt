@@ -242,4 +242,108 @@ class TelemetryVerbosityComposeRobolectricTest {
         val _ = networkChip.assertTextContains("Network 68 ms", substring = true)
         val _ = serverChip.assertTextContains("Server 34.2 FPS", substring = true)
     }
+
+    @Test
+    fun performanceMonitorOverlaySwitchesBetweenSimpleAndAdvancedAndRendersSingleQualifiedGpuRow() {
+        val nowMs = 50_000L
+        val statsFlow = MutableStateFlow(
+            sampleWorldStats().copy(
+                p50FrameMs = 16.4f,
+                p95FrameMs = 20.1f,
+                p99FrameMs = 24.8f,
+                cpuFrameMs = 5.4f,
+                gpuFrameMs = 9.9f,
+                gpuDurationMeanMs = 7.4f,
+                gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+                frameSampleCount = 60,
+                jankFrames = 2,
+                jankPercent = 3.3f,
+                simFps = 44.5f,
+                timeDilation = 0.99f,
+            ),
+        )
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(sampleSimTelemetry(nowMs))
+        val arcSummary = app.linkpoint.core.diagnostics.AvatarComplexitySummary(
+            nearbyAvatarCount = 3,
+            totalNearbyArc = 260_000L,
+            selfArc = 48_000,
+            jellyDollCount = 1,
+            overLimitCount = 1,
+            maxComplexityLimit = 100_000,
+            topHeaviestAvatars = listOf(
+                app.linkpoint.core.diagnostics.AvatarComplexityEntry(
+                    avatarId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000077"),
+                    score = 142_000,
+                    attachmentCount = 11,
+                    triangleEstimate = 64_500,
+                    isJellyDoll = true,
+                    isOverLimit = true,
+                ),
+            ),
+        )
+        var verbosity by mutableStateOf(TelemetryVerbosity.SIMPLE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldStatsAndPerformanceOverlay(
+                    perfMonitorEnabled = true,
+                    showRenderStats = false,
+                    latestWorldStatsFlow = statsFlow,
+                    preloadTelemetryFlow = preloadFlow,
+                    vramBudgetMb = 512,
+                    developerMode = false,
+                    onDisablePerfMonitor = {},
+                    simTelemetryFlow = simTelemetryFlow,
+                    avatarComplexityProvider = { arcSummary },
+                    telemetryVerbosity = verbosity,
+                )
+            }
+        }
+
+        // SIMPLE mode: high-level pacing, single qualified GPU row, sim/net health, and ARC summary only.
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_pacing_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_cpu_gpu_row")
+            .assertIsDisplayed()
+            .assertTextContains("5.4 ms", substring = true)
+            .assertTextContains("7.4 ms (wall)", substring = true)
+        val simNetNode = composeRule.onNodeWithTag("world_perf_overlay_gpu_sim_net_j2k_row")
+            .assertIsDisplayed()
+            .assertTextContains("44.5", substring = true)
+        val simNetText = simNetNode.fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        org.junit.Assert.assertFalse(
+            "Sim/Net row must not duplicate GPU timing: $simNetText",
+            simNetText.contains("GPU:"),
+        )
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_row").assertIsDisplayed()
+
+        // Advanced rows and sections are hidden in SIMPLE mode.
+        composeRule.onNodeWithTag("world_perf_overlay_phases_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_draw_load_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_thermal_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_memory_row").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_asset_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_network_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_arc_top_row").assertDoesNotExist()
+
+        // Toggle to ADVANCED mode: phases, draw load, thermal, expandable sections, and detailed top ARC appear.
+        composeRule.runOnUiThread {
+            verbosity = TelemetryVerbosity.ADVANCED
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_phases_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_draw_load_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_thermal_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_memory_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_top_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("142,000(J)", substring = true)
+            .assertTextContains("11att/64.5k", substring = true)
+    }
 }

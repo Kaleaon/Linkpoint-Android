@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
+import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -2017,16 +2019,17 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
                 val expectHiddenIndicator = resolved.usesRetroBevelChrome() ||
+                    resolved.usesSkeuomorphTactileBevel() ||
                     resolved.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
                     resolved.surfaceTreatment == SurfaceTreatment.GLOSS
                 if (expectHiddenIndicator) {
                     assertFalse(
-                        "$tag tab showIndicator must be false for retro bevel, Aqua porcelain, and gloss packs",
+                        "$tag tab showIndicator must be false for retro bevel, Skeuomorph tactile bevel, Aqua porcelain, and gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 } else {
                     assertTrue(
-                        "$tag tab showIndicator must be true for non-retro/non-aqua/non-gloss packs",
+                        "$tag tab showIndicator must be true for non-retro/non-skeuomorph/non-aqua/non-gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 }
@@ -2373,6 +2376,11 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} tile shape", resolved.tileShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.TILE).shape)
             assertEquals("${pack.key} badge shape", resolved.badgeShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.BADGE).shape)
             assertEquals("${pack.key} panel shape", resolved.panelShape, resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.PANEL).shape)
+            assertEquals(
+                "${pack.key} viewport overlay shape",
+                resolved.panelShape,
+                resolveThemedBorderSpec(resolved, role = ThemedSurfaceRole.VIEWPORT_OVERLAY).shape,
+            )
 
             val overrideColor = Color(0xFF11AAFF)
             val overridden = resolveThemedBorderSpec(
@@ -2771,6 +2779,13 @@ class LookTokenAndControlContractTest {
                     val expectsShader = style.containerColor != Color.Transparent &&
                         style.containerColor.alpha >= 0.7f &&
                         isShaderTreatment
+                    if (role == ThemedSurfaceRole.VIEWPORT_OVERLAY) {
+                        assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default containerColor", look.viewportOverlaySurface, style.containerColor)
+                        assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) default border", look.viewportOverlayBorder, style.border)
+                        if (!expectsShader) {
+                            assertEquals("$tag ThemedSurface(VIEWPORT_OVERLAY) non-shader default surfaceBorder", look.viewportOverlayBorder, surfacePolicy.surfaceBorder)
+                        }
+                    }
                     assertEquals("$tag ThemedSurface($role) useShaderBackdrop", expectsShader, surfacePolicy.useShaderBackdrop)
                     if (expectsShader) {
                         assertEquals("$tag ThemedSurface($role) surfaceColor must be transparent", Color.Transparent, surfacePolicy.surfaceColor)
@@ -3896,7 +3911,7 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag ThemedSurface(CARD) with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutSurfacePolicy.surfaceBorder)
                 assertEquals("$tag ThemedCard with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutCardPolicy.surfaceBorder)
 
-                for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+                for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
                         look = look,
                         role = nonCardRole,
@@ -5734,7 +5749,6 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.METRO.key,
             LayoutPacks.SWISS.key,
-            LayoutPacks.RULE_RAIL.key,
         )
 
         for (pack in LayoutPacks.ALL) {
@@ -5802,6 +5816,34 @@ class LookTokenAndControlContractTest {
                 )
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
+                if (pack == LayoutPacks.RULE_RAIL) {
+                    val expectedWindowShadow = LayoutPacks.RULE_RAIL.desktopAdaptation.windowChrome.shadow
+                    val expectedCameraHudShadow = LayoutPacks.RULE_RAIL.desktopAdaptation.cameraHud.shadow
+                    val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                        desktopAdaptation = look.desktopAdaptation,
+                        isSharpBevel = LookResolver.isSharpBevel(pack),
+                        flatOverlayChrome = look.flatOverlayChrome,
+                        isChamfer = look.look.card == CardStyle.CHAMFER,
+                    )
+                    val modalElevation = chromeElevationFor(
+                        shadowPolicy = look.overlayShadowPolicy,
+                        elevatedShadow = 12.dp,
+                        bevelShadow = 3.dp,
+                        flatOverlayChrome = look.flatOverlayChrome,
+                    )
+                    assertEquals("RULE_RAIL inline CardStyle.RULE card elevation must stay 0.dp", 0.dp, look.cardElevation)
+                    assertEquals("RULE_RAIL active floater must keep RectangleShape", RectangleShape, activeFloater.shape)
+                    assertEquals("RULE_RAIL inactive floater must keep RectangleShape", RectangleShape, inactiveFloater.shape)
+                    assertEquals("RULE_RAIL active floater shadow must match ART_DECO_DESKTOP_ADAPTATION", expectedWindowShadow, activeFloater.shadow)
+                    assertTrue(
+                        "RULE_RAIL inactive floater shadow blur (${inactiveFloater.shadow.blurRadius}) must be dimmed below active (${expectedWindowShadow.blurRadius})",
+                        inactiveFloater.shadow.blurRadius < expectedWindowShadow.blurRadius,
+                    )
+                    assertEquals("RULE_RAIL camera HUD shadow must match ART_DECO_DESKTOP_ADAPTATION", expectedCameraHudShadow, cameraHudChrome.shadow)
+                    assertTrue("RULE_RAIL camera HUD shadowElevation must be > 0.dp", cameraHudChrome.shadowElevation > 0.dp)
+                    assertTrue("RULE_RAIL camera HUD helper shadow must be > 0.dp", hudShadow > 0.dp)
+                    assertTrue("RULE_RAIL modal chromeElevationFor shadow must be > 0.dp", modalElevation.shadow > 0.dp)
+                }
             }
         }
     }
@@ -6549,8 +6591,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag Metro $flatRole must preserve gradient surfaceBorder", gradientBorder, gradientPolicy.surfaceBorder)
             }
 
-            // 2. BADGE and PANEL preserve 4-sided caller borders (including HUD viewportOverlayBorder)
-            for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+            // 2. BADGE, PANEL, and VIEWPORT_OVERLAY preserve 4-sided caller borders (including HUD viewportOverlayBorder)
+            for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                 val (colorStyle, colorPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = cs,
@@ -6567,8 +6609,13 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                assertEquals("$tag Metro $preservedRole preserves borderColor style", look.borderStroke(tintedBorderColor), colorStyle.border)
-                assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", look.borderStroke(tintedBorderColor), colorPolicy.surfaceBorder)
+                val expectedTintedStroke = look.borderStroke(
+                    color = tintedBorderColor,
+                    containerColor = colorStyle.containerColor,
+                    clampOpaque = false,
+                )
+                assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
                 assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", solidBorder, solidPolicy.surfaceBorder)
             }
@@ -6585,6 +6632,28 @@ class LookTokenAndControlContractTest {
                 useDefaultBorder = false,
             )
             assertEquals("$tag Metro HUD PANEL must preserve viewportOverlayBorder", overlayBorder, hudPanelPolicy.surfaceBorder)
+
+            val (defaultOverlayStyle, defaultOverlayPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            )
+            assertEquals("$tag Metro VIEWPORT_OVERLAY default containerColor must use viewportOverlaySurface", look.viewportOverlaySurface, defaultOverlayStyle.containerColor)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY default style.border must use viewportOverlayBorder", overlayBorder, defaultOverlayStyle.border)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY default policy.surfaceBorder must use viewportOverlayBorder", overlayBorder, defaultOverlayPolicy.surfaceBorder)
+
+            val hudBorderColor = cs.hudOverlayBorderColor(look)
+            val expectedHudStroke = look.borderStroke(hudBorderColor)
+            val (explicitOverlayStyle, explicitOverlayPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                border = expectedHudStroke,
+            )
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style", expectedHudStroke, explicitOverlayStyle.border)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy", expectedHudStroke, explicitOverlayPolicy.surfaceBorder)
 
             // 3. ThemedCard opt-outs and gradient border preservation
             val cardNoDefault = resolveThemedCardSurfacePolicy(
@@ -6857,7 +6926,7 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag Metro $suppressedRole(allowRuleBorderRouting=false) policy must preserve borderColor", expectedErrorStroke, optOutRoutingPolicy.surfaceBorder)
             }
 
-            for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
+            for (preservedRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                 val (solidStyle, solidPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,

@@ -356,6 +356,7 @@
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>
     <string name="core_notice_no_modify_object">You do not have permission to modify this object.</string>
     <string name="core_notice_no_modify_script">You do not have permission to modify this script.</string>
+    <string name="core_notice_no_transfer_object_drop">Cannot add %1$s to an object you do not own because it is no-transfer.</string>
     <string name="core_notice_not_connected">Not connected to a simulator.</string>
     <string name="core_notice_outfit_folder_load_failed">Could not load outfit folder.</string>
     <string name="core_notice_outfit_op_in_progress">Another outfit change is already in progress.</string>
@@ -473,6 +474,7 @@
     <string name="desktop_taskbar_cam_hud">CAM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Toggle floating camera controls HUD</string>
     <string name="diagnostics_active_agents_label">Active agents</string>
+    <string name="diagnostics_active_objects_label">Active objects / IPS</string>
     <string name="diagnostics_active_scripts_label">Active scripts</string>
     <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
@@ -498,6 +500,8 @@
     <string name="diagnostics_sim_fps_meter_cd">Simulator FPS: %1$s of %2$s</string>
     <string name="diagnostics_sim_fps_target">Target: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Simulator host</string>
+    <string name="diagnostics_sim_pps_label">Simulator PPS</string>
+    <string name="diagnostics_spare_time_label">Spare / Sleep time</string>
     <string name="diagnostics_system_info_copied">Copied system info to clipboard.</string>
     <string name="diagnostics_telemetry_age_days">%1$dd ago</string>
     <string name="diagnostics_telemetry_age_hours">%1$dh ago</string>
@@ -1109,8 +1113,10 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
+    <string name="inventory_bulk_past_linked">Linked</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_permissions">Updated</string>
     <string name="inventory_bulk_past_restored">Restored</string>
@@ -1185,8 +1191,10 @@
         <item quantity="one">Share %1$d item</item>
         <item quantity="other">Share %1$d items</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copying</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
+    <string name="inventory_bulk_verb_linking">Linking</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_permissions">Updating permissions</string>
     <string name="inventory_bulk_verb_purging">Deleting permanently</string>
@@ -1835,6 +1843,12 @@
     <string name="offline_grid_status_online_pill">ONLINE</string>
     <string name="offline_grid_status_starting_pill">STARTING</string>
     <string name="offline_grid_stop_grid_btn">STOP GRID</string>
+    <string name="offline_hub_field_notes_empty">No saved spatial pins yet. Drop a 3D pin in-world or import a pin SLURL to see it here.</string>
+    <string name="offline_hub_field_notes_empty_search">No field notes match your search.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d pin</item>
+        <item quantity="other">%1$d pins</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">Cached</string>
     <string name="offline_hub_inventory_badge_metadata_only">Metadata only</string>
     <string name="offline_hub_inventory_clear_search_cd">Clear inventory search</string>
@@ -1866,6 +1880,8 @@
     <string name="offline_hub_inventory_type_outfit">Outfit</string>
     <string name="offline_hub_inventory_type_script">Script</string>
     <string name="offline_hub_inventory_type_texture">Texture</string>
+    <string name="offline_hub_journal_filter_field_notes">Field Notes</string>
+    <string name="offline_hub_journal_filter_snapshots">Snapshots</string>
     <string name="offline_hub_notecard_close_cd">Close notecard</string>
     <string name="offline_hub_notecard_copy_slurl">Copy SLURL</string>
     <string name="offline_hub_notecard_copy_text">Copy Text</string>
@@ -2339,6 +2355,7 @@
     <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_title">Maximum Texture Resolution</string>
@@ -2467,6 +2484,54 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Install or enable Speech Services in Android Settings to use Commute Spoken Readout.</string>
     <string name="sound_spoken_readout_unmute_chip">Unmute Readout</string>
     <string name="sound_spoken_readout_volume_label">Speech Volume</string>
+    <string name="spatial_pin_badge_cd">%1$s, %2$s pin, %3$s</string>
+    <string name="spatial_pin_cancel">Cancel</string>
+    <string name="spatial_pin_category_build">Build</string>
+    <string name="spatial_pin_category_explore">Explore</string>
+    <string name="spatial_pin_category_label">Category</string>
+    <string name="spatial_pin_category_note">Note</string>
+    <string name="spatial_pin_category_photo">Photo</string>
+    <string name="spatial_pin_color_amber">Amber</string>
+    <string name="spatial_pin_color_coral">Coral</string>
+    <string name="spatial_pin_color_cyan">Cyan</string>
+    <string name="spatial_pin_color_emerald">Emerald</string>
+    <string name="spatial_pin_color_label">Pin color</string>
+    <string name="spatial_pin_color_violet">Violet</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Drop 3D Spatial Pin</string>
+    <string name="spatial_pin_delete_action">Delete</string>
+    <string name="spatial_pin_delete_cd">Delete pin</string>
+    <string name="spatial_pin_delete_confirm_body">Remove \"%1$s\" from your local field notes?</string>
+    <string name="spatial_pin_delete_confirm_title">Delete spatial pin?</string>
+    <string name="spatial_pin_drop_chip">Pin</string>
+    <string name="spatial_pin_edit_cd">Edit pin</string>
+    <string name="spatial_pin_edit_title">Edit Spatial Pin</string>
+    <string name="spatial_pin_export_pack">Export Region Pack</string>
+    <string name="spatial_pin_import_cancel">Cancel</string>
+    <string name="spatial_pin_import_confirm">Import to Field Notes</string>
+    <string name="spatial_pin_import_source">From %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">Imported %1$d spatial pin</item>
+        <item quantity="other">Imported %1$d spatial pins</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Import %1$d Spatial Pin</item>
+        <item quantity="other">Import %1$d Spatial Pins</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Import Spatial Pin</string>
+    <string name="spatial_pin_minimap_drop_here">Drop Pin Here</string>
+    <string name="spatial_pin_minimap_teleport_here">Teleport Here</string>
+    <string name="spatial_pin_no_note">No field note added yet.</string>
+    <string name="spatial_pin_note_label">Field note</string>
+    <string name="spatial_pin_note_placeholder">Lighting, camera angle, or build notes…</string>
+    <string name="spatial_pin_pack_copied">Region pin pack SLURL copied</string>
+    <string name="spatial_pin_save">Save Pin</string>
+    <string name="spatial_pin_set_waypoint">Set Waypoint</string>
+    <string name="spatial_pin_share_pin">Share Pin</string>
+    <string name="spatial_pin_slurl_copied">Pin SLURL copied</string>
+    <string name="spatial_pin_title_label">Pin title</string>
+    <string name="spatial_pin_title_placeholder">e.g. Photo Spot — Sunset Pier</string>
+    <string name="spatial_pin_waypoint_set">Waypoint set to %1$s</string>
     <string name="spoken_readout_dialog_choices_inline">Choices: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d choice including %2$s.</item>
@@ -2793,6 +2858,7 @@
     <string name="uri_label_remove_friend">Remove friend</string>
     <string name="uri_label_remove_friend_named">Remove %1$s from friends</string>
     <string name="uri_label_resident_profile">Resident profile</string>
+    <string name="uri_label_spatial_pin">Spatial Pin</string>
     <string name="uri_label_unblock_resident">Unblock resident</string>
     <string name="uri_label_unblock_resident_named">Unblock %1$s</string>
     <string name="uri_object_im_group_owned">Group-owned</string>

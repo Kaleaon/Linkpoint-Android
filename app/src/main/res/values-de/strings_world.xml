@@ -418,7 +418,13 @@
     <string name="hud_layout_cluster_action_cluster_label">Aktionsgruppe</string>
     <string name="hud_layout_cluster_chat_bar">Chat-Leiste</string>
     <string name="hud_layout_cluster_chat_bar_label">Chat-Leiste</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">Desktop-Kamera-HUD</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">Desktop-Kamera-HUD</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (ausgeblendet)</string>
+    <string name="hud_layout_cluster_hop_itinerary">Sprungroute</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">Sprungroute</string>
+    <string name="hud_layout_cluster_macro_strip">Makroleiste</string>
+    <string name="hud_layout_cluster_macro_strip_label">Makroleiste</string>
     <string name="hud_layout_cluster_minimap">Minikarte</string>
     <string name="hud_layout_cluster_minimap_label">Minikarte</string>
     <string name="hud_layout_cluster_movement_pad">Steuerungsfeld</string>
@@ -426,8 +432,11 @@
     <string name="hud_layout_cluster_perf_lag">Leistung &amp; Lag</string>
     <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
     <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_sound_radar_label">Sound-Radar</string>
     <string name="hud_layout_cluster_top_essentials">Obere Leiste</string>
     <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>
+    <string name="hud_layout_cluster_voice_captions">Sprachuntertitel</string>
+    <string name="hud_layout_cluster_voice_captions_label">Sprachuntertitel</string>
     <string name="hud_layout_edit_2d_banner_announce">2D-HUD-Layout wird bearbeitet. Ziehe einen Gruppen-Griff zum Einrasten am Sicherheitsraster oder nutze Bedienungshilfen zum schrittweisen Verschieben.</string>
     <string name="hud_layout_edit_2d_banner_hint">Ziehe einen Griff zum Einrasten am Raster</string>
     <string name="hud_layout_edit_2d_banner_title">2D-HUD-Layout bearbeiten</string>
@@ -468,8 +477,14 @@
     <string name="hud_visibility_action_cluster_title">Aktionsgruppe</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Lokaler Chat-Eingabebereich und Schnellverlauf</string>
     <string name="hud_visibility_bottom_chat_bar_title">Untere Chatleiste</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">Schwebendes Desktop-Kamerafeld zum Umkreisen und Umsehen</string>
+    <string name="hud_visibility_desktop_camera_hud_title">Desktop-Kamera-HUD</string>
+    <string name="hud_visibility_hop_itinerary_summary">Fortschrittsanzeige für aktive Regionen-Touren mit mehreren Stopps</string>
+    <string name="hud_visibility_hop_itinerary_title">Sprungrouten-Leiste</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Schnellleiste für Kameravoreinstellungen und Grafikwerte</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline-Kamera-/Grafikleiste</string>
+    <string name="hud_visibility_macro_strip_summary">Angeheftete Ein-Tipp-Makro-Schnellzugriffe für getragene HUDs</string>
+    <string name="hud_visibility_macro_strip_title">HUD-Makroleiste</string>
     <string name="hud_visibility_minimap_summary">Schwebendes 3D-Regions-Minikarten-Overlay</string>
     <string name="hud_visibility_minimap_title">Minikarte</string>
     <string name="hud_visibility_movement_pad_summary">Bildschirm-Joystick oder Richtungstasten</string>
@@ -478,8 +493,12 @@
     <string name="hud_visibility_performance_title">Leistungs-Overlays</string>
     <string name="hud_visibility_section_title">2D-HUD-Sichtbarkeit</string>
     <string name="hud_visibility_show_all_button">Primäres HUD einblenden</string>
+    <string name="hud_visibility_sound_radar_summary">Vollbild-Richtungs-Sound-Radar-Ring und Randbeschriftungen</string>
+    <string name="hud_visibility_sound_radar_title">Sound-Radar-Overlay</string>
     <string name="hud_visibility_top_bar_summary">Audio-, Sprach-, Schnelleinstellungen- und Werkzeuge-Schaltflächen</string>
     <string name="hud_visibility_top_bar_title">Obere Basisleiste</string>
+    <string name="hud_visibility_voice_captions_summary">Live-Untertitel für Sprache auf dem Bildschirm während Sprachsitzungen</string>
+    <string name="hud_visibility_voice_captions_title">Sprach-Live-Untertitel</string>
     <string name="land_watchdog_action_calendar">Kalender</string>
     <string name="land_watchdog_action_delete">Löschen</string>
     <string name="land_watchdog_action_edit">Bearbeiten</string>
@@ -715,7 +734,7 @@
     <string name="roleplay_dice_roll_action">Würfeln</string>
     <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
-    <string name="roleplay_ooc_placeholder">OOC-Nachricht...</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>
@@ -886,6 +905,9 @@
     <string name="unpack_banner_working_label">Box wird entpackt…</string>
     <string name="unpack_banner_working_title">%1$s wird entpackt</string>
     <string name="unpack_box_did_not_rez">Box konnte hier nicht gerezzt werden. Prüfe, ob diese Parzelle Bauen/Rezzen erlaubt, oder wechsle zu einer Sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s kopiert und %2$s in \"%3$s\" verschoben.</string>
+    <string name="unpack_copied_and_moved_returned">%1$s kopiert und %2$s in \"%3$s\" verschoben, Box ins Inventar zurückgegeben.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s kopiert und %2$s in \"%3$s\" verschoben, %4$s angezogen.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d Objekt in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
@@ -918,6 +940,15 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s in \"%2$s\" verschoben und %3$s angezogen.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben.</item>
+    </plurals>
     <string name="unpack_no_copyable">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuklicken).</string>
     <string name="unpack_no_copyable_returned">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuziehen oder anzuklicken). Box wurde ins Inventar zurückgegeben.</string>
     <plurals name="unpack_no_items_arrived">
@@ -934,6 +965,11 @@
     <string name="unpack_reading_named_box_contents">Inhalt von \"%1$s\" wird gelesen…</string>
     <string name="unpack_returning_box">Box wird ins Inventar zurückgegeben…</string>
     <string name="unpack_rezzing_box">Box wird vor dem Avatar gerezzt…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d Objekt übersprungen</item>
+        <item quantity="other">%1$d Objekte übersprungen</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Zeitüberschreitung beim Lesen von \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Zeitüberschreitung beim Lesen von \"%1$s\". Box wurde ins Inventar zurückgegeben.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1498,6 +1534,24 @@
     <string name="world_build_axis_increase_cd">%1$s um %2$s erhöhen</string>
     <string name="world_build_axis_step_group_cd">Schrittweite</string>
     <string name="world_build_copy_to_inventory_cd">Objekt ins Inventar kopieren</string>
+    <string name="world_build_default_perms_category_gestures">Gesten</string>
+    <string name="world_build_default_perms_category_notecards">Notizkarten</string>
+    <string name="world_build_default_perms_category_objects">Objekte</string>
+    <string name="world_build_default_perms_category_scripts">Skripte</string>
+    <string name="world_build_default_perms_category_uploads">Uploads</string>
+    <string name="world_build_default_perms_category_wearables">Kleidung</string>
+    <string name="world_build_default_perms_chip">Standardberechtigungen</string>
+    <string name="world_build_default_perms_copy">Kopieren</string>
+    <string name="world_build_default_perms_everyone_copy">Allen das Kopieren erlauben</string>
+    <string name="world_build_default_perms_modify">Ändern</string>
+    <string name="world_build_default_perms_next_owner_rule">Der nächste Eigentümer muss mindestens Kopieren oder Übertragen behalten.</string>
+    <string name="world_build_default_perms_reset">Zurücksetzen</string>
+    <string name="world_build_default_perms_saved_status">Standardberechtigungen für Erstellung gespeichert</string>
+    <string name="world_build_default_perms_section_next_owner">Nächster Eigentümer</string>
+    <string name="world_build_default_perms_section_sharing">Teilen</string>
+    <string name="world_build_default_perms_share_group">Mit Gruppe teilen</string>
+    <string name="world_build_default_perms_title">Standardberechtigungen für Erstellung</string>
+    <string name="world_build_default_perms_transfer">Übertragen</string>
     <string name="world_build_edit_kind_features">Funktionen</string>
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Objekt-Flags</string>
@@ -1677,8 +1731,10 @@
     <string name="world_build_section_target_face">Zielfläche</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
     <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Keine geladenen übertragbaren Inventarelemente stimmen überein. Öffne Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Nur übertragbare Elemente können Objekten hinzugefügt werden, die dir nicht gehören.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Planare Flächen auf %1$d Objekt ausgerichtet</item>
         <item quantity="other">Planare Flächen auf %1$d Objekten ausgerichtet</item>
@@ -1759,10 +1815,12 @@
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">%1$d Objekt wird ins Inventar kopiert…</item>
         <item quantity="other">%1$d Objekte werden ins Inventar kopiert…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s werden kopiert, %2$s verschoben &amp; angezogen…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">%1$d Objekt wird kopiert &amp; angezogen…</item>
         <item quantity="other">%1$d Objekte werden kopiert &amp; angezogen…</item>
@@ -2011,6 +2069,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" ist nicht kopierbar. Durch das Verschieben in dieses Objekt wird es aus deinem Inventar entfernt.</string>
     <string name="world_build_studio_move_no_copy_confirm">In Objekt verschieben</string>
     <string name="world_build_studio_move_no_copy_title">Nicht kopierbares Objekt verschieben?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">%1$d Objekt wird ins Inventar verschoben…</item>
+        <item quantity="other">%1$d Objekte werden ins Inventar verschoben…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">%1$d Objekt wird verschoben &amp; angezogen…</item>
+        <item quantity="other">%1$d Objekte werden verschoben &amp; angezogen…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Mehrfachauswahl</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">Neues Skript</string>
@@ -2890,9 +2956,22 @@
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
     <string name="world_inspector_card_geometry">Transformation &amp; Geometrie</string>
+    <string name="world_inspector_card_linkset_parts">Linkset-Teile (%1$d)</string>
     <string name="world_inspector_card_ownership">Eigentum &amp; Erstellung</string>
     <string name="world_inspector_card_permissions">Berechtigungsmatrix</string>
     <string name="world_inspector_card_scripts">Skript-Engine &amp; Laufzeit</string>
+    <string name="world_inspector_linkset_created_value">Erstellt: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">Ersteller: %1$s</string>
+    <string name="world_inspector_linkset_empty">Keine untergeordneten Prims im Linkset</string>
+    <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">Stamm</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (%1$d verbleibend)</item>
+        <item quantity="other">Mehr anzeigen (%1$d verbleibend)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>
     <string name="world_inspector_perm_mod_short">ÄND</string>
     <string name="world_inspector_perm_trans_short">ÜBERTR</string>
@@ -3268,7 +3347,6 @@
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>

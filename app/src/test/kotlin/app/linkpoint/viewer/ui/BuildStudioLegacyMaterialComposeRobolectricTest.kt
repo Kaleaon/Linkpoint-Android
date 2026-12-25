@@ -1,20 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureRegistry
@@ -235,5 +244,52 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
 
         assertTrue(textureEntryUpdates > 0)
         assertEquals(0, legacyMaterialCommits)
+    }
+
+    @Test
+    fun legacyMaterialMapAndUvHeadersStackAt360dpLargeFontScale() {
+        val state = OfflineBuildStudioState()
+        val _ = state.createPrim()
+        val windowInfo = object : WindowInfo {
+            override val containerSize: IntSize = IntSize(360, 800)
+            override val isWindowFocused: Boolean = true
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalWindowInfo provides windowInfo,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OfflineBuildStudioScreen(state = state)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_map_uuid_toggle").performScrollTo()
+        composeRule.waitForIdle()
+        val mapNameBounds = composeRule.onNodeWithTag("build_legacy_normal_map_name")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val manualUuidBounds = composeRule.onNodeWithTag("build_legacy_normal_map_uuid_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Manual UUID button to stack below map name at 360dp 1.5x font scale",
+            manualUuidBounds.top >= mapNameBounds.bottom - 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_sync_uv")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 }

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -323,9 +324,9 @@ internal fun ObjectInspectorCategorizedGrid(
 internal fun ObjectInspectorLinksetPartsCard(
     objectKey: Any,
     parts: List<LinksetPartInspectorItem>,
+    modifier: Modifier = Modifier,
     onOpenProfile: ((UUID, String) -> Unit)? = null,
     onRequestPartProperties: (suspend (List<LinksetPartInspectorItem>) -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val cs = MaterialTheme.colorScheme
@@ -358,7 +359,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = { expanded = !expanded })
+                    .audioClickable(role = Role.Button) { expanded = !expanded }
                     .semantics { contentDescription = toggleCd }
                     .testTag("object_inspector_linkset_parts_toggle"),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -406,7 +407,13 @@ internal fun ObjectInspectorLinksetPartsCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("object_inspector_linkset_parts_show_more"),
                         ) {
-                            Text(stringResource(R.string.world_inspector_linkset_show_more, remaining))
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.world_inspector_linkset_show_more,
+                                    remaining,
+                                    remaining,
+                                ),
+                            )
                         }
                     }
                 }
@@ -456,7 +463,7 @@ private fun LinksetPartInspectorRow(
             if (part.isRoot || part.isScripted) {
                 Spacer(Modifier.width(8.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (part.isRoot) {
@@ -487,7 +494,7 @@ private fun LinksetPartInspectorRow(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
             Text(
                 text = stringResource(R.string.world_inspector_linkset_creator_value, part.creatorName),
                 style = MaterialTheme.typography.labelMedium,
@@ -709,7 +716,7 @@ internal fun ObjectInspectorGeometryCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                     Text(stringResource(R.string.ar_inspector_launch_object_inspector))
                 }
             }

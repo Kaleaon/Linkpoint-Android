@@ -50,8 +50,8 @@ class SharedTextureStreamerPrepBenchmarkTest {
         val checksum = AtomicInteger(0)
 
         val priorityPoolWorkers = minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        val warmupRounds = 10
-        val sampleCount = 40
+        val warmupRounds = 15
+        val sampleCount = 45
 
         val singleExecutor = SharedTextureStreamer.createWorkerExecutor(1)
         val poolExecutor = SharedTextureStreamer.createWorkerExecutor(priorityPoolWorkers)
@@ -102,7 +102,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
                 blackhole.consume(residentCount)
             }
             // Release batch allocations immediately after timing so pools do not retain ~20 MiB
-            // across back-to-back single-thread and priority-pool batches.
+            // across consecutive batches.
             preparedOutputs.fill(null)
             pool.clear()
             return elapsedNs
@@ -115,17 +115,25 @@ class SharedTextureStreamerPrepBenchmarkTest {
         val speedupSamples = DoubleArray(sampleCount)
 
         try {
-            // Warm up JIT and worker threads on both paths before measuring.
+            // Isolate single-thread and priority-pool phases with dedicated warmups so 3-thread
+            // pool allocation bursts do not trigger GC pauses during single-thread sampling.
             repeat(warmupRounds) {
                 val _ = runBatch(singleExecutor, singlePool)
+            }
+            for (sampleIdx in 0 until sampleCount) {
+                singleThreadSamplesNs[sampleIdx] = runBatch(singleExecutor, singlePool, blackhole = blackhole)
+            }
+
+            repeat(warmupRounds) {
                 val _ = runBatch(poolExecutor, priorityPool)
+            }
+            for (sampleIdx in 0 until sampleCount) {
+                priorityPoolSamplesNs[sampleIdx] = runBatch(poolExecutor, priorityPool, blackhole = blackhole)
             }
 
             for (sampleIdx in 0 until sampleCount) {
-                val singleNs = runBatch(singleExecutor, singlePool, blackhole = blackhole)
-                val poolNs = runBatch(poolExecutor, priorityPool, blackhole = blackhole)
-                singleThreadSamplesNs[sampleIdx] = singleNs
-                priorityPoolSamplesNs[sampleIdx] = poolNs
+                val singleNs = singleThreadSamplesNs[sampleIdx]
+                val poolNs = priorityPoolSamplesNs[sampleIdx]
                 speedupSamples[sampleIdx] = singleNs.toDouble() / poolNs.coerceAtLeast(1L).toDouble()
             }
         } finally {
