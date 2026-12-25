@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
@@ -90,12 +91,89 @@ data class PrivacyShieldState(
     }
 }
 
-/** Pure policy helpers for alert chime suppression and toast redaction under Privacy Shield. */
+/**
+ * Effective privacy redaction flags for system notifications, foreground service status,
+ * presence snapshots, and Android Telecom call metadata.
+ *
+ * - [hideNames] is `true` when Privacy Shield is active or RLVa `@shownames` forbids names.
+ * - [hideLocation] is `true` when Privacy Shield is active or RLVa `@showloc` forbids location.
+ */
+data class NotificationPrivacyPolicy(
+    val hideNames: Boolean = false,
+    val hideLocation: Boolean = false,
+) {
+    val requiresPrivateVisibility: Boolean
+        get() = hideNames || hideLocation
+
+    companion object {
+        val UNRESTRICTED = NotificationPrivacyPolicy(
+            hideNames = false,
+            hideLocation = false,
+        )
+    }
+}
+
+/** Pure policy helpers for alert chime suppression and toast/notification redaction under Privacy Shield. */
 object PrivacyShieldPolicy {
     const val DEFAULT_REDACTED_NOTIFICATION_TITLE = "Private notification"
     const val DEFAULT_REDACTED_NOTIFICATION_BODY = "Hidden while Privacy Shield is active"
     const val DEFAULT_REDACTED_CHAT_SENDER = "Private chat"
     const val DEFAULT_REDACTED_CHAT_BODY = "Message hidden while Privacy Shield is active"
+
+    /**
+     * Resolves the effective notification privacy policy from Privacy Shield and RLVa
+     * `@shownames` / `@showloc` permissions.
+     */
+    fun resolveNotificationPrivacy(
+        privacyShieldActive: Boolean,
+        canShowNames: Boolean = true,
+        canShowLocation: Boolean = true,
+    ): NotificationPrivacyPolicy = NotificationPrivacyPolicy(
+        hideNames = privacyShieldActive || !canShowNames,
+        hideLocation = privacyShieldActive || !canShowLocation,
+    )
+
+    /**
+     * Redacts an avatar, caller, or group name when [hideNames] is `true`, returning [fallback]
+     * (if non-blank) or `null` instead of leaking [rawName].
+     */
+    fun redactName(
+        rawName: String?,
+        hideNames: Boolean,
+        fallback: String? = null,
+    ): String? {
+        val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
+        if (hideNames) return cleanFallback
+        return rawName?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Redacts a region or parcel location name when [hideLocation] is `true`, returning [fallback]
+     * (if non-blank) or `null` instead of leaking [rawLocation].
+     */
+    fun redactLocation(
+        rawLocation: String?,
+        hideLocation: Boolean,
+        fallback: String? = null,
+    ): String? {
+        val cleanFallback = fallback?.trim()?.takeIf { it.isNotEmpty() }
+        if (hideLocation) return cleanFallback
+        return rawLocation?.trim()?.takeIf { it.isNotEmpty() } ?: cleanFallback
+    }
+
+    /**
+     * Resolves lock-screen notification visibility: returns [NotificationCompat.VISIBILITY_PRIVATE]
+     * when [shouldRedact] is `true`, or [defaultVisibility] (`null` by default to inherit the
+     * user-configured notification channel visibility) when unrestricted.
+     */
+    fun resolveNotificationVisibility(
+        shouldRedact: Boolean,
+        defaultVisibility: Int? = null,
+    ): Int? = if (shouldRedact) {
+        NotificationCompat.VISIBILITY_PRIVATE
+    } else {
+        defaultVisibility
+    }
 
     /**
      * Returns `true` when [effect] should be suppressed while Privacy Shield is active.
