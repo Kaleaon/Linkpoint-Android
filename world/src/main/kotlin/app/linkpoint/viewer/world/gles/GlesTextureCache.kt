@@ -570,6 +570,12 @@ class GlesTextureCache(
      */
     var onBeforeDestroyTexture: ((textureId: UUID, oldGlId: Int, replacementGlId: Int?) -> Unit)? = null
 
+    /**
+     * Called on the GL thread for every successful asset texture upload or promotion, including
+     * direct gets, prewarming and priority-queue drains outside the main scene draw-list pass.
+     */
+    var onAssetTextureUploaded: ((UUID) -> Unit)? = null
+
     init {
         val prevCap = fetcher.maxDimension
         fetcher.updateHardwareMaxDimension(this.maxTextureSize)
@@ -725,6 +731,7 @@ class GlesTextureCache(
                     allowCompactRgb565 = true,
                 )
             trackUploadedTextureMetadata(uploaded)
+            if (uploaded.glId != 0) onAssetTextureUploaded?.invoke(id)
             return uploaded
         }
 
@@ -745,6 +752,7 @@ class GlesTextureCache(
                     allowCompactRgb565 = allowCompactRgb565,
                 )
             trackUploadedTextureMetadata(uploaded)
+            if (uploaded.glId != 0) onAssetTextureUploaded?.invoke(id)
             return uploaded
         }
 
@@ -2124,6 +2132,7 @@ class GlesTextureCache(
     }
 
     fun destroy() {
+        onAssetTextureUploaded = null
         coordinator.destroy()
         deleteGlTexture(whiteTextureId)
         whiteTextureId = 0

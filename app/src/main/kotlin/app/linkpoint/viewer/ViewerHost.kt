@@ -483,6 +483,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -3787,6 +3788,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class PrimaryKeepaliveInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     private data class KeepaliveSyncInputs(
         val state: ConnectionState,
         val agentPaused: Boolean,
@@ -3799,8 +3808,20 @@ class ViewerHost(
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
         alarmBackend = AndroidBackgroundKeepaliveAlarmBackend(app),
-        connectionStateProvider = { session.state.value },
-        isAgentPausedProvider = { session.isAgentPaused.value },
+        connectionStateProvider = {
+            resolveEffectiveKeepaliveConnectionState(
+                primaryState = session.state.value,
+                companionState = companionSessionManager.effectiveConnectionState(),
+            )
+        },
+        isAgentPausedProvider = {
+            resolveKeepaliveAgentPaused(
+                primaryState = session.state.value,
+                primaryAgentPaused = session.isAgentPaused.value,
+                companionState = companionSessionManager.effectiveConnectionState(),
+                companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
+            )
+        },
         isOnlineProvider = { networkMonitor.isOnline.value },
         autoReconnectStateProvider = { autoReconnectController.state.value },
         isInForegroundProvider = { session.inForeground.value },
@@ -3810,13 +3831,32 @@ class ViewerHost(
             }
         },
         onHeartbeat = {
-            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+            coroutineScope {
+                val primaryState = session.state.value
+                if (primaryState != ConnectionState.DISCONNECTED && primaryState != ConnectionState.LOGGING_OUT) {
+                    val _ = launch {
+                        try {
+                            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Isolate primary heartbeat failures so companion heartbeats still flush.
+                        }
+                    }
+                }
+                val _ = launch {
+                    companionSessionManager.onBackgroundHeartbeatAndFlush(
+                        timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+                    )
+                }
+            }
         },
         wakeAutoReconnect = {
             autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
         },
         onPauseTransitionDue = {
             session.completePendingBackgroundPause()
+            companionSessionManager.completePendingBackgroundPauseForAll()
         },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
@@ -4267,6 +4307,8 @@ class ViewerHost(
             }
 
             override fun onCompanionStateChanged(activeCount: Int) {
+                syncPowerWifiLock()
+                syncBackgroundKeepalive()
                 if (activeCount > 0 || session.state.value != ConnectionState.DISCONNECTED || isAutoReconnectActive()) {
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
@@ -4435,6 +4477,7 @@ class ViewerHost(
         connectionState = session.state.value,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectActive = isAutoReconnectActive(),
+        companionState = companionSessionManager.effectiveConnectionState(),
     )
 
     internal fun isReconnectOrLoginActive(): Boolean {
@@ -4442,7 +4485,8 @@ class ViewerHost(
         return state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
             loginUi.value is LoginUi.Working ||
-            isAutoReconnectActive()
+            isAutoReconnectActive() ||
+            companionSessionManager.hasReconnectingOrConnectingSessions()
     }
 
     private fun syncPowerWifiLock(
@@ -4452,16 +4496,20 @@ class ViewerHost(
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
         loginInProgress: Boolean = loginUi.value is LoginUi.Working,
         autoReconnectActive: Boolean = isAutoReconnectActive(),
+        companionState: ConnectionState = companionSessionManager.effectiveConnectionState(),
     ) {
         val sessionActive = isEffectiveSessionActive(
             connectionState = state,
             loginInProgress = loginInProgress,
             autoReconnectActive = autoReconnectActive,
+            companionState = companionState,
         )
         val reconnectActive = state == ConnectionState.CONNECTING ||
             state == ConnectionState.RECONNECTING ||
             loginInProgress ||
-            autoReconnectActive
+            autoReconnectActive ||
+            companionState == ConnectionState.CONNECTING ||
+            companionState == ConnectionState.RECONNECTING
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
@@ -4571,6 +4619,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
+            companionState = companionSessionManager.effectiveConnectionState(),
             onStartService = if (startIfNotRunning && foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -4616,7 +4665,9 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    internal fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() || worldSession.value != null
+    internal fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null ||
+        companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
         if (worldSession.value != null) {
@@ -4815,6 +4866,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = autoReconnectActive,
+            companionState = companionSessionManager.effectiveConnectionState(),
         )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -5972,16 +6024,39 @@ class ViewerHost(
                 wasOnline = online
             }
         }
+        val probePrimaryAndCompanionsAfterHandover: suspend () -> Unit = {
+            coroutineScope {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    val _ = launch {
+                        try {
+                            session.probeOrReconnectAfterHandover()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Isolate primary recovery failures so companion sessions still probe.
+                        }
+                    }
+                }
+                val _ = launch {
+                    companionSessionManager.probeOrReconnectAfterHandover()
+                }
+            }
+        }
         val dozeExitCoordinator = DozeExitRecoveryCoordinator(
             scope = scope,
-            connectionStateProvider = { session.state.value },
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = session.state.value,
+                    companionState = companionSessionManager.effectiveConnectionState(),
+                )
+            },
             wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
             withWakeLock = { reason, timeoutMs, block ->
                 powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                     block()
                 }
             },
-            probeSession = { session.probeOrReconnectAfterHandover() },
+            probeSession = probePrimaryAndCompanionsAfterHandover,
             onDozeExitBreadcrumb = { st ->
                 bugReporter.recordBreadcrumb(
                     "power",
@@ -5990,10 +6065,16 @@ class ViewerHost(
             },
             isOnlineProvider = { networkMonitor.isOnline.value },
             onEvictHttpConnections = { evictAllHttpIdleConnections() },
-            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onVoiceHandover = {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    session.voice.onNetworkHandover()
+                }
+            },
             onParcelAudioReconnect = {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.reconnectActiveStreams()
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    withContext(Dispatchers.Main) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             },
         )
@@ -6001,18 +6082,38 @@ class ViewerHost(
         registerExactAlarmPermissionReceiver()
         val _ = scope.launch {
             kotlinx.coroutines.flow.combine(
-                session.state,
-                session.isAgentPaused,
-                networkMonitor.isOnline,
-                autoReconnectController.state,
-                session.inForeground,
-            ) { state, paused, online, reconnectState, inForeground ->
+                kotlinx.coroutines.flow.combine(
+                    session.state,
+                    session.isAgentPaused,
+                    networkMonitor.isOnline,
+                    autoReconnectController.state,
+                    session.inForeground,
+                ) { state, paused, online, reconnectState, inForeground ->
+                    PrimaryKeepaliveInputs(
+                        state = state,
+                        agentPaused = paused,
+                        online = online,
+                        autoReconnectState = reconnectState,
+                        inForeground = inForeground,
+                    )
+                },
+                companionSessionManager.companionAlts,
+            ) { primary, _ ->
+                val companionState = companionSessionManager.effectiveConnectionState()
                 KeepaliveSyncInputs(
-                    state = state,
-                    agentPaused = paused,
-                    online = online,
-                    autoReconnectState = reconnectState,
-                    inForeground = inForeground,
+                    state = resolveEffectiveKeepaliveConnectionState(
+                        primaryState = primary.state,
+                        companionState = companionState,
+                    ),
+                    agentPaused = resolveKeepaliveAgentPaused(
+                        primaryState = primary.state,
+                        primaryAgentPaused = primary.agentPaused,
+                        companionState = companionState,
+                        companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
+                    ),
+                    online = primary.online,
+                    autoReconnectState = primary.autoReconnectState,
+                    inForeground = primary.inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
                 val _ = syncBackgroundPauseWakeLockForState(
@@ -6035,7 +6136,12 @@ class ViewerHost(
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
-            connectionStateProvider = { session.state.value },
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = session.state.value,
+                    companionState = companionSessionManager.effectiveConnectionState(),
+                )
+            },
             onHandoverBreadcrumb = { gen, st ->
                 if (st == ConnectionState.CONNECTED) {
                     bugReporter.recordBreadcrumb(
@@ -6055,12 +6161,18 @@ class ViewerHost(
                 }
             },
             onEvictHttpConnections = { evictAllHttpIdleConnections() },
-            probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = { session.probeOrReconnectAfterHandover() },
-            onVoiceHandover = { session.voice.onNetworkHandover() },
+            probeOrReconnect = probePrimaryAndCompanionsAfterHandover,
+            rebindTransport = probePrimaryAndCompanionsAfterHandover,
+            onVoiceHandover = {
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    session.voice.onNetworkHandover()
+                }
+            },
             onParcelAudioReconnect = {
-                withContext(Dispatchers.Main) {
-                    parcelAudio.reconnectActiveStreams()
+                if (isPrimarySessionRecoveryEligible(session.state.value)) {
+                    withContext(Dispatchers.Main) {
+                        parcelAudio.reconnectActiveStreams()
+                    }
                 }
             },
         ).start()
@@ -10310,7 +10422,7 @@ class ViewerHost(
 
     private fun clearSessionNotifications() {
         notificationPresentation.reset()
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        backgroundNotifications.cancelPrimaryBackgroundNotifications()
     }
 
     fun logout() {
@@ -12051,12 +12163,29 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
-    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
-        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    fun updateLayoutViewport(
+        widthDp: Int,
+        heightDp: Int,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.updateViewport(
+            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
+            headerHeightDp = headerHeightDp,
+        )
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
-        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    fun floatLayoutPanel(
+        panelId: String,
+        rect: LpRect? = null,
+        persist: Boolean = true,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.floatPanel(
+            panelId = panelId,
+            rect = rect,
+            persist = persist,
+            headerHeightDp = headerHeightDp,
+        )
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
@@ -19500,15 +19629,50 @@ internal fun isAutoReconnectStateActive(state: AutoReconnectState): Boolean = st
  * `CONNECTING` so the foreground notification shows connecting status without publishing online
  * presence.
  */
+internal fun resolveEffectiveKeepaliveConnectionState(
+    primaryState: ConnectionState,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+): ConnectionState = when {
+    primaryState == ConnectionState.CONNECTED || companionState == ConnectionState.CONNECTED -> ConnectionState.CONNECTED
+    primaryState == ConnectionState.RECONNECTING || companionState == ConnectionState.RECONNECTING -> ConnectionState.RECONNECTING
+    primaryState == ConnectionState.CONNECTING || companionState == ConnectionState.CONNECTING -> ConnectionState.CONNECTING
+    else -> primaryState
+}
+
+internal fun resolveKeepaliveAgentPaused(
+    primaryState: ConnectionState,
+    primaryAgentPaused: Boolean,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+    companionsAllPaused: Boolean = true,
+): Boolean {
+    val primaryConnected = primaryState == ConnectionState.CONNECTED
+    val companionConnected = companionState == ConnectionState.CONNECTED
+    return when {
+        primaryConnected && companionConnected -> primaryAgentPaused && companionsAllPaused
+        primaryConnected -> primaryAgentPaused
+        companionConnected -> companionsAllPaused
+        else -> primaryAgentPaused
+    }
+}
+
+internal fun isPrimarySessionRecoveryEligible(primaryState: ConnectionState): Boolean = primaryState == ConnectionState.CONNECTED || primaryState == ConnectionState.RECONNECTING
+
 internal fun resolveForegroundServiceConnectionState(
     connectionState: ConnectionState,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
-): ConnectionState = when {
-    connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
-    connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
-    else -> connectionState
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
+): ConnectionState {
+    val primaryEffective = when {
+        connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
+        connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
+        else -> connectionState
+    }
+    return resolveEffectiveKeepaliveConnectionState(
+        primaryState = primaryEffective,
+        companionState = companionState,
+    )
 }
 
 /**
@@ -19519,11 +19683,13 @@ internal fun isEffectiveSessionActive(
     connectionState: ConnectionState,
     loginInProgress: Boolean = false,
     autoReconnectActive: Boolean = false,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
 ): Boolean {
     val effectiveState = resolveForegroundServiceConnectionState(
         connectionState = connectionState,
         loginInProgress = loginInProgress,
         autoReconnectActive = autoReconnectActive,
+        companionState = companionState,
     )
     return effectiveState == ConnectionState.CONNECTED ||
         effectiveState == ConnectionState.CONNECTING ||
@@ -19575,6 +19741,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
     autoReconnectActive: Boolean = autoReconnectState.isActive,
+    companionState: ConnectionState = ConnectionState.DISCONNECTED,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
@@ -19583,6 +19750,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
         loginInProgress = loginInProgress,
         autoReconnectState = autoReconnectState,
         autoReconnectActive = autoReconnectActive,
+        companionState = companionState,
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
