@@ -500,6 +500,10 @@ class GroupNoticeDigestCacheStore(
         var deletedFiles = 0
         for (victim in victims) {
             if (freedBytes >= bytesToFree) break
+            // A save already dispatched for this account must not immediately undo reclamation.
+            // Use the same relative key as resolveAccountKey (grid/hash or fallback hash).
+            val accountKey = victim.dir.relativeTo(rootDir).invariantSeparatorsPath
+            accountClearEpochs[accountKey] = (accountClearEpochs[accountKey] ?: 0L) + 1L
             if (runCatching { victim.dir.deleteRecursively() }.getOrDefault(false)) {
                 freedBytes += victim.bytes
                 deletedFiles += victim.fileCount
