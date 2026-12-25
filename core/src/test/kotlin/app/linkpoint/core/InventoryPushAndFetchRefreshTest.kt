@@ -441,11 +441,24 @@ class InventoryPushAndFetchRefreshTest {
                 objectsId in it.loaded
             }
 
-            // 2. buyObject (Copy) marks destination folder (Received Items) stale
+            // 2. buyObject (Copy) awaits live delivery before invalidating and force-fetching Received Items on timeout
+            session.inventoryOfferDeliveryTimeoutMs = 100L
             session.fetchInventoryFolder(receivedId)
             assertTrue(receivedId in session.inventory.value.loaded)
-            session.buyObject(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
-            assertFalse("buyObject(Copy) should invalidate Received Items folder", receivedId in session.inventory.value.loaded)
+            val buyFetchGate = CompletableDeferred<Unit>()
+            fetchGate.set(buyFetchGate)
+            val buyFetchesBefore = fetchedFolders.count { it == receivedId }
+
+            @Suppress("DEPRECATION")
+            val _ = session.buyObject(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
+            assertTrue("buyObject(Copy) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
+            val _ = session.inventory.awaitState(what = "Received Items folder invalidated on purchase delivery timeout") { receivedId !in it.loaded }
+            fetchGate.set(null)
+            buyFetchGate.complete(Unit)
+            fetchSignal.awaitCondition(what = "Received Items folder force-fetched after purchase delivery timeout") {
+                fetchedFolders.count { it == receivedId } > buyFetchesBefore
+            }
+            val _ = session.inventory.awaitState(what = "Received Items folder reloaded after purchase timeout") { receivedId in it.loaded }
 
             // 3. copyTaskInventoryToFolder marks target folder stale
             assertTrue(notecardsId in session.inventory.value.loaded)

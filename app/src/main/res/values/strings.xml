@@ -356,6 +356,7 @@
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>
     <string name="core_notice_no_modify_object">You do not have permission to modify this object.</string>
     <string name="core_notice_no_modify_script">You do not have permission to modify this script.</string>
+    <string name="core_notice_no_transfer_object_drop">Cannot add %1$s to an object you do not own because it is no-transfer.</string>
     <string name="core_notice_not_connected">Not connected to a simulator.</string>
     <string name="core_notice_outfit_folder_load_failed">Could not load outfit folder.</string>
     <string name="core_notice_outfit_op_in_progress">Another outfit change is already in progress.</string>
@@ -2343,6 +2344,7 @@
     <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_title">Maximum Texture Resolution</string>

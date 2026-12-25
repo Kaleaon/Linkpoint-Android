@@ -228,6 +228,13 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
+ * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
+ * to the leading book pane, so horizontal split hosts (such as [RootSplitCockpitContent]) do not
+ * reserve bottom dock padding on the trailing pane.
+ */
+internal val LocalShellLeadingPaneBottomDock = compositionLocalOf { false }
+
+/**
  * Optional callback provided by [Main] so floating overlay shells can report their measured
  * top-chrome height (including status bar / cutout padding) for positioning [TopOverlayStack]
  * cleanly below the floating top canopy without overlapping glass chrome.
@@ -1834,6 +1841,72 @@ internal fun localizedTabLabel(
     }
 }
 
+/** Resolved container and foreground colors for [ShellTabBadge]. */
+@Immutable
+internal data class ShellTabBadgeColors(
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * Resolves WCAG-compliant container and content colors for [ShellTabBadge].
+ *
+ * Inactive badges keep `primaryContainer` / `onPrimaryContainer`. Active badges keep
+ * `primary` / `onPrimary` when `primary` meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against
+ * [activeTabContainerColor] (defaulting to `primaryContainer`). Otherwise, the badge container is
+ * adjusted with [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed)
+ * and the badge text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.WCAG_AA_TEXT]
+ * (4.5:1).
+ */
+internal fun resolveShellTabBadgeColors(
+    colorScheme: ColorScheme,
+    active: Boolean,
+    activeTabContainerColor: Color = colorScheme.primaryContainer,
+): ShellTabBadgeColors {
+    if (!active) {
+        return ShellTabBadgeColors(
+            container = colorScheme.primaryContainer,
+            content = colorScheme.onPrimaryContainer,
+        )
+    }
+    val tabContainer = if (activeTabContainerColor.isSpecified && activeTabContainerColor.alpha > 0f) {
+        activeTabContainerColor
+    } else {
+        colorScheme.primaryContainer
+    }
+    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+        return ShellTabBadgeColors(
+            container = colorScheme.primary,
+            content = ColorContrast.bestOnColor(
+                container = colorScheme.primary,
+                preferred = colorScheme.onPrimary,
+                alternate = colorScheme.onPrimaryContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            ),
+        )
+    }
+    val adjustedContainer = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = tabContainer,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+        adjustedContainer
+    } else {
+        colorScheme.onPrimaryContainer
+    }
+    val resolvedContent = ColorContrast.bestOnColor(
+        container = resolvedContainer,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.primaryContainer,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    return ShellTabBadgeColors(
+        container = resolvedContainer,
+        content = resolvedContent,
+    )
+}
+
 /**
  * High-contrast unread count pill badge for primary navigation tabs across all 17 shells.
  * Uses [MaterialTheme.colorScheme] tokens exclusively and attaches localized unread count
@@ -1845,19 +1918,23 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    activeTabContainerColor: Color = Color.Unspecified,
     testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val unreadSemantics = pluralStringResource(R.plurals.shell_tab_unread_count, count, count)
-    val containerColor = if (active) cs.primary else cs.primaryContainer
-    val contentColor = if (active) cs.onPrimary else cs.onPrimaryContainer
+    val badgeColors = resolveShellTabBadgeColors(
+        colorScheme = cs,
+        active = active,
+        activeTabContainerColor = activeTabContainerColor,
+    )
 
     ThemedSurface(
         shape = look.badgeShape,
-        containerColor = containerColor,
-        contentColor = contentColor,
+        containerColor = badgeColors.container,
+        contentColor = badgeColors.content,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
             .testTag(testTag)
@@ -1921,6 +1998,7 @@ internal fun ShellBadgedTabIcon(
     modifier: Modifier = Modifier,
     iconSize: Dp = 20.dp,
     active: Boolean = false,
+    activeTabContainerColor: Color = Color.Unspecified,
 ) {
     val showBadge = badgeCount > 0
     val clearance = if (showBadge) {
@@ -1951,6 +2029,7 @@ internal fun ShellBadgedTabIcon(
                 count = badgeCount,
                 destination = destination,
                 active = active,
+                activeTabContainerColor = activeTabContainerColor,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }

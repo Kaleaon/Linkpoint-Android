@@ -1084,6 +1084,9 @@ class ViewerHost(
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
+    private var groupNoticeDigestCacheStoreRef: GroupNoticeDigestCacheStore? = null
+
+    @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
@@ -1401,6 +1404,16 @@ class ViewerHost(
                 perGridBytesProvider = { offlineInventorySnapshotStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     offlineInventorySnapshotStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,
+                purgePriority = 18,
+                bytesUsedProvider = { groupNoticeDigestCacheStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { groupNoticeDigestCacheStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    groupNoticeDigestCacheStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -2070,6 +2083,7 @@ class ViewerHost(
             voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
         },
         shouldSuppressSpatialTelecomForHeadsetPtt = ::isSpatialHeadsetHookPttActive,
+        privacyPolicyProvider = ::currentNotificationPrivacyPolicy,
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
@@ -2771,7 +2785,7 @@ class ViewerHost(
     ).also { offlineInventorySnapshotStoreRef = it }
     val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
-    )
+    ).also { groupNoticeDigestCacheStoreRef = it }
     private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?> = _cachedGroupNoticeDigest.asStateFlow()
     private val _digestReadNoticeIds = MutableStateFlow<Set<UUID>>(emptySet())
@@ -2780,7 +2794,8 @@ class ViewerHost(
     val digestAttachmentStates: StateFlow<Map<UUID, NoticeAttachmentState>> = _digestAttachmentStates.asStateFlow()
 
     @Volatile
-    private var loadedDigestAccountScope: String? = null
+    internal var loadedDigestAccountScope: String? = null
+        private set
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -4663,6 +4678,7 @@ class ViewerHost(
                         foregroundEligible = foregroundEligible,
                         allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
                         masterMuted = snapshot.masterMuted,
+                        privacyPolicy = currentNotificationPrivacyPolicy(),
                     )
                 }
             },
@@ -4896,6 +4912,7 @@ class ViewerHost(
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
         val performanceDeckSummary = performanceDeckController.currentNotificationSummary()
+        val privacyPolicy = currentNotificationPrivacyPolicy()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
@@ -4919,6 +4936,7 @@ class ViewerHost(
                     companionCount = companionCount,
                     performanceDeckStatus = performanceDeckSummary,
                     clearPerformanceDeckStatus = performanceDeckSummary == null,
+                    privacyPolicy = privacyPolicy,
                 )
             }
             return
@@ -4945,6 +4963,8 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .putExtra(ViewerService.EXTRA_COMPANION_COUNT, companionCount)
+            .putExtra(ViewerService.EXTRA_HIDE_NAMES, privacyPolicy.hideNames)
+            .putExtra(ViewerService.EXTRA_HIDE_LOCATION, privacyPolicy.hideLocation)
             .apply {
                 if (performanceDeckSummary != null) {
                     putExtra(ViewerService.EXTRA_PERFORMANCE_DECK_STATUS, performanceDeckSummary)
@@ -4960,6 +4980,12 @@ class ViewerHost(
                 }
         }
     }
+
+    internal fun currentNotificationPrivacyPolicy(): NotificationPrivacyPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
 
     private fun stopSessionForegroundService() {
         if (companionSessionManager.hasActiveCompanionSessions()) {
@@ -7349,6 +7375,9 @@ class ViewerHost(
             }.collectLatest { (live, summaries, refresh) ->
                 if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
                 if (live.isEmpty() && summaries.isEmpty()) return@collectLatest
+                val accountScope = resolveActiveAccountScopeOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return@collectLatest
+                val writeEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(accountScope)
                 // Sync any ACCEPTED / DECLINED states from live notices into in-memory markers.
                 val liveClaimed = live.mapNotNull { n ->
                     if (n.attachmentState != NoticeAttachmentState.AVAILABLE) n.id to n.attachmentState else null
@@ -7363,10 +7392,13 @@ class ViewerHost(
                     }
                 }
                 delay(500L)
-                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                if (resolveActiveAccountScopeOrNull()?.trim() != accountScope) return@collectLatest
+                if (groupNoticeDigestCacheStore.currentWriteEpoch(accountScope) != writeEpoch) return@collectLatest
                 val _ = persistGroupNoticeDigestAsync(
                     accountScope = accountScope,
                     lastRefreshedAtMs = refresh.lastRefreshedAtMs,
+                    expectedEpoch = writeEpoch,
                 )
             }
         }
@@ -7655,6 +7687,7 @@ class ViewerHost(
                     regionName = snap.regionName,
                     incomingCall = snap.incomingCall,
                     headsetHookPttActive = snap.headsetHookPttActive,
+                    privacyPolicy = currentNotificationPrivacyPolicy(),
                 )
                 if (snap.incomingCall == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
@@ -7803,6 +7836,32 @@ class ViewerHost(
                     }
                 }
         }
+        // Silently refresh active voice, foreground service, and Telecom metadata when Privacy Shield
+        // or RLVa @shownames / @showloc restrictions change.
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shieldActive, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shieldActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.distinctUntilChanged()
+                .drop(1)
+                .collect { policy ->
+                    withContext(notificationIoDispatcher) {
+                        VoiceCallNotifications.refreshActiveNotifications(
+                            context = app,
+                            hideNames = policy.hideNames,
+                        )
+                    }
+                    syncForegroundService()
+                    voiceTelecomCoordinator.refreshPrivacyPolicy(policy)
+                }
+        }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -7900,6 +7959,7 @@ class ViewerHost(
                             if (active?.call?.callId != incoming.callId || !active.isVipCaller) {
                                 val revision = incomingVoiceCallChannelRevision.value
                                 val toneUri = incomingVoiceCallRingtoneUri.value
+                                val hideNames = currentNotificationPrivacyPolicy().hideNames
                                 val posted = withContext(Dispatchers.IO) {
                                     VoiceCallNotifications.showIncomingCall(
                                         context = app,
@@ -7907,6 +7967,7 @@ class ViewerHost(
                                         channelRevision = revision,
                                         toneUri = toneUri,
                                         isVipCaller = true,
+                                        hideNames = hideNames,
                                     )
                                 }
                                 if (!posted) {
@@ -7938,6 +7999,7 @@ class ViewerHost(
                         if (incoming != null) {
                             val revision = incomingVoiceCallChannelRevision.value
                             val toneUri = incomingVoiceCallRingtoneUri.value
+                            val hideNames = currentNotificationPrivacyPolicy().hideNames
                             val posted = withContext(Dispatchers.IO) {
                                 VoiceCallNotifications.showIncomingCall(
                                     context = app,
@@ -7945,6 +8007,7 @@ class ViewerHost(
                                     channelRevision = revision,
                                     toneUri = toneUri,
                                     isVipCaller = snap.isVipCaller,
+                                    hideNames = hideNames,
                                 )
                             }
                             if (!posted) {
@@ -8012,9 +8075,20 @@ class ViewerHost(
                     presenceStatus = presenceCfg.status,
                 )
             }
-            kotlinx.coroutines.flow.combine(corePresenceFlow, controlsFlow) { core, controls ->
-                core to controls
-            }.collect { (core, controls) ->
+            val privacyPolicyFlow = kotlinx.coroutines.flow.combine(
+                privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shieldActive, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shieldActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.distinctUntilChanged()
+            kotlinx.coroutines.flow.combine(corePresenceFlow, controlsFlow, privacyPolicyFlow) { core, controls, privacyPolicy ->
+                Triple(core, controls, privacyPolicy)
+            }.collect { (core, controls, privacyPolicy) ->
                 val _ = ViewerService.publishPresenceSnapshot(
                     context = app,
                     connectionState = core.connectionState,
@@ -8024,6 +8098,7 @@ class ViewerHost(
                     voiceActive = controls.voiceActive,
                     voiceMuted = controls.voiceMuted,
                     presenceStatus = controls.presenceStatus,
+                    privacyPolicy = privacyPolicy,
                 )
             }
         }
@@ -8344,6 +8419,7 @@ class ViewerHost(
                     context = app,
                     call = call,
                     isVipCaller = isVipCaller,
+                    hideNames = currentNotificationPrivacyPolicy().hideNames,
                 )
             }
         }
@@ -9370,11 +9446,112 @@ class ViewerHost(
         }
     }
 
+    private val groupNoticeDigestJobsLock = Any()
+    private val pendingGroupNoticeDigestJobsByAccount = HashMap<String, MutableSet<Job>>()
+
+    private fun trackGroupNoticeDigestWriteJob(
+        accountScope: String,
+        expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null,
+        block: suspend (GroupNoticeDigestCacheStore.WriteEpoch) -> Unit,
+    ): Job {
+        val normalizedScope = accountScope.trim()
+        val epoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            block(epoch)
+        }
+        synchronized(groupNoticeDigestJobsLock) {
+            val _ = pendingGroupNoticeDigestJobsByAccount
+                .getOrPut(normalizedScope) { LinkedHashSet() }
+                .add(job)
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(groupNoticeDigestJobsLock) {
+                val jobs = pendingGroupNoticeDigestJobsByAccount[normalizedScope]
+                if (jobs != null) {
+                    val _ = jobs.remove(job)
+                    if (jobs.isEmpty()) {
+                        val _ = pendingGroupNoticeDigestJobsByAccount.remove(normalizedScope)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
+        return job
+    }
+
+    private fun cancelPendingGroupNoticeDigestWritesForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) return
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            pendingGroupNoticeDigestJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey: String) {
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            val matchingScopes = pendingGroupNoticeDigestJobsByAccount.keys.filter { scopeKey ->
+                GroupNoticeDigestCacheStore.matchesGrid(scopeKey, safeGrid)
+            }
+            val collected = ArrayList<Job>()
+            for (scopeKey in matchingScopes) {
+                pendingGroupNoticeDigestJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+            }
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelAllPendingGroupNoticeDigestWrites() {
+        val jobsToCancel = synchronized(groupNoticeDigestJobsLock) {
+            val collected = ArrayList<Job>()
+            for (jobs in pendingGroupNoticeDigestJobsByAccount.values) {
+                collected.addAll(jobs)
+            }
+            pendingGroupNoticeDigestJobsByAccount.clear()
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
     private fun clearInMemoryGroupNoticeDigest() {
         loadedDigestAccountScope = null
         _cachedGroupNoticeDigest.value = null
         _digestReadNoticeIds.value = emptySet()
         _digestAttachmentStates.value = emptyMap()
+    }
+
+    private fun clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey: String) {
+        val loadedScope = loadedDigestAccountScope ?: return
+        if (GroupNoticeDigestCacheStore.matchesGrid(loadedScope, gridCacheKey)) {
+            clearInMemoryGroupNoticeDigest()
+        }
+    }
+
+    private fun clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isNotEmpty() && loadedDigestAccountScope == normalizedScope) {
+            clearInMemoryGroupNoticeDigest()
+        }
+    }
+
+    internal fun seedLoadedGroupNoticeDigestForTest(
+        accountScope: String,
+        snapshot: GroupNoticeDigestSnapshot?,
+        readNoticeIds: Set<UUID> = snapshot?.readNoticeUuidSet().orEmpty(),
+        attachmentStates: Map<UUID, NoticeAttachmentState> = snapshot?.attachmentStateMap().orEmpty(),
+    ) {
+        loadedDigestAccountScope = accountScope.trim().takeIf { it.isNotEmpty() }
+        _cachedGroupNoticeDigest.value = snapshot
+        _digestReadNoticeIds.value = readNoticeIds
+        _digestAttachmentStates.value = attachmentStates
     }
 
     internal suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
@@ -9386,10 +9563,18 @@ class ViewerHost(
         if (loadedDigestAccountScope != normalizedScope) {
             clearInMemoryGroupNoticeDigest()
         }
+        val loadEpoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val snapshot = withContext(Dispatchers.IO) {
             groupNoticeDigestCacheStore.loadDigest(normalizedScope)
         }
-        if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope && session.state.value == ConnectionState.CONNECTED) {
+        if (
+            session.state.value != ConnectionState.CONNECTED ||
+            resolveActiveAccountScopeOrNull()?.trim() != normalizedScope ||
+            groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != loadEpoch
+        ) {
+            if (loadedDigestAccountScope == normalizedScope) {
+                clearInMemoryGroupNoticeDigest()
+            }
             return
         }
         loadedDigestAccountScope = normalizedScope
@@ -9423,9 +9608,11 @@ class ViewerHost(
     internal fun persistGroupNoticeDigestAsync(
         accountScope: String? = resolveActiveAccountScopeOrNull(),
         lastRefreshedAtMs: Long? = session.groupNoticeDigestRefresh.value.lastRefreshedAtMs,
+        expectedEpoch: GroupNoticeDigestCacheStore.WriteEpoch? = null,
+        delayMs: Long = 0L,
     ): Job? {
         val normalizedScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val epoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
+        val capturedEpoch = expectedEpoch ?: groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
         val live = session.groupNotices.value
         val summaries = session.groupNoticeSummaries.value
         val groupNames = buildMap {
@@ -9438,7 +9625,16 @@ class ViewerHost(
         }
         val readIds = _digestReadNoticeIds.value
         val attachmentStates = _digestAttachmentStates.value
-        return scope.launch(Dispatchers.IO) {
+        return trackGroupNoticeDigestWriteJob(normalizedScope, capturedEpoch) { epoch ->
+            if (delayMs > 0L) {
+                delay(delayMs)
+                if (!currentCoroutineContext().isActive) return@trackGroupNoticeDigestWriteJob
+                if (session.state.value != ConnectionState.CONNECTED) return@trackGroupNoticeDigestWriteJob
+                if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope) return@trackGroupNoticeDigestWriteJob
+            }
+            if (groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) != epoch) {
+                return@trackGroupNoticeDigestWriteJob
+            }
             val saved = groupNoticeDigestCacheStore.saveDigest(
                 accountScope = normalizedScope,
                 liveNotices = live,
@@ -9449,7 +9645,12 @@ class ViewerHost(
                 lastRefreshedAtMs = lastRefreshedAtMs,
                 expectedEpoch = epoch,
             )
-            if (saved && loadedDigestAccountScope == normalizedScope) {
+            if (
+                saved &&
+                currentCoroutineContext().isActive &&
+                loadedDigestAccountScope == normalizedScope &&
+                groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope) == epoch
+            ) {
                 _cachedGroupNoticeDigest.value = groupNoticeDigestCacheStore.loadDigest(normalizedScope)
             }
         }
@@ -9866,6 +10067,7 @@ class ViewerHost(
                 val _ = trackJournalStore.clearGrid(activeKey)
                 cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
+                cancelPendingGroupNoticeDigestWritesForGrid(activeKey)
                 val _ = groupNoticeDigestCacheStore.clearGrid(activeKey)
                 clearInMemoryGroupNoticeDigest()
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
@@ -9912,6 +10114,7 @@ class ViewerHost(
                         val _ = trackJournalStore.clearAllGrids()
                         cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
+                        cancelAllPendingGroupNoticeDigestWrites()
                         val _ = groupNoticeDigestCacheStore.clearAllGrids()
                         clearInMemoryGroupNoticeDigest()
                         parcelAudio.clearInMemoryTrackJournal()
@@ -10008,7 +10211,9 @@ class ViewerHost(
             val _ = trackJournalStore.clearGrid(targetKey)
             cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
+            cancelPendingGroupNoticeDigestWritesForGrid(targetKey)
             val _ = groupNoticeDigestCacheStore.clearGrid(targetKey)
+            clearInMemoryGroupNoticeDigestIfGridMatches(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             cachedFavoritesRevision.value += 1L
@@ -15912,12 +16117,18 @@ class ViewerHost(
         }
         cancelPendingInventorySnapshotWritesForGrid(gridCacheKey)
         offlineInventorySnapshotStore.clearGrid(gridCacheKey)
+        cancelPendingGroupNoticeDigestWritesForGrid(gridCacheKey)
         val _ = groupNoticeDigestCacheStore.clearGrid(gridCacheKey)
+        clearInMemoryGroupNoticeDigestIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
             if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, gridCacheKey)) {
                 cancelPendingInventorySnapshotWritesForAccount(accountScope)
                 offlineInventorySnapshotStore.clearAccount(accountScope)
+            }
+            if (!GroupNoticeDigestCacheStore.matchesGrid(accountScope, gridCacheKey)) {
+                cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                 val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+                clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
             }
         }
         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -16040,7 +16251,9 @@ class ViewerHost(
                                     studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    cancelPendingGroupNoticeDigestWritesForAccount(accountScope)
                                     val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
+                                    clearInMemoryGroupNoticeDigestIfAccountMatches(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -18805,10 +19018,9 @@ class ViewerHost(
         studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
+        cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
         val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
-        if (loadedDigestAccountScope == removedScope) {
-            clearInMemoryGroupNoticeDigest()
-        }
+        clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)

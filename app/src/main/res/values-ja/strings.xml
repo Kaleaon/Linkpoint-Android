@@ -343,6 +343,7 @@
     <string name="core_notice_no_copy_permission">%1$s はコピー不可のためコピーできません。</string>
     <string name="core_notice_no_modify_object">このオブジェクトを変更する権限がありません。</string>
     <string name="core_notice_no_modify_script">このスクリプトを変更する権限がありません。</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s は譲渡不可のため、自分が所有していないオブジェクトには追加できません。</string>
     <string name="core_notice_not_connected">シミュレーターに接続されていません。</string>
     <string name="core_notice_outfit_folder_load_failed">アウトフィットフォルダを読み込めませんでした。</string>
     <string name="core_notice_outfit_op_in_progress">別のアウトフィット変更がすでに進行中です。</string>
@@ -2249,6 +2250,7 @@
     <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
+    <string name="settings_cache_shared_group_notice_digest_label">グループ通知ダイジェスト</string>
     <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
