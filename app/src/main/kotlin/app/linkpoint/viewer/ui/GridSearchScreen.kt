@@ -101,7 +101,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -123,7 +122,7 @@ internal fun formatEventSearchDateSlt(
         GridSearchFilter.EVENT_DAY_OFFSET_MAX,
     )
     val sltDate = LocalDate.now(clock.withZone(SECOND_LIFE_TIME_ZONE)).plusDays(safeOffset.toLong())
-    return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(sltDate)
+    return LocaleFormatters.formatLocalizedDate(sltDate, "EEE, MMM d", locale)
 }
 
 @StringRes

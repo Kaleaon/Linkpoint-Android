@@ -145,7 +145,7 @@ class ProfileIntegrationTest {
             "ShellHeaderRow must default trailingActions to HeaderActionIcons(state)",
             rootSrc.contains("trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) }"),
         )
-        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""")
+        val shellHeaderOrActions = Regex("""(ShellHeaderRow\(\s*state\s*=\s*(?:state|if\s*\()|HeaderActionIcons\(\s*state\s*\))""")
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
             "All Root Layout Pack shell branches (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
@@ -160,8 +160,8 @@ class ProfileIntegrationTest {
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
-            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state)",
-            6,
+            "All 5 ClassicAppShells branches must render ShellHeaderRow or HeaderActionIcons(state) (7 call sites)",
+            7,
             shellHeaderOrActions.findAll(classicShellsSrc).count(),
         )
 

@@ -78,6 +78,7 @@ internal fun PreTeleportReadinessSheet(host: ViewerHost) {
     ThemedBottomSheet(
         onDismissRequest = host::cancelPreTeleportReadiness,
         paneTitleText = paneTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("pre_teleport_readiness_sheet"),
     ) {
