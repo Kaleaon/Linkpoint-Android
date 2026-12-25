@@ -830,6 +830,54 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
+    fun unpackBoxItemDoesNotTakeRecycledObjectOrExposeStaleRecoveryAfterNoCopyTransfer() = runTest {
+        for (cancelAfterSend in listOf(false, true)) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val rezzedFullId = UUID.randomUUID()
+            val rezzedObj = SimObject(
+                localId = 5061L,
+                fullId = rezzedFullId,
+                ownerId = selfId,
+                position = Vec3(128f, 128f, 30f),
+            )
+            val contents = sampleTaskItems(count = 2, noCopyIndex = 0)
+            gateway.onRez = {
+                gateway.sceneObjects += rezzedObj
+                gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                    objectId = rezzedFullId,
+                    name = "Fenced Box",
+                    ownerId = selfId,
+                )
+                gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(contents)
+                Vec3(128f, 128f, 30f)
+            }
+            gateway.onCreateFolder = { _, _ -> destFolderId }
+            val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+            gateway.onCopy = {
+                gateway.sceneObjects[0] = rezzedObj.copy(fullId = UUID.randomUUID())
+                if (cancelAfterSend) coordinator.reset()
+            }
+
+            coordinator.unpackBoxItem(sampleBoxItem("Fenced Box"))
+            advanceTimeBy(1_000)
+            runCurrent()
+            val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+            assertNotNull("Expected pre-transfer confirmation", pending)
+            pending!!.respond(true)
+            advanceUntilIdle()
+
+            assertEquals(1, gateway.copyCalls.size)
+            assertTrue("Never take an object using a recycled simulator local ID", gateway.takeCalls.isEmpty())
+            assertTrue("The no-copy destination must remain", gateway.removeFolderCalls.isEmpty())
+            if (cancelAfterSend) {
+                assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
+            } else {
+                assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
+            }
+        }
+    }
+
+    @Test
     fun unpackBoxItemReturnsBoxAndEmitsErrorWhenFolderCreationFails() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val rezzedFullId = UUID.randomUUID()

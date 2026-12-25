@@ -368,6 +368,9 @@ internal class BoxUnpackCoordinator(
 
         var rezzedObj: SimObject? = null
         var boxReturned = false
+        var moveBatchPlanned = false
+        var moveFenceForCleanup: TaskInventoryTransferFence? = null
+        var moveDispatchMayHaveStarted = false
         val inspectedLocalIds = HashSet<Long>()
 
         fun findRezzedBoxCandidate(inspectCandidates: Boolean = false): SimObject? {
@@ -498,6 +501,8 @@ internal class BoxUnpackCoordinator(
             } else {
                 null
             }
+            moveBatchPlanned = movedItemCount > 0
+            moveFenceForCleanup = moveFence
             if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId, moveFence)) {
                 if (moveFence?.isCurrent() == true) {
                     returnBoxToInventory(targetObj.localId)
@@ -522,14 +527,17 @@ internal class BoxUnpackCoordinator(
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
-                if (moveFence == null || moveFence.isCurrent()) returnBoxToInventory(targetObj.localId)
+                val canReturnBox = moveFence == null || moveFence.isCurrent()
+                if (canReturnBox) returnBoxToInventory(targetObj.localId)
+                val reason = messages.folderCreateFailed(boxName)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(R.string.unpack_failed_returned, messages.folderCreateFailed(boxName)),
+                    if (canReturnBox) UiText.StringResource(R.string.unpack_failed_returned, reason) else reason,
                 )
                 return
             }
 
+            moveDispatchMayHaveStarted = moveBatchPlanned
             val verification = copyAndVerifyDelivery(
                 boxLocalId = targetObj.localId,
                 destFolderId = destFolderId,
@@ -547,7 +555,16 @@ internal class BoxUnpackCoordinator(
                 },
             )
 
-            if (verification.verifiedCount >= expectedCount && moveFence?.isCurrent() != false) {
+            if (moveFence?.isCurrent() == false) {
+                // Do not publish an actionable local-ID-only recovery card for another simulator.
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(R.string.unpack_copy_delivery_unverified, boxName),
+                )
+                return
+            }
+
+            if (verification.verifiedCount >= expectedCount) {
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
                     UiText.StringResource(R.string.unpack_returning_box),
@@ -645,7 +662,11 @@ internal class BoxUnpackCoordinator(
                 )
             }
         } catch (err: CancellationException) {
-            if (!boxReturned && gateway.isConnected()) {
+            // Once any irreversible transfer might have reached the simulator, leave the box
+            // and destination intact. Even before dispatch, never take a box through a stale fence.
+            if (!boxReturned && gateway.isConnected() && !moveDispatchMayHaveStarted &&
+                (!moveBatchPlanned || moveFenceForCleanup?.isCurrent() == true)
+            ) {
                 val matchedObj = rezzedObj ?: try {
                     findRezzedBoxCandidate(inspectCandidates = false)
                 } catch (_: Exception) {
