@@ -70,7 +70,11 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun ensureChannelsRegistered() = Unit
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+    override fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean,
+        silent: Boolean,
+    ) {
         postedConversations[snapshot.notificationId] = snapshot
         postedOnlyAlertOnce += snapshot.notificationId to onlyAlertOnce
     }
@@ -1755,7 +1759,11 @@ class ChatDirectReplyReconnectBehaviorTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = events.add("postConversation:${snapshot.notificationId}")
                 val _ = activeCards.put(snapshot.notificationId, "conversation:${snapshot.latestLine}")
             }
