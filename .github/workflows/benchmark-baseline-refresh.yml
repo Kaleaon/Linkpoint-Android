@@ -428,23 +428,11 @@ jobs:
           rm -rf build/opensim-workload-samples
           for profile in sparse-baseline dense-pbr crowded-avatars teleport-churn; do
             for sample_idx in $(seq 1 "${OPENSIM_SAMPLES}"); do
-              sample_dir="build/opensim-workload-samples/${profile}/sample-${sample_idx}"
-              sample_ok=0
-              for attempt in 1 2; do
-                echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} (attempt ${attempt}/2) ==="
-                rm -rf "${sample_dir}"
-                if python3 tools/opensim/live.py \
-                  --profile "${profile}" \
-                  --report-dir "${sample_dir}"; then
-                  sample_ok=1
-                  break
-                fi
-                echo "::warning::OpenSim workload profile=${profile} sample=${sample_idx} attempt ${attempt}/2 failed; retrying..."
-              done
-              if [ "${sample_ok}" -ne 1 ]; then
-                echo "::error::OpenSim workload profile=${profile} sample=${sample_idx} failed after 2 attempts."
-                exit 1
-              fi
+              echo "=== Capturing OpenSim workload profile=${profile} sample=${sample_idx}/${OPENSIM_SAMPLES} ==="
+              python3 tools/opensim/live.py \
+                --profile "${profile}" \
+                --report-dir "build/opensim-workload-samples/${profile}/sample-${sample_idx}" \
+                --strict-budgets
             done
           done
 
@@ -475,8 +463,7 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
-            --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-            --warn-on-spread
+            --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}
