@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.Received
@@ -25,8 +26,10 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +67,7 @@ class ViewerHostAoLifecycleTest {
         private val running = AtomicBoolean(true)
         val agentAnimations = CopyOnWriteArrayList<List<Pair<UUID, Boolean>>>()
         val packetSignal = TestSignal()
+        val pingMarkers = CopyOnWriteArrayList<Int>()
         val port: Int get() = socket.localPort
 
         private val readerThread = thread(isDaemon = true, name = "ao-lifecycle-udp-capture") {
@@ -89,6 +94,9 @@ class ViewerHostAoLifecycleTest {
                     }
                     val _ = agentAnimations.add(updates)
                     packetSignal.signal()
+                } else if (packet.messageId == Msg.CompletePingCheck && packet.body.size == 1) {
+                    val _ = pingMarkers.add(packet.body[0].toInt() and 0xFF)
+                    packetSignal.signal()
                 }
             }
         }
@@ -100,11 +108,12 @@ class ViewerHostAoLifecycleTest {
         }
     }
 
-    private fun createHost(name: String): ViewerHost {
+    private fun createHost(name: String, scopeDispatcher: CoroutineDispatcher? = null): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("ao_lifecycle_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        return if (scopeDispatcher == null) ViewerHost(app, prefs) else ViewerHost(app, prefs, scopeDispatcher = scopeDispatcher)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -780,7 +789,7 @@ class ViewerHostAoLifecycleTest {
         val host = createHost("external_stop_recovery")
         val standId = UUID.randomUUID()
         val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
         configureStandAo(host, standId, "Reconciled Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xAAAA_0000L)
@@ -832,12 +841,14 @@ class ViewerHostAoLifecycleTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun animationExplorerSingleStopEchoFromSimulatorDoesNotRestartAoUntilExplicitEvaluate() = runBlocking {
-        val host = createHost("explorer_stop_sim_echo")
+        val hostDispatcher = UnconfinedTestDispatcher()
+        val host = createHost("explorer_stop_sim_echo", scopeDispatcher = hostDispatcher)
         val standId = UUID.randomUUID()
         val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
         configureStandAo(host, standId, "Explorer Echo Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xBBBB_0000L)
@@ -872,7 +883,13 @@ class ViewerHostAoLifecycleTest {
                 awaitCondition(host, sim, { "selfActiveAnimations echoed standId removal" }) {
                     standId !in host.session.selfActiveAnimations.value
                 }
-                delay(100L)
+                // Drain the host's ready automatic AO collector work before fencing the real UDP queue.
+                hostDispatcher.scheduler.runCurrent()
+                val markerId = 0x7A
+                circuit.send(Messages.completePingCheck(markerId))
+                awaitCondition(host, sim, { "automatic AO input processed and UDP marker received" }) {
+                    markerId in sim.pingMarkers
+                }
                 assertNull(host.aoRuntime.value.playingAssetId)
                 assertEquals(
                     "Simulator echo of Animation Explorer single-stop must not restart AO clip",
