@@ -19,6 +19,7 @@ import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.gles.resolveGlesMaxPointLights
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.runGlesShaderProfileSwitch
+import app.linkpoint.viewer.world.gles.runGlesTierTransitionIfReady
 import app.linkpoint.viewer.world.gles.shouldUseGlesEs3TerrainShader
 import app.linkpoint.viewer.world.gles.uploadGlesClearcoatSheenUniforms
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -36,6 +37,52 @@ import org.junit.Test
  * layered PBR (`KHR_materials_clearcoat` / `KHR_materials_sheen`) uniform gating.
  */
 class GlesConstrainedShaderProfileTest {
+
+    @Test
+    fun tierTransitionDefersAllMutationUntilContextCurrentAndPreservesNewerRequest() {
+        for (status in listOf(GlesEglStatus.NOT_READY, GlesEglStatus.SURFACE_ERROR, GlesEglStatus.CONTEXT_LOST)) {
+            val signal = PendingDeviceTierSignal()
+            var applied = false
+            var recovered = false
+            runGlesTierTransitionIfReady(
+                glInitialized = true,
+                makeCurrentStatus = {
+                    signal.request(DeviceTier.STANDARD)
+                    status
+                },
+                onDeferred = {
+                    val _ = signal.requestIfAbsent(DeviceTier.CONSTRAINED)
+                },
+                onContextLost = { recovered = true },
+                applyTransition = { applied = true },
+            )
+            assertFalse(applied)
+            assertEquals(DeviceTier.STANDARD, signal.consume())
+            assertEquals(status == GlesEglStatus.CONTEXT_LOST, recovered)
+        }
+
+        val signal = PendingDeviceTierSignal()
+        var applied = false
+        runGlesTierTransitionIfReady(
+            glInitialized = true,
+            makeCurrentStatus = { GlesEglStatus.NOT_READY },
+            onDeferred = {
+                val _ = signal.requestIfAbsent(DeviceTier.CONSTRAINED)
+            },
+            onContextLost = { error("Unexpected context loss") },
+            applyTransition = { applied = true },
+        )
+        assertFalse(applied)
+        assertEquals(DeviceTier.CONSTRAINED, signal.consume())
+        runGlesTierTransitionIfReady(
+            glInitialized = true,
+            makeCurrentStatus = { GlesEglStatus.OK },
+            onDeferred = { error("Unexpected retry") },
+            onContextLost = { error("Unexpected context loss") },
+            applyTransition = { applied = true },
+        )
+        assertTrue(applied)
+    }
 
     private fun sampleLayeredPbr(): ResolvedPbr = ResolvedPbr(
         baseColor = floatArrayOf(1f, 1f, 1f, 1f),

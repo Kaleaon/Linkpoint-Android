@@ -8907,7 +8907,7 @@ class GlesWorldRenderer(
 
     override fun updateDeviceTier(tier: DeviceTier) {
         if (destroyed) return
-        if (tier == deviceTier && !pendingDeviceTier.isPending) return
+        // An in-flight tier transition may have consumed its request already.
         pendingDeviceTier.request(tier)
     }
 
@@ -9109,6 +9109,20 @@ class GlesWorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
+        runGlesTierTransitionIfReady(
+            glInitialized = glInitialized,
+            makeCurrentStatus = {
+                if (glContext.hasWindowSurface) glContext.makeCurrentWindowStatus() else glContext.makeCurrentOffscreenStatus()
+            },
+            onDeferred = {
+                val _ = pendingDeviceTier.requestIfAbsent(nextTier)
+            },
+            onContextLost = ::handleContextLost,
+            applyTransition = { applyDeviceTierTransition(nextTier) },
+        )
+    }
+
+    private fun applyDeviceTierTransition(nextTier: DeviceTier) {
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
         if (glInitialized) {
@@ -9117,16 +9131,16 @@ class GlesWorldRenderer(
                 maxTextureSize = glContext.maxTextureSize,
                 deviceTier = nextTier,
             )
+            envPasses?.releaseParticleBuffers()
+            envPasses?.releaseWeatherBuffers()
+            envPasses?.updateDeviceTier(
+                tier = nextTier,
+                hasCurrentGlContext = nextTier != DeviceTier.CONSTRAINED,
+            )
+            shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
+            textures?.updateDeviceTier(nextTier)
+            skyIblManager?.updateDeviceTier(nextTier)
         }
-        envPasses?.releaseParticleBuffers()
-        envPasses?.releaseWeatherBuffers()
-        envPasses?.updateDeviceTier(
-            tier = nextTier,
-            hasCurrentGlContext = nextTier != DeviceTier.CONSTRAINED && glInitialized,
-        )
-        shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
-        textures?.updateDeviceTier(nextTier)
-        skyIblManager?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         var effectiveArcChanged = false
         lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
@@ -9141,18 +9155,17 @@ class GlesWorldRenderer(
             predictivePreloadCoordinator.clearAll()
         }
         val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
-        applyResolvedBudgetOnGlThread(tierBudget)
+        if (glInitialized) {
+            applyResolvedBudgetOnGlThread(tierBudget)
+        } else {
+            lastResolvedBudget = tierBudget
+        }
         val _ = runGlesConstrainedTierOffscreenRelease(
             nextTier = nextTier,
             glInitialized = glInitialized,
             hasAllocatedTargets = hasAllocatedOffscreenPostTargets(),
-            makeCurrentStatus = {
-                if (glContext.hasWindowSurface) {
-                    glContext.makeCurrentWindowStatus()
-                } else {
-                    glContext.makeCurrentOffscreenStatus()
-                }
-            },
+            // The gate acquired this context before any GPU mutation on this thread.
+            makeCurrentStatus = { GlesEglStatus.OK },
             releaseOffscreenTargets = {
                 postBloomPass?.releaseTargets()
                 waterReflectionPass?.releaseTargets()
@@ -9173,13 +9186,8 @@ class GlesWorldRenderer(
             nextTier = nextTier,
             currentProfile = currentShaders?.shaderProfile,
             glInitialized = glInitialized,
-            makeCurrentStatus = {
-                if (glContext.hasWindowSurface) {
-                    glContext.makeCurrentWindowStatus()
-                } else {
-                    glContext.makeCurrentOffscreenStatus()
-                }
-            },
+            // The gate acquired this context before any GPU mutation on this thread.
+            makeCurrentStatus = { GlesEglStatus.OK },
             switchProfile = { tier ->
                 if (currentShaders?.updateShaderProfile(tier) == true) {
                     drawShadowState.reset()
@@ -10484,6 +10492,28 @@ internal fun handleGlesPlanarMirrorDisabled(
     } else {
         markSkippedThisFrame()
         false
+    }
+}
+
+/** Gate tier mutation before touching GL-backed state; failed acquisition retains the latest request. */
+internal fun runGlesTierTransitionIfReady(
+    glInitialized: Boolean,
+    makeCurrentStatus: () -> GlesEglStatus,
+    onDeferred: () -> Unit,
+    onContextLost: () -> Unit,
+    applyTransition: () -> Unit,
+) {
+    if (!glInitialized) {
+        applyTransition()
+        return
+    }
+    when (makeCurrentStatus()) {
+        GlesEglStatus.OK -> applyTransition()
+        GlesEglStatus.CONTEXT_LOST -> {
+            onDeferred()
+            onContextLost()
+        }
+        GlesEglStatus.NOT_READY, GlesEglStatus.SURFACE_ERROR -> onDeferred()
     }
 }
 
