@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -439,6 +440,13 @@ internal fun DesktopMenuBarTrigger(
                 expanded = expanded,
                 role = Role.Button,
             )
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -556,6 +564,12 @@ internal fun DesktopDropdownMenuItemRow(
                 interactionSource = interactionSource,
             )
             .then(interactiveModifier)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -624,6 +638,12 @@ internal fun DesktopStatusActionButton(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -734,6 +754,14 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
+            .themedInteractiveState(
+                interactionSource = inputInteractionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = null,
+                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+                enableHover = false,
+            )
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
@@ -789,6 +817,13 @@ internal fun DesktopInlineChatInput(
                     .weight(1f)
                     .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
+                    .themedInteractiveState(
+                        interactionSource = inputInteractionSource,
+                        enabled = true,
+                        shape = shape,
+                        pointerIcon = PointerIcon.Text,
+                        drawBorder = false,
+                    )
                     .semantics {
                         contentDescription = chatInputLabel
                     }
@@ -828,6 +863,13 @@ internal fun DesktopInlineChatInput(
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
+                    .themedInteractiveState(
+                        interactionSource = sayInteractionSource,
+                        enabled = true,
+                        shape = sayPillShape,
+                        pointerIcon = PointerIcon.Hand,
+                        drawBorder = sayAquaGelStyle == null && submitFrameModifier == Modifier,
+                    )
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
@@ -1243,6 +1285,13 @@ internal fun DesktopTaskbarWindowPill(
                 selected = isFocused
                 stateDescription = windowStateLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
@@ -1411,6 +1460,13 @@ internal fun DesktopTaskbarToggleButton(
             .semantics {
                 contentDescription = accessibleLabel
             }
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                shape = shape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+            )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,

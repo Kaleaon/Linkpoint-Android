@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -796,5 +797,156 @@ class ThemedControlStateTokensTest {
             tokens.filledTonalIconButtonDisabledContentColor,
             calibratedNonFilledTonalIcon.disabledContentColor,
         )
+    }
+
+    @Test
+    fun interactiveHoverPressedDraggedTokensMeetWcagAaChromeAcrossAll1344Modes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                val ctx = "${palette.key}/${layout.key}"
+
+                val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+                } else {
+                    look.cardSurface.copy(alpha = 1f)
+                }
+                val panelSurfaceOpaque = if (look.panelSurface.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, look.panelSurface, look.panelSurface.alpha)
+                } else {
+                    look.panelSurface.copy(alpha = 1f)
+                }
+                val surfaceContainerOpaque = if (cs.surfaceContainer.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, cs.surfaceContainer, cs.surfaceContainer.alpha)
+                } else {
+                    cs.surfaceContainer.copy(alpha = 1f)
+                }
+                val surfaceContainerHighOpaque = if (cs.surfaceContainerHigh.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, cs.surfaceContainerHigh, cs.surfaceContainerHigh.alpha)
+                } else {
+                    cs.surfaceContainerHigh.copy(alpha = 1f)
+                }
+
+                val backgrounds = listOf(
+                    "surface" to surfaceOpaque,
+                    "cardSurface" to cardSurfaceOpaque,
+                    "panelSurface" to panelSurfaceOpaque,
+                    "surfaceContainer" to surfaceContainerOpaque,
+                    "surfaceContainerHigh" to surfaceContainerHighOpaque,
+                )
+
+                if (tokens.dragElevationDelta <= 0.dp) {
+                    failures += "$ctx dragElevationDelta must be positive (${tokens.dragElevationDelta})"
+                }
+                if (tokens.hoveredSurfaceOverlayColor.alpha <= 0f || tokens.hoveredSurfaceOverlayColor.alpha >= 1f) {
+                    failures += "$ctx hoveredSurfaceOverlayColor alpha must be in (0, 1)"
+                }
+                if (tokens.pressedSurfaceOverlayColor.alpha <= tokens.hoveredSurfaceOverlayColor.alpha) {
+                    failures += "$ctx pressedSurfaceOverlayColor alpha must exceed hoveredSurfaceOverlayColor alpha"
+                }
+                if (tokens.draggedSurfaceOverlayColor.alpha <= tokens.pressedSurfaceOverlayColor.alpha) {
+                    failures += "$ctx draggedSurfaceOverlayColor alpha must exceed pressedSurfaceOverlayColor alpha"
+                }
+
+                val borderTokens = listOf(
+                    "hoveredBorderColor" to tokens.hoveredBorderColor,
+                    "pressedBorderColor" to tokens.pressedBorderColor,
+                    "draggedBorderColor" to tokens.draggedBorderColor,
+                )
+                for ((tokenName, color) in borderTokens) {
+                    if (color.alpha != 1f) {
+                        failures += "$ctx $tokenName must be opaque (alpha=${color.alpha})"
+                    }
+                    for ((bgName, bg) in backgrounds) {
+                        val ratio = ColorContrast.contrastRatio(color, bg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$ctx $tokenName vs $bgName contrast ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+
+                val overlayTokens = listOf(
+                    "hoveredSurfaceOverlayColor" to tokens.hoveredSurfaceOverlayColor,
+                    "pressedSurfaceOverlayColor" to tokens.pressedSurfaceOverlayColor,
+                    "draggedSurfaceOverlayColor" to tokens.draggedSurfaceOverlayColor,
+                )
+                for ((tokenName, overlay) in overlayTokens) {
+                    val opaqueTint = overlay.copy(alpha = 1f)
+                    for ((bgName, bg) in backgrounds) {
+                        val ratio = ColorContrast.contrastRatio(opaqueTint, bg)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$ctx $tokenName tint vs $bgName contrast ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Interactive hover/pressed/dragged tokens failed WCAG AA chrome checks across 1,344 modes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveInteractiveStateVisualsRespectsPrecedenceAndKeepsDisabledControlsInert() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val lp = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, lp)
+        val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+
+        val idle = resolveInteractiveStateVisuals(tokens = tokens, enabled = true)
+        assertFalse(idle.isInteractiveActive)
+        assertEquals(Color.Transparent, idle.overlayColor)
+        assertNull(idle.borderColor)
+
+        val hovered = resolveInteractiveStateVisuals(tokens = tokens, enabled = true, hovered = true)
+        assertTrue(hovered.isInteractiveActive)
+        assertEquals(tokens.hoveredSurfaceOverlayColor, hovered.overlayColor)
+        assertEquals(tokens.hoveredBorderColor, hovered.borderColor)
+
+        val pressed = resolveInteractiveStateVisuals(
+            tokens = tokens,
+            enabled = true,
+            hovered = true,
+            pressed = true,
+        )
+        assertTrue(pressed.isInteractiveActive)
+        assertEquals(tokens.pressedSurfaceOverlayColor, pressed.overlayColor)
+        assertEquals(tokens.pressedBorderColor, pressed.borderColor)
+
+        val dragged = resolveInteractiveStateVisuals(
+            tokens = tokens,
+            enabled = true,
+            hovered = true,
+            pressed = true,
+            dragged = true,
+        )
+        assertTrue(dragged.isInteractiveActive)
+        assertEquals(tokens.draggedSurfaceOverlayColor, dragged.overlayColor)
+        assertEquals(tokens.draggedBorderColor, dragged.borderColor)
+
+        val disabledAllActive = resolveInteractiveStateVisuals(
+            tokens = tokens,
+            enabled = false,
+            hovered = true,
+            pressed = true,
+            dragged = true,
+        )
+        assertFalse(disabledAllActive.isInteractiveActive)
+        assertEquals(Color.Transparent, disabledAllActive.overlayColor)
+        assertNull(disabledAllActive.borderColor)
     }
 }

@@ -6,8 +6,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +111,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
@@ -471,6 +474,14 @@ fun ThemedButton(
     val sizedModifier = modifier
         .then(if (stateSemantics != null) Modifier.semantics(properties = stateSemantics) else Modifier)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = resolvedShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !applyRetroBevel && !isBevelButton,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
@@ -1843,6 +1854,14 @@ fun ThemedChip(
                 else -> Modifier
             },
         )
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = resolvedShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !applyRetroBevel && !isSkeuomorphBevel,
+        )
     val densityPaddedLabel: @Composable () -> Unit = {
         Box(
             modifier = Modifier.padding(
@@ -1865,7 +1884,13 @@ fun ThemedChip(
         ThemedHairlineChipTab(
             onClick = onClick,
             label = densityPaddedLabel,
-            modifier = modifier,
+            modifier = modifier.themedInteractiveState(
+                interactionSource = resolvedInteractionSource,
+                enabled = enabled,
+                shape = resolvedShape,
+                pointerIcon = PointerIcon.Hand,
+                stateTokens = stateTokens,
+            ),
             selected = selected,
             enabled = enabled,
             playInteractionSound = playInteractionSound,
@@ -2125,12 +2150,19 @@ fun ThemedSwitch(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     CompositionLocalProvider(LocalFocusRingShape provides look.controlTrackShape) {
         Box(
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Switch,
                     onValueChange = { next ->
@@ -2141,7 +2173,12 @@ fun ThemedSwitch(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            SkinSwitchIndicator(checked = checked, enabled = enabled)
+            SkinSwitchIndicator(
+                checked = checked,
+                enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
+            )
         }
     }
 }
@@ -2166,12 +2203,19 @@ fun ThemedCheckbox(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     CompositionLocalProvider(LocalFocusRingShape provides look.checkboxShape) {
         Box(
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand)
                 .toggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Checkbox,
                     onValueChange = { next ->
@@ -2182,7 +2226,12 @@ fun ThemedCheckbox(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            SkinCheckboxIndicator(checked = checked, enabled = enabled)
+            SkinCheckboxIndicator(
+                checked = checked,
+                enabled = enabled,
+                hovered = isHovered,
+                pressed = isPressed,
+            )
         }
     }
 }
@@ -2588,6 +2637,7 @@ fun ThemedTab(
         MaterialTheme.typography.labelLarge
     }
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val stateTokens = rememberThemedControlStateTokens()
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -2662,6 +2712,14 @@ fun ThemedTab(
             },
             modifier = modifier
                 .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
+                .themedInteractiveState(
+                    interactionSource = resolvedInteractionSource,
+                    enabled = enabled,
+                    shape = look.navIndicatorShape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+                )
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
                 .retroBevelChrome(
                     look = look,
@@ -4022,6 +4080,14 @@ fun ThemedIconButton(
         )
         .defaultMinSize(minWidth = minSize, minHeight = minSize)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = buttonShape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
         .then(
             if (containerStyle.containerColor != Color.Transparent) {
@@ -4300,6 +4366,14 @@ fun ThemedFilledTonalIconButton(
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
         .then(frostedModifier)
         .then(aquaModifier)

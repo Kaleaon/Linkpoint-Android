@@ -12,7 +12,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,6 +58,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -375,15 +380,44 @@ fun SkinSwitchIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinSwitchIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.controlTrackShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinSwitchIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.switchStyle) {
@@ -1390,15 +1424,44 @@ fun SkinCheckboxIndicator(
     checked: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinCheckboxIndicatorContent(
+        checked = checked,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.checkboxShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinCheckboxIndicatorContent(
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.checkboxStyle) {
@@ -1889,15 +1952,44 @@ fun SkinRadioIndicator(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+) {
+    val resolved = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val stateTokens = remember(resolved, cs, lp.trackFill) {
+        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
+    }
+    SkinRadioIndicatorContent(
+        selected = selected,
+        enabled = enabled,
+        modifier = modifier.themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = resolved.radioShape,
+            enabled = enabled,
+            hovered = hovered,
+            pressed = pressed,
+            dragged = dragged,
+            borderWidth = resolved.controlBorderWidth,
+        ),
+        stateTokens = stateTokens,
+    )
+}
+
+@Composable
+private fun SkinRadioIndicatorContent(
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    stateTokens: ThemedControlStateTokens,
 ) {
     val resolved = LocalLinkpointLook.current
     val profile = resolved.controlProfile
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
     val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
 
     when (profile.radioStyle) {
@@ -2452,6 +2544,9 @@ fun SkinSlider(
     val stateTokens = remember(resolved, cs, lp.trackFill) {
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
     val chamferPath = remember { Path() }
     val bevelTopLeftPath = remember { Path() }
     val bevelBottomRightPath = remember { Path() }
@@ -2466,9 +2561,23 @@ fun SkinSlider(
             onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             interactionSource = interactionSource,
-            modifier = modifier,
+            modifier = modifier
+                .hoverable(interactionSource = interactionSource, enabled = enabled)
+                .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
             thumb = {
-                Box(modifier = Modifier.themedEnabledState(enabled)) {
+                Box(
+                    modifier = Modifier
+                        .themedEnabledState(enabled)
+                        .themedInteractiveStateOverlay(
+                            tokens = stateTokens,
+                            shape = resolved.controlThumbShape,
+                            enabled = enabled,
+                            hovered = isHovered,
+                            pressed = isPressed,
+                            dragged = isDragged,
+                            borderWidth = resolved.controlBorderWidth,
+                        ),
+                ) {
                     when (profile.sliderThumbStyle) {
                         SliderThumbStyle.TERMINAL_BLOCK -> {
                             val shape = resolved.controlThumbShape
