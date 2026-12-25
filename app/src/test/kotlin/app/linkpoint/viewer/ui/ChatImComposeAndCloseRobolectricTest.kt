@@ -11,23 +11,32 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ChatUnreadState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatIntelligenceController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.InetSocketAddress
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -104,25 +114,46 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("im_compose_resident_sheet").assertIsDisplayed()
+        val friendsTab = composeRule.onNodeWithTag("im_compose_tab_friends")
+        val nearbyTab = composeRule.onNodeWithTag("im_compose_tab_nearby")
+        val searchTab = composeRule.onNodeWithTag("im_compose_tab_search")
+        val _ = friendsTab.assertIsDisplayed()
+        val _ = friendsTab.assertHeightIsAtLeast(48.dp)
+        val _ = nearbyTab.assertIsDisplayed()
+        val _ = nearbyTab.assertHeightIsAtLeast(48.dp)
+        val _ = searchTab.assertIsDisplayed()
+        val _ = searchTab.assertHeightIsAtLeast(48.dp)
+
         val friendRow = composeRule.onNodeWithTag("im_compose_resident_row_$friendId")
         val _ = friendRow.assertIsDisplayed()
         val _ = friendRow.assertWidthIsAtLeast(48.dp)
         val _ = friendRow.assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_compose_online_dot_$friendId", useUnmergedTree = true).assertIsDisplayed()
+        val friendImButton = composeRule.onNodeWithTag("im_compose_im_button_$friendId")
+        val _ = friendImButton.assertIsDisplayed()
+        val _ = friendImButton.assertHeightIsAtLeast(48.dp)
         val _ = friendRow.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = friendRow.assertIsFocused()
 
+        composeRule.onNodeWithTag("im_compose_resident_row_$selfId").assertDoesNotExist()
+
+        // Switch to NEARBY tab to verify distance-sorted nearby residents and meter pill.
+        val _ = nearbyTab.performClick()
+        composeRule.waitForIdle()
         val nearbyRow = composeRule.onNodeWithTag("im_compose_resident_row_$nearbyId")
         val _ = nearbyRow.assertIsDisplayed()
         val _ = nearbyRow.assertWidthIsAtLeast(48.dp)
         val _ = nearbyRow.assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_compose_distance_pill_$nearbyId", useUnmergedTree = true).assertIsDisplayed()
         val _ = nearbyRow.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = nearbyRow.assertIsFocused()
 
-        composeRule.onNodeWithTag("im_compose_resident_row_$selfId").assertDoesNotExist()
-
-        // Search query surfaces directory results too.
+        // Switch to SEARCH tab and query directory results.
+        val _ = searchTab.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_compose_empty_state").assertIsDisplayed()
         composeRule.onNodeWithTag("im_compose_search_input").performTextInput("Cara")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("im_compose_resident_row_$directoryId").assertIsDisplayed()
@@ -140,6 +171,165 @@ class ChatImComposeAndCloseRobolectricTest {
         assertTrue(
             composeRule.onAllNodesWithText("Cara Directory").fetchSemanticsNodes().isNotEmpty(),
         )
+    }
+
+    @Test
+    fun imComposeSearchTabRendersFriendshipControlsAndDirectUuidFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val offeredId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val directUuid = UUID.randomUUID()
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(
+                Friend(id = friendId, name = "Nova Friend", online = true, rightsGiven = FriendRights.ONLINE, rightsHas = FriendRights.ONLINE),
+            ),
+        )
+        setSessionFlow(host.session, "_outgoingFriendRequests", setOf(offeredId))
+        setSessionFlow(
+            host.session,
+            "_gridSearch",
+            GridSearchState(
+                people = listOf(
+                    DirPeopleResult(agentId = friendId, firstName = "Nova", lastName = "Friend", online = true),
+                    DirPeopleResult(agentId = offeredId, firstName = "Nova", lastName = "Offered", online = false),
+                    DirPeopleResult(agentId = strangerId, firstName = "Nova", lastName = "Stranger", online = true),
+                ),
+            ),
+        )
+        setSessionFlow(host.session, "_knownNames", mapOf(directUuid to "Direct Resident"))
+
+        var selectedPeer: Pair<UUID, String>? = null
+        composeRule.setContent {
+            ImComposeResidentSheet(
+                host = host,
+                isConnected = false,
+                onDismiss = {},
+                onSelectResident = { id, name -> selectedPeer = id to name },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_compose_search_input").performTextInput("Nova")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_compose_friend_badge_$friendId", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_compose_offered_badge_$offeredId", useUnmergedTree = true).assertIsDisplayed()
+        val addBtn = composeRule.onNodeWithTag("im_compose_add_friend_button_$strangerId")
+        val _ = addBtn.assertIsDisplayed()
+        val _ = addBtn.assertHeightIsAtLeast(48.dp)
+
+        // Disconnected ADD shows inline feedback rather than crashing.
+        val _ = addBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_compose_status_message").assertIsDisplayed()
+
+        // Direct UUID fallback works and opens IM on tap.
+        composeRule.onNodeWithTag("im_compose_search_input").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString(directUuid.toString()))
+        }
+        composeRule.waitForIdle()
+        val directRow = composeRule.onNodeWithTag("im_compose_resident_row_$directUuid")
+        val _ = directRow.assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_compose_im_button_$directUuid").performClick()
+        composeRule.waitForIdle()
+        assertEquals(directUuid to "Direct Resident", selectedPeer)
+    }
+
+    @Test
+    fun imComposeSearchAddFriendDispatchesRequestAndTransitionsToOfferedWhenConnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", 9000),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            setSessionSelfId(host.session, selfId)
+            val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+            sessionField.isAccessible = true
+            sessionField.set(host.session, sessionId)
+            val loginField = ViewerSession::class.java.getDeclaredField("login")
+            loginField.isAccessible = true
+            loginField.set(
+                host.session,
+                LoginResult(
+                    agentId = selfId.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = UUID.randomUUID().toString(),
+                    circuitCode = 42,
+                    simIp = "127.0.0.1",
+                    simPort = 9000,
+                    seedCapability = "",
+                    firstName = "Self",
+                    lastName = "Tester",
+                    regionX = 1000,
+                    regionY = 1000,
+                    message = "Welcome",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+            circuitField.isAccessible = true
+            circuitField.set(host.session, circuit)
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(host.session, "_friends", emptyList<Friend>())
+            setSessionFlow(host.session, "_outgoingFriendRequests", emptySet<UUID>())
+            setSessionFlow(
+                host.session,
+                "_gridSearch",
+                GridSearchState(
+                    people = listOf(
+                        DirPeopleResult(agentId = strangerId, firstName = "Lyra", lastName = "Sunspire", online = true),
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                ImComposeResidentSheet(
+                    host = host,
+                    isConnected = true,
+                    onDismiss = {},
+                    onSelectResident = { _, _ -> },
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("im_compose_tab_search").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("im_compose_search_input").performTextInput("Lyra")
+            composeRule.waitForIdle()
+
+            val addBtn = composeRule.onNodeWithTag("im_compose_add_friend_button_$strangerId")
+            val _ = addBtn.assertIsDisplayed()
+            val _ = addBtn.performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(strangerId in host.session.outgoingFriendRequests.value)
+            val _ = composeRule.onNodeWithTag("im_compose_offered_badge_$strangerId", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("im_compose_add_friend_button_$strangerId").assertDoesNotExist()
+        } finally {
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(host.session, "_outgoingFriendRequests", emptySet<UUID>())
+            circuit.close()
+            scope.cancel()
+        }
     }
 
     @Test

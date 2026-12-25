@@ -10,6 +10,8 @@ import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -255,6 +257,8 @@ class SharedProjectedWorldLabelCoordinator {
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot? = null,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+        isRiggedProvider: (SimObject) -> Boolean = { false },
+        riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
     ) {
         val includeBubbles = showChatBubbleLabels && allowChatBubbleLabels
         val activeUtterances = if (includeBubbles) {
@@ -301,6 +305,8 @@ class SharedProjectedWorldLabelCoordinator {
             avatarComplexityProvider = avatarComplexityProvider,
             maxAvatarComplexity = maxAvatarComplexity,
             localTypingPeerIds = session.localTypingPeers.value.keys,
+            isRiggedProvider = isRiggedProvider,
+            riggedHalfExtentsProvider = riggedHalfExtentsProvider,
         )
     }
 
@@ -343,6 +349,8 @@ class SharedProjectedWorldLabelCoordinator {
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
         localTypingPeerIds: Set<UUID> = emptySet(),
+        isRiggedProvider: (SimObject) -> Boolean = { false },
+        riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
     ) {
         val allowHover = showHoverTextLabels
         val showAvatars = showAvatarNameplateLabels
@@ -433,6 +441,8 @@ class SharedProjectedWorldLabelCoordinator {
                 allowVoiceCaptionBubbles = allowVoiceBubbles,
                 voiceCaptionInputs = activeVoiceInputs,
                 voiceCaptionFadeDurationMs = voiceCaptionFadeDurationMs,
+                isRiggedProvider = isRiggedProvider,
+                riggedHalfExtentsProvider = riggedHalfExtentsProvider,
             )
             val hudLabels = if (allowHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
                 hudHoverLabelsProvider()
@@ -480,6 +490,8 @@ class SharedProjectedWorldLabelCoordinator {
                 hideSelfAttachments = hideSelfAttachments,
                 hideSelfHeadOnly = hideSelfHeadOnly,
                 mouselookSelfVisibility = mouselookSelfVisibility,
+                isRiggedProvider = isRiggedProvider,
+                riggedHalfExtentsProvider = riggedHalfExtentsProvider,
             )
         } else {
             emptyList()

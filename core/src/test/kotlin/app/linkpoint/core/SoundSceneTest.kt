@@ -184,6 +184,95 @@ class SoundSceneTest {
         assertTrue("it has played; the object still carries the sound but it must not replay", backend.plays().isEmpty())
     }
 
+    @Test fun aPlayOnceObjectSoundStaysActiveAcrossTicksUpdatesVolumeAndDoesNotReplayAfterFinishing() {
+        assets.ready += a
+        emitter(1, 110f, 100f, once(a))
+        sounds.tick(here, world)
+        val first = backend.plays().single()
+        assertFalse(first.loop)
+        assertEquals(1, sounds.activeChannels)
+        assertTrue(sounds.soundHistory.single().active)
+
+        backend.clear()
+        val moved = Listener(Vec3(105f, 100f, 30f), Vec3(1f, 0f, 0f))
+        sounds.tick(moved, world)
+        sounds.tick(moved, world)
+        assertTrue("active non-queued object one-shot must not be stopped prematurely", backend.stops().isEmpty())
+        assertTrue("active non-queued object one-shot must not restart on subsequent ticks", backend.plays().isEmpty())
+        assertEquals(1, sounds.activeChannels)
+        assertTrue(sounds.soundHistory.single().active)
+        val expected = SpatialAudio.spatialize(moved, Vec3(110f, 100f, 30f), 1f)
+        val vol = backend.calls.last { it.op == "vol" }
+        assertEquals(first.channel, vol.channel)
+        assertEquals(expected.left, vol.left, 1e-5f)
+        assertEquals(expected.right, vol.right, 1e-5f)
+
+        sounds.onChannelFinished(first.channel)
+        assertEquals(0, sounds.activeChannels)
+        assertFalse(sounds.soundHistory.single().active)
+        backend.clear()
+        repeat(3) { sounds.tick(moved, world) }
+        assertTrue("finished non-queued object one-shot must not replay", backend.plays().isEmpty())
+        assertTrue(backend.stops().isEmpty())
+    }
+
+    @Test fun aPlayOnceObjectSoundStopsOnDynamicMuteBlacklistOrDisplacementWithoutRestarting() {
+        val muted = HashSet<UUID>()
+        val blacklisted = HashSet<UUID>()
+        val localSounds = SoundScene(
+            backend = backend,
+            assets = assets,
+            clock = { now },
+            maxChannels = 1,
+            mutedIds = { muted.toSet() },
+            blacklistedSoundIds = { blacklisted.toSet() },
+        )
+        assets.ready += listOf(a, b, c)
+
+        // 1. Dynamic mute stops active object one-shot and does not replay once unmuted.
+        emitter(1, 105f, 100f, once(a))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        muted += fullId(1)
+        localSounds.tick(here, world)
+        assertEquals(0, localSounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        backend.clear()
+        muted.clear()
+        localSounds.tick(here, world)
+        assertTrue("muted object one-shot must not replay after unmuting", backend.plays().isEmpty())
+
+        // 2. Dynamic blacklist stops active object one-shot and does not replay once unblacklisted.
+        emitter(2, 105f, 100f, once(b))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        blacklisted += b
+        localSounds.tick(here, world)
+        assertEquals(0, localSounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        backend.clear()
+        blacklisted.clear()
+        localSounds.tick(here, world)
+        assertTrue("blacklisted object one-shot must not replay after removing blacklist", backend.plays().isEmpty())
+
+        // 3. maxChannels displacement stops active object one-shot without restarting when capacity frees up.
+        emitter(3, 110f, 100f, once(c))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        emitter(4, 101f, 100f, loop(a))
+        localSounds.tick(here, world)
+        assertEquals(1, backend.stops().size)
+        assertEquals(a, backend.plays().single().soundId)
+        backend.clear()
+        put(ObjectSpec(4, position = Vec3(101f, 100f, 30f))) // clear louder loop
+        localSounds.tick(here, world)
+        assertTrue("displaced object one-shot must not restart when channel frees up", backend.plays().isEmpty())
+        assertEquals(0, localSounds.activeChannels)
+    }
+
     @Test fun aPlayOnceSoundPlaysAgainAfterItWasClearedAndSetAgain() {
         assets.ready += a
         emitter(1, 101f, 100f, once(a))
@@ -210,6 +299,118 @@ class SoundSceneTest {
         backend.clear()
         repeat(3) { sounds.tick(here, world) }
         assertTrue(backend.plays().isEmpty())
+    }
+
+    @Test fun aTriggeredSoundStaysActiveAcrossTicksBeyondPatienceUpdatesVolumeAndStopsOnFinish() {
+        assets.ready += a
+        val pos = Vec3(110f, 100f, 30f)
+        sounds.onEvent(SoundEvent.Trigger(a, UUID.randomUUID(), UUID.randomUUID(), pos, 0.8f))
+        assertEquals(1, sounds.pendingShotCount)
+        sounds.tick(here, world)
+        val play = backend.plays().single()
+        assertFalse(play.loop)
+        assertEquals(0, sounds.pendingShotCount)
+        assertEquals(1, sounds.activeChannels)
+        assertTrue(sounds.soundHistory.single().active)
+
+        // Advance well past ONE_SHOT_PATIENCE_MS and remove from ready cache: already-playing shot stays active without re-requesting assets.
+        backend.clear()
+        assets.requested.clear()
+        val _ = assets.ready.remove(a)
+        now += SoundScene.ONE_SHOT_PATIENCE_MS + 2_000L
+        val moved = Listener(Vec3(104f, 100f, 30f), Vec3(1f, 0f, 0f))
+        sounds.tick(moved, world)
+        sounds.tick(moved, world)
+
+        assertTrue("active triggered shot must not be stopped prematurely", backend.stops().isEmpty())
+        assertTrue("active triggered shot must not restart", backend.plays().isEmpty())
+        assertTrue("already-playing triggered shot must not re-request assets", assets.requested.isEmpty())
+        assertEquals(0, sounds.pendingShotCount)
+        assertEquals(1, sounds.activeChannels)
+        assertTrue(sounds.soundHistory.single().active)
+        val expected = SpatialAudio.spatialize(moved, pos, 0.8f)
+        val vol = backend.calls.last { it.op == "vol" }
+        assertEquals(play.channel, vol.channel)
+        assertEquals(expected.left, vol.left, 1e-5f)
+        assertEquals(expected.right, vol.right, 1e-5f)
+
+        sounds.onChannelFinished(play.channel)
+        assertEquals(0, sounds.activeChannels)
+        assertFalse(sounds.soundHistory.single().active)
+        backend.clear()
+        repeat(3) { sounds.tick(moved, world) }
+        assertTrue("finished triggered shot must not replay", backend.plays().isEmpty())
+        assertTrue(backend.stops().isEmpty())
+    }
+
+    @Test fun anActiveTriggeredSoundStopsOnMuteBlacklistOutOfEarshotOrDisplacementWithoutRestarting() {
+        val muted = HashSet<UUID>()
+        val blacklisted = HashSet<UUID>()
+        val localSounds = SoundScene(
+            backend = backend,
+            assets = assets,
+            clock = { now },
+            maxChannels = 1,
+            mutedIds = { muted.toSet() },
+            blacklistedSoundIds = { blacklisted.toSet() },
+        )
+        assets.ready += listOf(a, b, c)
+
+        // 1. Dynamic mute stops active triggered shot without replaying later.
+        val mutedOwner = UUID.randomUUID()
+        localSounds.onEvent(SoundEvent.Trigger(a, UUID.randomUUID(), mutedOwner, Vec3(103f, 100f, 30f), 1f))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        muted += mutedOwner
+        localSounds.tick(here, world)
+        assertEquals(0, localSounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        backend.clear()
+        muted.clear()
+        localSounds.tick(here, world)
+        assertTrue("muted triggered shot must not replay after unmuting", backend.plays().isEmpty())
+
+        // 2. Dynamic blacklist stops active triggered shot without replaying later.
+        localSounds.onEvent(SoundEvent.Trigger(b, UUID.randomUUID(), UUID.randomUUID(), Vec3(103f, 100f, 30f), 1f))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        blacklisted += b
+        localSounds.tick(here, world)
+        assertEquals(0, localSounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        backend.clear()
+        blacklisted.clear()
+        localSounds.tick(here, world)
+        assertTrue("blacklisted triggered shot must not replay after unblacklisting", backend.plays().isEmpty())
+
+        // 3. Walking out of earshot stops active triggered shot without replaying when returning.
+        localSounds.onEvent(SoundEvent.Trigger(c, UUID.randomUUID(), UUID.randomUUID(), Vec3(103f, 100f, 30f), 1f))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        localSounds.tick(Listener(Vec3(250f, 250f, 30f)), world)
+        assertEquals(0, localSounds.activeChannels)
+        assertEquals(1, backend.stops().size)
+        backend.clear()
+        localSounds.tick(here, world)
+        assertTrue("out-of-earshot triggered shot must not replay when returning", backend.plays().isEmpty())
+
+        // 4. maxChannels displacement stops active triggered shot without restarting when capacity frees up.
+        localSounds.onEvent(SoundEvent.Trigger(c, UUID.randomUUID(), UUID.randomUUID(), Vec3(110f, 100f, 30f), 1f))
+        localSounds.tick(here, world)
+        assertEquals(1, localSounds.activeChannels)
+        backend.clear()
+        emitter(10, 101f, 100f, loop(a))
+        localSounds.tick(here, world)
+        assertEquals(1, backend.stops().size)
+        assertEquals(a, backend.plays().single().soundId)
+        backend.clear()
+        put(ObjectSpec(10, position = Vec3(101f, 100f, 30f))) // clear louder loop
+        localSounds.tick(here, world)
+        assertTrue("displaced triggered shot must not restart when channel frees up", backend.plays().isEmpty())
+        assertEquals(0, localSounds.activeChannels)
     }
 
     @Test fun aTriggeredSoundWaitsForItsDataThenPlays() {
@@ -998,13 +1199,14 @@ class SoundSceneTest {
         val listener150m = Listener(Vec3(250f, 100f, 30f), Vec3(0f, -1f, 0f))
         localScene.tick(listener150m, localWorld)
 
-        // All 3 looping HUD sounds stay alive at constant centered gain, plus the new 150 m HUD trigger plays.
+        // All 5 active HUD sounds (3 looping + 2 unfinished one-shots) stay alive at constant centered gain, plus the new 150 m HUD trigger plays.
         assertEquals(1, localBackend.plays.size)
+        assertTrue("Active HUD one-shots must not be stopped prematurely", localBackend.stops.isEmpty())
         val triggerPlay = localBackend.plays.single()
         assertTrue(triggerPlay.nonSpatial)
         assertEquals(0.8f, triggerPlay.left, 1e-5f)
         assertEquals(0.8f, triggerPlay.right, 1e-5f)
-        assertEquals(3, localBackend.volumes.size)
+        assertEquals(5, localBackend.volumes.size)
         for (vol in localBackend.volumes) {
             assertEquals(vol.left, vol.right, 1e-6f)
             assertTrue("Looping HUD volume must remain audible at 150 m", vol.left >= 0.4f - 1e-5f)

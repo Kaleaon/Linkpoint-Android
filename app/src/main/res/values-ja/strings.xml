@@ -1843,7 +1843,7 @@
     <plurals name="outfits_hygiene_cleaned_broken_fragment">
         <item quantity="other">壊れたリンク %1$d 件を削除しました</item>
     </plurals>
-    <string name="outfits_hygiene_cleaned_combined">%1$s。%2$s。</string>
+    <string name="outfits_hygiene_cleaned_combined">%1$s。また、%2$s。</string>
     <plurals name="outfits_hygiene_cleaned_empty">
         <item quantity="other">空の衣装フォルダー %1$d 件を削除しました。</item>
     </plurals>
@@ -1860,7 +1860,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">壊れたリンク %1$d 件を削除し</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s、%2$s？</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s、また%2$s？</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか？</item>
     </plurals>
@@ -2045,6 +2045,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">区画オーディオを一時停止</string>
     <string name="pocket_mode_parcel_audio_play_cd">区画オーディオを再生</string>
     <string name="pocket_mode_parcel_audio_playing">ストリーム再生中</string>
+    <string name="pocket_mode_parcel_audio_state_muted">ミュート中</string>
+    <string name="pocket_mode_parcel_audio_state_paused">一時停止中</string>
+    <string name="pocket_mode_parcel_audio_state_playing">再生中</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">ミュート解除</string>
     <string name="pocket_mode_parcel_audio_title">区画オーディオ</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">区画オーディオのミュート解除</string>
     <string name="pocket_mode_ptt_transmitting">送信中…</string>
@@ -2058,6 +2062,8 @@
     <string name="pocket_mode_topbar_pill_label">3Dオフ</string>
     <string name="pocket_mode_topbar_state_active">3D描画を一時停止中</string>
     <string name="pocket_mode_view_radar">レーダーを見る</string>
+    <string name="pocket_mode_voice_mic_state_muted">マイクをミュート中</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">マイク有効</string>
     <string name="pocket_mode_voice_ready">ボイス準備完了</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">受話口</string>

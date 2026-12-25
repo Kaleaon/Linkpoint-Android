@@ -356,36 +356,36 @@ fun AltMonitorSheetContent(
                     horizontalSpacing = density.compactSpacing,
                     verticalSpacing = density.compactSpacing,
                 ) {
-                ThemedButton(
-                    onClick = { onPromoteTo3d(selectedAlt.profile) },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_promote_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_promote_to_3d),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { pendingDisconnectAlt = selectedAlt },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_disconnect_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_disconnect),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    ThemedButton(
+                        onClick = { onPromoteTo3d(selectedAlt.profile) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_promote_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_promote_to_3d),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { pendingDisconnectAlt = selectedAlt },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_disconnect_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_disconnect),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -600,6 +600,17 @@ fun AltMonitorSheetContent(
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    accessibilityLabel = if (replyPeerId != null) {
+                        stringResource(
+                            R.string.alt_monitor_reply_placeholder,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.alt_monitor_reply_no_thread,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
                         )
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
