@@ -391,16 +391,26 @@ class All21ShellsRailChromeBudgetContractTest(
             }
 
             NavChrome.PSP_XMB -> {
-                val railBaseGap = panelGap.coerceIn(6.dp, 10.dp)
+                val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                val budget = resolveCompactDockRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 71.dp,
                     baseGap = railBaseGap,
-                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
-                    baseHeaderHeight = 0.dp,
-                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-                    extraFixedHeight = 0.dp,
-                    expectedMinChromeHeight = 0.dp,
+                    verticalPadding = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + divider + railBaseGap
+                    } else {
+                        0.dp
+                    },
                 )
             }
 

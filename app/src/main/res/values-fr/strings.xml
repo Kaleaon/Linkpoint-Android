@@ -1799,7 +1799,7 @@
     <string name="offline_grid_accounts_empty">Aucun compte de résident local créé pour le moment.</string>
     <string name="offline_grid_active_resident_label">Résident actif : %1$s</string>
     <string name="offline_grid_asset_add_btn">AJOUTER</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Le téléversement de %1$s (%2$s) vers Second Life coûtera L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Le téléversement de %1$s (%2$s) vers Second Life coûtera L$%3$d via le service de téléversement d\'inventaire.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Le téléversement de %1$s (%2$s) vers Second Life est gratuit sur cette grille (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmer le téléversement vers Second Life</string>
     <string name="offline_grid_asset_quoting">Demande de devis de frais Second Life…</string>
@@ -1814,7 +1814,7 @@
     <string name="offline_grid_asset_type_sound">Son</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">TÉLÉVERSER VERS SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement d\'inventaire.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Préparez des ressources locales et téléversez-les vers une session Second Life active</string>
     <string name="offline_grid_asset_upload_center_title">Centre de ressources locales et téléversement SL</string>
     <string name="offline_grid_asset_upload_failed">Échec du téléversement de la ressource : %1$s</string>

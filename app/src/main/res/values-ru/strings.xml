@@ -1869,7 +1869,7 @@
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>
     <string name="offline_grid_active_resident_label">Активный резидент: %1$s</string>
     <string name="offline_grid_asset_add_btn">ДОБАВИТЬ</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Загрузка %1$s (%2$s) в Second Life будет стоить L$%3$d через службу загрузки инвентаря.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Загрузка %1$s (%2$s) в Second Life бесплатна в этой сети (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Подтвердить загрузку в Second Life</string>
     <string name="offline_grid_asset_quoting">Запрос стоимости загрузки в Second Life…</string>
@@ -1884,7 +1884,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>

@@ -1729,7 +1729,7 @@
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>
     <string name="offline_grid_active_resident_label">Aktiver Bewohner: %1$s</string>
     <string name="offline_grid_asset_add_btn">HINZUFÜGEN</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Das Hochladen von %1$s (%2$s) zu Second Life kostet L$%3$d über NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Das Hochladen von %1$s (%2$s) zu Second Life kostet L$%3$d über den Inventar-Upload-Dienst.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Das Hochladen von %1$s (%2$s) zu Second Life ist in diesem Grid kostenlos (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second-Life-Upload bestätigen</string>
     <string name="offline_grid_asset_quoting">Second-Life-Upload-Gebühr wird abgefragt…</string>
@@ -1744,7 +1744,7 @@
     <string name="offline_grid_asset_type_sound">Ton</string>
     <string name="offline_grid_asset_type_texture">Textur</string>
     <string name="offline_grid_asset_upload_btn">ZU SL HOCHLADEN</string>
-    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Upload-Funktion NewFileAgentInventory nicht an.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Inventar-Upload-Funktion nicht an.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Lokale Assets vormerken und in eine aktive Second-Life-Sitzung hochladen</string>
     <string name="offline_grid_asset_upload_center_title">Lokale Assets &amp; SL-Upload-Center</string>
     <string name="offline_grid_asset_upload_failed">Asset-Upload fehlgeschlagen: %1$s</string>

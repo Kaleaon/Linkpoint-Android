@@ -1799,7 +1799,7 @@
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
     <string name="offline_grid_active_resident_label">Residente attivo: %1$s</string>
     <string name="offline_grid_asset_add_btn">AGGIUNGI</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite il servizio di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Caricare %1$s (%2$s) su Second Life è gratuito su questa grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Conferma caricamento su Second Life</string>
     <string name="offline_grid_asset_quoting">Richiesta preventivo tariffa Second Life…</string>
@@ -1814,7 +1814,7 @@
     <string name="offline_grid_asset_type_sound">Suono</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">CARICA SU SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara risorse locali e caricale in una sessione attiva di Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro risorse locali e caricamento SL</string>
     <string name="offline_grid_asset_upload_failed">Caricamento risorsa non riuscito: %1$s</string>
