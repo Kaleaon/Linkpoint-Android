@@ -695,8 +695,8 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             1f,
         )
         assertEquals(
-            "MapPortraitActionFooter button must sit directly above bottom dock + 6dp row padding without double-counting nav bar",
-            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            "MapPortraitActionFooter button must sit directly above bottom dock + 8dp row padding without double-counting nav bar",
+            rootBounds.bottom.value - bottomOverlayDp - 8f,
             teleportButtonBounds.bottom.value,
             1f,
         )
@@ -803,7 +803,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         )
         assertEquals(
             "Wide mode Map footer must still clear unconsumed bottom navigation bar once",
-            rootBounds.bottom.value - navBottomDp - 6f,
+            rootBounds.bottom.value - navBottomDp - 8f,
             teleportButtonBounds.bottom.value,
             1f,
         )
@@ -1215,7 +1215,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
         )
         assertEquals(
             "Child safeBottomBarPadding() must not double-count consumed bottom nav bar",
-            rootBounds.bottom.value - navBottomDp - 6f,
+            rootBounds.bottom.value - navBottomDp - 8f,
             teleportButtonBounds.bottom.value,
             1f,
         )
