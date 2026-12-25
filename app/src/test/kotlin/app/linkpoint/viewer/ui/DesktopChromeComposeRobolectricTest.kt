@@ -3376,6 +3376,12 @@ class DesktopChromeComposeRobolectricTest {
 
         // Taskbar focus indicator, pills, CAM HUD toggle, and dock buttons render and respond to clicks
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_radar", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed().performClick()
@@ -3383,6 +3389,229 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("inventory"), clickedPills)
         assertFalse(camHudActive)
         assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
+    @Test
+    fun stargateDesktopChrome_updatesChevronStripAndReadoutAcrossDestinationsAndDifferentiatesFloaterLockBars() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeDesktopState(
+                            isWide = true,
+                            selectedDestination = selectedDestination,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Destination Body")
+                    }
+                }
+            }
+        }
+
+        val destinationsToVerify = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+            NavDestination.MAP,
+        )
+        for (destination in destinationsToVerify) {
+            composeRule.runOnUiThread { selectedDestination = destination }
+            composeRule.waitForIdle()
+
+            val sector = StargateChevronSector.forDestination(destination)
+            val sectorLabel = app.getString(sector.labelRes)
+            val destLabel = app.getString(destination.railLabelRes)
+            val expectedStateDescription = app.getString(
+                R.string.shell_stargate_chevron_strip_state,
+                sector.chevronNumber,
+                StargateChevronSector.CHEVRON_COUNT,
+                sectorLabel,
+                destLabel,
+            )
+            val expectedReadout = app.getString(
+                R.string.shell_design_pack_chv_0_locked,
+                sector.chevronNumber,
+                sectorLabel.uppercase(java.util.Locale.getDefault()),
+            )
+
+            val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
+            val _ = stripNode.assertIsDisplayed()
+            assertEquals(
+                expectedStateDescription,
+                stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = composeRule.onNodeWithTag("stargate_chevron_readout")
+                .assertIsDisplayed()
+                .assertTextEquals(expectedReadout)
+        }
+
+        // Active floater lock bar is wider (18dp) than unfocused floater lock bar (8dp); minimized omits lock bar
+        val activeLockWidth = composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .width
+        val unfocusedLockWidth = composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Focused Stargate floater lock bar ($activeLockWidth) must be wider than unfocused lock bar ($unfocusedLockWidth)",
+            activeLockWidth > unfocusedLockWidth,
+        )
+        composeRule
+            .onNodeWithTag("desktop_floater_pill_stargate_lock_radar", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed()
+
+        // All 8 default dock buttons remain usable within the 1024dp taskbar budget
+        for (button in defaultDesktopDockButtons()) {
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${button.id.id}").assertExists()
+        }
+    }
+
+    @Test
+    fun stargateDesktopMenuBar_collapsesReadoutOnConstrainedWidthOrHighFontScaleWhileKeepingStripAndTelemetry() {
+        val wideLayout = resolveDesktopMenuStargateTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 1.0f)
+        assertTrue(wideLayout.showChevronStrip)
+        assertTrue(wideLayout.showReadout)
+
+        val constrainedWidthLayout = resolveDesktopMenuStargateTelemetryLayout(menuBarWidth = 840.dp, fontScale = 1.0f)
+        assertTrue(constrainedWidthLayout.showChevronStrip)
+        assertFalse(constrainedWidthLayout.showReadout)
+
+        val highFontScaleLayout = resolveDesktopMenuStargateTelemetryLayout(menuBarWidth = 1024.dp, fontScale = 1.4f)
+        assertTrue(highFontScaleLayout.showChevronStrip)
+        assertFalse(highFontScaleLayout.showReadout)
+
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        var viewportWidth by mutableStateOf(1024.dp)
+        var fontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = stargatePalette,
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    Box(Modifier.size(width = viewportWidth, height = 768.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                isWide = true,
+                                selectedDestination = NavDestination.WORLD,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
+
+        // Narrower wide viewport hides readout first while keeping strip and telemetry controls
+        composeRule.runOnUiThread { viewportWidth = 840.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Restoring 1024dp with elevated font scale also collapses readout while preserving telemetry
+        composeRule.runOnUiThread {
+            viewportWidth = 1024.dp
+            fontScale = 1.5f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+    }
+
+    @Test
+    fun nonStargateDesktopPacks_doNotRenderStargateChevronTelemetryOrLockBars() {
+        val packs = listOf(
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        var currentPack by mutableStateOf(packs.first())
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Non-Stargate Desktop Body")
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("stargate_chevron_strip").assertDoesNotExist()
+            composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true).assertDoesNotExist()
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)

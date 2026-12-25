@@ -2044,16 +2044,23 @@ private fun ImComposeResidentCard(
                 modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val avatarBorder = look.cardBorder
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .themedBorder(
-                            color = cs.outlineVariant,
-                            width = 1.dp,
-                            shape = shapes.avatarShape,
-                        ),
+                        .then(
+                            if (avatarBorder != null) {
+                                Modifier.themedBorder(
+                                    border = avatarBorder,
+                                    shape = shapes.avatarShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("im_compose_avatar_${item.agentId}"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
