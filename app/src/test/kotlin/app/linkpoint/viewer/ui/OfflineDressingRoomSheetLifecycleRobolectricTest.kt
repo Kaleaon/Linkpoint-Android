@@ -61,6 +61,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         val attachedSurfaces = ArrayList<SurfaceView>()
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
         var destroyCount: Int = 0
             private set
 
@@ -82,6 +83,14 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
 
         override fun trimMemory(tier: MemoryTrimTier) {
             val _ = trimmedTiers.add(tier)
+        }
+
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
+            val _ = gpuCacheInvalidations.add(Triple(flushTextures, flushGeometry, flushMedia))
         }
 
         override fun applyDeviceTier(tier: DeviceTier) {
@@ -290,6 +299,97 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 "Switching outfit snapshot in OfflineDressingRoomSheet must attach a distinct SurfaceView",
                 firstSurface,
                 secondSurface,
+            )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun offlineDressingRoomSheetRegistersAndUnregistersRendererForGpuCacheInvalidation() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Registry Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        var showSheet by mutableStateOf(true)
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        val rendererFactory: (
+            Context,
+            OutfitAppearanceSnapshot,
+            DressingRoomPreFlightDecision,
+            (DressingRoomAssetAudit) -> Unit,
+        ) -> DressingRoomViewportRenderer = { _, _, _, _ ->
+            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showSheet) {
+                        OfflineDressingRoomSheet(
+                            host = host,
+                            account = account,
+                            entry = entry,
+                            fallbackTitle = "Outfit",
+                            isQueuedForNextLogin = false,
+                            onQueueForNextLogin = {},
+                            onThumbnailSaved = {},
+                            onDismiss = {},
+                            preFlightEvaluator = supportedPreFlight,
+                            rendererFactory = rendererFactory,
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+            val active = createdRenderers[0]
+            assertTrue(
+                "Active dressing room renderer must receive GPU cache invalidations while mounted",
+                host.activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                    flushTextures = true,
+                    flushGeometry = false,
+                    flushMedia = false,
+                ),
+            )
+            assertEquals(listOf(Triple(true, false, false)), active.gpuCacheInvalidations)
+
+            composeRule.runOnIdle {
+                showSheet = false
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, active.destroyCount)
+            val beforeDisposeCount = active.gpuCacheInvalidations.size
+            val _ = host.activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = true,
+                flushMedia = false,
+            )
+            assertEquals(
+                "Disposed dressing room renderer must be unregistered from ActiveRenderEngineRegistry",
+                beforeDisposeCount,
+                active.gpuCacheInvalidations.size,
             )
         } finally {
             host.renderEngineBackend.value = previousBackend
