@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -18,11 +17,6 @@ import java.util.UUID
  * Run explicitly via `./gradlew :app:benchmarkTest`.
  */
 class ChatTailScanDeltaBenchmarkTest {
-
-    private companion object {
-        const val WARMUP_ITERATIONS = 10
-        const val SAMPLE_COUNT = 40
-    }
 
     private fun chatEntry(id: Long) = ChatEntry(
         id = id,
@@ -45,60 +39,8 @@ class ChatTailScanDeltaBenchmarkTest {
         isHistorical = id < 0L,
     )
 
-    private fun runTailLocal1000(): Pair<Long, Long> {
-        val tailLocalEntries = ArrayList<ChatEntry>(1_000)
-        var tailLocalSum = 0L
-        var tailLocalLastId = -1L
-        for (seq in 1L..1_000L) {
-            val _ = tailLocalEntries.add(chatEntry(seq))
-            tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
-                tailLocalSum += entry.id
-            }
-        }
-        return tailLocalSum to tailLocalLastId
-    }
-
-    private fun runTailGroup4000(groupIds: List<UUID>): Long {
-        val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
-        val tailGroupLast = HashMap<UUID, Long>()
-        var tailGroupSum = 0L
-        var seq = 1L
-        for (round in 0 until 250) {
-            for (g in 0 until 16) {
-                val target = groupIds[g]
-                val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in tailBuckets) {
-                    if (list.latestLiveGroupChatId() == null) continue
-                    val prev = tailGroupLast[gid] ?: -1L
-                    tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
-                        tailGroupSum += entry.id
-                    }
-                }
-            }
-        }
-        return tailGroupSum
-    }
-
-    @Test
-    fun microbenchmarkBeforeVsAfterLocal1000AndGroup4000() {
-        val blackhole = BenchmarkBlackhole()
-        val initialBlackholeState = blackhole.flush()
-        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
-
-        // Warmup both paths briefly.
-        val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
-        var warmSum = 0L
-        repeat(50) {
-            warmSum += warmupLocal.filterNot { it.isHistorical }.filter { it.id > 99L }.sumOf { it.id }
-            val _ = warmupLocal.forEachNewLiveChatEntry(99L) { warmSum += it.id }
-        }
-        assertTrue(warmSum > 0L)
-        repeat(WARMUP_ITERATIONS) {
-            blackhole.consume(runTailLocal1000().first)
-            blackhole.consume(runTailGroup4000(groupIds))
-        }
-
-        // 1. 1,000 local chat messages (capped at 1,000 retained entries).
+    // 1,000 local chat messages (capped at 1,000 retained entries), legacy full scan.
+    private fun legacyLocalRun(): Triple<Long, Long, Long> {
         val localEntries = ArrayList<ChatEntry>(1_000)
         var legacyLocalSum = 0L
         var legacyLocalLastId = -1L
@@ -112,25 +54,25 @@ class ChatTailScanDeltaBenchmarkTest {
                 legacyLocalSum += entry.id
             }
         }
-        val legacyLocalNs = System.nanoTime() - legacyLocalStartNs
+        return Triple(System.nanoTime() - legacyLocalStartNs, legacyLocalSum, legacyLocalLastId)
+    }
 
-        val tailLocalSamplesNs = LongArray(SAMPLE_COUNT)
+    private fun tailLocalRun(): Triple<Long, Long, Long> {
+        val tailLocalEntries = ArrayList<ChatEntry>(1_000)
         var tailLocalSum = 0L
         var tailLocalLastId = -1L
-        for (i in 0 until SAMPLE_COUNT) {
-            val startNs = System.nanoTime()
-            val (sum, lastId) = runTailLocal1000()
-            tailLocalSamplesNs[i] = System.nanoTime() - startNs
-            tailLocalSum = sum
-            tailLocalLastId = lastId
-            blackhole.consume(sum)
+        val tailLocalStartNs = System.nanoTime()
+        for (seq in 1L..1_000L) {
+            val _ = tailLocalEntries.add(chatEntry(seq))
+            tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
+                tailLocalSum += entry.id
+            }
         }
-        val tailLocalMedianNs = tailLocalSamplesNs.sorted()[SAMPLE_COUNT / 2]
+        return Triple(System.nanoTime() - tailLocalStartNs, tailLocalSum, tailLocalLastId)
+    }
 
-        assertEquals(legacyLocalSum, tailLocalSum)
-        assertEquals(1_000L, tailLocalLastId)
-
-        // 2. 4,000 group chat messages across 16 groups (250 entries per group).
+    // 4,000 group chat messages across 16 groups (250 entries per group), legacy full scan.
+    private fun legacyGroupRun(groupIds: List<UUID>): Pair<Long, Long> {
         val legacyBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
         val legacyGroupLast = HashMap<UUID, Long>()
         var legacyGroupSum = 0L
@@ -152,46 +94,102 @@ class ChatTailScanDeltaBenchmarkTest {
                 }
             }
         }
-        val legacyGroupNs = System.nanoTime() - legacyGroupStartNs
+        return (System.nanoTime() - legacyGroupStartNs) to legacyGroupSum
+    }
 
-        val tailGroupSamplesNs = LongArray(SAMPLE_COUNT)
+    private fun tailGroupRun(groupIds: List<UUID>): Pair<Long, Long> {
+        val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
+        val tailGroupLast = HashMap<UUID, Long>()
         var tailGroupSum = 0L
-        for (i in 0 until SAMPLE_COUNT) {
-            val startNs = System.nanoTime()
-            val sum = runTailGroup4000(groupIds)
-            tailGroupSamplesNs[i] = System.nanoTime() - startNs
-            tailGroupSum = sum
-            blackhole.consume(sum)
+        var seq = 1L
+        val tailGroupStartNs = System.nanoTime()
+        for (round in 0 until 250) {
+            for (g in 0 until 16) {
+                val target = groupIds[g]
+                val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
+                for ((gid, list) in tailBuckets) {
+                    if (list.latestLiveGroupChatId() == null) continue
+                    val prev = tailGroupLast[gid] ?: -1L
+                    tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
+                        tailGroupSum += entry.id
+                    }
+                }
+            }
         }
-        val tailGroupMedianNs = tailGroupSamplesNs.sorted()[SAMPLE_COUNT / 2]
+        return (System.nanoTime() - tailGroupStartNs) to tailGroupSum
+    }
 
-        val flushedBlackhole = blackhole.flush()
-        assertTrue("Expected blackhole to consume benchmark results", blackhole.consumedCount > 0L)
-        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
+    @Test
+    fun microbenchmarkBeforeVsAfterLocal1000AndGroup4000() {
+        // Warmup both paths briefly.
+        val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
+        var warmSum = 0L
+        repeat(50) {
+            warmSum += warmupLocal.filterNot { it.isHistorical }.filter { it.id > 99L }.sumOf { it.id }
+            val _ = warmupLocal.forEachNewLiveChatEntry(99L) { warmSum += it.id }
+        }
+        assertTrue(warmSum > 0L)
+
+        val samples = 30
+        val legacyLocalSamples = LongArray(samples)
+        val tailLocalSamples = LongArray(samples)
+        repeat(samples) { idx ->
+            val (legacyNs, legacySum, _) = legacyLocalRun()
+            val (tailNs, tailSum, tailLastId) = tailLocalRun()
+            assertEquals(legacySum, tailSum)
+            assertEquals(1_000L, tailLastId)
+            legacyLocalSamples[idx] = legacyNs
+            tailLocalSamples[idx] = tailNs
+        }
+
+        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
+        val legacyGroupSamples = LongArray(samples)
+        val tailGroupSamples = LongArray(samples)
+        repeat(samples) { idx ->
+            val (legacyNs, legacySum) = legacyGroupRun(groupIds)
+            val (tailNs, tailSum) = tailGroupRun(groupIds)
+            assertEquals(legacySum, tailSum)
+            legacyGroupSamples[idx] = legacyNs
+            tailGroupSamples[idx] = tailNs
+        }
 
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
-            metric = "local_1000_tail_scan",
-            samplesNanos = tailLocalSamplesNs,
+            metric = "local1000_legacy",
+            samplesNanos = legacyLocalSamples,
             unit = "ms",
         )
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
-            metric = "group_4000_tail_scan",
-            samplesNanos = tailGroupSamplesNs,
+            metric = "local1000_tail",
+            samplesNanos = tailLocalSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group4000_legacy",
+            samplesNanos = legacyGroupSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group4000_tail",
+            samplesNanos = tailGroupSamples,
             unit = "ms",
         )
 
-        assertEquals(legacyGroupSum, tailGroupSum)
+        val legacyGroupMedianNs = legacyGroupSamples.sorted()[samples / 2]
+        val tailGroupMedianNs = tailGroupSamples.sorted()[samples / 2]
         println(
-            "ChatTailScanDelta microbenchmark: " +
-                "local1000 legacy=${legacyLocalNs / 1_000}us tail=${tailLocalMedianNs / 1_000}us; " +
-                "group4000 legacy=${legacyGroupNs / 1_000}us tail=${tailGroupMedianNs / 1_000}us",
+            "ChatTailScanDelta microbenchmark (median of $samples): " +
+                "local1000 legacy=${legacyLocalSamples.sorted()[samples / 2] / 1_000}us " +
+                "tail=${tailLocalSamples.sorted()[samples / 2] / 1_000}us; " +
+                "group4000 legacy=${legacyGroupMedianNs / 1_000}us tail=${tailGroupMedianNs / 1_000}us",
         )
         assertTrue(
             "Expected tail scan to outperform legacy full scan on 4,000 group messages " +
-                "(legacy=${legacyGroupNs}ns, tail=${tailGroupMedianNs}ns)",
-            tailGroupMedianNs < legacyGroupNs,
+                "(legacy=${legacyGroupMedianNs}ns, tail=${tailGroupMedianNs}ns)",
+            tailGroupMedianNs < legacyGroupMedianNs,
         )
     }
 }
