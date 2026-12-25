@@ -3080,11 +3080,11 @@
     <string name="group_notice_no_subject">(No Subject)</string>
     <string name="group_notices_digest_banner_action">Open Notices</string>
     <string name="group_notices_digest_banner_empty">Browse archived notices and group gifts across all joined groups.</string>
-    <string name="group_notices_digest_banner_summary">%1$d notices · %2$d unread · %3$d with attachments</string>
+    <string name="group_notices_digest_banner_summary" tools:ignore="PluralsCandidate">%1$d notices · %2$d unread · %3$d with attachments</string>
     <string name="group_notices_digest_banner_title">Group Notice Digest</string>
     <string name="group_notices_digest_cached_status">Showing cached notices</string>
     <string name="group_notices_digest_empty">No group notices yet. Tap Refresh to load recent notices from your groups.</string>
-    <string name="group_notices_digest_refresh_progress">Refreshing %1$d of %2$d groups…</string>
+    <string name="group_notices_digest_refresh_progress" tools:ignore="PluralsCandidate">Refreshing %1$d of %2$d groups…</string>
     <string name="group_notices_digest_title">All Group Notices (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Unread</string>
     <string name="group_notices_digest_updated_at">Updated %1$s</string>
@@ -6320,9 +6320,14 @@
     <string name="settings_chat_translation_title">On-Device Chat Translation</string>
     <string name="settings_chat_translation_wifi_only_summary">Prompt before downloading ~30 MB offline translation models over cellular or metered connections</string>
     <string name="settings_chat_translation_wifi_only_title">Wi-Fi-only Language Pack Downloads</string>
+    <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
+    <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
+    <string name="settings_compact_density_title">Compact density mode</string>
     <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect After Network Change</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
+    <string name="settings_connection_disk_cache_title">Disk cache capacity</string>
     <string name="settings_connection_handoff_enabled_summary_off">Off — Linkpoint will not advertise active session navigation to nearby Android 17 devices</string>
     <string name="settings_connection_handoff_enabled_summary_on">Active — lets nearby Android 17 devices continue your region and active tab (or open a web SLURL on desktop)</string>
     <string name="settings_connection_handoff_enabled_title">Android 17 Handoff (Continue On)</string>
@@ -6330,6 +6335,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">Opted in — briefly advertises a single-use local Wi-Fi release token during handoff so this device logs out cleanly before the other device signs in</string>
     <string name="settings_connection_handoff_local_release_title">Local-Network Session Release</string>
     <string name="settings_connection_handoff_section_title">Device Handoff (Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">Caps foreground simulator UDP traffic.</string>
+    <string name="settings_connection_max_bandwidth_title">Maximum bandwidth</string>
+    <string name="settings_connection_open_cache_manager">Open advanced cache manager</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connection &amp; Background</string>
     <string name="settings_connection_subtitle_battery_optimized">Battery Optimized</string>
@@ -9669,7 +9677,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_info_new_name">New name</string>
     <string name="social_info_new_notecard_here">New Notecard Here</string>
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
-    <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_notice_added_item">Added %1$s.</string>
     <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>
@@ -11652,12 +11659,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_inspect_attachments">Inspect Attachments</string>
+    <string name="world_action_inspect_picked_attachment">Inspect Attachment</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Resident Actions</string>
     <string name="world_action_resident_blocked">Resident blocked</string>
     <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
@@ -12129,6 +12138,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Linkset span (%1$.1f m) exceeds the maximum allowed (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
@@ -14834,8 +14844,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_radial_pie_cancel">Cancel</string>
     <string name="world_radial_pie_cancel_cd">Cancel actions for %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Dismiss radial menu</string>
+    <string name="world_radial_pie_inspect_attachment">Inspect Attachment</string>
     <string name="world_radial_pie_menu_cd">Object actions for %1$s</string>
     <string name="world_radial_pie_more_actions">More Actions</string>
+    <string name="world_radial_pie_resident">Resident</string>
     <string name="world_radial_pie_slice_inspect">INSPECT</string>
     <string name="world_radial_pie_slice_mute">MUTE</string>
     <string name="world_radial_pie_slice_pay">PAY</string>
