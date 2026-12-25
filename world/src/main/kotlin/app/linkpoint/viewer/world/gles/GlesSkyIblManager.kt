@@ -1819,6 +1819,15 @@ internal object GlesSkyIblShaderSnippets {
         indent,
     )
 
+    fun iblDiffuseAmbientSnippet(indent: String): String = indentBlock(
+        """
+            vec3 legacyAmb = (uIblParams.x > 0.5)
+                ? (evalShIrradiance(n) * (uIblParams.z * uIblAmbiance))
+                : (uAmbientColor * mix(0.74, 1.14, hemi));
+            """,
+        indent,
+    )
+
     fun localProbeUniformsDeclsSnippet(indent: String): String = indentBlock(
         """
             uniform samplerCube uLocalProbeMap;

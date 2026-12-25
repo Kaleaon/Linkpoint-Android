@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -284,7 +285,8 @@ internal fun ArSpatialInspectorSheet(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow) {
+    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
+        if (registerAsActiveEngine != null) return@LaunchedEffect
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
@@ -661,8 +663,8 @@ private fun ArInspectorTopPill(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit,
-    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    isCompactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -828,7 +830,7 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", lineHeight = 16.sp),
             color = cs.primary,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )
@@ -1068,6 +1070,7 @@ private fun InspectorDockActionPill(
         label = label,
         icon = icon,
         active = active,
+        checked = active,
         role = Role.Button,
         contentDescription = contentDescriptionText,
         onClick = onClick,

@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.app.AlarmManager
 import android.app.Application
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,6 +16,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceHardwareProfile
@@ -120,6 +120,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
+import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -162,6 +163,7 @@ import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -181,12 +183,14 @@ import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MocapProcessResult
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
@@ -194,6 +198,7 @@ import app.linkpoint.core.scene.PoseRetargetResult
 import app.linkpoint.core.scene.PoseTimelineKeyframe
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
@@ -291,6 +296,8 @@ import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
+import app.linkpoint.viewer.data.GroupNoticeDigestSnapshot
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HopItineraryStore
@@ -432,6 +439,7 @@ import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -454,6 +462,7 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.VideoAudioPcmTapProvider
 import app.linkpoint.viewer.world.ViewportVideoRecorder
+import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -732,6 +741,59 @@ class ViewerHost(
         internal const val MESH_SCAN_MAX_REPORTS_CONSTRAINED: Int = 100
 
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
+
+        /**
+         * Recover from a leftover render-attempt crash marker persisted in [prefs].
+         *
+         * - When the interrupted attempt used Vulkan (either Auto-Vulkan or explicit Vulkan),
+         *   records a [VulkanAutoFallbackLatchCategory.NATIVE_CRASH] latch, keeps Filament active,
+         *   steps explicit [FilamentGraphicsApi.VULKAN] down to [FilamentGraphicsApi.AUTO] so the
+         *   latch applies, clears the marker, and returns `null` (no legacy GLES revert).
+         * - When the interrupted attempt used Filament OpenGL ES or a legacy 2-part marker with
+         *   unknown resolved API, reverts [Prefs.renderEngineBackendKey] to
+         *   [RenderEngineBackend.OPENGL_ES], persists [Prefs.renderCrashRecoveryNotice], clears
+         *   the marker, and returns the interrupted [FilamentGraphicsApi].
+         */
+        internal fun recoverInterruptedRenderAttempt(
+            prefs: Prefs,
+            currentFingerprint: String = Build.FINGERPRINT.orEmpty(),
+            currentAppVersion: String = RenderBackendProbe.currentAppVersionToken(),
+        ): FilamentGraphicsApi? {
+            val attempt = RenderBackendProbe.interruptedRenderAttempt(
+                marker = prefs.renderAttemptMarker,
+                persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+            )
+            val revertedApi = when {
+                attempt == null -> null
+
+                attempt.usedVulkan -> {
+                    RenderBackendProbe.recordVulkanAutoFallback(
+                        prefs = prefs,
+                        currentFingerprint = currentFingerprint,
+                        currentAppVersion = currentAppVersion,
+                        category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
+                        detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
+                    )
+                    prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+                    if (attempt.apiPreference == FilamentGraphicsApi.VULKAN ||
+                        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey) == FilamentGraphicsApi.VULKAN
+                    ) {
+                        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
+                    }
+                    null
+                }
+
+                else -> {
+                    prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+                    prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attempt.apiPreference)
+                    attempt.apiPreference
+                }
+            }
+            if (prefs.renderAttemptMarker.isNotEmpty()) {
+                prefs.renderAttemptMarker = ""
+            }
+            return revertedApi
+        }
     }
 
     private val appSearchSyncController by lazy { ViewerHostAppSearchSyncController(this) }
@@ -2128,6 +2190,7 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
     ) {
         dispatchUiSound(
             effect = effect,
@@ -2136,6 +2199,7 @@ class ViewerHost(
             bypassSystemDnd = bypassSystemDnd,
             channel = channel,
             cooldownBucket = cooldownBucket,
+            allowWhenBubbleOnly = allowWhenBubbleOnly,
             play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
                 uiSounds.play(
                     effect = resolvedEffect,
@@ -2154,8 +2218,12 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
         play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
+        if (!allowWhenBubbleOnly && !appInForeground.value) {
+            return
+        }
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
@@ -2267,6 +2335,7 @@ class ViewerHost(
                 bypassSystemDnd = bypassSystemDnd,
                 channel = channel?.toNotificationChannel(),
                 cooldownBucket = cooldownBucket,
+                allowWhenBubbleOnly = true,
             )
         },
         radarPresenceEvents = session.radarPresenceEvents,
@@ -2669,6 +2738,18 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.inventorySnapshotMaxTotalBytes,
         maxItemsPerAccount = prefs.deviceTierDefaults.inventorySnapshotMaxItemsPerAccount,
     ).also { offlineInventorySnapshotStoreRef = it }
+    val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
+        rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
+    )
+    private val _cachedGroupNoticeDigest = MutableStateFlow<GroupNoticeDigestSnapshot?>(null)
+    val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?> = _cachedGroupNoticeDigest.asStateFlow()
+    private val _digestReadNoticeIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val digestReadNoticeIds: StateFlow<Set<UUID>> = _digestReadNoticeIds.asStateFlow()
+    private val _digestAttachmentStates = MutableStateFlow<Map<UUID, NoticeAttachmentState>>(emptyMap())
+    val digestAttachmentStates: StateFlow<Map<UUID, NoticeAttachmentState>> = _digestAttachmentStates.asStateFlow()
+
+    @Volatile
+    private var loadedDigestAccountScope: String? = null
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
         maxRecords = prefs.deviceTierDefaults.lindenLedgerMaxRecordsPerAccount,
@@ -3850,6 +3931,7 @@ class ViewerHost(
             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
+        onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
@@ -4074,6 +4156,8 @@ class ViewerHost(
                 altMonitorSheetOpen.value &&
                 selectedCompanionAccountScope.value == scopeKey
         },
+        maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(deviceTier).maxCompanionSessions },
+        deviceTierProvider = { deviceTier },
     )
 
     /** Observable list of active or connecting headless companion alts. */
@@ -4669,26 +4753,18 @@ class ViewerHost(
     @Volatile private var lastDisconnectWasKick = false
 
     /**
-     * Non-null when a previous process died mid-Filament-attempt (leftover
-     * render-attempt marker): the persisted backend is reverted to Lumiya GLES
-     * below so a native Filament crash cannot crash-loop every launch, and a
-     * persistent crash-recovery notice is recorded in [Prefs.renderCrashRecoveryNotice]
-     * so the explanation survives subsequent restarts and device reboots until
-     * dismissed or retried.
+     * Non-null when a previous process died mid-Filament-OpenGL-ES-attempt (or
+     * with a legacy 2-part non-Vulkan marker): the persisted backend is reverted
+     * to Lumiya GLES and a persistent crash-recovery notice is recorded in
+     * [Prefs.renderCrashRecoveryNotice]. When the interrupted attempt used
+     * Vulkan, [recoverInterruptedRenderAttempt] instead latches Auto mode to
+     * Filament OpenGL ES first and returns `null`.
      */
     private val interruptedRenderAttemptApi: FilamentGraphicsApi? =
-        RenderBackendProbe.interruptedRenderAttemptApi(
-            marker = prefs.renderAttemptMarker,
-            persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-        ).also { attemptedApi ->
-            if (attemptedApi != null) {
-                prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
-                prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attemptedApi)
-            }
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-        }
+        recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentAppVersion = RenderBackendProbe.currentAppVersionToken(app),
+        )
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -5078,8 +5154,10 @@ class ViewerHost(
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
+    val multiAvatarPoseState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
     val avatarPoseTimelineState = MutableStateFlow(AvatarPoseTimelineState.EMPTY)
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
+    val customGroupPosePresets = MutableStateFlow(AvatarPoser.parseGroupPresets(prefs.savedGroupPosePresetsJson))
 
     /** Floating 3D Mini-Map HUD & active waypoint state. */
     val miniMapState = MutableStateFlow(
@@ -5226,7 +5304,7 @@ class ViewerHost(
 
     private fun readSafLslInclude(includeName: String): String? {
         val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
-        val treeUri = runCatching { android.net.Uri.parse(treeUriStr) }.getOrNull() ?: return null
+        val treeUri = runCatching { treeUriStr.toUri() }.getOrNull() ?: return null
         val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
         if (segments.isEmpty()) return null
         val cr = app.contentResolver
@@ -5494,10 +5572,17 @@ class ViewerHost(
             releaseResources()
         }
         val _ = scope.launch {
+            var previousRegionHandle: Long? = null
             session.region
                 .map { it?.handle }
                 .distinctUntilChanged()
-                .collect { inventorySoundPreview.stop() }
+                .collect { handle ->
+                    inventorySoundPreview.stop()
+                    if (handle != null && previousRegionHandle != null && handle != previousRegionHandle) {
+                        avatarPoserController.clearLiveAlignmentScope()
+                    }
+                    if (handle != null) previousRegionHandle = handle
+                }
         }
         val _ = scope.launch {
             session.state.collect { state ->
@@ -6879,6 +6964,51 @@ class ViewerHost(
                 }
         }
         scope.launch {
+            session.state.collectLatest { st ->
+                if (st == ConnectionState.CONNECTED) {
+                    val accountScope = resolveActiveAccountScopeOrNull()
+                    if (accountScope != null) {
+                        loadGroupNoticeDigestForAccount(accountScope)
+                    } else {
+                        clearInMemoryGroupNoticeDigest()
+                    }
+                } else {
+                    clearInMemoryGroupNoticeDigest()
+                }
+            }
+        }
+        scope.launch {
+            combine(
+                session.groupNotices,
+                session.groupNoticeSummaries,
+                session.groupNoticeDigestRefresh,
+            ) { live, summaries, refresh ->
+                Triple(live, summaries, refresh)
+            }.collectLatest { (live, summaries, refresh) ->
+                if (session.state.value != ConnectionState.CONNECTED) return@collectLatest
+                if (live.isEmpty() && summaries.isEmpty()) return@collectLatest
+                // Sync any ACCEPTED / DECLINED states from live notices into in-memory markers.
+                val liveClaimed = live.mapNotNull { n ->
+                    if (n.attachmentState != NoticeAttachmentState.AVAILABLE) n.id to n.attachmentState else null
+                }
+                if (liveClaimed.isNotEmpty()) {
+                    _digestAttachmentStates.update { cur ->
+                        val next = LinkedHashMap(cur)
+                        for ((id, state) in liveClaimed) {
+                            next[id] = state
+                        }
+                        next
+                    }
+                }
+                delay(500L)
+                val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
+                val _ = persistGroupNoticeDigestAsync(
+                    accountScope = accountScope,
+                    lastRefreshedAtMs = refresh.lastRefreshedAtMs,
+                )
+            }
+        }
+        scope.launch {
             combine(
                 session.state,
                 session.inventory,
@@ -7377,13 +7507,15 @@ class ViewerHost(
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                         withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
+                            if (incoming != null) {
+                                inventorySoundPreview.stop()
+                            }
                         }
                         if (incoming != null) {
+                            uiSounds.stop()
+                            notificationTonePreview.stop()
                             withContext(Dispatchers.Main) {
                                 soundController.cancelStereoPanTest()
-                                uiSounds.stop()
-                                notificationTonePreview.stop()
-                                inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
                                 incomingCallRingtone.start(incoming.callId, bypassDnd = false)
                             }
@@ -7391,12 +7523,14 @@ class ViewerHost(
                     }
 
                     IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION -> {
+                        uiSounds.stop()
+                        notificationTonePreview.stop()
+                        withContext(Dispatchers.IO) {
+                            inventorySoundPreview.stop()
+                        }
                         withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                             soundController.cancelStereoPanTest()
-                            uiSounds.stop()
-                            notificationTonePreview.stop()
-                            inventorySoundPreview.stop()
                             spokenReadout.onVoiceOrRingtoneBecameActive()
                         }
                         if (incoming != null) {
@@ -8873,6 +9007,91 @@ class ViewerHost(
         }
     }
 
+    private fun clearInMemoryGroupNoticeDigest() {
+        loadedDigestAccountScope = null
+        _cachedGroupNoticeDigest.value = null
+        _digestReadNoticeIds.value = emptySet()
+        _digestAttachmentStates.value = emptyMap()
+    }
+
+    internal suspend fun loadGroupNoticeDigestForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) {
+            clearInMemoryGroupNoticeDigest()
+            return
+        }
+        if (loadedDigestAccountScope != normalizedScope) {
+            clearInMemoryGroupNoticeDigest()
+        }
+        val snapshot = withContext(Dispatchers.IO) {
+            groupNoticeDigestCacheStore.loadDigest(normalizedScope)
+        }
+        if (resolveActiveAccountScopeOrNull()?.trim() != normalizedScope && session.state.value == ConnectionState.CONNECTED) {
+            return
+        }
+        loadedDigestAccountScope = normalizedScope
+        _cachedGroupNoticeDigest.value = snapshot
+        if (snapshot != null) {
+            _digestReadNoticeIds.update { cur -> cur + snapshot.readNoticeUuidSet() }
+            _digestAttachmentStates.update { cur ->
+                val merged = LinkedHashMap(snapshot.attachmentStateMap())
+                merged.putAll(cur)
+                merged
+            }
+        }
+    }
+
+    fun markDigestNoticeRead(noticeId: UUID) {
+        val added = _digestReadNoticeIds.value.none { it == noticeId }
+        if (added) {
+            _digestReadNoticeIds.update { it + noticeId }
+        }
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+    }
+
+    fun recordDigestAttachmentState(noticeId: UUID, state: NoticeAttachmentState) {
+        if (state == NoticeAttachmentState.AVAILABLE) return
+        _digestAttachmentStates.update { it + (noticeId to state) }
+        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+        val _ = persistGroupNoticeDigestAsync(accountScope = accountScope)
+    }
+
+    internal fun persistGroupNoticeDigestAsync(
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+        lastRefreshedAtMs: Long? = session.groupNoticeDigestRefresh.value.lastRefreshedAtMs,
+    ): Job? {
+        val normalizedScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val epoch = groupNoticeDigestCacheStore.currentWriteEpoch(normalizedScope)
+        val live = session.groupNotices.value
+        val summaries = session.groupNoticeSummaries.value
+        val groupNames = buildMap {
+            session.knownGroupNames.value.forEach { (id, name) ->
+                if (name.isNotBlank() && name != "—") put(id, name)
+            }
+            session.groups.value.forEach { g ->
+                if (g.name.isNotBlank() && g.name != "—") put(g.id, g.name)
+            }
+        }
+        val readIds = _digestReadNoticeIds.value
+        val attachmentStates = _digestAttachmentStates.value
+        return scope.launch(Dispatchers.IO) {
+            val saved = groupNoticeDigestCacheStore.saveDigest(
+                accountScope = normalizedScope,
+                liveNotices = live,
+                archivedByGroup = summaries,
+                groupNames = groupNames,
+                readNoticeIds = readIds,
+                attachmentStates = attachmentStates,
+                lastRefreshedAtMs = lastRefreshedAtMs,
+                expectedEpoch = epoch,
+            )
+            if (saved && loadedDigestAccountScope == normalizedScope) {
+                _cachedGroupNoticeDigest.value = groupNoticeDigestCacheStore.loadDigest(normalizedScope)
+            }
+        }
+    }
+
     internal fun recordCachedNotecardAsync(
         assetId: UUID,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
@@ -9277,6 +9496,8 @@ class ViewerHost(
                 val _ = trackJournalStore.clearGrid(activeKey)
                 cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
+                val _ = groupNoticeDigestCacheStore.clearGrid(activeKey)
+                clearInMemoryGroupNoticeDigest()
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 clearInMemoryRecentPeopleForPurgedStorage()
@@ -9321,6 +9542,8 @@ class ViewerHost(
                         val _ = trackJournalStore.clearAllGrids()
                         cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
+                        val _ = groupNoticeDigestCacheStore.clearAllGrids()
+                        clearInMemoryGroupNoticeDigest()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
                         clearInMemoryRecentPeopleForPurgedStorage()
@@ -9415,6 +9638,7 @@ class ViewerHost(
             val _ = trackJournalStore.clearGrid(targetKey)
             cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
+            val _ = groupNoticeDigestCacheStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             cachedFavoritesRevision.value += 1L
@@ -9850,6 +10074,7 @@ class ViewerHost(
         inventoryClipboard.value = emptyList()
         inventoryNavigation.reset()
         inventoryUndoCoordinator.clear()
+        avatarPoserController.clearLiveAlignmentScope()
         inventoryPaneCoordinator.clear()
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
@@ -13650,6 +13875,55 @@ class ViewerHost(
 
     fun setAvatarPoseBonePosition(boneName: String, offset: BonePositionOffset) = avatarPoserController.setAvatarPoseBonePosition(boneName, offset)
 
+    fun selectPoserTargetAvatar(avatarId: UUID?) = avatarPoserController.selectTargetAvatar(avatarId)
+
+    fun setAvatarSpatialOffset(
+        offset: AvatarSpatialOffset,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.setAvatarSpatialOffset(offset, avatarId)
+
+    fun nudgeAvatarSpatialOffset(
+        deltaX: Float = 0f,
+        deltaY: Float = 0f,
+        deltaZ: Float = 0f,
+        deltaYawDeg: Float = 0f,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.nudgeAvatarSpatialOffset(deltaX, deltaY, deltaZ, deltaYawDeg, avatarId)
+
+    fun facePoserTargetAvatar(
+        sourcePos: Vec3,
+        sourceBaseRot: Quat,
+        targetPos: Vec3,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.faceTargetAvatar(sourcePos, sourceBaseRot, targetPos, avatarId)
+
+    fun matchPoserTargetHeight(
+        sourcePos: Vec3,
+        targetPos: Vec3,
+        avatarId: UUID? = null,
+    ) = avatarPoserController.matchTargetHeight(sourcePos, targetPos, avatarId)
+
+    fun resetPoserTargetAvatar(avatarId: UUID? = null) = avatarPoserController.resetTargetAvatar(avatarId)
+
+    fun resetAllPoserAvatars() = avatarPoserController.resetAllAvatars()
+
+    fun restoreMultiAvatarPoseState(
+        multiState: MultiAvatarPoseState,
+        selfPose: AvatarPoseState,
+    ) = avatarPoserController.restoreMultiAvatarPoseState(multiState, selfPose)
+
+    fun saveCurrentGroupPosePreset(
+        name: String,
+        participantOrder: List<UUID>? = null,
+    ): GroupPosePreset? = avatarPoserController.saveCurrentGroupPosePreset(name, participantOrder)
+
+    fun applyGroupPosePreset(
+        preset: GroupPosePreset,
+        slotAssignments: List<UUID>,
+    ) = avatarPoserController.applyGroupPosePreset(preset, slotAssignments)
+
+    fun deleteCustomGroupPosePreset(id: String) = avatarPoserController.deleteCustomGroupPosePreset(id)
+
     fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
     fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
@@ -14315,13 +14589,16 @@ class ViewerHost(
 
     /**
      * Record that a Filament engine attempt is starting, synchronously, so a
-     * native crash during engine creation is detected at next launch and the
-     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
+     * native crash during engine creation is detected at next launch and either
+     * steps Vulkan down to Filament OpenGL ES with a fallback latch or
+     * auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
      */
-    fun beginRenderAttempt() {
+    fun beginRenderAttempt(resolvedApi: FilamentBackendApi? = null) {
         if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
-            prefs.renderAttemptMarker =
-                RenderBackendProbe.encodeRenderAttemptMarker(filamentGraphicsApi.value)
+            prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+                apiPreference = filamentGraphicsApi.value,
+                resolvedApi = resolvedApi,
+            )
         }
     }
 
@@ -15172,6 +15449,7 @@ class ViewerHost(
                                     studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                             } else {
@@ -15233,10 +15511,12 @@ class ViewerHost(
                                 }
                                 cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
+                                val _ = groupNoticeDigestCacheStore.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
                                         cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                         offlineInventorySnapshotStore.clearAccount(accountScope)
+                                        val _ = groupNoticeDigestCacheStore.clearAccount(accountScope)
                                     }
                                 }
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
@@ -15834,7 +16114,7 @@ class ViewerHost(
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
-    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: activeRenderEngineRegistry.currentWorldRenderEngine()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
@@ -15897,6 +16177,7 @@ class ViewerHost(
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
@@ -17854,6 +18135,10 @@ class ViewerHost(
         studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
+        val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
+        if (loadedDigestAccountScope == removedScope) {
+            clearInMemoryGroupNoticeDigest()
+        }
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
@@ -18288,6 +18573,42 @@ class ViewerHost(
         return result
     }
 
+    /**
+     * Reconnects a disconnected headless companion alt session for [profile] in place while
+     * preserving its inbox history. Callers must run [BiometricGatePolicy] before invoking this
+     * method when biometric saved-account unlock is enabled.
+     */
+    fun reconnectCompanionAccount(profile: SavedAccountProfile): CompanionStartResult {
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+        val result = companionSessionManager.reconnectCompanion(
+            profile = profile,
+            grid = targetGrid,
+            password = pwd,
+            mfaHash = mfaHash,
+            tosAccepted = prefs.tosAccepted(targetGrid.key),
+        )
+        when (result) {
+            is CompanionStartResult.Started -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.AlreadyActive -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.LimitReached,
+            CompanionStartResult.MissingSavedPassword,
+            CompanionStartResult.TermsNotAccepted,
+            CompanionStartResult.MatchesPrimaryAccount,
+            -> Unit
+        }
+        return result
+    }
+
     /** Cleanly disconnects a headless companion alt without affecting the primary 3D session. */
     fun disconnectCompanionAccount(accountScope: String) {
         val _ = scope.launch {
@@ -18601,56 +18922,6 @@ internal fun shouldStartLocalGridForegroundService(
     serviceRunning: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
-
-/**
- * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
- * keeping `prefs.localGridEnabled` unchanged and publishing [LOCAL_GRID_BACKGROUND_START_MESSAGE]
- * when denied from the background.
- */
-internal fun startLocalGridForegroundService(
-    appInForeground: Boolean,
-    serviceRunning: Boolean,
-    currentStatus: LocalGridStatus,
-    currentLocalGridEnabled: Boolean,
-    setLocalGridEnabled: (Boolean) -> Unit,
-    setLocalGridShareable: () -> Unit,
-    updateStatus: (LocalGridStatus) -> Unit,
-    startForegroundService: () -> Unit,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-    backgroundStartMessage: String = LOCAL_GRID_BACKGROUND_START_MESSAGE,
-    foregroundServiceFailureMessage: String = "Could not start Local Region foreground service",
-) {
-    if (!shouldStartLocalGridForegroundService(
-            appInForeground = appInForeground,
-            serviceRunning = serviceRunning,
-            sdkInt = sdkInt,
-        )
-    ) {
-        updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
-        return
-    }
-    setLocalGridEnabled(true)
-    setLocalGridShareable()
-    if (currentStatus !is LocalGridStatus.Hosting) {
-        updateStatus(LocalGridStatus.Starting)
-    }
-    try {
-        startForegroundService()
-    } catch (e: Exception) {
-        if (sdkInt >= Build.VERSION_CODES.S &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            e is ForegroundServiceStartNotAllowedException
-        ) {
-            setLocalGridEnabled(currentLocalGridEnabled)
-            updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
-        } else {
-            setLocalGridEnabled(false)
-            updateStatus(
-                LocalGridStatus.Failed(e.message ?: foregroundServiceFailureMessage),
-            )
-        }
-    }
-}
 
 /**
  * Polls live connectivity and wakes any scheduled auto-reconnect backoff when the app returns to
@@ -18975,68 +19246,6 @@ internal data class AoSlotCycleScheduleState(
 }
 
 /**
- * Event-driven scheduler for client-side AO per-slot cycling.
- * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, yielded to a worn
- * HUD AO, suppressed in Mouselook, yielded on Sit, or in a slot with cycling disabled or fewer
- * than two animations. When all conditions hold, sleeps for the exact remaining slot cycle
- * duration before invoking [onCycle].
- */
-internal suspend fun runAoSlotCycleScheduler(
-    connectionState: StateFlow<ConnectionState>,
-    powerProfile: StateFlow<BackgroundPowerProfile>,
-    aoProfile: StateFlow<AoProfile>,
-    locomotion: StateFlow<AoLocomotionState>,
-    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
-    mouselookActive: StateFlow<Boolean> = MutableStateFlow(false),
-    remainingDelayMs: (slot: AoSlot, cycleIntervalMs: Long) -> Long = { _, intervalMs -> intervalMs },
-    onCycle: () -> Unit,
-) {
-    val effectiveLocomotion = combine(locomotion, mouselookActive) { loco, mouselook ->
-        if (mouselook && !loco.isMouselook) loco.copy(isMouselook = true) else loco
-    }
-    combine(
-        connectionState,
-        powerProfile,
-        aoProfile,
-        effectiveLocomotion,
-        aoRuntime,
-    ) { conn, power, profile, loco, runtime ->
-        val activeSet = profile.activeSet()
-        val detectedSlot = loco.detectSlot()
-        val (resolvedSlot, candidates) = ClientAoController.resolveFallbackSlotAndCandidates(activeSet, detectedSlot)
-        val slotConfig = activeSet.slotConfigFor(resolvedSlot)
-        val mouselookSuppressed = detectedSlot == AoSlot.STAND && loco.isMouselook && activeSet.mouselookStandDisable
-        val sitMode = activeSet.resolvedSitOverrideMode()
-        val sitSuppressed = detectedSlot == AoSlot.SIT && (
-            sitMode == AoSitOverrideMode.OFF ||
-                (sitMode == AoSitOverrideMode.SMART && runtime.yieldedToFurnitureSit)
-            )
-        AoSlotCycleScheduleState(
-            connected = conn == ConnectionState.CONNECTED,
-            foregroundCycleEnabled = power.aoStandCycleEnabled,
-            aoEnabled = profile.enabled,
-            activeSlot = resolvedSlot,
-            yieldedToHudAo = runtime.yieldedToHudAo,
-            mouselookSuppressed = mouselookSuppressed,
-            sitSuppressed = sitSuppressed,
-            cycleEnabled = slotConfig.cycleEnabled,
-            slotAnimationCount = candidates.size,
-            cycleSeconds = slotConfig.cycleSeconds,
-        )
-    }
-        .distinctUntilChanged()
-        .collectLatest { schedule ->
-            if (!schedule.shouldCycle) return@collectLatest
-            val intervalMs = schedule.cycleIntervalMs
-            while (currentCoroutineContext().isActive) {
-                val waitMs = remainingDelayMs(schedule.activeSlot, intervalMs).coerceIn(1L, intervalMs)
-                delay(waitMs)
-                onCycle()
-            }
-        }
-}
-
-/**
  * Backward-compatible delegate to [runAoSlotCycleScheduler].
  */
 internal suspend fun runAoStandCycleScheduler(
@@ -19100,60 +19309,12 @@ internal const val METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS =
 internal const val METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS =
     CellularDataSaverPolicy.DEFAULT_BACKGROUND_POLL_INTERVAL_MS
 
-private data class MeteredTrafficPollState(
+internal data class MeteredTrafficPollState(
     val isMetered: Boolean,
     val isSessionActive: Boolean,
     val isForeground: Boolean,
     val pollIntervalMs: Long?,
 )
-
-/**
- * Event-driven scheduler for periodic metered [MeteredSessionTrafficTracker] sampling.
- * Suspends with zero wakeups when unmetered, disconnected, or backgrounded without a cellular
- * data budget. Samples once on every metered state transition so cumulative byte deltas stay
- * accurate when entering background, returning to foreground, or disconnecting.
- */
-internal suspend fun runMeteredTrafficPollingScheduler(
-    isMetered: StateFlow<Boolean>,
-    connectionState: StateFlow<ConnectionState>,
-    appInForeground: StateFlow<Boolean>,
-    budgetMb: StateFlow<Int>,
-    foregroundIntervalMs: Long = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
-    backgroundIntervalMs: Long = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
-    onSample: () -> Unit,
-) {
-    combine(
-        isMetered,
-        connectionState,
-        appInForeground,
-        budgetMb,
-    ) { metered, connState, foreground, budget ->
-        val sessionActive = isEffectiveSessionActive(connState)
-        MeteredTrafficPollState(
-            isMetered = metered,
-            isSessionActive = sessionActive,
-            isForeground = foreground,
-            pollIntervalMs = CellularDataSaverPolicy.resolveTrafficPollIntervalMs(
-                isMetered = metered,
-                isSessionActive = sessionActive,
-                isForeground = foreground,
-                budgetMb = budget,
-                foregroundIntervalMs = foregroundIntervalMs,
-                backgroundIntervalMs = backgroundIntervalMs,
-            ),
-        )
-    }
-        .distinctUntilChanged()
-        .collectLatest { state ->
-            if (!state.isMetered) return@collectLatest
-            onSample()
-            val intervalMs = state.pollIntervalMs ?: return@collectLatest
-            while (currentCoroutineContext().isActive) {
-                delay(intervalMs)
-                onSample()
-            }
-        }
-}
 
 /** Result of executing a saved [HudTapMacro] against the active worn HUDs and RLVa guards. */
 data class HudTapMacroExecutionResult(

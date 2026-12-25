@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -1086,7 +1087,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val look = LocalLinkpointLook.current
+        val screenPadding = look.densityTokens.screenPadding
+        val listSpacing = look.densityTokens.listSpacing
+        val headerExtraBottomSpace = (listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -1097,17 +1101,25 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
             } else {
                 PaddingValues()
             },
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (!isConnected) {
                 item(key = "grid_search_reconnecting_banner") {
-                    SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    }
                 }
             }
             item(key = "grid_search_filter_controls") {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     FilterControlsSection(
                         isConnected = isConnected,
@@ -1116,6 +1128,57 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         supportsAdvancedFilters = supportsAdvancedFilters,
                         activeAdvancedFilterCount = activeAdvancedFilterCount,
                     )
+                }
+            }
+
+            if (showPaginationBar) {
+                item(key = "grid_search_pagination_bar") {
+                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("grid_search_pagination_bar"),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = prevStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_prev_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_previous_page))
+                        }
+                        Text(
+                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_page_label"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = nextStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.hasMore,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_next_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_next_page))
+                        }
+                    }
                 }
             }
 
@@ -1581,56 +1644,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
             }
 
-            if (showPaginationBar) {
-                item(key = "grid_search_pagination_bar") {
-                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .testTag("grid_search_pagination_bar"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = prevStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_prev_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_previous_page))
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_page_label"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = nextStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.hasMore,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_next_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_next_page))
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -2442,11 +2455,11 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    ThemedSurface(
-        shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        useDefaultBorder = false,
-        modifier = Modifier.fillMaxWidth(),
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_result_card"),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         AdaptiveContentActionRow(

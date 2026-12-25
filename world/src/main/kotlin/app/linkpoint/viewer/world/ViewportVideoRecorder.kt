@@ -3031,13 +3031,13 @@ class ViewportVideoRecorder constructor(
      * finalizes + saves the MP4 into `Movies/Linkpoint` on the background encoder worker.
      */
     fun stop(reason: VideoStopReason = VideoStopReason.USER_STOPPED) {
-        stopInternal(reason = reason, abandonSwapChain = false)
+        val _ = stopInternal(reason = reason, abandonSwapChain = false)
     }
 
     private fun stopInternal(
         reason: VideoStopReason,
         abandonSwapChain: Boolean,
-    ) {
+    ): Boolean {
         if (!stateMachine.beginStop(reason)) {
             if (stateMachine.state == VideoRecordingState.ERROR || stateMachine.state == VideoRecordingState.IDLE) {
                 val releaseSurface = if (abandonSwapChain) {
@@ -3047,10 +3047,12 @@ class ViewportVideoRecorder constructor(
                     destroyActiveSwapChainOnFilamentThread(flushAfter = true)
                 }
                 drainPendingFaultResources(runSynchronously = false, releaseSurface = releaseSurface)
+                return releaseSurface
             } else if (abandonSwapChain) {
                 abandonActiveSwapChainOnFilamentThread()
+                return false
             }
-            return
+            return true
         }
         pendingAutoStopReason.set(null)
 
@@ -3142,6 +3144,7 @@ class ViewportVideoRecorder constructor(
                 )
             }
         }
+        return releaseSurface
     }
 
     /**
@@ -3151,15 +3154,20 @@ class ViewportVideoRecorder constructor(
      * When [abandonSwapChain] is `true` (used when Filament's backend has already timed out on
      * `flushAndWait`), clears [activeSwapChain] without invoking native SwapChain destruction or
      * `Surface.release()` while still shutting down background encoder workers.
+     *
+     * @return `true` if any active video [SwapChain] flushed and destroyed cleanly (or none was
+     * active), or `false` if [abandonSwapChain] was `true` or a Filament flush timed out during
+     * teardown.
      */
-    fun destroy(abandonSwapChain: Boolean = false) {
-        stopInternal(reason = VideoStopReason.RENDERER_DESTROYED, abandonSwapChain = abandonSwapChain)
-        val releaseSurface = if (abandonSwapChain) {
+    fun destroy(abandonSwapChain: Boolean = false): Boolean {
+        val stopFlushed = stopInternal(reason = VideoStopReason.RENDERER_DESTROYED, abandonSwapChain = abandonSwapChain)
+        val fallbackFlushed = if (abandonSwapChain || !stopFlushed) {
             abandonActiveSwapChainOnFilamentThread()
             false
         } else {
             destroyActiveSwapChainOnFilamentThread(flushAfter = true)
         }
+        val releaseSurface = stopFlushed && fallbackFlushed
         drainPendingFaultResources(runSynchronously = false, releaseSurface = releaseSurface)
         if (workerDelegate.isInitialized()) {
             worker.shutdown()
@@ -3176,6 +3184,7 @@ class ViewportVideoRecorder constructor(
                 val _ = runCatching { replaySaveWorker.shutdownNow() }
             }
         }
+        return releaseSurface
     }
 
     fun recordEncodedFrameForTest(frameTimeNanos: Long) {

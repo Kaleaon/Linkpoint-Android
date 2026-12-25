@@ -62,8 +62,10 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
@@ -489,6 +491,10 @@ class WorldRenderer(
         val appliedSheen = arrayOfNulls<UUID>(faces.size)
         val appliedAnisotropy = arrayOfNulls<UUID>(faces.size)
         val appliedExtPbrReady = BooleanArray(faces.size)
+        val appliedTransmission = arrayOfNulls<UUID>(faces.size)
+        val appliedThickness = arrayOfNulls<UUID>(faces.size)
+        val appliedTransmissionThicknessChannelMask = FloatArray(faces.size)
+        val appliedTransmissionThicknessPacked = BooleanArray(faces.size)
 
         /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
         val desiredBase = arrayOfNulls<UUID>(faces.size)
@@ -720,6 +726,41 @@ class WorldRenderer(
     } else {
         0L
     }
+
+    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
+        get() = sharedPool.splitTransmissionThicknessPackCache
+    internal val splitTransmissionThicknessGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
+        FilamentSplitTransmissionThicknessCache(
+            engine = engine,
+            textureDestroyer = textureDestroyer,
+            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            stagingPool = sharedPool.textureStagingPool,
+        ).also { cache ->
+            cache.onBeforeDestroyTexture = { oldTexture ->
+                materials.onBeforeDestroyTexture(
+                    oldTexture = oldTexture,
+                    replacement = null,
+                    replacementRequiresShaderSrgbDecode = false,
+                    replacementIsRg8 = false,
+                )
+                forceSync = true
+            }
+        }
+    }
+    internal val splitTransmissionThicknessGpuCache: FilamentSplitTransmissionThicknessCache
+        by splitTransmissionThicknessGpuCacheLazy
+
+    internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+        splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal data class FilamentTransmissionThicknessBinding(
+        val texture: Texture,
+        val isPreviewMip: Boolean,
+    )
 
     internal data class FilamentSpecularBinding(
         val texture: Texture,
@@ -1847,6 +1888,19 @@ class WorldRenderer(
             }
         }
 
+    /** Local-only multi-avatar poser bone and spatial alignment overrides. */
+    @Volatile override var multiAvatarPoseState: MultiAvatarPoseState = MultiAvatarPoseState.EMPTY
+        set(value) {
+            if (field != value) {
+                val offsetsChanged = field.spatialOffsets != value.spatialOffsets
+                field = value
+                avatarRenderer.avatarPoserOverrides = value.toQuaternionOverrideMap()
+                avatarRenderer.avatarPoserPositionOverrides = value.toPositionOverrideMap()
+                avatarRenderer.avatarSpatialOffsets = value.toSpatialOffsetMap()
+                if (offsetsChanged) forceSync = true
+            }
+        }
+
     /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
     @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
         app.linkpoint.core.scene.LiveFacialOverride.EMPTY
@@ -1870,6 +1924,14 @@ class WorldRenderer(
 
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = AvatarPoseState.INACTIVE
+        multiAvatarPoseState = if (ownAvatarId == null) {
+            MultiAvatarPoseState.EMPTY
+        } else {
+            multiAvatarPoseState.copy(
+                poses = multiAvatarPoseState.poses - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+                spatialOffsets = multiAvatarPoseState.spatialOffsets - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+            )
+        }
         avatarRenderer.resetAvatarSkeleton(ownAvatarId)
         forceSync = true
     }
@@ -2764,12 +2826,16 @@ class WorldRenderer(
         specularKhrOverride: TextureTransform? = null,
         specularChannelMask: Float? = null,
         extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
+        transmissionThicknessTextureOverride: Texture? = null,
+        transmissionKhrOverride: TextureTransform? = null,
+        thicknessKhrOverride: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
-    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
+    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, transmissionThicknessTextureOverride, transmissionKhrOverride, thicknessKhrOverride, transmissionThicknessChannelMask, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
     internal fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)
 
     /**
@@ -3615,7 +3681,9 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
-                recorder?.destroy()
+                if (recorder?.destroy() == false) {
+                    return@destroyFilamentRendererBounded false
+                }
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 ownedDrawnGeometryTracker.clear()
@@ -3730,6 +3798,10 @@ class WorldRenderer(
                     splitSpecularGpuCache.onBeforeDestroyTexture = null
                     splitSpecularGpuCache.destroy()
                 }
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                    splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
+                    splitTransmissionThicknessGpuCache.destroy()
+                }
                 planarMirrorPass.destroy()
                 waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
@@ -3741,9 +3813,10 @@ class WorldRenderer(
                 inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
-                recorder?.destroy(abandonSwapChain = true)
+                val _ = recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },

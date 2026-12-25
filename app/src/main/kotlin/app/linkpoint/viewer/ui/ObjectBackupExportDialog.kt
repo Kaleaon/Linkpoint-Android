@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -735,8 +736,16 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     outcome.failedAssetsCount > 0 || outcome.failedContentsCount > 0 ->
                         stringResource(
                             R.string.world_oxp_backup_failed_downloads_detail,
-                            outcome.failedAssetsCount,
-                            outcome.failedContentsCount,
+                            pluralStringResource(
+                                R.plurals.world_oxp_backup_failed_downloads_assets,
+                                outcome.failedAssetsCount,
+                                outcome.failedAssetsCount,
+                            ),
+                            pluralStringResource(
+                                R.plurals.world_oxp_backup_failed_downloads_contents,
+                                outcome.failedContentsCount,
+                                outcome.failedContentsCount,
+                            ),
                         )
 
                     else -> cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")

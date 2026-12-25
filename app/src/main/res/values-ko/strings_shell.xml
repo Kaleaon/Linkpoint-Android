@@ -499,19 +499,14 @@
     <string name="offline_build_shape_prism">프리즘</string>
     <string name="offline_build_shape_sphere">구</string>
     <string name="offline_build_shape_torus">토러스</string>
-    <string name="offline_build_studio_alpha">알파</string>
-    <string name="offline_build_studio_blank_texture">빈 텍스처</string>
-    <string name="offline_build_studio_clear_texture">지우기</string>
     <string name="offline_build_studio_create_prim">프림 생성</string>
     <string name="offline_build_studio_delete">삭제</string>
     <string name="offline_build_studio_empty_scene">로컬 씬에 프림이 없습니다. 프림 생성을 눌러 시작하세요.</string>
-    <string name="offline_build_studio_position_section">위치 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d개 프림 · %2$d개 선택됨</item>
     </plurals>
     <string name="offline_build_studio_select_all">모두 선택</string>
     <string name="offline_build_studio_subtitle">로컬 프림 작업 공간 · 계정 또는 네트워크 불필요</string>
-    <string name="offline_build_studio_texture_label">텍스처: %1$s</string>
     <string name="offline_build_studio_title">오프라인 빌드 스튜디오</string>
     <string name="offline_build_studio_viewport_cd">오프라인 빌드 스튜디오 3D 뷰포트</string>
     <string name="offline_build_studio_viewport_fallback_body">이 기기에서 3D 미리보기가 일시 중지되었거나 사용할 수 없습니다. 오브젝트, 텍스처 및 정렬 수치 제어는 계속 완전히 활성화됩니다.</string>
@@ -563,6 +558,8 @@
     <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
     <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
     <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
@@ -1250,6 +1247,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · 온라인</string>
     <string name="shell_crystal_loader_content_description">로딩 중</string>
     <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d 프레임</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">오프라인</string>
+    <string name="shell_cyberpunk_telemetry_status_online">온라인</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">재연결 중</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">시뮬레이터 지연</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">시뮬레이터 정상</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">시뮬레이터 경고</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">연결 중</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">프레임 속도: %1$s, 상태: %2$s, 지역: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">사용 불가</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
     <string name="shell_design_pack_link">링크</string>

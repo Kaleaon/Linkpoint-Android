@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -290,16 +291,18 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
-    fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
+    fun animSettingsAndSoundFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val sound = SoundFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val sentinels = listOf(
                 FaceAppearance.BLANK_ID,
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -313,6 +316,12 @@ class CapabilityAssetCacheTest {
                 assertNull(settings.peek(id))
                 assertNull(settings.failure(id))
                 assertTrue(runCatching { settings.fetch(id) }.isFailure)
+                sound.request(id)
+                assertNull(sound.peek(id))
+                assertNull(sound.failure(id))
+                assertTrue("sentinel $id must not be a ready sound", !sound.isReady(id))
+                assertTrue(sound.fetch(id).isFailure)
+                assertTrue("sentinel $id must not name a text asset", isSentinelTextAssetId(id))
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -502,6 +511,43 @@ class CapabilityAssetCacheTest {
                 assertNull("sentinel $id must not record a failure", fetcher.failure(id))
             }
             assertTrue("snapshot must not serve a sentinel sculpt", fetcher.loadedSculpts().isEmpty())
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun textureFetcherRefusesNullAndBoMSentinelIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
+            // The null UUID and Bakes on Mesh sentinels name no texture asset.
+            // Blank/invisible/default-avatar stay fetchable real textures, so
+            // they are deliberately absent here (covered by the sculpt,
+            // material, anim, settings, and sound sentinel tests instead).
+            val sentinels = listOf(
+                FaceAppearance.NULL_ID,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertFalse("sentinel $id must not start a download", fetcher.request(id))
+                assertFalse(fetcher.requestForDistance(id, targetMaxDimension = 256))
+                assertFalse(fetcher.requestAvatarProgressive(id))
+                assertFalse(fetcher.requestMip(id))
+                assertFalse(fetcher.observeFullAsync(id, onReady = {}))
+                assertFalse(fetcher.observeMipAsync(id, onReady = {}))
+                assertNull("sentinel $id must not peek a texture", fetcher.peek(id))
+                assertNull(fetcher.peekMip(id))
+                assertNull(fetcher.peekBest(id))
+                assertFalse(fetcher.hasAny(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+                assertNull(fetcher.requestedTargetDimension(id))
+                assertNull(fetcher.awaitTexture(id))
+            }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {

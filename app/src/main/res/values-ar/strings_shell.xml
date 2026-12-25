@@ -579,13 +579,9 @@
     <string name="offline_build_shape_prism">منشور</string>
     <string name="offline_build_shape_sphere">كرة</string>
     <string name="offline_build_shape_torus">حلقة</string>
-    <string name="offline_build_studio_alpha">الشفافية</string>
-    <string name="offline_build_studio_blank_texture">فارغ</string>
-    <string name="offline_build_studio_clear_texture">مسح</string>
     <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
-    <string name="offline_build_studio_position_section">الموضع (م)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="zero">%1$d مجسمات · %2$d محددة</item>
         <item quantity="one">مجسم واحد (%1$d) · %2$d محدد</item>
@@ -596,7 +592,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
-    <string name="offline_build_studio_texture_label">الخامة: %1$s</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_cd">منفذ العرض 3D لاستوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_fallback_body">معاينة 3D متوقفة مؤقتاً أو غير متاحة على هذا الجهاز. تظل عناصر التحكم الرقمية للكائن والخامة والمحاذاة نشطة بالكامل.</string>
@@ -658,6 +653,8 @@
     <string name="offline_grid_iar_limit_folders">يتجاوز الأرشيف حد المجلدات (%1$s)</string>
     <string name="offline_grid_iar_limit_items">يتجاوز الأرشيف حد العناصر (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">يتجاوز الأرشيف الحد الأقصى للحجم بعد فك الضغط (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">تم بلوغ سعة مخزن الأصول المحلي (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">تم بلوغ الحد الأقصى لعدد الأصول المحلية (%1$s)؛ تم الاحتفاظ بالأصول الموجودة</string>
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
@@ -1510,6 +1507,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · متصل</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d إ/ث</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">غير متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_online">متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">جارٍ إعادة الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">تباطؤ المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">المحاكي يعمل بشكل سليم</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">تحذير المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">جارٍ الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">معدل الإطارات: %1$s، الحالة: %2$s، المنطقة: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">غير متاح</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>

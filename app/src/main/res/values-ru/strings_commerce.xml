@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">Профиль создателя</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Координаты назначения недоступны для %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s мин</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">По дате</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">Предстоящие</string>
+    <string name="commerce_grid_search_event_day_today">Сегодня</string>
+    <string name="commerce_grid_search_event_day_tomorrow">Завтра</string>
+    <string name="commerce_grid_search_event_day_yesterday">Вчера</string>
     <string name="commerce_grid_search_event_details_unavailable">Сведения о событии недоступны для %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Объявление</string>
     <string name="commerce_grid_search_fallback_event">Событие №%1$s</string>
@@ -268,7 +273,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Подтвердить загрузку (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Текущий баланс</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Своя сумма L$</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Введите положительное целое число L$</string>
     <string name="commerce_linden_payment_modal_exact_amount">Точная сумма</string>
     <string name="commerce_linden_payment_modal_note">Примечание</string>
     <string name="commerce_linden_payment_modal_object">Объект</string>
@@ -481,7 +485,6 @@
     <string name="commerce_upload_mesh_tab_lod">Уровни</string>
     <string name="commerce_upload_mesh_tab_options">Параметры</string>
     <string name="commerce_upload_mesh_tab_physics">Физика</string>
-    <string name="commerce_upload_multi_lod_physics_hull">МУЛЬТИ-LOD И ФИЗИЧЕСКАЯ ОБОЛОЧКА</string>
     <string name="commerce_upload_notecard_preflight_title">Проверка заметки</string>
     <string name="commerce_upload_notice_cancelled">Загрузка отменена — L$ не списаны.</string>
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + многоуровневый LOD LLMesh (%2$s) преобразовано за %3$d мс.</string>
@@ -530,15 +533,10 @@
     <string name="commerce_upload_stat_geometry">Геометрия</string>
     <string name="commerce_upload_stat_gltf_binary">Двоичный glTF 2.0 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Объём LLMesh для сети</string>
-    <string name="commerce_upload_stat_high_lod">Высокий LOD</string>
     <string name="commerce_upload_stat_lines_characters">Строки / Символы</string>
-    <string name="commerce_upload_stat_low_lod">Низкий LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">Минимальный LOD</string>
-    <string name="commerce_upload_stat_medium_lod">Средний LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">Металличность / Шероховатость</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Выход Ogg Vorbis</string>
     <string name="commerce_upload_stat_payload_size">Размер данных</string>
-    <string name="commerce_upload_stat_physics_hull">Физическая оболочка</string>
     <string name="commerce_upload_stat_priority">Приоритет</string>
     <string name="commerce_upload_stat_skeleton_joints">Суставы скелета</string>
     <string name="commerce_upload_stat_source_axis_unit">Исходная ось / единица</string>

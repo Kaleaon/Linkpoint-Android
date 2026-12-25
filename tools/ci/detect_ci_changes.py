@@ -57,6 +57,7 @@ SHARED_BUILD_CI_RE = re.compile(
     r"|settings\.gradle"
     r"|gradle\.properties$"
     r"|\.github/actions/setup-gradle-config-cache/"
+    r"|tools/ci/gradle-cache-retention\.init\.gradle\.kts$"
     r"|\.github/workflows/(ci|reusable-verify)\.yml$"
     r"|tools/ci/detect_ci_changes\.py$"
     r")"
@@ -284,6 +285,9 @@ IMPORT_BUILD_RE = re.compile(
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
+    r"|tools/ci/install_ccache\.sh$"
+    r"|tools/ci/ccache\.sha256$"
+    r"|tools/ci/gradle-cache-retention\.init\.gradle\.kts$"
     r"|tools/ci/import_build_manifest\.py$"
     r"|tools/ci/export_sync_branches\.py$"
     r"|\.github/workflows/sync-branches\.yml$"
@@ -667,11 +671,6 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and app unit tests.")
         else:
             lines.append("Running Android SDK setup, Filament matc setup, and Android app unit tests.")
-    elif job == "lib-lint-debug":
-        if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
-        else:
-            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-debug":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
@@ -953,7 +952,6 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "app-checks",
             "app-unit-tests",
-            "lib-lint-debug",
             "app-lint-debug",
             "app-lint-release",
             "app-build",
