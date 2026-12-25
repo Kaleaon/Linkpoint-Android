@@ -572,7 +572,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream enviado a la parcela: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Agradecido a %1$s</string>
     <string name="performance_deck_feedback_track_announced">Pista anunciada en el chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Importe: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Ubicación oculta</string>
     <string name="performance_deck_no_station">Sin emisora activa</string>
     <string name="performance_deck_notif_summary_desc">Mostrar el estado del set en vivo en la notificación en primer plano</string>
@@ -588,7 +588,7 @@
     <string name="performance_deck_status_idle">En espera</string>
     <string name="performance_deck_status_live">En vivo</string>
     <string name="performance_deck_stream_switcher_title">Selector de stream del local</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Importe: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Agradecer</string>
     <string name="performance_deck_thank_template_label">Plantilla de agradecimiento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Agradecido</string>
@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">hace %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d propina</item>
+        <item quantity="many">%1$d propinas</item>
         <item quantity="other">%1$d propinas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicia un set para registrar aquí las propinas entrantes.</string>
@@ -1059,12 +1060,14 @@
     <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
     <string name="world_action_inspect_attachments">Inspeccionar adjuntos</string>
+    <string name="world_action_inspect_picked_attachment">Inspeccionar adjunto</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Propietario</string>
     <string name="world_action_render_override_always_render">Renderizar siempre</string>
     <string name="world_action_render_override_auto">Automático</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Acciones de residente</string>
     <string name="world_action_resident_blocked">Residente bloqueado</string>
     <string name="world_action_resident_unblocked">Residente desbloqueado</string>
     <string name="world_action_scan_sign">Escanear cartel</string>
@@ -1893,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densidad (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Fricción</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicador de gravedad</string>
+    <string name="world_build_studio_features_physics_material">Material físico</string>
+    <string name="world_build_studio_features_physics_material_current">Material actual: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vidrio</string>
+    <string name="world_build_studio_features_physics_material_metal">Metálico</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caucho</string>
+    <string name="world_build_studio_features_physics_material_stone">Piedra</string>
+    <string name="world_build_studio_features_physics_material_updated">Material físico actualizado</string>
+    <string name="world_build_studio_features_physics_material_wood">Madera</string>
     <string name="world_build_studio_features_physics_restitution">Restitución</string>
     <string name="world_build_studio_features_physics_shape">Tipo de forma física</string>
     <string name="world_build_studio_features_physics_shape_convex">Envolvente convexa</string>
@@ -4291,8 +4304,10 @@
     <string name="world_radial_pie_cancel">CANCELAR</string>
     <string name="world_radial_pie_cancel_cd">Cancelar acciones para %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Cerrar menú radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspeccionar adjunto</string>
     <string name="world_radial_pie_menu_cd">Acciones de objeto para %1$s</string>
     <string name="world_radial_pie_more_actions">Más acciones</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">INSPECCIONAR</string>
     <string name="world_radial_pie_slice_mute">SILENCIAR</string>
     <string name="world_radial_pie_slice_pay">PAGAR</string>
