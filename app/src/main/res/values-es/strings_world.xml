@@ -438,9 +438,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s una celda de cuadrícula hacia la izquierda</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s una celda de cuadrícula hacia la derecha</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s una celda de cuadrícula hacia arriba</string>
-    <string name="hud_layout_edit_2d_reset_button">Restablecer diseño</string>
+    <string name="hud_layout_edit_2d_reset_button">Restablecer posiciones (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Restablecer %1$s a la posición predeterminada</string>
-    <string name="hud_layout_edit_2d_reset_undo">Posiciones de grupos del HUD 2D restablecidas a valores predeterminados</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posiciones del HUD 2D (%1$s) restablecidas a valores predeterminados</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
     <string name="hud_layout_one_handed_label">Arco de pulgar con una mano</string>
@@ -448,6 +448,8 @@
     <string name="hud_layout_one_handed_off">Desactivado</string>
     <string name="hud_layout_one_handed_right">Pulgar derecho</string>
     <string name="hud_layout_one_handed_summary">Acopla movimiento, acciones, utilidades y avisos en una esquina inferior en teléfonos verticales</string>
+    <string name="hud_layout_orientation_landscape">Horizontal</string>
+    <string name="hud_layout_orientation_portrait">Vertical</string>
     <string name="hud_layout_padding_bottom_label">Relleno inferior</string>
     <string name="hud_layout_padding_custom_badge">Personalizado</string>
     <string name="hud_layout_padding_horizontal_label">Relleno horizontal</string>
@@ -459,9 +461,9 @@
     <string name="hud_layout_padding_top_label">Relleno superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Relleno H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Cambia el tamaño global de los HUD puestos y ajusta el relleno de los bordes de la vista para que las superposiciones no queden cubiertas por muescas, biseles curvos ni controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD con escala %1$d%% y relleno horizontal %2$d%%, superior %3$d%% e inferior %4$d%%</string>
-    <string name="hud_layout_reset_button">Restablecer diseño HUD</string>
-    <string name="hud_layout_reset_undo">Diseño del HUD restablecido a valores predeterminados</string>
+    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD (%1$s, %2$d/6 visibles) con escala %3$d%% y relleno horizontal %4$d%%, superior %5$d%% e inferior %6$d%%</string>
+    <string name="hud_layout_reset_button">Restablecer todas las escalas, rellenos y posiciones</string>
+    <string name="hud_layout_reset_undo">Escalas, rellenos y posiciones verticales y horizontales del HUD restablecidos a valores predeterminados</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
     <string name="hud_visibility_action_cluster_summary">Controles de vuelo, cámara y HUD equipado</string>
     <string name="hud_visibility_action_cluster_title">Grupo de acciones</string>
@@ -476,7 +478,7 @@
     <string name="hud_visibility_performance_summary">Estadísticas de renderizado, monitor de FPS y medidor de latencia</string>
     <string name="hud_visibility_performance_title">Superposiciones de rendimiento</string>
     <string name="hud_visibility_section_title">Visibilidad del HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Mostrar todo el HUD</string>
+    <string name="hud_visibility_show_all_button">Mostrar HUD principal</string>
     <string name="hud_visibility_top_bar_summary">Controles de audio, voz, ajustes rápidos y herramientas</string>
     <string name="hud_visibility_top_bar_title">Barra superior esencial</string>
     <string name="land_watchdog_action_calendar">Calendario</string>
@@ -1478,6 +1480,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Esta parcela no te permite crear objetos aquí.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">La distancia del conjunto enlazado (%1$.1f m) supera el máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>

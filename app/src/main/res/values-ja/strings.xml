@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">シェイプを保存できませんでした。</string>
     <string name="core_notice_some_stale_outfit_links_failed">一部の古いアウトフィットリンクを削除できませんでした。</string>
     <string name="core_notice_stand_up_before_flying">飛行する前に立ち上がってください</string>
+    <string name="core_notice_stand_up_before_moving">移動する前に立ち上がってください</string>
     <string name="core_notice_system_folder_cannot_empty">システムフォルダ %1$s は空にできません。</string>
     <string name="core_notice_system_folder_protected">システムフォルダ %1$s は変更できません。</string>
     <string name="core_notice_teleport_failed">テレポートに失敗しました</string>

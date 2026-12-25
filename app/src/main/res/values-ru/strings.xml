@@ -452,6 +452,7 @@
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
+    <string name="core_notice_stand_up_before_moving">Встаньте перед движением</string>
     <string name="core_notice_system_folder_cannot_empty">Нельзя очистить системную папку «%1$s».</string>
     <string name="core_notice_system_folder_protected">Системную папку «%1$s» нельзя изменить.</string>
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>

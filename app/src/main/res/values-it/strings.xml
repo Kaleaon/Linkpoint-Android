@@ -438,6 +438,7 @@
     <string name="core_notice_save_shape_failed">Impossibile salvare la forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Alcuni vecchi collegamenti dell\'outfit non sono stati rimossi.</string>
     <string name="core_notice_stand_up_before_flying">Alzati prima di volare</string>
+    <string name="core_notice_stand_up_before_moving">Alzati prima di muoverti</string>
     <string name="core_notice_system_folder_cannot_empty">Impossibile svuotare la cartella di sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">La cartella di sistema %1$s non può essere modificata.</string>
     <string name="core_notice_teleport_failed">Teletrasporto non riuscito</string>

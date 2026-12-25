@@ -77,8 +77,10 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupSessionParticipant
+import app.linkpoint.core.model.LureResponseStatus
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ResolvedLure
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
@@ -154,6 +156,19 @@ internal fun extractSlurlDestinations(text: String): List<SlurlDestination> {
     return results
 }
 
+private fun lureMatchesPeer(
+    lure: PendingOffer.Lure,
+    peerId: UUID,
+    peerName: String,
+): Boolean {
+    val agentId = lure.fromAgentId?.takeUnless { it == Messages.NULL_UUID }
+    return when {
+        agentId != null -> agentId == peerId
+        peerName.isNotBlank() -> lure.fromName.equals(peerName, ignoreCase = true)
+        else -> false
+    }
+}
+
 /**
  * Returns pending [PendingOffer.Lure] entries from [offers] belonging to the IM peer identified
  * by [peerId] (or matching [peerName] when the lure did not carry a sender UUID).
@@ -163,12 +178,32 @@ internal fun matchLuresForPeer(
     peerId: UUID,
     peerName: String,
 ): List<PendingOffer.Lure> = offers.filterIsInstance<PendingOffer.Lure>().filter { lure ->
-    val agentId = lure.fromAgentId?.takeUnless { it == Messages.NULL_UUID }
-    when {
-        agentId != null -> agentId == peerId
-        peerName.isNotBlank() -> lure.fromName.equals(peerName, ignoreCase = true)
-        else -> false
-    }
+    lureMatchesPeer(lure, peerId, peerName)
+}
+
+internal data class TranscriptLureItem(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus = LureResponseStatus.PENDING,
+) {
+    val id: UUID get() = lure.id
+}
+
+/**
+ * Merges session-resolved lures and active pending lures for the open IM peer so accepted and
+ * declined lures remain visible in the transcript above any pending lures awaiting response.
+ */
+internal fun matchTranscriptLuresForPeer(
+    offers: List<PendingOffer>,
+    resolvedLures: List<ResolvedLure>,
+    peerId: UUID,
+    peerName: String,
+): List<TranscriptLureItem> {
+    val pending = matchLuresForPeer(offers, peerId, peerName)
+    val pendingIds = pending.mapTo(HashSet(pending.size)) { it.id }
+    val resolved = resolvedLures
+        .filter { it.id !in pendingIds && lureMatchesPeer(it.lure, peerId, peerName) }
+        .map { TranscriptLureItem(lure = it.lure, status = it.status) }
+    return resolved + pending.map { TranscriptLureItem(lure = it, status = LureResponseStatus.PENDING) }
 }
 
 internal data class ImThreadSummary(
@@ -412,7 +447,7 @@ internal fun indexMapBlocksByRegionName(
     if (mapBlocks.isEmpty()) return emptyMap()
     val indexed = LinkedHashMap<String, MapBlockInfo>(mapBlocks.size)
     for (block in mapBlocks.values) {
-        val normalized = block.name.trim().lowercase(Locale.ROOT)
+        val normalized = block.name.trim().lowercase(Locale.getDefault())
         if (normalized.isEmpty()) continue
         val existing = indexed[normalized]
         if (existing == null || (!MapTiles.isBlockOnline(existing) && MapTiles.isBlockOnline(block))) {
@@ -426,7 +461,7 @@ internal fun findLandmarkMapBlock(
     destination: SlurlDestination,
     mapBlocksByName: Map<String, MapBlockInfo>,
 ): MapBlockInfo? {
-    val normalized = destination.region.trim().lowercase(Locale.ROOT)
+    val normalized = destination.region.trim().lowercase(Locale.getDefault())
     if (normalized.isEmpty()) return null
     return mapBlocksByName[normalized]
 }
@@ -720,18 +755,40 @@ internal fun LureCard(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+    status: LureResponseStatus = LureResponseStatus.PENDING,
 ) {
     val cs = MaterialTheme.colorScheme
     val residentFallback = stringResource(R.string.notif_fallback_resident)
     val embeddedDest = remember(lure.text) { extractSlurlDestinations(lure.text).firstOrNull() }
     val subtitle = embeddedDest?.toDisplayLabel()
         ?: stringResource(R.string.social_chat_lure_from, lure.fromName.ifBlank { residentFallback })
+    val accentBarColor = when (status) {
+        LureResponseStatus.PENDING -> cs.secondary
+        LureResponseStatus.ACCEPTED -> cs.primary
+        LureResponseStatus.DECLINED -> cs.outlineVariant
+    }
+    val iconContainerColor = when (status) {
+        LureResponseStatus.PENDING -> cs.secondary.copy(alpha = 0.16f)
+        LureResponseStatus.ACCEPTED -> cs.primary.copy(alpha = 0.16f)
+        LureResponseStatus.DECLINED -> cs.surfaceContainerHigh
+    }
+    val iconTint = when (status) {
+        LureResponseStatus.PENDING -> cs.secondary
+        LureResponseStatus.ACCEPTED -> cs.primary
+        LureResponseStatus.DECLINED -> cs.onSurfaceVariant
+    }
+    val titleColor = when (status) {
+        LureResponseStatus.PENDING -> cs.secondary
+        LureResponseStatus.ACCEPTED -> cs.primary
+        LureResponseStatus.DECLINED -> cs.onSurfaceVariant
+    }
 
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_lure_card_${lure.id}"),
-        accentBarColor = cs.secondary,
+        accentBarColor = accentBarColor,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -746,13 +803,13 @@ internal fun LureCard(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.secondary.copy(alpha = 0.16f)),
+                        .background(iconContainerColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
-                        tint = cs.secondary,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -761,7 +818,7 @@ internal fun LureCard(
                         text = stringResource(R.string.social_chat_teleport_offer),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.secondary,
+                        color = titleColor,
                     )
                     Text(
                         text = subtitle,
@@ -770,6 +827,27 @@ internal fun LureCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                when (status) {
+                    LureResponseStatus.ACCEPTED -> {
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_chat_lure_status_accepted),
+                            icon = LinkpointIcons.Status.Confirm,
+                            tone = StatusBadgeTone.PRIMARY,
+                            modifier = Modifier.testTag("lure_card_status_${lure.id}"),
+                        )
+                    }
+
+                    LureResponseStatus.DECLINED -> {
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_chat_lure_status_declined),
+                            icon = LinkpointIcons.Action.Close,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            modifier = Modifier.testTag("lure_card_status_${lure.id}"),
+                        )
+                    }
+
+                    LureResponseStatus.PENDING -> Unit
                 }
             }
             if (lure.text.isNotBlank()) {
@@ -786,28 +864,43 @@ internal fun LureCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onAccept,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lure_card_accept_${lure.id}"),
+            if (status == LureResponseStatus.PENDING) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(stringResource(R.string.social_chat_accept))
+                    ThemedButton(
+                        onClick = onAccept,
+                        enabled = isConnected,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lure_card_accept_${lure.id}"),
+                    ) {
+                        Text(stringResource(R.string.social_chat_accept))
+                    }
+                    ThemedButton(
+                        onClick = onDecline,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        enabled = isConnected,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lure_card_decline_${lure.id}"),
+                    ) {
+                        Text(stringResource(R.string.social_chat_decline))
+                    }
                 }
-                ThemedButton(
-                    onClick = onDecline,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lure_card_decline_${lure.id}"),
-                ) {
-                    Text(stringResource(R.string.social_chat_decline))
+                if (!isConnected) {
+                    Text(
+                        text = stringResource(R.string.social_chat_lure_offline_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lure_card_offline_hint_${lure.id}"),
+                    )
                 }
             }
         }

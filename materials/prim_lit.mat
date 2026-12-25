@@ -4,11 +4,13 @@
 // Shared PBR channel sampling, KHR_texture_transform, spot-light projector,
 // analytic amblit, and underwater fog live in materials/include/ and are shared
 // identically with prim_lit_mask.mat and prim_lit_blend.mat.
+//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit,
     shadingModel : lit,
     reflections : screenspace,
     blending : opaque,
+    instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

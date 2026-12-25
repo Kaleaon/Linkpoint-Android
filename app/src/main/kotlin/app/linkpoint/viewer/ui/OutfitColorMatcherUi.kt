@@ -118,7 +118,7 @@ internal fun OutfitColorSwatchFilterBar(
         }
 
         if (normalizedSelected != null && !isPresetSelected) {
-            val hex = String.format(Locale.ROOT, "#%06X", normalizedSelected and 0x00FFFFFF)
+            val hex = "#${(normalizedSelected and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
             ThemedHudChip(
                 label = stringResource(R.string.outfits_color_swatch_sampled, hex),
                 icon = LinkpointIcons.Action.Close,
@@ -291,7 +291,7 @@ internal fun ManualColorSwatchPickerDialog(
                 for ((key, argb) in EXTENDED_MANUAL_SWATCHES) {
                     val opaque = OutfitColorPalette.toOpaqueArgb(argb)
                     val isSelected = normalizedSelected == opaque
-                    val hex = String.format(Locale.ROOT, "#%06X", opaque and 0x00FFFFFF)
+                    val hex = "#${(opaque and 0x00FFFFFF).toString(16).uppercase(Locale.getDefault()).padStart(6, '0')}"
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

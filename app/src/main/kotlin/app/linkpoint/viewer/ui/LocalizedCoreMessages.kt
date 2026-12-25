@@ -499,6 +499,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     SessionNoticeReason.StandUpBeforeFlying ->
         LocalizedStringSpec(R.string.core_notice_stand_up_before_flying)
 
+    SessionNoticeReason.StandUpBeforeMoving ->
+        LocalizedStringSpec(R.string.core_notice_stand_up_before_moving)
+
     SessionNoticeReason.UnableToSitOnObject ->
         LocalizedStringSpec(R.string.core_notice_unable_to_sit)
 

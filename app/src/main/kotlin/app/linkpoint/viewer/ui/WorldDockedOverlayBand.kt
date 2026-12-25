@@ -312,6 +312,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                     fallbackDisplayName = avatarName,
                                 )
                             },
+                            onSelectPick = { nextHit -> selectedPick = nextHit },
                             onViewInAr = { targetHit, displayName, landImpact ->
                                 val targetId = targetHit.fullId ?: targetHit.obj.fullId
                                 val liveObj = if (!targetHit.isAvatar && targetId != null) {

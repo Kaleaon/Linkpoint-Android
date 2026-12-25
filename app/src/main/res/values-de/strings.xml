@@ -424,6 +424,7 @@
     <string name="core_notice_save_shape_failed">Gestalt konnte nicht gespeichert werden.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Einige alte Outfit-Links konnten nicht entfernt werden.</string>
     <string name="core_notice_stand_up_before_flying">Stehe auf, bevor du fliegst</string>
+    <string name="core_notice_stand_up_before_moving">Stehe auf, bevor du dich bewegst</string>
     <string name="core_notice_system_folder_cannot_empty">Systemordner %1$s kann nicht geleert werden.</string>
     <string name="core_notice_system_folder_protected">Systemordner %1$s kann nicht geändert werden.</string>
     <string name="core_notice_teleport_failed">Teleport fehlgeschlagen</string>
