@@ -2989,6 +2989,9 @@ class ViewerHost(
             )
         },
     )
+    private var roleplayScopeRevision = 0L
+    private val _roleplayPersonaAccountScope = MutableStateFlow<RoleplayPersonaSessionScope?>(null)
+    val roleplayPersonaAccountScope = _roleplayPersonaAccountScope.asStateFlow()
     val roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
     val activeRoleplayPersonaId = MutableStateFlow<String?>(null)
     val roleplayOocMode = MutableStateFlow(false)
@@ -3000,11 +3003,16 @@ class ViewerHost(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->
-            val res = session.wearOutfitFolderResult(folderId, replace)
-            if (res.isSuccess) {
-                recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
+            val owner = roleplayPersonaAccountScope.value
+            if (!isCurrentRoleplayScope(owner)) {
+                OutfitActionResult.NotConnected
+            } else {
+                val res = session.wearOutfitFolderResult(folderId, replace)
+                if (res.isSuccess && isCurrentRoleplayScope(owner)) {
+                    recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
+                }
+                res
             }
-            res
         },
         selectAoSet = { setId ->
             val exists = aoProfile.value.sets.any { it.id == setId }
@@ -6390,6 +6398,8 @@ class ViewerHost(
                         session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
                         if (selfId != null) {
                             loadRoleplayPersonasForAvatar(selfId)
+                        } else {
+                            resetRoleplayPersonaSessionState()
                         }
                         if (chatLogsEnabled.value && selfId != null) {
                             launchLocalChatHistoryHydration(
@@ -6405,7 +6415,7 @@ class ViewerHost(
                         safeArrivalOverrideController.reset()
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
-                        roleplayPersonaSwitchCoordinator.cancelPending()
+                        if (session.state.value == ConnectionState.DISCONNECTED) resetRoleplayPersonaSessionState()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -13401,8 +13411,30 @@ class ViewerHost(
 
     private fun resolveRoleplayAvatarId(): UUID? = session.selfId?.takeUnless { it == Messages.NULL_UUID }
 
+    private fun isCurrentRoleplayScope(expected: RoleplayPersonaSessionScope?): Boolean =
+        expected != null && expected == _roleplayPersonaAccountScope.value &&
+            session.state.value == ConnectionState.CONNECTED &&
+            resolveRoleplayAvatarId() == expected.avatarId &&
+            activeGridCacheKey.value == expected.gridScope
+
+    private fun resetRoleplayPersonaSessionState() {
+        _roleplayPersonaAccountScope.value = null
+        roleplayPersonaSwitchCoordinator.cancelPending()
+        roleplayPersonas.value = emptyList()
+        activeRoleplayPersonaId.value = null
+        roleplaySwitchStatus.value = null
+        roleplayOocMode.value = false
+        roleplayOocStyle.value = OocBracketStyle.DOUBLE_PAREN
+        localChatRange.value = LocalChatRange.SAY
+        syncChatOutboundOptionsToSession()
+    }
+
     fun loadRoleplayPersonasForAvatar(avatarId: UUID) {
-        val loaded = prefs.loadRoleplayPersonas(avatarId, activeGridCacheKey.value)
+        if (session.state.value != ConnectionState.CONNECTED || resolveRoleplayAvatarId() != avatarId) return
+        resetRoleplayPersonaSessionState()
+        val owner = RoleplayPersonaSessionScope(avatarId, activeGridCacheKey.value, ++roleplayScopeRevision)
+        val loaded = prefs.loadRoleplayPersonas(owner.avatarId, owner.gridScope)
+        if (session.state.value != ConnectionState.CONNECTED || resolveRoleplayAvatarId() != owner.avatarId || activeGridCacheKey.value != owner.gridScope) return
         roleplayPersonas.value = loaded.personas
         activeRoleplayPersonaId.value = loaded.activePersonaId
         val active = loaded.personas.firstOrNull { it.id == loaded.activePersonaId }
@@ -13410,44 +13442,51 @@ class ViewerHost(
             localChatRange.value = active.defaultChatRange.toLocalChatRange()
             setRoleplayOocStyle(active.oocBracketStyle)
         }
+        _roleplayPersonaAccountScope.value = owner
     }
 
     private fun persistRoleplayPersonas(
         personas: List<RoleplayPersona>,
         activeId: String?,
-    ) {
-        roleplayPersonas.value = personas
-        activeRoleplayPersonaId.value = activeId
-        val avatarId = resolveRoleplayAvatarId() ?: return
+        expected: RoleplayPersonaSessionScope?,
+    ): Boolean {
+        if (expected == null || !isCurrentRoleplayScope(expected)) return false
         prefs.saveRoleplayPersonas(
-            avatarId = avatarId,
+            avatarId = expected.avatarId,
             state = RoleplayPersonaStoreState(
                 activePersonaId = activeId,
                 personas = personas,
             ),
-            gridScope = activeGridCacheKey.value,
+            gridScope = expected.gridScope,
         )
+        if (!isCurrentRoleplayScope(expected)) return false
+        roleplayPersonas.value = personas
+        activeRoleplayPersonaId.value = activeId
+        return true
     }
 
-    fun saveRoleplayPersona(persona: RoleplayPersona) {
+    fun saveRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        if (!isCurrentRoleplayScope(expected)) return
         val existing = roleplayPersonas.value
         val updated = if (existing.any { it.id == persona.id }) {
             existing.map { if (it.id == persona.id) persona else it }
         } else {
             existing + persona
         }
-        persistRoleplayPersonas(updated, activeRoleplayPersonaId.value)
+        val _ = persistRoleplayPersonas(updated, activeRoleplayPersonaId.value, expected)
     }
 
-    fun deleteRoleplayPersona(personaId: String) {
+    fun deleteRoleplayPersona(personaId: String, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        if (!isCurrentRoleplayScope(expected)) return
         val remaining = roleplayPersonas.value.filterNot { it.id == personaId }
         val nextActive = if (activeRoleplayPersonaId.value == personaId) null else activeRoleplayPersonaId.value
-        persistRoleplayPersonas(remaining, nextActive)
+        val _ = persistRoleplayPersonas(remaining, nextActive, expected)
     }
 
-    fun activateRoleplayPersona(persona: RoleplayPersona) {
-        persistRoleplayPersonas(roleplayPersonas.value, persona.id)
-        val _ = roleplayPersonaSwitchCoordinator.launchSwitch(persona)
+    fun activateRoleplayPersona(persona: RoleplayPersona, expected: RoleplayPersonaSessionScope? = roleplayPersonaAccountScope.value) {
+        if (!isCurrentRoleplayScope(expected) || persona !in roleplayPersonas.value) return
+        if (!persistRoleplayPersonas(roleplayPersonas.value, persona.id, expected)) return
+        val _ = roleplayPersonaSwitchCoordinator.launchSwitch(persona) { isCurrentRoleplayScope(expected) }
     }
 
     internal fun syncChatOutboundOptionsToSession() {

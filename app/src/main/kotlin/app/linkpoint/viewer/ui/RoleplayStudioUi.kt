@@ -394,6 +394,7 @@ internal fun PersonaStudioSheet(
     val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
     val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
     val switchStatus by host.roleplaySwitchStatus.collectAsStateWithLifecycle()
+    val personaScope = host.roleplayPersonaAccountScope.collectAsStateWithLifecycle().value
     val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
 
@@ -408,8 +409,8 @@ internal fun PersonaStudioSheet(
         }
     }
 
-    var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
-    var isCreatingNew by remember { mutableStateOf(false) }
+    var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
+    var isCreatingNew by remember(personaScope) { mutableStateOf(false) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -503,7 +504,7 @@ internal fun PersonaStudioSheet(
                         editingPersona = null
                     },
                     onSave = { saved ->
-                        host.saveRoleplayPersona(saved)
+                        host.saveRoleplayPersona(saved, personaScope)
                         isCreatingNew = false
                         editingPersona = null
                         performHaptic(HapticEffect.CONFIRM)
@@ -548,7 +549,7 @@ internal fun PersonaStudioSheet(
                             isActive = isActive,
                             onActivate = {
                                 performHaptic(HapticEffect.CONFIRM)
-                                host.activateRoleplayPersona(persona)
+                                host.activateRoleplayPersona(persona, personaScope)
                             },
                             onEdit = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -556,7 +557,7 @@ internal fun PersonaStudioSheet(
                             },
                             onDelete = {
                                 performHaptic(HapticEffect.TOGGLE_OFF)
-                                host.deleteRoleplayPersona(persona.id)
+                                host.deleteRoleplayPersona(persona.id, personaScope)
                             },
                             borderWidth = layout.borderWidth,
                         )
