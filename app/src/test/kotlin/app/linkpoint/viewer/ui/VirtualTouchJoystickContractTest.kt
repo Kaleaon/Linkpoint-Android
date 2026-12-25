@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,5 +80,29 @@ class VirtualTouchJoystickContractTest {
         val joystickIdx = padSection.indexOf("VirtualTouchJoystick(")
         assertTrue("world_movement_style_toggle must be placed above VirtualTouchJoystick in the Column", toggleIdx >= 0 && joystickIdx > toggleIdx)
         assertTrue("world_movement_style_toggle must preserve 48dp minimum touch target", padSection.contains("defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)"))
+    }
+
+    @Test
+    fun gestureExclusionRectCoversJoystickBoundsWhenEnabledAndIsZeroWhenDisabledOrEmpty() {
+        val enabledRect = resolveJoystickGestureExclusionRect(
+            inputEnabled = true,
+            size = IntSize(width = 272, height = 272),
+        )
+        assertEquals(Rect(0f, 0f, 272f, 272f), enabledRect)
+
+        assertEquals(
+            Rect.Zero,
+            resolveJoystickGestureExclusionRect(
+                inputEnabled = false,
+                size = IntSize(width = 272, height = 272),
+            ),
+        )
+        assertEquals(
+            Rect.Zero,
+            resolveJoystickGestureExclusionRect(
+                inputEnabled = true,
+                size = IntSize.Zero,
+            ),
+        )
     }
 }

@@ -1096,6 +1096,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
+                    active2dOrientation = active2dOrientation,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         resetHud2dClusterPositionsWithUndo(

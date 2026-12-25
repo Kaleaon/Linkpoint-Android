@@ -63,6 +63,7 @@ internal class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
@@ -243,6 +244,9 @@ internal class ViewerHostSettingsBackupController(
         // Grids & Navigation
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
+        val restoredBandwidthKbps = prefs.maxBandwidthKbps
+        host.maxBandwidthKbps.value = restoredBandwidthKbps
+        host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)

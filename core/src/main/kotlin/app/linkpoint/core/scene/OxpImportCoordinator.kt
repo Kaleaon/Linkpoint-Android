@@ -1052,12 +1052,12 @@ class OxpImportCoordinator(
     }
 
     companion object {
-        const val MAX_LINKSET_PRIMS: Int = 255
+        const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
     }
 }
 
 /** Maximum Second Life linkset span in meters used to detect legacy parent-local `.oxp` archives. */
-const val OXP_MAX_LINK_DISTANCE_METERS: Float = 54f
+const val OXP_MAX_LINK_DISTANCE_METERS: Float = LinksetRules.MAX_LINK_DISTANCE_METERS
 
 /**
  * Returns `true` when [archive] is an unmarked Linkpoint-Android multi-prim archive eligible

@@ -3314,6 +3314,9 @@ class ViewerHost(
 
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`, default `1500`). */
+    val maxBandwidthKbps = MutableStateFlow(prefs.maxBandwidthKbps)
     val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyVipFriendIm = MutableStateFlow(prefs.notifyVipFriendIm)
@@ -4991,6 +4994,9 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
+    /** Independent Compact Density Mode override applying tighter spacing while keeping 48dp touch targets. */
+    val compactDensityEnabled = MutableStateFlow(prefs.compactDensityEnabled)
     val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
@@ -5681,6 +5687,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
+        session.setMaxBandwidthKbps(prefs.maxBandwidthKbps)
         syncFavoriteLandmarkOrderFromPrefs()
         syncUserProtectedFoldersFromPrefs()
         session.voice.engine = voiceEngine
@@ -7845,7 +7852,7 @@ class ViewerHost(
             silencedIncomingCallId.value = currentCallId
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = currentCallId)
     }
 
     fun acceptIncomingVoiceCall(
@@ -7856,14 +7863,14 @@ class ViewerHost(
         val pending = session.voice.incomingCall.value
         if (pending == null) {
             incomingCallRingtone.stop()
-            VoiceCallNotifications.dismissIncomingCall(app)
+            dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
             return
         }
         if (!matchesIncomingCallForAccept(normalizedCallId, pending.callId)) {
             return
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
         val allowForegroundPromotion = appInForeground.value
         if (fromTelecomAnswer && !allowForegroundPromotion) {
@@ -7915,9 +7922,11 @@ class ViewerHost(
     }
 
     fun rejectIncomingVoiceCall(callId: String? = null) {
+        val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.voice.incomingCall.value?.callId
         clearBackgroundTelecomPromotion()
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onIncomingCallRejectedLocally(callId)
         session.rejectIncomingVoiceCall(callId)
     }
@@ -8000,9 +8009,12 @@ class ViewerHost(
     }
 
     /** Dismisses any active incoming voice call notification off the main thread. */
-    internal fun dismissIncomingVoiceCallNotificationAsync() {
+    internal fun dismissIncomingVoiceCallNotificationAsync(expectedCallId: String? = null) {
         val _ = scope.launch(notificationIoDispatcher) {
-            VoiceCallNotifications.dismissIncomingCall(app)
+            VoiceCallNotifications.dismissIncomingCall(
+                context = app,
+                expectedCallId = expectedCallId,
+            )
         }
     }
 
@@ -11862,6 +11874,11 @@ class ViewerHost(
         largeTypeEnabled.value = enabled
     }
 
+    fun setCompactDensityEnabled(enabled: Boolean) {
+        prefs.compactDensityEnabled = enabled
+        compactDensityEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
         val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -12842,6 +12859,13 @@ class ViewerHost(
     fun setPictureInPictureEnabled(enabled: Boolean) {
         prefs.pictureInPictureEnabled = enabled
         pictureInPictureEnabled.value = enabled
+    }
+
+    fun setMaxBandwidthKbps(kbps: Int) {
+        prefs.maxBandwidthKbps = kbps
+        val applied = prefs.maxBandwidthKbps
+        maxBandwidthKbps.value = applied
+        session.setMaxBandwidthKbps(applied)
     }
 
     fun setAutoReconnect(on: Boolean) {
