@@ -1460,26 +1460,11 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
         borderColor
     }
 
-    if (!glassEnabled) {
-        drawRoundRect(
-            color = fillTint.copy(alpha = clampedScale),
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
-        )
-        if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
-                color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-        return
-    }
-
-    val effectiveFill = if (clampedScale < 1f) {
+    // Both modes use the same rounded frame geometry. Only enabled glass
+    // contributes the specular fill and inset highlight before the outer rim.
+    val effectiveFill = if (!glassEnabled) {
+        fillTint.copy(alpha = clampedScale)
+    } else if (clampedScale < 1f) {
         fillTint.copy(alpha = fillTint.alpha * clampedScale)
     } else {
         fillTint
@@ -1491,50 +1476,52 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
         cornerRadius = corner,
     )
 
-    val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
-    val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
-    val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
-    val specularBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = topSpecularAlpha),
-            0.28f to highlight.copy(alpha = midSpecularAlpha),
-            0.62f to Color.Transparent,
-            1.0f to highlight.copy(alpha = bottomCausticAlpha),
-        ),
-        startY = topLeft.y,
-        endY = topLeft.y + size.height,
-    )
-    drawRoundRect(
-        brush = specularBrush,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
-    )
+    if (glassEnabled) {
+        val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
+        val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
+        val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
+        val specularBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlight.copy(alpha = topSpecularAlpha),
+                0.28f to highlight.copy(alpha = midSpecularAlpha),
+                0.62f to Color.Transparent,
+                1.0f to highlight.copy(alpha = bottomCausticAlpha),
+            ),
+            startY = topLeft.y,
+            endY = topLeft.y + size.height,
+        )
+        drawRoundRect(
+            brush = specularBrush,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+        )
 
-    if (drawRim) {
-        val insetPx = 1.dp.toPx()
-        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            drawRoundRect(
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
-                ),
-                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
-                style = Stroke(width = insetPx),
-            )
+        if (drawRim) {
+            val insetPx = 1.dp.toPx()
+            if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+                val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
+                drawRoundRect(
+                    color = highlight.copy(alpha = innerStrokeAlpha),
+                    topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                    size = Size(
+                        (size.width - 2f * insetPx).coerceAtLeast(0f),
+                        (size.height - 2f * insetPx).coerceAtLeast(0f),
+                    ),
+                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                    style = Stroke(width = insetPx),
+                )
+            }
         }
-        if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
-                color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
+    }
+    if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+        drawRoundRect(
+            color = effectiveBorder,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+            style = Stroke(width = borderWidthPx),
+        )
     }
 }
 
