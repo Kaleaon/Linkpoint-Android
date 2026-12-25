@@ -26,6 +26,8 @@ internal class StickyStaticInstanceBatch<F, M, H>(
     var lowOccupancySyncCount: Int = 0,
     override var transformsDirty: Boolean = false,
     override var boundsDirty: Boolean = false,
+    val instanceColors: FloatArray = FloatArray(faces.size * memberIds.size * 4) { 1f },
+    var colorsDirty: Boolean = false,
 ) : StaticInstanceDirtyBatch {
     val capacity: Int
         get() = memberIds.size
@@ -125,6 +127,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         scaleXOf: (T) -> Float,
         scaleYOf: (T) -> Float,
         scaleZOf: (T) -> Float,
+        faceColorsOf: ((T) -> FloatArray?)? = null,
         onMemberTransformOrMembershipChanged: ((prevX: Float, prevY: Float, prevZ: Float, prevR: Float, hasPrev: Boolean, newX: Float, newY: Float, newZ: Float, newR: Float, hasNew: Boolean) -> Unit)? = null,
         buildBatch: (
             key: StaticInstanceBatchKey,
@@ -149,6 +152,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         ) -> StickyStaticInstanceBatch<F, M, H>,
         destroyBatch: (StickyStaticInstanceBatch<F, M, H>) -> Unit,
         onUploadTransforms: (StickyStaticInstanceBatch<F, M, H>) -> Unit,
+        onUploadColors: ((StickyStaticInstanceBatch<F, M, H>) -> Unit)? = null,
         onUpdateBounds: (StickyStaticInstanceBatch<F, M, H>, FloatArray) -> Unit,
         onFlushSceneMutations: (() -> Unit)? = null,
     ): StaticInstanceBatchSyncResult {
@@ -287,6 +291,9 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                                 batch.memberBoundRadii[slot] = newR
                             }
                         }
+                        if (faceColorsOf != null && writeSlotColors(batch, slot, faceColorsOf(desiredItem))) {
+                            batch.colorsDirty = true
+                        }
                     } else if (desiredItem != null) {
                         // Member is still visible but changed key/faces/materials; hold its old
                         // slot until Phase B succeeds so over-budget deferral never causes pop-out.
@@ -349,6 +356,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                             scaleXOf = scaleXOf,
                             scaleYOf = scaleYOf,
                             scaleZOf = scaleZOf,
+                            faceColorsOf = faceColorsOf,
                             onMemberTransformOrMembershipChanged = onMemberTransformOrMembershipChanged,
                         )
                         val _ = assignedMemberIds.add(id)
@@ -455,6 +463,12 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     batchHasPreview,
                     chunkSize,
                 )
+                if (faceColorsOf != null) {
+                    for (slot in 0 until chunkSize) {
+                        val _ = writeSlotColors(built, slot, faceColorsOf(unassignedScratch[nextUnassignedIdx + slot]))
+                    }
+                    built.colorsDirty = true
+                }
                 val _ = batchesByKey.getOrPut(key) { ArrayList() }.add(built)
                 nextUnassignedIdx = chunkEnd
             }
@@ -545,6 +559,10 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     batch.transformsDirty = false
                     batch.boundsDirty = true
                 }
+                if (batch.colorsDirty) {
+                    onUploadColors?.invoke(batch)
+                    batch.colorsDirty = false
+                }
                 if (batch.boundsDirty) {
                     val bounds = StaticInstancingPolicy.computeUnionBounds(
                         transforms = batch.transforms,
@@ -593,6 +611,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         batch.activeCount = (batch.activeCount - 1).coerceAtLeast(0)
         StaticInstancingPolicy.writeVacantTransform(batch.transforms, slot)
         batch.memberBoundRadii[slot] = 0f
+        resetSlotColors(batch, slot)
         batch.transformsDirty = true
         batch.boundsDirty = true
         onMemberTransformOrMembershipChanged?.invoke(prevX, prevY, prevZ, prevR, true, 0f, 0f, 0f, 0f, false)
@@ -626,6 +645,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         scaleXOf: (T) -> Float,
         scaleYOf: (T) -> Float,
         scaleZOf: (T) -> Float,
+        faceColorsOf: ((T) -> FloatArray?)?,
         onMemberTransformOrMembershipChanged: ((Float, Float, Float, Float, Boolean, Float, Float, Float, Float, Boolean) -> Unit)?,
     ) {
         val px = posXOf(item)
@@ -661,6 +681,10 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         batch.lowOccupancySyncCount = 0
         val _ = batch.referencedTextures.addAll(referencedTexturesOf(item))
         if (hasPreviewMipOf(item)) batch.hasPreviewMip = true
+        if (faceColorsOf != null) {
+            val _ = writeSlotColors(batch, slot, faceColorsOf(item))
+            batch.colorsDirty = true
+        }
         batch.transformsDirty = true
         batch.boundsDirty = true
         onMemberTransformOrMembershipChanged?.invoke(0f, 0f, 0f, 0f, false, px, py, pz, newR, true)
@@ -709,6 +733,16 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                         endIndex = srcSlot * StaticInstancingPolicy.TRANSFORM_INPUT_STRIDE + StaticInstancingPolicy.TRANSFORM_INPUT_STRIDE,
                     )
                     target.memberBoundRadii[targetSlot] = source.memberBoundRadii[srcSlot]
+                    copySlotColors(
+                        src = source.instanceColors,
+                        srcCapacity = source.capacity,
+                        srcSlot = srcSlot,
+                        dst = target.instanceColors,
+                        dstCapacity = target.capacity,
+                        dstSlot = targetSlot,
+                        faceCount = source.faces.size,
+                    )
+                    target.colorsDirty = true
                     target.activeCount++
                     target.lowOccupancySyncCount = 0
                     val _ = target.referencedTextures.addAll(source.referencedTextures)
@@ -772,7 +806,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
             outCenterHalfExtents = scratchBounds,
             memberIds = memberIds,
         )
-        return rebuildCompactedBatch(
+        val compacted = rebuildCompactedBatch(
             oldBatch,
             memberIds,
             transforms,
@@ -781,5 +815,85 @@ internal class StickyStaticInstancePool<T, F, M, H>(
             bounds,
             dstSlot,
         )
+        var colorDstSlot = 0
+        for (srcSlot in 0 until oldBatch.capacity) {
+            if (oldBatch.memberIds[srcSlot] == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
+            copySlotColors(
+                src = oldBatch.instanceColors,
+                srcCapacity = oldBatch.capacity,
+                srcSlot = srcSlot,
+                dst = compacted.instanceColors,
+                dstCapacity = newCapacity,
+                dstSlot = colorDstSlot,
+                faceCount = oldBatch.faces.size,
+            )
+            colorDstSlot++
+        }
+        compacted.colorsDirty = true
+        return compacted
+    }
+
+    private fun writeSlotColors(
+        batch: StickyStaticInstanceBatch<F, M, H>,
+        slot: Int,
+        faceColors: FloatArray?,
+    ): Boolean {
+        val faceCount = batch.faces.size
+        if (faceCount == 0 || faceColors == null) return false
+        val capacity = batch.capacity
+        val dst = batch.instanceColors
+        var changed = false
+        for (f in 0 until faceCount) {
+            val srcBase = f * 4
+            if (srcBase + 3 >= faceColors.size) break
+            val dstBase = (f * capacity + slot) * 4
+            if (dstBase + 3 >= dst.size) break
+            for (k in 0 until 4) {
+                val next = faceColors[srcBase + k]
+                if (dst[dstBase + k] != next) {
+                    dst[dstBase + k] = next
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+
+    private fun resetSlotColors(
+        batch: StickyStaticInstanceBatch<F, M, H>,
+        slot: Int,
+    ) {
+        val faceCount = batch.faces.size
+        if (faceCount == 0) return
+        val capacity = batch.capacity
+        val dst = batch.instanceColors
+        for (f in 0 until faceCount) {
+            val dstBase = (f * capacity + slot) * 4
+            if (dstBase + 3 >= dst.size) break
+            dst[dstBase] = 1f
+            dst[dstBase + 1] = 1f
+            dst[dstBase + 2] = 1f
+            dst[dstBase + 3] = 1f
+        }
+    }
+
+    private fun copySlotColors(
+        src: FloatArray,
+        srcCapacity: Int,
+        srcSlot: Int,
+        dst: FloatArray,
+        dstCapacity: Int,
+        dstSlot: Int,
+        faceCount: Int,
+    ) {
+        for (f in 0 until faceCount) {
+            val srcBase = (f * srcCapacity + srcSlot) * 4
+            val dstBase = (f * dstCapacity + dstSlot) * 4
+            if (srcBase + 3 >= src.size || dstBase + 3 >= dst.size) break
+            dst[dstBase] = src[srcBase]
+            dst[dstBase + 1] = src[srcBase + 1]
+            dst[dstBase + 2] = src[srcBase + 2]
+            dst[dstBase + 3] = src[srcBase + 3]
+        }
     }
 }

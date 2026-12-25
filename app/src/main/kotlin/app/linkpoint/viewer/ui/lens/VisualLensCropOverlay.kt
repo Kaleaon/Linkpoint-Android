@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,6 +42,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -71,8 +74,9 @@ import kotlin.math.roundToInt
 
 internal const val CROP_NUDGE_STEP: Float = 0.04f
 internal const val CROP_RESIZE_STEP: Float = 0.04f
+internal val CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
 
-private enum class CropDragHandle {
+internal enum class CropDragHandle {
     NONE,
     MOVE,
     TOP_LEFT,
@@ -114,6 +118,9 @@ fun VisualLensCropOverlay(
     val scanLabel = stringResource(R.string.visual_lens_crop_scan)
 
     val normCrop = cropRect.clamped()
+    val maxCornerExclusionHalfHeightPx = with(LocalDensity.current) {
+        CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT.toPx()
+    }
     val cropStateDesc = stringResource(
         R.string.visual_lens_crop_state_desc,
         (normCrop.width * 100f).roundToInt(),
@@ -179,6 +186,38 @@ fun VisualLensCropOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeCropCornerExclusionRect(
+                        cropRect = normCrop,
+                        canvasSize = layoutCoordinates.size,
+                        handle = CropDragHandle.TOP_LEFT,
+                        maxVerticalHalfSpanPx = maxCornerExclusionHalfHeightPx,
+                    )
+                }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeCropCornerExclusionRect(
+                        cropRect = normCrop,
+                        canvasSize = layoutCoordinates.size,
+                        handle = CropDragHandle.TOP_RIGHT,
+                        maxVerticalHalfSpanPx = maxCornerExclusionHalfHeightPx,
+                    )
+                }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeCropCornerExclusionRect(
+                        cropRect = normCrop,
+                        canvasSize = layoutCoordinates.size,
+                        handle = CropDragHandle.BOTTOM_LEFT,
+                        maxVerticalHalfSpanPx = maxCornerExclusionHalfHeightPx,
+                    )
+                }
+                .systemGestureExclusion { layoutCoordinates ->
+                    computeCropCornerExclusionRect(
+                        cropRect = normCrop,
+                        canvasSize = layoutCoordinates.size,
+                        handle = CropDragHandle.BOTTOM_RIGHT,
+                        maxVerticalHalfSpanPx = maxCornerExclusionHalfHeightPx,
+                    )
+                }
                 .linkpointDpadCapture(
                     shape = look.cardShape,
                     onNavigationKeyEvent = { event ->
@@ -567,6 +606,38 @@ internal fun shrinkCropRect(
     deltaWidth = -step * 2f,
     deltaHeight = -step * 2f,
 )
+
+internal fun computeCropCornerExclusionRect(
+    cropRect: NormalizedCropRect,
+    canvasSize: IntSize,
+    handle: CropDragHandle,
+    maxVerticalHalfSpanPx: Float,
+): Rect {
+    if (canvasSize.width <= 0 || canvasSize.height <= 0 || maxVerticalHalfSpanPx <= 0f) {
+        return Rect.Zero
+    }
+    val width = canvasSize.width.toFloat()
+    val height = canvasSize.height.toFloat()
+    val norm = cropRect.clamped()
+    val (cx, cy) = when (handle) {
+        CropDragHandle.TOP_LEFT -> norm.left * width to norm.top * height
+        CropDragHandle.TOP_RIGHT -> norm.right * width to norm.top * height
+        CropDragHandle.BOTTOM_LEFT -> norm.left * width to norm.bottom * height
+        CropDragHandle.BOTTOM_RIGHT -> norm.right * width to norm.bottom * height
+        CropDragHandle.NONE, CropDragHandle.MOVE -> return Rect.Zero
+    }
+    val cornerThreshold = minOf(width, height) * 0.10f
+    val halfWidth = cornerThreshold
+    val halfHeight = minOf(cornerThreshold, maxVerticalHalfSpanPx)
+    val left = (cx - halfWidth).coerceIn(0f, width)
+    val top = (cy - halfHeight).coerceIn(0f, height)
+    val right = (cx + halfWidth).coerceIn(0f, width)
+    val bottom = (cy + halfHeight).coerceIn(0f, height)
+    if (right <= left || bottom <= top) {
+        return Rect.Zero
+    }
+    return Rect(left = left, top = top, right = right, bottom = bottom)
+}
 
 private fun hitTestCropHandle(
     touch: Offset,

@@ -4,12 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 
@@ -25,6 +27,12 @@ internal fun SettingsHudOverlayLayoutPanel(
 ) {
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
+    val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val configuration = LocalConfiguration.current
+    val previewOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = configuration.screenWidthDp.toFloat(),
+        viewportHeightDp = configuration.screenHeightDp.toFloat(),
+    )
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHost = LocalSnackbarHostState.current
@@ -65,6 +73,8 @@ internal fun SettingsHudOverlayLayoutPanel(
             tagPrefix = "settings_hud_layout",
             showSummary = true,
             visibility = hudClusterVisibility,
+            thumbstickPlacement = thumbstickPlacement,
+            previewOrientation = previewOrientation,
             onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
             onMovementPadVisibleChange = host::setHudMovementPadVisible,
             onActionClusterVisibleChange = host::setHudActionClusterVisible,

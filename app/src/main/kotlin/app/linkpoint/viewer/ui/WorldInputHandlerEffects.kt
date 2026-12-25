@@ -33,8 +33,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
             when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -50,17 +50,17 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
-    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    // Mouse scroll-wheel camera zoom gated on active world input.
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.mouseScrollZoom.collect { deltaMeters ->
             renderer.cameraRig.zoom(deltaMeters)
         }
     }
 
     // Hardware keypad escape requests (Menu, Soft Left, Soft Right) release 3D viewport focus to the HUD.
-    LaunchedEffect(host.worldInput, isWorldResumed) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.viewportFocusEscapeRequests.collect {
             if (shouldReleaseViewportFocusToHud(
                     isActive = latestIsActive,
@@ -78,8 +78,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
@@ -139,7 +139,11 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     } else if (!renderer.activateFocusedHudPrim()) {
                         renderer.pickCenter()?.let { hit ->
                             val targetId = hit.fullId ?: hit.obj.fullId
-                            if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            if (!hit.isAvatar) {
+                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            } else if (targetId != null) {
+                                host.session.requestAgentName(targetId)
+                            }
                             openPick(hit)
                         }
                     }
