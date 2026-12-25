@@ -231,7 +231,7 @@ internal fun RoleplayChatStrip(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Box(
                             modifier = Modifier
@@ -524,7 +524,9 @@ internal fun PersonaStudioSheet(
                     )
                 } else if (personas.isEmpty()) {
                     Box(
-                        modifier = listModifier.padding(vertical = 24.dp),
+                        modifier = listModifier.padding(
+                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(

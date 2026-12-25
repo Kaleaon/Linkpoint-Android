@@ -463,7 +463,7 @@ private fun LinksetPartInspectorRow(
             if (part.isRoot || part.isScripted) {
                 Spacer(Modifier.width(8.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (part.isRoot) {
@@ -494,7 +494,7 @@ private fun LinksetPartInspectorRow(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
             Text(
                 text = stringResource(R.string.world_inspector_linkset_creator_value, part.creatorName),
                 style = MaterialTheme.typography.labelMedium,
@@ -716,7 +716,7 @@ internal fun ObjectInspectorGeometryCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                     Text(stringResource(R.string.ar_inspector_launch_object_inspector))
                 }
             }
