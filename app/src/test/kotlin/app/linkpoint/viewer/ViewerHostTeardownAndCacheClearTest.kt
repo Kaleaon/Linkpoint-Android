@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
@@ -148,6 +149,37 @@ class ViewerHostTeardownAndCacheClearTest {
         method.isAccessible = true
         val _ = method.invoke(host, false)
 
+        assertAllSixTransientUiFlowsCleared(host)
+        assertEquals(notice, host.lastDisconnectNotice.value)
+    }
+
+    @Test
+    fun terminalPostDrainTeardownRetainsNewQueueButStillClearsSessionState() {
+        val host = createHost("terminal_post_drain")
+        seedAllSixTransientUiFlows(host)
+        val notice = DisconnectNotice(reason = "Simulator stopped responding", regionName = "Sandbox")
+        host.lastDisconnectNotice.value = notice
+
+        val queued = checkNotNull(
+            host.outboundChatQueue.enqueue(OutboundChatTarget.LocalChat(), "New reconnect chat"),
+        )
+        val postDrainReset = ViewerHost::class.java.getDeclaredMethod(
+            "clearSessionTransientState",
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
+        postDrainReset.isAccessible = true
+        val _ = postDrainReset.invoke(host, false, false)
+
+        assertAllSixTransientUiFlowsCleared(host)
+        assertEquals(notice, host.lastDisconnectNotice.value)
+        assertEquals(listOf(queued.clientId), host.outboundChatQueue.pendingMessages.value.map { it.clientId })
+
+        // The original full teardown still drains chat and preserves the unexpected-disconnect notice.
+        val fullReset = ViewerHost::class.java.getDeclaredMethod("clearSessionTransientState", Boolean::class.javaPrimitiveType)
+        fullReset.isAccessible = true
+        val _ = fullReset.invoke(host, false)
+        assertTrue(host.outboundChatQueue.pendingMessages.value.isEmpty())
         assertAllSixTransientUiFlowsCleared(host)
         assertEquals(notice, host.lastDisconnectNotice.value)
     }

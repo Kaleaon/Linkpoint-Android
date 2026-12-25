@@ -369,6 +369,33 @@ class OutboundChatQueueTest {
     }
 
     @Test
+    fun staleTerminalDrainPreservesFailedConferenceEntryAfterReconnect() {
+        val queue = OutboundChatQueue()
+        var terminal = true
+        val delayedTerminalDrain = { queue.drainAllIf { terminal } }
+
+        // Terminal cleanup was scheduled, but a newer reconnect now owns the queue.
+        terminal = false
+        val conference = queue.enqueue(OutboundChatTarget.ConferenceChat(UUID.randomUUID()), "Still here?")!!
+        assertTrue(delayedTerminalDrain().isEmpty())
+        var dispatches = 0
+        val report = queue.flush {
+            dispatches++
+            throw NoSuchElementException("Conference ended")
+        }
+        assertEquals(listOf(conference.clientId), report.failedIds)
+        assertTrue(delayedTerminalDrain().isEmpty())
+        assertEquals(QueuedChatStatus.FAILED, queue.pendingMessages.value.single().status)
+        assertTrue(queue.flush { dispatches++ }.sentIds.isEmpty())
+        assertEquals(1, dispatches)
+
+        // Explicit terminal teardown still drains the failed entry.
+        terminal = true
+        assertEquals(listOf(conference.clientId), delayedTerminalDrain().map { it.clientId })
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
     fun drainAllReturnsEntriesInFifoOrderAndClearsQueue() {
         var seq = 0
         val queue = OutboundChatQueue(
@@ -454,6 +481,44 @@ class OutboundChatQueueTest {
             sent,
         )
         assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun groupReadinessChangingMidScanCannotLetLaterMessageOvertakeEarlierMessage() {
+        val queue = OutboundChatQueue()
+        val slowGroupId = UUID.randomUUID()
+        val settlingGroupId = UUID.randomUUID()
+        val independentGroupId = UUID.randomUUID()
+        val slow = queue.enqueue(OutboundChatTarget.GroupChat(slowGroupId), "Slow")!!
+        val first = queue.enqueue(OutboundChatTarget.GroupChat(settlingGroupId, "Old display name"), "First")!!
+        val second = queue.enqueue(OutboundChatTarget.GroupChat(settlingGroupId, "New display name"), "Second")!!
+        val independent = queue.enqueue(OutboundChatTarget.GroupChat(independentGroupId), "Independent")!!
+
+        var groupReady = false
+        val sent = mutableListOf<String>()
+        val report = queue.flush(
+            isItemReady = { entry ->
+                when ((entry.target as OutboundChatTarget.GroupChat).groupId) {
+                    slowGroupId -> false
+
+                    settlingGroupId -> {
+                        // Model HTTP session startup settling immediately after the first
+                        // readiness check observed false, before the second is inspected.
+                        val wasReady = groupReady
+                        groupReady = true
+                        wasReady
+                    }
+
+                    else -> true
+                }
+            },
+        ) { sent += it.text }
+
+        assertEquals(listOf(independent.clientId, first.clientId, second.clientId), report.sentIds)
+        assertEquals(listOf("Independent", "First", "Second"), sent)
+        assertEquals(1, report.deferredCount)
+        assertEquals(listOf(slow.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertEquals(QueuedChatStatus.PENDING, queue.pendingMessages.value.single().status)
     }
 
     @Test
