@@ -173,56 +173,16 @@ jobs:
             fi
           fi
 
-          RECENT_COMMITS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits?sha=${HEAD_SHA}&per_page=100")"
-          mapfile -t RECENT_SHAS < <(printf '%s' "$RECENT_COMMITS_JSON" | jq -r '.[].sha // empty')
-          if [ "${#RECENT_SHAS[@]}" -eq 0 ]; then
-            echo "ERROR: Could not list recent commits on main from ${HEAD_SHA}." >&2
-            write_summary "Blocked (failed)" "Could not list recent commits on main from ${HEAD_SHA}." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "none"
-            exit 1
-          fi
-
-          CANDIDATE_SHAS=()
-          for sha in "${RECENT_SHAS[@]}"; do
-            if [ -n "$LATEST_COMMIT" ] && [ "$sha" = "$LATEST_COMMIT" ]; then
-              break
-            fi
-            CANDIDATE_SHAS+=("$sha")
-          done
-          if [ "${#CANDIDATE_SHAS[@]}" -eq 0 ]; then
-            echo "ERROR: No candidate commits found ahead of ${LATEST_TAG:-none} from ${HEAD_SHA}." >&2
-            write_summary "Blocked (failed)" "No candidate commits found ahead of ${LATEST_TAG:-none}." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "none"
-            exit 1
-          fi
-
-          CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&per_page=100")"
-
-          HEAD_LATEST_CI_RUN="$(
-            printf '%s' "$CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
-              (.workflow_runs // [])
-              | map(select((.head_sha // "") == $sha and (.head_branch // "") == "main" and (.event // "") != "pull_request"))
-              | sort_by(.created_at // "", (.id // 0))
-              | last // empty
-            '
-          )"
-          BLOCKING_CI_RUN_ID="none"
-          BLOCKING_CI_DESC="no ci.yml run found on main"
-          if [ -n "$HEAD_LATEST_CI_RUN" ]; then
-            BLOCKING_CI_RUN_ID="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.id // "none"')"
-            HEAD_CI_STATUS="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.status // "unknown"')"
-            HEAD_CI_CONCLUSION="$(printf '%s' "$HEAD_LATEST_CI_RUN" | jq -r '.conclusion // "none"')"
-            BLOCKING_CI_DESC="ci.yml run ${BLOCKING_CI_RUN_ID} on ${HEAD_SHA} (status=${HEAD_CI_STATUS}, conclusion=${HEAD_CI_CONCLUSION})"
-          fi
-
-          SELECTED_SHA=""
-          SELECTED_CI_RUN_ID=""
-          for candidate_sha in "${CANDIDATE_SHAS[@]}"; do
-            CANDIDATE_CI_RUN="$(
-              printf '%s' "$CI_RUNS_JSON" | jq -c --arg sha "$candidate_sha" '
+          check_prior_publish_runs() {
+            local target_sha="$1"
+            local ref_ci_run_id="${2:-none}"
+            local publish_runs_json latest_prior_publish_run prior_publish_id prior_publish_status prior_publish_conclusion
+            publish_runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?head_sha=${target_sha}&per_page=100")"
+            latest_prior_publish_run="$(
+              printf '%s' "$publish_runs_json" | jq -c --arg current_run_id "${CURRENT_RUN_ID:-}" '
                 (.workflow_runs // [])
                 | map(select(
-                    ((.head_sha // "") == $sha)
-                    and ((.head_branch // "") == "main")
-                    and ((.event // "") != "pull_request")
+                    ((.id | tostring) != $current_run_id)
                     and ((.conclusion // "") != "cancelled")
                     and ((.status // "") != "cancelled")
                   ))
@@ -230,69 +190,120 @@ jobs:
                 | last // empty
               '
             )"
-            if [ -z "$CANDIDATE_CI_RUN" ]; then
-              continue
-            fi
-
-            CANDIDATE_CI_STATUS="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.status // ""')"
-            CANDIDATE_CI_CONCLUSION="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.conclusion // ""')"
-            CANDIDATE_CI_ID="$(printf '%s' "$CANDIDATE_CI_RUN" | jq -r '.id // ""')"
-            if [ "$CANDIDATE_CI_STATUS" != "completed" ] || [ "$CANDIDATE_CI_CONCLUSION" != "success" ]; then
-              continue
-            fi
-
-            if [ "$candidate_sha" != "$HEAD_SHA" ] && [ -n "$LATEST_COMMIT" ]; then
-              CANDIDATE_COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${candidate_sha}")"
-              CANDIDATE_COMPARE_STATUS="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.status')"
-              if [ "$CANDIDATE_COMPARE_STATUS" = "identical" ] || [ "$CANDIDATE_COMPARE_STATUS" = "behind" ]; then
-                echo "Candidate green commit ${candidate_sha} is ${CANDIDATE_COMPARE_STATUS} relative to ${LATEST_TAG}; stopping search."
-                break
+            if [ -n "$latest_prior_publish_run" ]; then
+              prior_publish_id="$(printf '%s' "$latest_prior_publish_run" | jq -r '.id // ""')"
+              prior_publish_status="$(printf '%s' "$latest_prior_publish_run" | jq -r '.status // ""')"
+              prior_publish_conclusion="$(printf '%s' "$latest_prior_publish_run" | jq -r '.conclusion // ""')"
+              if [ "$prior_publish_status" != "completed" ] || [ "$prior_publish_conclusion" != "success" ]; then
+                echo "ERROR: Prior non-cancelled publish.yml run ${prior_publish_id} for target commit ${target_sha} is active or failed (status=${prior_publish_status}, conclusion=${prior_publish_conclusion:-none}); blocking scheduled release." >&2
+                write_summary "Blocked (failed)" "Prior publish.yml run ${prior_publish_id} for target commit is active or failed (status=${prior_publish_status}, conclusion=${prior_publish_conclusion:-none})." "${LATEST_TAG:-none}" "$target_sha" "$ref_ci_run_id" "none"
+                exit 1
               fi
-              CANDIDATE_FILE_COUNT="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq '.files | length')"
-              if [ "$CANDIDATE_FILE_COUNT" -lt 300 ]; then
-                CANDIDATE_NON_DOC="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
-                if [ -z "$CANDIDATE_NON_DOC" ]; then
-                  echo "Candidate green commit ${candidate_sha} contains only docs/Markdown changes since ${LATEST_TAG}; stopping search."
-                  break
+              echo "Latest prior non-cancelled publish.yml run ${prior_publish_id} for ${target_sha} succeeded."
+            fi
+          }
+
+          SUCCESS_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")"
+
+          SELECTED_SHA=""
+          SELECTED_CI_RUN_ID=""
+          declare -A SEEN_CANDIDATE_SHAS=()
+          while IFS=$'\t' read -r candidate_sha candidate_ci_id; do
+            [ -n "$candidate_sha" ] || continue
+            if [ -n "${SEEN_CANDIDATE_SHAS[$candidate_sha]:-}" ]; then
+              continue
+            fi
+            SEEN_CANDIDATE_SHAS["$candidate_sha"]=1
+
+            if [ "$candidate_sha" != "$HEAD_SHA" ]; then
+              if ! ANCESTRY_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${candidate_sha}...${HEAD_SHA}" 2>/dev/null)"; then
+                echo "Could not compare candidate green commit ${candidate_sha} against ${HEAD_SHA}; skipping."
+                continue
+              fi
+              ANCESTRY_STATUS="$(printf '%s' "$ANCESTRY_JSON" | jq -r '.status // ""')"
+              if [ "$ANCESTRY_STATUS" != "ahead" ] && [ "$ANCESTRY_STATUS" != "identical" ]; then
+                echo "Candidate green commit ${candidate_sha} is not an ancestor of ${HEAD_SHA} (status=${ANCESTRY_STATUS:-unknown}); skipping."
+                continue
+              fi
+
+              if [ -n "$LATEST_COMMIT" ]; then
+                if [ "$candidate_sha" = "$LATEST_COMMIT" ]; then
+                  echo "Candidate green commit ${candidate_sha} matches ${LATEST_TAG}; skipping."
+                  continue
+                fi
+                if ! CANDIDATE_COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${candidate_sha}" 2>/dev/null)"; then
+                  echo "Could not compare ${LATEST_TAG} (${LATEST_COMMIT}) against candidate green commit ${candidate_sha}; skipping."
+                  continue
+                fi
+                CANDIDATE_COMPARE_STATUS="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.status // ""')"
+                if [ "$CANDIDATE_COMPARE_STATUS" != "ahead" ]; then
+                  echo "Candidate green commit ${candidate_sha} is not strictly ahead of ${LATEST_TAG} (status=${CANDIDATE_COMPARE_STATUS:-unknown}); skipping."
+                  continue
+                fi
+                CANDIDATE_FILE_COUNT="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq '.files | length')"
+                if [ "$CANDIDATE_FILE_COUNT" -lt 300 ]; then
+                  CANDIDATE_NON_DOC="$(printf '%s' "$CANDIDATE_COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
+                  if [ -z "$CANDIDATE_NON_DOC" ]; then
+                    echo "Candidate green commit ${candidate_sha} contains only docs/Markdown changes since ${LATEST_TAG}; skipping."
+                    continue
+                  fi
                 fi
               fi
             fi
 
             SELECTED_SHA="$candidate_sha"
-            SELECTED_CI_RUN_ID="$CANDIDATE_CI_ID"
+            SELECTED_CI_RUN_ID="$candidate_ci_id"
             break
-          done
-
-          if [ -z "$SELECTED_SHA" ] || [ -z "$SELECTED_CI_RUN_ID" ]; then
-            echo "ERROR: Unreleased non-docs changes exist on main (${HEAD_SHA}) since ${LATEST_TAG:-none}, but no eligible commit has a completed green ci.yml run on refs/heads/main (${BLOCKING_CI_DESC})." >&2
-            write_summary "Blocked (failed)" "Unreleased non-docs changes exist since ${LATEST_TAG:-none}, but no eligible commit has a completed green ci.yml run on main (${BLOCKING_CI_DESC})." "${LATEST_TAG:-none}" "$HEAD_SHA" "$BLOCKING_CI_RUN_ID" "none"
-            exit 1
-          fi
-
-          PUBLISH_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/publish.yml/runs?head_sha=${SELECTED_SHA}&per_page=100")"
-          LATEST_PRIOR_PUBLISH_RUN="$(
-            printf '%s' "$PUBLISH_RUNS_JSON" | jq -c --arg current_run_id "${CURRENT_RUN_ID:-}" '
+          done < <(
+            printf '%s' "$SUCCESS_CI_RUNS_JSON" | jq -r --arg head_sha "$HEAD_SHA" '
               (.workflow_runs // [])
               | map(select(
-                  ((.id | tostring) != $current_run_id)
-                  and ((.conclusion // "") != "cancelled")
-                  and ((.status // "") != "cancelled")
+                  ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.status // "") == "completed")
+                  and ((.conclusion // "") == "success")
+                  and (((.head_sha // "") | length) > 0)
+                  and ((.id // null) != null)
                 ))
-              | sort_by(.created_at // "", (.id // 0))
-              | last // empty
+              | sort_by((.head_sha == $head_sha), (.created_at // ""), (.id // 0))
+              | reverse
+              | .[]
+              | "\(.head_sha)\t\(.id)"
             '
-          )"
-          if [ -n "$LATEST_PRIOR_PUBLISH_RUN" ]; then
-            PRIOR_PUBLISH_ID="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.id // ""')"
-            PRIOR_PUBLISH_STATUS="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.status // ""')"
-            PRIOR_PUBLISH_CONCLUSION="$(printf '%s' "$LATEST_PRIOR_PUBLISH_RUN" | jq -r '.conclusion // ""')"
-            if [ "$PRIOR_PUBLISH_STATUS" != "completed" ] || [ "$PRIOR_PUBLISH_CONCLUSION" != "success" ]; then
-              echo "ERROR: Prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for verified commit ${SELECTED_SHA} is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none}); blocking scheduled release." >&2
-              write_summary "Blocked (failed)" "Prior publish.yml run ${PRIOR_PUBLISH_ID} for target commit is active or failed (status=${PRIOR_PUBLISH_STATUS}, conclusion=${PRIOR_PUBLISH_CONCLUSION:-none})." "${LATEST_TAG:-none}" "$SELECTED_SHA" "$SELECTED_CI_RUN_ID" "none"
+          )
+
+          if [ -z "$SELECTED_SHA" ] || [ -z "$SELECTED_CI_RUN_ID" ]; then
+            HEAD_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
+            HEAD_FAILED_CI_RUN="$(
+              printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
+                (.workflow_runs // [])
+                | map(select(
+                    ((.head_sha // "") == $sha)
+                    and ((.head_branch // "") == "main")
+                    and ((.event // "") != "pull_request")
+                    and ((.status // "") == "completed")
+                    and ((.conclusion // "") == "failure")
+                  ))
+                | sort_by(.created_at // "", (.id // 0))
+                | last // empty
+              '
+            )"
+            if [ -n "$HEAD_FAILED_CI_RUN" ]; then
+              FAILED_CI_RUN_ID="$(printf '%s' "$HEAD_FAILED_CI_RUN" | jq -r '.id // "none"')"
+              echo "ERROR: Unreleased non-docs changes exist on main (${HEAD_SHA}) since ${LATEST_TAG:-none}, no eligible earlier green ci.yml commit exists, and HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." >&2
+              write_summary "Blocked (failed)" "Unreleased non-docs changes exist since ${LATEST_TAG:-none}, no eligible earlier green ci.yml commit exists, and HEAD has failed ci.yml run ${FAILED_CI_RUN_ID}." "${LATEST_TAG:-none}" "$HEAD_SHA" "$FAILED_CI_RUN_ID" "none"
               exit 1
             fi
-            echo "Latest prior non-cancelled publish.yml run ${PRIOR_PUBLISH_ID} for ${SELECTED_SHA} succeeded."
+
+            check_prior_publish_runs "$HEAD_SHA" "none"
+
+            echo "No eligible green ci.yml run found on main since ${LATEST_TAG:-none} and main HEAD ${HEAD_SHA} has no failed ci.yml run; falling back to full reusable-verify.yml."
+            write_summary "Proceeding (scheduled verify fallback)" "No eligible green ci.yml run found on main since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+            emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+            exit 0
           fi
+
+          check_prior_publish_runs "$SELECTED_SHA" "$SELECTED_CI_RUN_ID"
 
           if [ "$SELECTED_SHA" = "$HEAD_SHA" ]; then
             echo "Promoting main HEAD ${SELECTED_SHA} verified by green ci.yml run ${SELECTED_CI_RUN_ID}."
@@ -355,19 +366,19 @@ jobs:
           fi
 
           if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then
-            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
-              echo "ERROR: verification_mode=reusable-verify is only allowed for manual workflow_dispatch runs (got event=${EVENT_NAME:-unknown})." >&2
+            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule" ]; then
+              echo "ERROR: verification_mode=reusable-verify is only allowed for workflow_dispatch or schedule runs (got event=${EVENT_NAME:-unknown})." >&2
               exit 1
             fi
             if [ "$TARGET_SHA" != "${HEAD_SHA:-}" ]; then
-              echo "ERROR: reusable-verify target_sha (${TARGET_SHA}) must match dispatched commit (${HEAD_SHA:-missing})." >&2
+              echo "ERROR: reusable-verify target_sha (${TARGET_SHA}) must match event HEAD commit (${HEAD_SHA:-missing})." >&2
               exit 1
             fi
             if [ "${VERIFY_FULL_RESULT:-}" != "success" ]; then
               echo "ERROR: reusable-verify.yml (verify-full) did not succeed (result=${VERIFY_FULL_RESULT:-unknown})." >&2
               exit 1
             fi
-            echo "Verified commit ${TARGET_SHA} via full reusable-verify.yml."
+            echo "Verified commit ${TARGET_SHA} via full reusable-verify.yml (event=${EVENT_NAME})."
           elif [ "${VERIFICATION_MODE:-}" = "ci-run" ]; then
             if ! [[ "${CI_RUN_ID:-}" =~ ^[0-9]+$ ]]; then
               echo "ERROR: Invalid or missing ci_run_id for verification_mode=ci-run: '${CI_RUN_ID:-}'." >&2
