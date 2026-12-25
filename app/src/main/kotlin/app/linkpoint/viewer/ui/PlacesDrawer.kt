@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -676,6 +677,8 @@ fun PlacesDrawer(
                 )
             },
             scrollableBody = false,
+            compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             applyReadingMeasure = !isFullWidth,
@@ -2341,13 +2344,12 @@ private fun ColumnScope.PlacesDestinationsTabContent(
         }
     } else {
         val destinationsWebController = rememberSlurlWebViewController()
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+            modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth())
                 .testTag("places_destinations_pane"),
         ) {
-            if (!isCompactHeight) {
+            if (!isCompactHeight || unifiedScroll) {
                 headerContent()
                 Spacer(Modifier.height(6.dp))
             }
@@ -2421,23 +2423,21 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     host.pendingTeleportPrompt.value = dest
                     onDismiss()
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = (if (unifiedScroll) Modifier.height(200.dp) else Modifier.weight(1f))
                     .fillMaxWidth()
                     .testTag("places_destinations_webview"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onToggleDestinationsExpanded,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("places_destinations_open_fullscreen"),
                 ) {

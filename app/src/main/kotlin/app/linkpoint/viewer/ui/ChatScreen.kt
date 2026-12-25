@@ -341,7 +341,7 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(
@@ -349,6 +349,7 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
+        val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
@@ -415,7 +416,7 @@ fun ChatScreen(host: ViewerHost) {
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
-            if (!isThreadOpen) {
+            val topChromeBar: @Composable () -> Unit = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = RectangleShape,
@@ -496,6 +497,9 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
+            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript) {
+                topChromeBar()
+            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
@@ -521,6 +525,7 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -919,6 +924,7 @@ private fun LocalChat(
     searchState: TranscriptSearchState,
     onOpenFullLog: () -> Unit,
     onSearchOlderLogs: (query: String) -> Unit,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
@@ -1092,6 +1098,13 @@ private fun LocalChat(
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordAlertStyle.spanForeground,
             keywordAlertStyle = keywordAlertStyle,
+            headerContent = compactHeaderContent?.let { header ->
+                {
+                    item(key = "chat_compact_top_chrome") {
+                        header()
+                    }
+                }
+            },
         )
         val localTypingText = rememberLocalTypingText(
             typingPeers = localTypingPeers,

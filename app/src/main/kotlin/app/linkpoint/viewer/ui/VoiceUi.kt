@@ -1466,17 +1466,16 @@ fun VoiceControlsSheet(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Push-to-Talk switch & Hold/Toggle mode selector
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.social_voice_ptt_label),
                 checked = pttEnabled,
                 onCheckedChange = { host.setVoicePttEnabled(it) },
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag("voice_ptt_switch"),
             )
             ThemedFlowActionRow(
@@ -1484,7 +1483,6 @@ fun VoiceControlsSheet(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = !pttToggleMode,

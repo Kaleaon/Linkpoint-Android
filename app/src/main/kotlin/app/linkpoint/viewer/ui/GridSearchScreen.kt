@@ -95,8 +95,33 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal val SECOND_LIFE_TIME_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
+
+internal fun stepEventDayOffset(currentOffset: Int, deltaDays: Int): Int = (currentOffset + deltaDays).coerceIn(
+    GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+    GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+)
+
+internal fun formatEventSearchDateSlt(
+    dayOffset: Int,
+    clock: Clock = Clock.system(SECOND_LIFE_TIME_ZONE),
+    locale: Locale = Locale.getDefault(),
+): String {
+    val safeOffset = dayOffset.coerceIn(
+        GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+        GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+    )
+    val sltDate = LocalDate.now(clock.withZone(SECOND_LIFE_TIME_ZONE)).plusDays(safeOffset.toLong())
+    return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(sltDate)
+}
 
 @StringRes
 private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
@@ -1643,7 +1668,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                     }
                 }
             }
-
         }
     }
 }
