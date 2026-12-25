@@ -1666,10 +1666,12 @@ internal fun resolveRadialPieSliceColors(
     extra: LinkpointColors,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    highContrast: Boolean = false,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
         look = look,
         colorScheme = colorScheme,
         trackFill = extra.trackFill,
+        highContrast = highContrast,
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment

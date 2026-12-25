@@ -2,24 +2,33 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryFolder
@@ -514,6 +523,48 @@ class OutfitLookbookSheetRobolectricTest {
             inventoryFlow.value = previous
             val _ = app.host.deleteOutfitThumbnail(outfitId)
         }
+    }
+
+    @Test
+    fun lookbookPanelHeaderWrapsActionsBelowTitleAt360dpAndLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OutfitLookbookSheet(
+                            host = app.host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val closeBounds = composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val saveAsBounds = composeRule.onNodeWithTag("outfit_lookbook_save_as")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("outfit_lookbook_search_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val collapseBounds = composeRule.onNodeWithTag("outfit_lookbook_collapse_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Expected Save As action below header close row", saveAsBounds.top >= closeBounds.bottom - 1.dp)
+        assertTrue("Expected non-zero search toggle width", searchBounds.width >= 48.dp)
+        assertTrue("Expected non-zero collapse toggle width", collapseBounds.width >= 48.dp)
+        assertTrue("Expected non-zero close button width", closeBounds.width >= 48.dp)
+        assertTrue("Expected non-zero close button height", closeBounds.height >= 48.dp)
     }
 
     @Test
