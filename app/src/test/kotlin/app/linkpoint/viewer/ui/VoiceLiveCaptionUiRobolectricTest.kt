@@ -786,7 +786,7 @@ class VoiceLiveCaptionUiRobolectricTest {
                         enabled = true,
                         active = true,
                         segments = listOf(
-                            app.linkpoint.viewer.voice.VoiceCaptionSegment(
+                            VoiceCaptionSegment(
                                 id = 1L,
                                 speakerId = null,
                                 speakerName = "Alice",

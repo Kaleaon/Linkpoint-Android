@@ -4235,6 +4235,7 @@ class WorldHudCoordinatorTest {
                 viewportHeightDp = h,
                 layoutSettings = layout,
             )
+            // No customPosition: solver applies each cluster's default position.
             val inputs = Hud2dClusterId.entries.map { id ->
                 val (cw, ch) = sizes.getValue(id)
                 WorldHudSlotLayout.Hud2dClusterLayoutSpec(

@@ -31,6 +31,7 @@ import java.util.TimeZone
  */
 object OverlayFormFactorMatrixSpec {
     const val CONFIG_PHONE_320DP = "overlay_matrix_phone_320dp"
+    const val CONFIG_FLIP_PHONE_320DP = "overlay_matrix_flip_phone_sc3218_320dp"
     const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
     const val CONFIG_PHONE_360DP_IME_OPEN = "overlay_matrix_phone_360dp_ime_open"
     const val CONFIG_LANDSCAPE_640X360DP = "overlay_matrix_landscape_640x360dp"
@@ -43,6 +44,7 @@ object OverlayFormFactorMatrixSpec {
 
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
         CONFIG_PHONE_320DP,
+        CONFIG_FLIP_PHONE_320DP,
         CONFIG_PHONE_360DP,
         CONFIG_PHONE_360DP_IME_OPEN,
         CONFIG_LANDSCAPE_640X360DP,
@@ -56,11 +58,13 @@ object OverlayFormFactorMatrixSpec {
 }
 
 /**
- * Automated Robolectric layout-invariant matrix covering ALL 91 concrete overlay files registered
- * in [OverlayRegistry.CONCRETE_ENTRIES] using the single-host `key(activeEntry.surfaceId)` swap
- * pattern (without committing pixel-diff golden PNGs for the 69 non-catalog utility overlays).
+ * Automated Robolectric layout-invariant matrix covering all concrete overlays registered in
+ * [OverlayRegistry.CONCRETE_ENTRIES] (both standalone overlay files and embedded `*Ui.kt` modals)
+ * using the single-host `key(activeEntry.surfaceId)` swap pattern (without committing pixel-diff
+ * golden PNGs for non-catalog utility overlays).
  *
  * Verifies every concrete overlay across:
+ * - Flip phone (`w320dp-h533dp`, `keypadActive = true`)
  * - Phone (`w360dp-h800dp`)
  * - Compact-height landscape (`w640dp-h360dp-land`)
  * - Tablet (`w768dp-h1024dp-port`)
@@ -179,7 +183,7 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 )
             } catch (t: Throwable) {
                 throw AssertionError(
-                    "Failed rendering concrete overlay '${entry.surfaceId}' (${entry.relativeFilePath}) " +
+                    "Failed rendering concrete overlay '${entry.surfaceId}' (${entry.registryKey}) " +
                         "in config '${config.name}': ${t.message}",
                     t,
                 )
@@ -204,6 +208,19 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_320DP,
                 viewportWidthDp = 320f,
                 viewportHeightDp = 533f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFlipPhone320dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FLIP_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                keypadActive = true,
             ),
         )
     }

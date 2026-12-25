@@ -1,3 +1,1 @@
-world|catalog_snapshot_tablet_1024dp_font_scale_2.0x|collapsed_node|tag='world_chat_input'
-world|catalog_snapshot_tablet_1024dp_font_scale_2.0x|collapsed_node|text='Say in local chat…'
 world|tablet_1024dp_shell_chrome_terminal_standard|min_touch_target|tag='world_chat_input'

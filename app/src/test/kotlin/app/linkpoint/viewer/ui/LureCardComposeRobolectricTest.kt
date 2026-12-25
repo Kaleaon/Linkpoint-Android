@@ -19,6 +19,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -59,7 +60,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -100,7 +101,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -140,7 +141,7 @@ class LureCardComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 androidx.compose.foundation.layout.Column {
                     LureCard(
                         lure = acceptedLure,

@@ -1,5 +1,0 @@
-outfit_lookbook_sheet|overlay_catalog_font_scale_1.5x|collapsed_node|text='Outfits'
-outfit_lookbook_sheet|overlay_catalog_font_scale_1.5x|min_touch_target|tag='tool_panel_close'
-outfit_lookbook_sheet|overlay_catalog_font_scale_2.0x|collapsed_node|tag='tool_panel_close'
-outfit_lookbook_sheet|overlay_catalog_font_scale_2.0x|collapsed_node|text='Outfits'
-outfit_lookbook_sheet|overlay_catalog_font_scale_2.0x|min_touch_target|tag='outfit_lookbook_collapse_toggle'

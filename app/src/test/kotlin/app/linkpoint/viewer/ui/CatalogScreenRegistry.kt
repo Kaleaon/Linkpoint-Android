@@ -1734,7 +1734,11 @@ object CatalogScreenRegistry {
                     if (wrapWithShellChrome) {
                         val layout = LocalLinkpointLayout.current
                         val look = LocalLinkpointLook.current
-                        val selectedDestination = splitDestination ?: NavDestination.WORLD
+                        val selectedDestination = splitDestination ?: if (isWorldEntry) {
+                            NavDestination.WORLD
+                        } else {
+                            NavDestination.MORE
+                        }
                         LinkpointNavChromeShell(
                             navChrome = resolveEffectiveNavChrome(
                                 requested = layout.navChrome,

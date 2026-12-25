@@ -17,6 +17,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +42,9 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelFlags
@@ -140,6 +144,7 @@ data class ConcreteOverlayEntry(
     val displayName: String,
     val relativeFilePath: String,
     val archetype: OverlayArchetype,
+    val composableSymbol: String? = null,
     val catalogId: String? = null,
     val rootTag: String = "concrete_overlay_$surfaceId",
     val rendersAsDialog: Boolean = false,
@@ -147,10 +152,14 @@ data class ConcreteOverlayEntry(
     val shellOptOutReason: String? = null,
     val setup: (TestLinkpointApp) -> Unit = { OverlayFixtureFactory.seedBaseHost(it) },
     val content: @Composable (ViewerHost) -> Unit,
-)
+) {
+    /** Unique registry key distinguishing multiple embedded overlays inside the same `*Ui.kt` file. */
+    val registryKey: String
+        get() = composableSymbol?.let { "$relativeFilePath#$it" } ?: relativeFilePath
+}
 
 /**
- * Viewport, posture, font-scale, and layout-direction configuration used by
+ * Viewport, posture, font-scale, layout-direction, and keypad-mode configuration used by
  * [OverlayMatrixHost], [CatalogOverlayVisualSnapshotTest], and
  * [OverlayFormFactorMatrixComposeRobolectricTest].
  */
@@ -164,11 +173,19 @@ data class OverlayMatrixConfig(
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val imeBottomDp: Float = 0f,
+    val keypadActive: Boolean = false,
+)
+
+private val ACTIVE_OVERLAY_KEYPAD_MODE = KeypadModeState(
+    hasNoTouchscreen = true,
+    hasDpadNavigation = true,
+    has12KeyKeyboard = true,
 )
 
 /**
  * Shared deterministic host wrapper for rendering overlays in Robolectric layout-invariant and
- * Roborazzi snapshot tests with reduced motion, deterministic posture, font scale, and RTL support.
+ * Roborazzi snapshot tests with reduced motion, deterministic posture, font scale, RTL, and
+ * optional flip-phone keypad/soft-key support.
  */
 @Composable
 fun OverlayMatrixHost(
@@ -206,12 +223,10 @@ fun OverlayMatrixHost(
         }
     }
 
-    CompositionLocalProvider(
-        LocalReduceMotionPreference provides true,
-        LocalDensity provides scaledDensity,
-        LocalLayoutDirection provides config.layoutDirection,
-        LocalWindowPosture provides postureState,
-    ) {
+    val softKeyHost = remember(config.keypadActive) {
+        if (config.keypadActive) SoftKeyHost() else null
+    }
+    val hostBody: @Composable () -> Unit = {
         LinkpointTheme(
             palette = config.palette,
             layout = config.layoutPack,
@@ -226,6 +241,23 @@ fun OverlayMatrixHost(
                     content()
                 }
             }
+        }
+    }
+    CompositionLocalProvider(
+        LocalReduceMotionPreference provides true,
+        LocalDensity provides scaledDensity,
+        LocalLayoutDirection provides config.layoutDirection,
+        LocalWindowPosture provides postureState,
+    ) {
+        if (config.keypadActive && softKeyHost != null) {
+            CompositionLocalProvider(
+                LocalKeypadMode provides ACTIVE_OVERLAY_KEYPAD_MODE,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                hostBody()
+            }
+        } else {
+            hostBody()
         }
     }
 }
@@ -420,6 +452,40 @@ object OverlayFixtureFactory {
                 outfitFolderName = "Grid Explorer",
                 titlerChannel = 42,
                 titlerCommand = "title Airship Captain",
+            ),
+        )
+    }
+
+    fun seedSimulatorModalAlert(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        app.host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = "overlay_fixture_sim_alert",
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Region Restart Notice",
+                subtitle = "Ahern Estate",
+                body = "Ahern will restart in 5 minutes for scheduled maintenance.",
+                timestampMs = BASE_EPOCH_MS,
+                modal = true,
+            ),
+        )
+    }
+
+    fun seedPendingWebLinkModal(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        app.host.notificationPresentation.onLiveNotification(
+            NotificationRecord(
+                id = "overlay_fixture_web_link",
+                category = NotificationCategory.LINKS,
+                kind = NotificationKind.WEB_LINK,
+                title = "Open External Link",
+                subtitle = "Ahern Info Kiosk",
+                body = "View the Ahern welcome guide in your browser.",
+                timestampMs = BASE_EPOCH_MS,
+                requiresCaution = true,
+                url = "https://secondlife.com/destination/ahern",
+                host = "secondlife.com",
             ),
         )
     }

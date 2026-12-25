@@ -1,2 +1,0 @@
-phototools_drawer|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='Capture & Export'
-phototools_drawer|overlay_catalog_font_scale_2.0x|collapsed_node|text='Capture & Export'

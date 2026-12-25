@@ -79,6 +79,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "outfit_lookbook_sheet",
         "world_camera_controls_sheet",
         "my_environments_picker_sheet",
+        "teleport_rally_detail_sheet",
     )
 
     /**
