@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -263,9 +264,11 @@ class BuildStudioFeaturesLogicTest {
             localId = 99L,
             reflectionProbe = probe,
             isAnimesh = true,
+            physicalMaterial = PhysicalMaterial.METAL,
         )
         val snapshot = BuildFeaturesSnapshot.from(obj)
         assertEquals(probe, snapshot.reflectionProbe)
         assertTrue(snapshot.isAnimesh)
+        assertEquals(PhysicalMaterial.METAL, snapshot.physicalMaterial)
     }
 }

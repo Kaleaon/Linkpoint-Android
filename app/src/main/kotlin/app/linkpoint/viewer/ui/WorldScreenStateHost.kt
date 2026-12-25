@@ -2614,6 +2614,10 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     macroStripObstacleBounds: HudRect? = null,
     extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
+    desktopCameraHudActive: Boolean = false,
+    macroStripActive: Boolean = false,
+    voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
+    hopItineraryActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -2628,7 +2632,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
     val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size + extraFixedObstacles.size + 2)
     fixedObstacles.addAll(extraFixedObstacles)
-    if (!hud2dEditLayoutMode && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
+    if (!macroStripActive && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
         fixedObstacles.add(macroStripObstacleBounds)
     }
     if (activeTopBanner != null && !effectiveOneHandedMode.isActive && topBannerLayout != null) {
@@ -2658,7 +2662,15 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
 
             Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
 
-            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || hud2dEditLayoutMode
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> desktopCameraHudActive
+
+            Hud2dClusterId.MACRO_STRIP -> macroStripActive
+
+            Hud2dClusterId.VOICE_CAPTIONS -> voiceCaptionsActive
+
+            Hud2dClusterId.HOP_ITINERARY -> hopItineraryActive
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]
@@ -2728,6 +2740,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
         viewportWidthDp = metrics.maxWidth.value,
         viewportHeightDp = metrics.maxHeight.value,
     )
+    val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
     with(boxScope) {
         Hud2dClusterSlotBox(
             clusterId = clusterId,
@@ -2742,7 +2755,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             defaultModeModifier = defaultModeModifier,
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
-            resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            resolvedBoundsOverride = resolvedPlacement?.bounds,
+            resolvedSnappedPositionOverride = resolvedPlacement?.snappedPosition,
             suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },

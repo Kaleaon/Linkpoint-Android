@@ -28,6 +28,7 @@ from pathlib import Path
 
 DEFAULT_EXPECTED_ABIS: tuple[str, ...] = ("arm64-v8a", "armeabi-v7a")
 SIXTY_FOUR_BIT_ABIS: frozenset[str] = frozenset({"arm64-v8a", "x86_64"})
+DISALLOWED_NATIVE_LIBS: frozenset[str] = frozenset({"libfilamat-jni.so"})
 DEFAULT_MIN_PAGE_SIZE = 16384  # 0x4000 (16 KB)
 DEFAULT_MAX_APK_BYTES = 220_200_960  # 210 MiB unminified universal ARM release APK ceiling
 PREFERRED_BUILD_TOOLS_VERSION = "37.0.0"
@@ -222,12 +223,14 @@ def verify_apk(
     env: dict[str, str] | None = None,
     max_apk_bytes: int | None = None,
     allow_no_native_libs: bool = False,
+    disallowed_native_libs: Iterable[str] = DISALLOWED_NATIVE_LIBS,
 ) -> VerificationResult:
-    """Inspect an APK for size budget, ABI allowlist, ABI parity, 16 KB ELF alignment, and zipalign."""
+    """Inspect an APK for size budget, ABI allowlist, ABI parity, disallowed native libs, 16 KB ELF alignment, and zipalign."""
     if max_apk_bytes is not None and max_apk_bytes <= 0:
         raise ValueError(f"max_apk_bytes must be a positive integer (got {max_apk_bytes}).")
 
     expected_set = set() if allow_no_native_libs else set(expected_abis)
+    disallowed_set = set(disallowed_native_libs)
     errors: list[str] = []
     libs_by_abi: dict[str, set[str]] = {}
     checked_64bit_libs = 0
@@ -290,6 +293,11 @@ def verify_apk(
                     continue
                 abi, lib_name = parts[1], parts[2]
                 libs_by_abi.setdefault(abi, set()).add(lib_name)
+                if lib_name in disallowed_set:
+                    errors.append(
+                        f"Disallowed native library packaged in APK: {name} "
+                        "(build-time matc precompiles all .filamat shaders; filamat-android must not be bundled)"
+                    )
 
                 if abi in SIXTY_FOUR_BIT_ABIS:
                     checked_64bit_libs += 1

@@ -1660,7 +1660,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
             contentColor = cs.primary,
-            borderColor = cs.primary.copy(alpha = 0.35f),
+            borderColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1778,7 +1778,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            borderColor = cs.error.copy(alpha = 0.45f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
@@ -4589,7 +4589,7 @@ private fun LoginHandoffBanner(
         shape = LocalLinkpointLook.current.cardShape,
         containerColor = handoffColors.container,
         contentColor = handoffColors.content,
-        borderColor = cs.primary.copy(alpha = 0.4f),
+        borderColor = cs.primary,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
