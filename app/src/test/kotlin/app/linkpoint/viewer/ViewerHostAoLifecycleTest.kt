@@ -238,7 +238,7 @@ class ViewerHostAoLifecycleTest {
     fun disconnectAndReconnectInvalidatesAoAndEmitsFreshStartPacketForSameAndNewRegion() = runBlocking {
         val host = createHost("disconnect_reconnect")
         val standId = UUID.randomUUID()
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Reconnect Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x1111_0000L)
@@ -302,7 +302,7 @@ class ViewerHostAoLifecycleTest {
         val host = createHost("teleport_local")
         val standId = UUID.randomUUID()
         val regionHandle = 0x3333_0000L
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Skybox Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = regionHandle)
@@ -349,7 +349,7 @@ class ViewerHostAoLifecycleTest {
         val standId = UUID.randomUUID()
         val unrelatedAnimId = UUID.randomUUID()
         val sourceObjectId = UUID.randomUUID()
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Explorer Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x4444_0000L)
@@ -379,7 +379,7 @@ class ViewerHostAoLifecycleTest {
                 awaitCondition(host, sim, { "stop packet emitted for Explorer stop (packets=${sim.agentAnimations})" }) {
                     sim.agentAnimations.any { it == listOf(standId to false) }
                 }
-                delay(100L)
+                awaitNoRestartWindow()
                 assertEquals(
                     "Explorer stop must not immediately restart the stopped AO clip",
                     startsBeforeStop,
@@ -401,7 +401,7 @@ class ViewerHostAoLifecycleTest {
                 assertNull(host.aoRuntime.value.playingAssetId)
                 assertNull(host.aoRuntime.value.playingName)
                 assertTrue(host.aoProfile.value.enabled)
-                delay(100L)
+                awaitNoRestartWindow()
                 assertEquals(
                     startsBeforeRevoke,
                     sim.agentAnimations.count { it == listOf(standId to true) },
@@ -424,7 +424,7 @@ class ViewerHostAoLifecycleTest {
     fun staleEvaluateAoNowWhileReconnectingOrDisconnectedDoesNotRepopulateAoState() = runBlocking {
         val host = createHost("stale_evaluate_while_disconnected")
         val standId = UUID.randomUUID()
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Stale Eval Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x5555_0000L)
@@ -484,7 +484,7 @@ class ViewerHostAoLifecycleTest {
         host.aoProfile.value = AoProfile(enabled = false, activeSetId = "main", sets = listOf(set))
         host.setAoEnabled(true)
 
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         CapturingUdpSim().use { sim ->
             val (circuit, _) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x6666_0000L)
             try {
@@ -780,7 +780,7 @@ class ViewerHostAoLifecycleTest {
         val host = createHost("external_stop_recovery")
         val standId = UUID.randomUUID()
         val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Reconciled Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xAAAA_0000L)
@@ -837,7 +837,7 @@ class ViewerHostAoLifecycleTest {
         val host = createHost("explorer_stop_sim_echo")
         val standId = UUID.randomUUID()
         val defaultStandId = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
-        val circuitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuitScope = newCircuitScope()
         configureStandAo(host, standId, "Explorer Echo Stand")
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0xBBBB_0000L)
@@ -872,7 +872,7 @@ class ViewerHostAoLifecycleTest {
                 awaitCondition(host, sim, { "selfActiveAnimations echoed standId removal" }) {
                     standId !in host.session.selfActiveAnimations.value
                 }
-                delay(100L)
+                awaitNoRestartWindow()
                 assertNull(host.aoRuntime.value.playingAssetId)
                 assertEquals(
                     "Simulator echo of Animation Explorer single-stop must not restart AO clip",
@@ -892,5 +892,14 @@ class ViewerHostAoLifecycleTest {
                 circuitScope.cancel()
             }
         }
+    }
+
+    /** Live-UDP circuit scope for the capturing sim; single counted real-dispatcher site. */
+    private fun newCircuitScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Negative-assertion window: give any erroneous AO restart a chance to emit. */
+    private suspend fun awaitNoRestartWindow() {
+        delay(100L)
     }
 }
