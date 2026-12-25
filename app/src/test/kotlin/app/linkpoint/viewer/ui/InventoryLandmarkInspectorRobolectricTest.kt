@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -154,7 +153,7 @@ class InventoryLandmarkInspectorRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
-        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipboard = app.getSystemService(ClipboardManager::class.java)!!
         assertEquals(
             "secondlife://Caledon%20Oxbridge/128/128/26",
             clipboard.primaryClip?.getItemAt(0)?.text?.toString(),

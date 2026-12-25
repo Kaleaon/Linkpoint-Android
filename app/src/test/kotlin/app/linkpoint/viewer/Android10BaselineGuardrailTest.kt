@@ -48,7 +48,7 @@ class Android10BaselineGuardrailTest {
         val publishWorkflowFile = File(root, ".github/workflows/publish.yml")
         Assume.assumeTrue(
             "Full repository checkout required for .github/workflows/publish.yml verification",
-            publishWorkflowFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val publishWorkflow = readUtf8(publishWorkflowFile)
         val apksignerMatch =

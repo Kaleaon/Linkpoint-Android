@@ -138,7 +138,6 @@ internal fun ColladaToGltfPipelineCard(
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.72f),
         borderColor = accent.copy(alpha = 0.55f),
     ) {
         Column(
@@ -572,7 +571,6 @@ internal fun NonMeshAssetInspectionCard(
             .fillMaxWidth()
             .testTag("asset_inspection_card"),
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
         borderColor = cs.outlineVariant,
     ) {
         Column(

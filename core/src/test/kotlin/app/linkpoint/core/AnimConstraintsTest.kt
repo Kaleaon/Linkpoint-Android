@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.BlendedPose
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -1120,6 +1121,201 @@ class AnimConstraintsTest {
             if (nowSec >= 1f) {
                 assertQuatEquals(wristWorldRotBefore, hotPose.jointRotation("mWristLeft"), "t=$nowSec mWristLeft world rot")
             }
+        }
+    }
+
+    @Test
+    fun groundPlaneInvalidBoundariesAreRejectedByBothApplyAndApplyInPlace() {
+        val avatarWorldPos = Vec3(128f, 128f, 25f)
+        val raisedLegRot = mapOf(
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+        )
+        val groundConstraint = constraint(
+            chainLength = 0,
+            type = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_FOOT",
+            targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val apps = listOf(AnimConstraints.ConstraintApplication(groundConstraint, 5f))
+
+        fun buildBaseline(): Triple<AvatarPoseWorkspace, Array<Vec3>, Pair<Array<Vec3>, Array<Quat>>> {
+            val ws = AvatarPoseWorkspace()
+            val _ = AvatarRig.computePoseInto(
+                workspace = ws,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = BlendedPose(rotations = raisedLegRot),
+            )
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.localOffsets[i * 3], ws.localOffsets[i * 3 + 1], ws.localOffsets[i * 3 + 2])
+            }
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.worldPos[i * 3], ws.worldPos[i * 3 + 1], ws.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                Quat(ws.worldRot[i * 4], ws.worldRot[i * 4 + 1], ws.worldRot[i * 4 + 2], ws.worldRot[i * 4 + 3])
+            }
+            return Triple(ws, localOffsets, worldPos to worldRot)
+        }
+
+        val (baseWs, localOffsets, fkBase) = buildBaseline()
+        val (baseWorldPos, baseWorldRot) = fkBase
+        val footIdx = AvatarRig.JOINT_INDEX.getValue("L_FOOT")
+        val baselineFootPos = baseWorldPos[footIdx]
+
+        // Control: a valid ground plane moves L_FOOT identically in apply() and applyInPlace().
+        val validPlane = Vec4(0f, 0f, 1f, -24.4f)
+        val validSolved = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = raisedLegRot,
+            worldPositions = baseWorldPos,
+            worldRotations = baseWorldRot,
+            applications = apps,
+            collisionPlane = validPlane,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = Quat.IDENTITY,
+        ) { _, _ -> baseWorldPos to baseWorldRot }
+        assertTrue("valid ground plane should move L_FOOT in apply()", validSolved.positions.containsKey("L_FOOT"))
+
+        val (validWs, _, _) = buildBaseline()
+        AnimConstraints.applyInPlace(
+            workspace = validWs,
+            pelvisZ = validWs.pose.pelvisZ,
+            applications = apps,
+            collisionPlane = validPlane,
+            avatarWorldPos = avatarWorldPos,
+            avatarWorldRot = Quat.IDENTITY,
+        )
+        val validInPlaceFoot = Vec3(validWs.worldPos[footIdx * 3], validWs.worldPos[footIdx * 3 + 1], validWs.worldPos[footIdx * 3 + 2])
+        assertTrue(
+            "valid ground plane should move L_FOOT in applyInPlace()",
+            dist(validInPlaceFoot, baselineFootPos) > 1e-3f,
+        )
+
+        val invalidCases = listOf(
+            "null collisionPlane" to (null to avatarWorldPos),
+            "null avatarWorldPos" to (validPlane to null),
+            "NaN collisionPlane" to (Vec4(Float.NaN, 0f, 1f, -24.4f) to avatarWorldPos),
+            "infinite collisionPlane w" to (Vec4(0f, 0f, 1f, Float.POSITIVE_INFINITY) to avatarWorldPos),
+            "NaN avatarWorldPos" to (validPlane to Vec3(128f, Float.NaN, 25f)),
+            "degenerate normal (nLen < 1e-4f)" to (Vec4(0f, 0f, 5e-5f, -1.22e-3f) to avatarWorldPos),
+            "steep slope (pnz / nLen < 0.2f)" to (Vec4(1f, 0f, 0.19f, -(128f + 0.19f * 24.4f)) to avatarWorldPos),
+            "downward normal" to (Vec4(0f, 0f, -1f, 24.4f) to avatarWorldPos),
+            "distant plane below (> 3.0m)" to (Vec4(0f, 0f, 1f, -21.9f) to avatarWorldPos),
+            "distant plane above (> 3.0m)" to (Vec4(0f, 0f, 1f, -28.1f) to avatarWorldPos),
+        )
+
+        for ((label, pair) in invalidCases) {
+            val (plane, pos) = pair
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = raisedLegRot,
+                worldPositions = baseWorldPos,
+                worldRotations = baseWorldRot,
+                applications = apps,
+                collisionPlane = plane,
+                avatarWorldPos = pos,
+                avatarWorldRot = Quat.IDENTITY,
+            ) { _, _ -> baseWorldPos to baseWorldRot }
+            assertTrue("$label: apply() must reject invalid ground plane", solved.positions.isEmpty())
+
+            val (ws, _, _) = buildBaseline()
+            AnimConstraints.applyInPlace(
+                workspace = ws,
+                pelvisZ = ws.pose.pelvisZ,
+                applications = apps,
+                collisionPlane = plane,
+                avatarWorldPos = pos,
+                avatarWorldRot = Quat.IDENTITY,
+            )
+            val inPlaceFoot = Vec3(ws.worldPos[footIdx * 3], ws.worldPos[footIdx * 3 + 1], ws.worldPos[footIdx * 3 + 2])
+            assertVec3Equals(baselineFootPos, inPlaceFoot, "$label: applyInPlace() must reject invalid ground plane")
+        }
+        assertEquals(baseWs.pose.pelvisZ, validWs.pose.pelvisZ, 1e-6f)
+    }
+
+    @Test
+    fun groundPlaneRotationFallbackMatchesUnrotatedNormalInBothApplyAndApplyInPlace() {
+        val avatarWorldPos = Vec3(128f, 128f, 25f)
+        val groundOrigin = Vec3(avatarWorldPos.x, avatarWorldPos.y, avatarWorldPos.z - 0.6f)
+        val slopeNormal = Vec3(-0.5f, 0f, sqrt(0.75f))
+        val slopedPlane = Vec4(slopeNormal.x, slopeNormal.y, slopeNormal.z, -slopeNormal.dot(groundOrigin))
+        val raisedLegRot = mapOf(
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+        )
+        val groundConstraint = constraint(
+            chainLength = 0,
+            type = AnimConstraints.CONSTRAINT_TYPE_POINT,
+            sourceVolume = "L_FOOT",
+            targetVolume = AnimConstraints.GROUND_TARGET_VOLUME,
+            easeInStart = 0f,
+            easeInStop = 0f,
+            easeOutStart = 9f,
+            easeOutStop = 10f,
+        )
+        val apps = listOf(AnimConstraints.ConstraintApplication(groundConstraint, 5f))
+        val footIdx = AvatarRig.JOINT_INDEX.getValue("L_FOOT")
+
+        fun runBoth(rot: Quat?): Pair<Vec3, Vec3> {
+            val ws = AvatarPoseWorkspace()
+            val _ = AvatarRig.computePoseInto(
+                workspace = ws,
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+                blendedPose = BlendedPose(rotations = raisedLegRot),
+            )
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.localOffsets[i * 3], ws.localOffsets[i * 3 + 1], ws.localOffsets[i * 3 + 2])
+            }
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(ws.worldPos[i * 3], ws.worldPos[i * 3 + 1], ws.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                Quat(ws.worldRot[i * 4], ws.worldRot[i * 4 + 1], ws.worldRot[i * 4 + 2], ws.worldRot[i * 4 + 3])
+            }
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = raisedLegRot,
+                worldPositions = worldPos,
+                worldRotations = worldRot,
+                applications = apps,
+                collisionPlane = slopedPlane,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot,
+            ) { _, _ -> worldPos to worldRot }
+            val applyDelta = solved.positions.getValue("L_FOOT")
+
+            AnimConstraints.applyInPlace(
+                workspace = ws,
+                pelvisZ = ws.pose.pelvisZ,
+                applications = apps,
+                collisionPlane = slopedPlane,
+                avatarWorldPos = avatarWorldPos,
+                avatarWorldRot = rot,
+            )
+            val inPlacePos = Vec3(ws.worldPos[footIdx * 3], ws.worldPos[footIdx * 3 + 1], ws.worldPos[footIdx * 3 + 2])
+            return applyDelta to inPlacePos
+        }
+
+        val (identityDelta, identityInPlacePos) = runBoth(Quat.IDENTITY)
+        val fallbackCases = listOf(
+            "null avatarWorldRot" to null,
+            "non-finite avatarWorldRot" to Quat(Float.NaN, 0f, 0f, 1f),
+            "near-zero avatarWorldRot (qLen <= 1e-6f)" to Quat(0f, 0f, 0f, 1e-7f),
+        )
+        for ((label, rot) in fallbackCases) {
+            val (delta, inPlacePos) = runBoth(rot)
+            assertVec3Equals(identityDelta, delta, "$label: apply() fallback")
+            assertVec3Equals(identityInPlacePos, inPlacePos, "$label: applyInPlace() fallback")
         }
     }
 

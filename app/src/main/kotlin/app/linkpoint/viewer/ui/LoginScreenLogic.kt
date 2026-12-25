@@ -16,6 +16,10 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.security.BiometricCapability
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -385,4 +389,116 @@ internal fun resolveRestoredDestination(
     customStartMode -> SlurlParser.parse(customStartInput)
     start.startsWith("uri:", ignoreCase = true) -> SlurlParser.parse(start)
     else -> null
+}
+
+/**
+ * Biometric unlock readiness state displayed in the idle [LoginScreen] status footer.
+ */
+internal enum class LoginBiometricReadiness(
+    @param:StringRes val labelRes: Int,
+) {
+    READY(R.string.shell_login_biometric_readiness_ready),
+    DISABLED(R.string.shell_login_biometric_readiness_off),
+    NOT_ENROLLED(R.string.shell_login_biometric_readiness_not_enrolled),
+    SECURITY_UPDATE_REQUIRED(R.string.shell_login_biometric_readiness_security_update),
+    UNAVAILABLE(R.string.shell_login_biometric_readiness_unavailable),
+}
+
+/**
+ * Resolved summary of the most recent completed login session for the idle footer.
+ */
+internal data class LoginIdleSessionSummary(
+    val gridLabel: String,
+    val regionLabel: String,
+    val lastLoginMs: Long,
+)
+
+/**
+ * Pure JVM-testable formatter and state resolver for the idle status footer line in
+ * [LoginSubmitAndFooterSection].
+ */
+internal object LoginIdleFooterLogic {
+    fun resolveBiometricReadiness(
+        enabled: Boolean,
+        capability: BiometricCapability,
+    ): LoginBiometricReadiness = when (capability) {
+        BiometricCapability.AVAILABLE -> if (enabled) {
+            LoginBiometricReadiness.READY
+        } else {
+            LoginBiometricReadiness.DISABLED
+        }
+
+        BiometricCapability.NONE_ENROLLED -> LoginBiometricReadiness.NOT_ENROLLED
+
+        BiometricCapability.SECURITY_UPDATE_REQUIRED -> LoginBiometricReadiness.SECURITY_UPDATE_REQUIRED
+
+        BiometricCapability.NO_HARDWARE,
+        BiometricCapability.UNAVAILABLE,
+        -> LoginBiometricReadiness.UNAVAILABLE
+    }
+
+    fun resolveLatestSession(
+        savedAccounts: List<SavedAccountProfile>,
+        customGrids: List<Grid>,
+        recentRegionForGrid: (String) -> String?,
+        homeLabel: String,
+        lastLocationLabel: String,
+    ): LoginIdleSessionSummary? {
+        val latest = savedAccounts
+            .asSequence()
+            .filter { it.lastLoginMs > 0L }
+            .maxByOrNull { it.lastLoginMs }
+            ?: return null
+        val gridLabel = Grid.byKey(latest.gridKey, customGrids).label
+            .trim()
+            .ifBlank { latest.gridLabel.trim().ifBlank { latest.gridKey.trim() } }
+        val start = latest.startLocation.trim()
+        val regionLabel = when {
+            start.startsWith("uri:", ignoreCase = true) ->
+                SlurlParser.parse(start)?.region?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: recentRegionForGrid(latest.gridKey)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: lastLocationLabel
+
+            start.equals("home", ignoreCase = true) -> homeLabel
+
+            start.isEmpty() || start.equals("last", ignoreCase = true) ->
+                recentRegionForGrid(latest.gridKey)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: lastLocationLabel
+
+            else -> start
+        }
+        return LoginIdleSessionSummary(
+            gridLabel = gridLabel,
+            regionLabel = regionLabel,
+            lastLoginMs = latest.lastLoginMs,
+        )
+    }
+
+    fun formatIdleFooterLine(
+        session: LoginIdleSessionSummary?,
+        biometricLabel: String,
+        lastSessionTemplate: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String {
+        if (session == null) return biometricLabel
+        val formattedTime = LocaleFormatters.isolateLtr(
+            LocaleFormatters.formatLocalizedShortTime(
+                timestampMs = session.lastLoginMs,
+                zoneId = zoneId,
+                locale = locale,
+            ),
+            locale = locale,
+        )
+        val gridToken = LocaleFormatters.isolateBidi(session.gridLabel, locale = locale)
+        val regionToken = LocaleFormatters.isolateBidi(session.regionLabel, locale = locale)
+        return LocaleFormatters.format(
+            lastSessionTemplate,
+            gridToken,
+            regionToken,
+            formattedTime,
+            biometricLabel,
+            locale = locale,
+        )
+    }
 }
