@@ -1371,7 +1371,8 @@ class AutoPilotStepTest {
     @Test
     fun seatedAutoPilotAndFollowRejectUpFrontWithStandUpNotice() = runBlocking {
         FakeSim().use { sim ->
-            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L, monotonicClock = nowMs::get)
             try {
                 s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
                 val targetId = UUID.randomUUID()
@@ -1386,8 +1387,23 @@ class AutoPilotStepTest {
                     ),
                 )
 
+                // Let the initial AgentUpdate complete before establishing the seated fixture.
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "initial AgentUpdate cycle") { it.completed > 0L }
+                val wakesBeforeSit = s.agentUpdateLoopWakeCount.value
                 assertTrue(s.sitOnGround())
                 assertTrue(s.isSeated.value)
+
+                // Ground sit deliberately sends a wake and briefly enters the active cadence.
+                // Drain that wake, expire its latch using the injected clock, and flush an
+                // acknowledged cycle before comparing the idle wake counts for rejected starts.
+                val _ = s.agentUpdateLoopWakeCount.awaitState(what = "ground sit AgentUpdate wake") { it > wakesBeforeSit }
+                nowMs.addAndGet(ViewerSession.SIT_ON_GROUND_LATCH_MS + 1L)
+                val previousWakeGen = s._agentUpdateCycleProgress.value.requestedWakeGen
+                s.onBackgroundHeartbeatAndFlush()
+                val _ = s._agentUpdateCycleProgress.awaitState(what = "seated idle AgentUpdate cycle") {
+                    it.requestedWakeGen > previousWakeGen && it.completedWakeGen == it.requestedWakeGen
+                }
+                assertEquals(30_000L, s.agentUpdateDelayMs())
 
                 val notices = s.notices.recordIn(sc)
                 val wakesBeforeWalk = s.agentUpdateLoopWakeCount.value
