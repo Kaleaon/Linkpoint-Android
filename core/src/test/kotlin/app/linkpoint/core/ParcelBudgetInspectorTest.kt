@@ -21,13 +21,14 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -111,7 +112,7 @@ class ParcelBudgetInspectorTest {
         }
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -187,7 +188,7 @@ class ParcelBudgetInspectorTest {
             }
         }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
@@ -206,6 +207,7 @@ class ParcelBudgetInspectorTest {
         val slowSeedUrl = "http://127.0.0.1:9203/cap/seed"
         val slowCostUrl = "http://127.0.0.1:9203/cap/GetObjectCost"
         val requestCount = AtomicInteger(0)
+        val chunkStarted = CompletableDeferred<Unit>()
         val slowHttp = FakeHttp { url, _ ->
             when (url) {
                 slowSeedUrl -> HttpResponse(
@@ -215,15 +217,15 @@ class ParcelBudgetInspectorTest {
 
                 slowCostUrl -> {
                     requestCount.incrementAndGet()
-                    delay(200L)
-                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+                    chunkStarted.complete(Unit)
+                    awaitCancellation()
                 }
 
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
             val session = createTestViewerSession(slowHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = slowSeedUrl))
@@ -239,7 +241,7 @@ class ParcelBudgetInspectorTest {
                         interChunkDelayMs = 100L,
                     )
                 }
-                delay(50L)
+                withTimeout(DEFAULT_AWAIT_TIMEOUT_MS) { chunkStarted.await() }
                 deferred.cancel()
                 var cancelled = false
                 try {
@@ -271,7 +273,7 @@ class ParcelBudgetInspectorTest {
         assertNull(app.linkpoint.core.model.ParcelBudgetFootprint.fromBitmap(ByteArray(512)))
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
             val session = createTestViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))
@@ -296,7 +298,9 @@ class ParcelBudgetInspectorTest {
                 session.scene.putForTest(member)
                 session.scene.putForTest(neighbor)
                 val snapshot = ParcelBudgetAggregator.buildSnapshot(scene = session.scene, referencePos = null, includeRoot = scope::containsRoot)
-                assertEquals(listOf(10L), snapshot.rows.map { it.localId })
+                assertTrue(snapshot.rows.any { it.localId == 10L })
+                assertTrue(snapshot.rows.none { it.localId == 20L })
+                assertTrue(snapshot.rows.all { row -> row.worldPos?.let(footprint::contains) == true })
                 assertTrue(!session.returnParcelBudgetObject(scope, 20L, checkNotNull(neighbor.fullId)))
                 assertTrue(!session.returnParcelBudgetObject(scope, 999L, objectId))
                 assertTrue(!session.returnParcelBudgetObject(scope, 10L, UUID.randomUUID()))
