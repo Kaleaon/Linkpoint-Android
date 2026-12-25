@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1068,7 +1069,7 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.CYBERPUNK to Palettes.byKey("vaporwave"),
             LayoutPacks.STARGATE to Palettes.byKey("stargate_sg1"),
         )
-        var currentIndex by mutableStateOf(0)
+        var currentIndex by mutableIntStateOf(0)
         var capturedLook: ResolvedLook? = null
         val receivedActions = mutableListOf<DesktopCameraHudAction>()
         var toggleClicks = 0
@@ -1357,6 +1358,68 @@ class DesktopCameraHudComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun desktopCameraHud_zeroesSurfaceShadowElevationForNonBevelThemesAndPreservesBevelFallback() {
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                capturedLook = LocalLinkpointLook.current
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val polishedLook = requireNotNull(capturedLook)
+        val polishedChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = polishedLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.POLISHED),
+            flatOverlayChrome = polishedLook.flatOverlayChrome,
+            isChamfer = polishedLook.look.card == CardStyle.CHAMFER,
+        )
+        assertTrue(
+            "POLISHED Camera HUD must preserve positive shadowElevation token for contract compatibility",
+            polishedChrome.shadowElevation > 0.dp,
+        )
+        assertTrue(
+            "POLISHED Camera HUD must have enabled desktopShadow spec",
+            polishedChrome.shadow.enabled && polishedChrome.shadow.blurRadius > 0.dp,
+        )
+
+        val polishedModifiers = composeRule
+            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val polishedElevations = extractModifierShadowElevations(polishedModifiers)
+        assertTrue(
+            "Non-bevel DesktopCameraHud must pass shadowElevationOverride = 0.dp so desktopShadow is not doubled, got $polishedElevations",
+            polishedElevations.none { it > 0f },
+        )
+
+        // Sharp-bevel themes (WIN95) pass shadowElevationOverride = null to retain ThemedHudSurface bevel fallback
+        composeRule.runOnIdle { activePack = LayoutPacks.WIN95 }
+        composeRule.waitForIdle()
+
+        val win95Modifiers = composeRule
+            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val win95Elevations = extractModifierShadowElevations(win95Modifiers)
+        assertTrue(
+            "Sharp-bevel DesktopCameraHud (WIN95) must keep positive ThemedHudSurface fallback shadowElevation, got $win95Elevations",
+            win95Elevations.any { it > 0f },
+        )
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopCameraHudAndTaskbarToggleConsumePointerAndScrollEventsWithoutBlockingControlsOrViewport() {
@@ -1503,5 +1566,101 @@ class DesktopCameraHudComposeRobolectricTest {
         assertTrue("Press on open viewport must pass through unconsumed", leakedPresses > 0)
         assertTrue("Move on open viewport must pass through unconsumed", leakedMoves > 0)
         assertTrue("Release on open viewport must pass through unconsumed", leakedReleases > 0)
+    }
+
+    @Test
+    fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
+        var hudScale by mutableStateOf(1.0f)
+        val maxWidthCap = 300.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                Box(modifier = Modifier.size(width = 840.dp, height = 480.dp)) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        maxWidthDp = maxWidthCap,
+                        hudScale = hudScale,
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        hudScale = hudScale,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hudBounds100 = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val toggleBounds100 = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(DESKTOP_CAMERA_HUD_WIDTH.value, hudBounds100.width.value, 1.5f)
+
+        composeRule.runOnIdle { hudScale = 0.75f }
+        composeRule.waitForIdle()
+        val hudBounds075 = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val toggleBounds075 = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 0.75x DesktopCameraHud width (${hudBounds075.width}) to shrink below 1.0x (${hudBounds100.width})",
+            hudBounds075.width < hudBounds100.width - 1.dp,
+        )
+        val interactiveTags = listOf(
+            "desktop_camera_hud_close",
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+            "desktop_taskbar_cam_hud_toggle",
+        )
+        for (tag in interactiveTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+        assertTrue("Taskbar toggle at 0.75x must keep >= 48dp height", toggleBounds075.height >= 47.5.dp)
+
+        composeRule.runOnIdle { hudScale = 1.40f }
+        composeRule.waitForIdle()
+        val hudBounds140 = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val toggleBounds140 = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 1.40x DesktopCameraHud width (${hudBounds140.width}) to grow above 1.0x (${hudBounds100.width})",
+            hudBounds140.width > hudBounds100.width + 1.dp,
+        )
+        assertTrue(
+            "Expected 1.40x DesktopCameraHud height (${hudBounds140.height}) to grow above 1.0x (${hudBounds100.height})",
+            hudBounds140.height > hudBounds100.height + 1.dp,
+        )
+        assertTrue(
+            "Expected 1.40x DesktopCameraHud width (${hudBounds140.width}) to respect maxWidthDp ($maxWidthCap)",
+            hudBounds140.width <= maxWidthCap + 1.dp,
+        )
+        assertTrue(
+            "Expected 1.40x DesktopCameraHudTaskbarToggle height (${toggleBounds140.height}) to grow above 1.0x (${toggleBounds100.height})",
+            toggleBounds140.height > toggleBounds100.height + 1.dp,
+        )
+        assertTrue(
+            "Expected 1.40x DesktopCameraHudTaskbarToggle width (${toggleBounds140.width}) to grow above 1.0x (${toggleBounds100.width})",
+            toggleBounds140.width > toggleBounds100.width + 1.dp,
+        )
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 }

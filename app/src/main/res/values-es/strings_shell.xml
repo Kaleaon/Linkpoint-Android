@@ -227,6 +227,36 @@
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Aún no hay recordatorios programados. Guarda un recordatorio desde la búsqueda del grid o un aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
+    <string name="event_ready_kit_accordion_title">Kit listo (Opcional)</string>
+    <string name="event_ready_kit_clear_none">Ninguno</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s amigo</item>
+        <item quantity="many">%1$s amigos</item>
+        <item quantity="other">%1$s amigos</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">No hay amigos disponibles</string>
+    <string name="event_ready_kit_friends_label">Amigos para invitar</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s seleccionados</string>
+    <string name="event_ready_kit_friends_picker_title">Seleccionar amigos para invitar</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s amigo seleccionado</item>
+        <item quantity="many">%1$s amigos seleccionados</item>
+        <item quantity="other">%1$s amigos seleccionados</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Únete a mí en este evento</string>
+    <string name="event_ready_kit_invite_message_with_title">Únete a mí en %1$s</string>
+    <string name="event_ready_kit_look_empty">No hay preajustes de aspecto guardados</string>
+    <string name="event_ready_kit_look_label">Preajuste de aspecto</string>
+    <string name="event_ready_kit_look_picker_title">Seleccionar preajuste de aspecto</string>
+    <string name="event_ready_kit_missing_look_notice">El preajuste de aspecto \"%1$s\" ya no está guardado; continuando con el kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">El atuendo \"%1$s\" no está disponible; continuando con el kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Enviar MI con SLURL a amigos desconectados</string>
+    <string name="event_ready_kit_outfit_empty">No hay atuendos guardados disponibles</string>
+    <string name="event_ready_kit_outfit_label">Atuendo</string>
+    <string name="event_ready_kit_outfit_picker_title">Seleccionar atuendo</string>
+    <string name="event_ready_kit_picker_done">Listo</string>
+    <string name="event_reminder_action_edit_kit">Editar kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Iniciar kit listo</string>
     <string name="event_reminder_action_snooze_10_min">Posponer 10 min</string>
     <string name="event_reminder_action_teleport_now">Teletransportar ahora</string>
     <string name="event_reminder_cancel_action">Cancelar recordatorio</string>
@@ -251,6 +281,7 @@
     <string name="event_reminder_notification_body">Comienza a las %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Las notificaciones están desactivadas en Android. El recordatorio se guardó, pero las alertas no aparecerán hasta activarlas.</string>
     <string name="event_reminder_picker_title">Programar recordatorio de teletransporte</string>
+    <string name="event_reminder_save_action">Guardar recordatorio</string>
     <string name="event_reminder_scheduled_approximate_feedback">Recordatorio de teletransporte guardado con horario aproximado. Permite Alarmas y recordatorios en los ajustes de Android para avisos exactos.</string>
     <string name="event_reminder_scheduled_feedback">Recordatorio de teletransporte programado.</string>
     <string name="event_reminder_starts_at">Inicio: %1$s</string>
@@ -1869,6 +1900,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nombre de usuario, id o dirección</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mando visual y asignación de teclas (predeterminados de SL)</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s cerca</item>
+        <item quantity="many">%1$s cerca</item>
+        <item quantity="other">%1$s cerca</item>
+    </plurals>
     <string name="shell_notification_badge_new">NUEVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
@@ -2066,6 +2102,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANUN</string>
+    <string name="shell_subview_search_destinations_short">GUÍA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">GENTE</string>
     <string name="shell_subview_search_places_short">LUG</string>
