@@ -250,6 +250,21 @@ class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Opt-in GPU cache invalidation contract for Second Life renderers registered with
+ * [ActiveRenderEngineRegistry] so [app.linkpoint.viewer.ViewerHost] cache clears and grid
+ * switches flush uploaded textures and geometry across primary and secondary renderers
+ * without coupling non-SL [RenderMemoryTrimmable] surfaces (such as Linkpoint Worlds
+ * `PlanetRenderSurface`) to SL asset caches.
+ */
+interface GpuCacheInvalidatable {
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
+}
+
+/**
  * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
  * backends and Linkpoint Worlds [PlanetRenderSurface] renderers so [app.linkpoint.viewer.ViewerHost]
  * can forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
@@ -443,7 +458,7 @@ class ActiveRenderEngineRegistry {
         flushMedia: Boolean = false,
     ): Boolean {
         if (!flushTextures && !flushGeometry && !flushMedia) return false
-        val engines = liveWorldEnginesSnapshot()
+        val engines = liveEnginesSnapshot().filterIsInstance<GpuCacheInvalidatable>()
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.invalidateGpuCaches(

@@ -106,7 +106,7 @@ internal fun BuildStudioLegacyMaterialCapabilityBanner(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.tertiary.copy(alpha = 0.45f),
+        borderColor = cs.tertiary,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),
     ) {
         Text(

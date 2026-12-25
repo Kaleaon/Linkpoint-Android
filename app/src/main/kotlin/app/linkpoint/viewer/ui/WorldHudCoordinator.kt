@@ -15,6 +15,9 @@ import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import kotlin.math.PI
@@ -55,6 +58,26 @@ internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
 
+internal const val HUD_CHIP_ICON_SIZE_DP: Float = 16f
+
+/**
+ * Resolved start and top container insets for the top-essentials HUD cluster, shared by
+ * [WorldHudTopOverlay] and [WorldHudSlotLayout] so Compose padding and clearance math stay in sync.
+ */
+internal data class TopEssentialsContainerInsets(
+    val startPadding: Dp,
+    val topPadding: Dp,
+)
+
+internal fun resolveTopEssentialsContainerInsets(
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    extraHudPadH: Dp = 0.dp,
+    extraHudPadTop: Dp = 0.dp,
+): TopEssentialsContainerInsets = TopEssentialsContainerInsets(
+    startPadding = densityTokens.textButtonHorizontalPadding + extraHudPadH,
+    topPadding = densityTokens.menuItemVerticalPadding + extraHudPadTop,
+)
+
 /**
  * Canonical registry for default (idle) chips rendered in Slot 1 (`WorldHudTopEssentialsChips`).
  *
@@ -64,26 +87,44 @@ internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
  */
 internal enum class DefaultTopEssentialsChip(
     val testTag: String,
-    val estimatedWidthDp: Float,
+    val estimatedLabelWidthDp: Float,
     val tabletOnly: Boolean = false,
 ) {
     AUDIO_MUTE(
         testTag = "world_audio_mute_chip",
-        estimatedWidthDp = 62f,
+        estimatedLabelWidthDp = 48f,
         tabletOnly = true,
     ),
     VOICE(
         testTag = "voice_cockpit_pill",
-        estimatedWidthDp = 68f,
+        estimatedLabelWidthDp = 30f,
     ),
     QUICK_PREFS(
         testTag = "world_quick_prefs_chip",
-        estimatedWidthDp = 62f,
+        estimatedLabelWidthDp = 30f,
     ),
     TOOLS_MENU(
         testTag = "world_tools_menu_chip",
-        estimatedWidthDp = 62f,
+        estimatedLabelWidthDp = 30f,
     ),
+    ;
+
+    /**
+     * Estimates rendered chip width in dp from [ThemedHudChip]'s density-driven horizontal padding,
+     * leading `16dp` icon, icon-to-label gap, and font-scaled label width, preserving the `48dp`
+     * minimum touch-target floor.
+     */
+    fun estimatedWidthDp(
+        densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+        fontScale: Float = 1f,
+    ): Float {
+        val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
+        val chromeWidth = (densityTokens.hudChipHorizontalPadding.value * 2f) +
+            HUD_CHIP_ICON_SIZE_DP +
+            densityTokens.hudChipIconGap.value
+        val labelWidth = estimatedLabelWidthDp * safeFontScale
+        return (chromeWidth + labelWidth).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+    }
 }
 
 internal fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssentialsChip> = if (isTabletViewport) {
@@ -92,10 +133,21 @@ internal fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultT
     DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
 }
 
+internal fun estimateDefaultTopStartChipWidthsDp(
+    isTabletViewport: Boolean,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+    fontScale: Float = 1f,
+): List<Float> {
+    val densityTokens = LookResolver.densityTokensFor(densityProfile)
+    return defaultTopEssentialsChips(isTabletViewport = isTabletViewport).map { chip ->
+        chip.estimatedWidthDp(densityTokens = densityTokens, fontScale = fontScale)
+    }
+}
+
 internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> =
-    defaultTopEssentialsChips(isTabletViewport = false).map { it.estimatedWidthDp }
+    estimateDefaultTopStartChipWidthsDp(isTabletViewport = false)
 internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> =
-    defaultTopEssentialsChips(isTabletViewport = true).map { it.estimatedWidthDp }
+    estimateDefaultTopStartChipWidthsDp(isTabletViewport = true)
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
 internal val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
@@ -661,15 +713,23 @@ internal fun computeMinimapBudget(
  */
 internal fun computeTopStartBarSizeDp(
     availableWidthDp: Float,
-    chipWidthsDp: List<Float> = DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+    chipWidthsDp: List<Float>? = null,
     chipHeightDp: Float = 48f,
     spacingDp: Float = 6f,
+    isTabletViewport: Boolean = false,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+    fontScale: Float = 1f,
 ): Pair<Float, Float> {
-    if (chipWidthsDp.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
+        isTabletViewport = isTabletViewport,
+        densityProfile = densityProfile,
+        fontScale = fontScale,
+    )
+    if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
     var rowCount = 1
     var currentRowWidth = 0f
     var maxRowWidth = 0f
-    for (chipWidth in chipWidthsDp) {
+    for (chipWidth in resolvedChipWidths) {
         val nextWidth = if (currentRowWidth == 0f) chipWidth else currentRowWidth + spacingDp + chipWidth
         if (currentRowWidth > 0f && nextWidth > availableWidthDp) {
             maxRowWidth = maxOf(maxRowWidth, currentRowWidth)
@@ -1823,8 +1883,8 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 
 /**
  * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
- * bottom HUD controls (`!imeVisible`, `!hud2dEditLayoutMode`, `!effectiveOneHandedMode.isActive`)
- * and preventing overlap with AR passthrough, active picks, or docked bottom sheets.
+ * bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) while keeping enabled
+ * macro strips interactive on the snap grid during `hud2dEditLayoutMode`.
  */
 internal fun shouldShowHudMacroStrip(
     zenMode: Boolean,
@@ -1834,7 +1894,7 @@ internal fun shouldShowHudMacroStrip(
     hasMacros: Boolean,
     recordModeEnabled: Boolean,
     imeVisible: Boolean,
-    hud2dEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
     effectiveOneHandedMode: OneHandedHudMode,
     showArPassthroughHud: Boolean = false,
     hasSelectedPick: Boolean = false,
@@ -1844,12 +1904,11 @@ internal fun shouldShowHudMacroStrip(
     !anyOverlayOpen &&
     !hudLoupeActive &&
     !imeVisible &&
-    !hud2dEditLayoutMode &&
     !effectiveOneHandedMode.isActive &&
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
     hudMacroStripVisible &&
-    (hasMacros || recordModeEnabled)
+    (hasMacros || recordModeEnabled || hud2dEditLayoutMode)
 
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
@@ -2060,7 +2119,6 @@ object WorldHudBannerQueue {
         captureStatusVisible: Boolean = false,
         worldFrozen: Boolean = false,
         tryOnSandboxActive: Boolean = false,
-        hopItineraryActive: Boolean = false,
         cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
@@ -2076,7 +2134,6 @@ object WorldHudBannerQueue {
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
         worldFrozen -> TopCenterBannerKind.WORLD_FROZEN
         tryOnSandboxActive -> TopCenterBannerKind.TRY_ON_SANDBOX
-        hopItineraryActive -> TopCenterBannerKind.HOP_ITINERARY
         cameraDecoupled -> TopCenterBannerKind.CAMERA_RESET
         else -> null
     }
@@ -2228,13 +2285,20 @@ object WorldHudSlotLayout {
         trailingOcclusionWidthDp: Float = 0f,
         layoutSettings: HudOverlayLayoutSettings = HudOverlayLayoutSettings.DEFAULT,
         isPanned: Boolean = false,
+        densityProfile: DensityProfile = DensityProfile.STANDARD,
+        fontScale: Float = 1f,
     ): WorldHudTopLayoutGeometry {
         val normalizedLayout = layoutSettings.normalized()
         val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
         val extraTop = normalizedLayout.overlayExtraTopInsetDp.toFloat()
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
-        val edgeMargin = 8f + extraH
-        val topMargin = 8f + extraTop
+        val topEssentialsInsets = resolveTopEssentialsContainerInsets(
+            densityTokens = LookResolver.densityTokensFor(densityProfile),
+            extraHudPadH = extraH.dp,
+            extraHudPadTop = extraTop.dp,
+        )
+        val edgeMargin = topEssentialsInsets.startPadding.value
+        val topMargin = topEssentialsInsets.topPadding.value
         val topEndContentWidth = buildList {
             if (mcpKillSwitchVisible) add(mcpKillSwitchWidthDp)
             if (zenMode) {
@@ -2263,11 +2327,9 @@ object WorldHudSlotLayout {
         )
         val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
             availableWidthDp = topStartAvailableWidth,
-            chipWidthsDp = if (isTabletViewport) {
-                DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP
-            } else {
-                DEFAULT_TOP_START_CHIP_WIDTHS_DP
-            },
+            isTabletViewport = isTabletViewport,
+            densityProfile = densityProfile,
+            fontScale = fontScale,
         )
         val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
         val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
@@ -2916,12 +2978,16 @@ object WorldHudSlotLayout {
         desktopCameraHudVisible: Boolean = true,
         hasDesktopTaskbar: Boolean = false,
         inlineCamGfxOverlayVisible: Boolean = false,
+        densityProfile: DensityProfile = DensityProfile.STANDARD,
+        fontScale: Float = 1f,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
         val top = solveTopSlots(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
+            densityProfile = densityProfile,
+            fontScale = fontScale,
         )
         val bottom = solveBottomSlots(
             viewportWidthDp = viewportWidthDp,
@@ -3101,6 +3167,14 @@ object WorldHudSlotLayout {
             }
 
             Hud2dClusterId.CHAT_BAR -> Hud2dClusterPosition(0.5f, 1f)
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> Hud2dClusterPosition(1f, 3f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.MACRO_STRIP -> Hud2dClusterPosition(0.5f, 5f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.VOICE_CAPTIONS -> Hud2dClusterPosition(0.5f, 4f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
+
+            Hud2dClusterId.HOP_ITINERARY -> Hud2dClusterPosition(0.5f, 1f / HudOverlayLayoutSettings.DEFAULT_GRID_ROWS)
         }
     }
 
@@ -3125,11 +3199,17 @@ object WorldHudSlotLayout {
         extraHudPadTopDp: Float = 0f,
         extraHudPadBottomDp: Float = 0f,
         trailingDrawerClearanceDp: Float = 0f,
+        densityProfile: DensityProfile = DensityProfile.STANDARD,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
         val padH = extraHudPadHDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val padTop = extraHudPadTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+        val topEssentialsInsets = resolveTopEssentialsContainerInsets(
+            densityTokens = LookResolver.densityTokensFor(densityProfile),
+            extraHudPadH = padH.dp,
+            extraHudPadTop = padTop.dp,
+        )
         val padBottom = extraHudPadBottomDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val trailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val safeTopStartEndPad = topStartEndPaddingDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
@@ -3171,8 +3251,8 @@ object WorldHudSlotLayout {
 
         return when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> alignedRect(
-                startPad = 8f + padH,
-                topPad = 8f + padTop,
+                startPad = topEssentialsInsets.startPadding.value,
+                topPad = topEssentialsInsets.topPadding.value,
                 endPad = safeTopStartEndPad,
                 bottomPad = 0f,
                 horizontalMode = 0,
@@ -3228,6 +3308,42 @@ object WorldHudSlotLayout {
                 bottomPad = 6f + padBottom,
                 horizontalMode = 1,
                 alignBottom = true,
+            )
+
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 2,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.MACRO_STRIP -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 1,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.VOICE_CAPTIONS -> alignedRect(
+                startPad = 8f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(8f + padH, trailingClearance),
+                bottomPad = safeBottomClearance + HUD_SLOT_VERTICAL_GUTTER.value,
+                horizontalMode = 1,
+                alignBottom = true,
+            )
+
+            Hud2dClusterId.HOP_ITINERARY -> alignedRect(
+                startPad = 12f + padH,
+                topPad = safeMinimapTop,
+                endPad = maxOf(12f + padH, trailingClearance),
+                bottomPad = safeBottomClearance,
+                horizontalMode = 1,
+                alignBottom = false,
             )
         }
     }
@@ -3860,21 +3976,23 @@ internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
 /**
  * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
  *
- * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, 2D HUD layout editing,
- * AR passthrough, soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, AR passthrough,
+ * soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ * During `hud2dEditLayoutMode`, [SoundRadarOverlay] remains unsuppressed so it can render a
+ * dimmed, non-interactive live preview of its radar ring and edge caption lanes.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveSoundRadarOverlaySuppressed(
     zenMode: Boolean,
     capturing360: Boolean,
     dockedViewportHostActive: Boolean,
-    hud2dEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
     showArPassthroughHud: Boolean,
     imeVisible: Boolean,
     anyOverlayOpen: Boolean,
 ): Boolean = zenMode ||
     capturing360 ||
     dockedViewportHostActive ||
-    hud2dEditLayoutMode ||
     showArPassthroughHud ||
     imeVisible ||
     anyOverlayOpen

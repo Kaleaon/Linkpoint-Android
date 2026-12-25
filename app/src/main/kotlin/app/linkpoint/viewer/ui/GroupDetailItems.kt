@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -519,7 +518,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
                     borderColor = if (isExpanded) {
-                        cs.primary.copy(alpha = 0.65f)
+                        cs.primary
                     } else {
                         cs.outlineVariant
                     },

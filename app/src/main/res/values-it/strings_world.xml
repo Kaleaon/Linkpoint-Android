@@ -572,7 +572,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream inviato alla parcella: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Ringraziato %1$s</string>
     <string name="performance_deck_feedback_track_announced">Brano annunciato in chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Importo: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Posizione nascosta</string>
     <string name="performance_deck_no_station">Nessuna stazione attiva</string>
     <string name="performance_deck_notif_summary_desc">Mostra lo stato del set live nella notifica in primo piano</string>
@@ -588,7 +588,7 @@
     <string name="performance_deck_status_idle">In attesa</string>
     <string name="performance_deck_status_live">Dal vivo</string>
     <string name="performance_deck_stream_switcher_title">Selettore stream del locale</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Importo: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Ringrazia</string>
     <string name="performance_deck_thank_template_label">Modello ringraziamento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Ringraziato</string>
@@ -2946,19 +2946,29 @@
     <string name="world_inline_cam_orbit_cd">Passa alla modalità orbita</string>
     <string name="world_inline_gfx_battery_cd">Modalità batteria: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_battery_full">PIENA</string>
+    <string name="world_inline_gfx_battery_full_simple">Piena potenza</string>
     <string name="world_inline_gfx_battery_label">BATTERIA</string>
     <string name="world_inline_gfx_battery_saver">RISPARMIO</string>
+    <string name="world_inline_gfx_battery_saver_simple">Modalità risparmio</string>
     <string name="world_inline_gfx_draw_cd">Distanza di visuale: %1$s. Tocca per cambiare.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Distanza visiva: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_draw_label">DISTANZA</string>
+    <string name="world_inline_gfx_draw_label_simple">DISTANZA VISIVA</string>
     <string name="world_inline_gfx_fps_cd">Limite fotogrammi: %1$s. Tocca per cambiare.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Frequenza fotogrammi: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">FOTOGRAMMI</string>
     <string name="world_inline_gfx_quality_cd">Qualità grafica: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_quality_label">QUALITÀ</string>
+    <string name="world_inline_gfx_quality_label_simple">GRAFICA</string>
     <string name="world_inline_gfx_shadows_all">TUTTE</string>
+    <string name="world_inline_gfx_shadows_all_simple">Tutte</string>
     <string name="world_inline_gfx_shadows_cd">Ombre: %1$s. Tocca per cambiare.</string>
     <string name="world_inline_gfx_shadows_label">OMBRE</string>
     <string name="world_inline_gfx_shadows_off">NO</string>
+    <string name="world_inline_gfx_shadows_off_simple">Disattivate</string>
     <string name="world_inline_gfx_shadows_sun">SOLE</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Sole</string>
     <string name="world_inline_subview_cam_cd">Preimpostazioni fotocamera</string>
     <string name="world_inline_subview_gfx_cd">Controlli grafici rapidi</string>
     <string name="world_inspect_attachments_blacklist">Lista nera</string>
@@ -3055,6 +3065,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">In attesa della telemetria del simulatore.</string>
     <string name="world_lag_meter_cause_telemetry_stale">Telemetria non aggiornata (%1$s); gli aggiornamenti del simulatore potrebbero essere in ritardo.</string>
     <string name="world_lag_meter_client_chip">Dispositivo %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Fotogrammi %1$s</string>
     <string name="world_lag_meter_client_details">Chiamate %1$s · %2$s kTris · Disegnati %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatar %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3069,6 +3080,7 @@
     <string name="world_lag_meter_fps_value">%1$s fot/s</string>
     <string name="world_lag_meter_hidden_state">Misuratore lag nascosto</string>
     <string name="world_lag_meter_network_chip">Rete %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Connessione %1$s</string>
     <string name="world_lag_meter_network_summary">Latenza %1$s · Perdita %2$s</string>
     <string name="world_lag_meter_region_fallback">questa regione</string>
     <string name="world_lag_meter_section_causes">Causa del lag</string>
@@ -3076,6 +3088,7 @@
     <string name="world_lag_meter_section_network">Rete</string>
     <string name="world_lag_meter_section_simulator">Simulatore</string>
     <string name="world_lag_meter_server_chip">Regione %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Regione %1$s</string>
     <string name="world_lag_meter_severity_critical">Critico</string>
     <string name="world_lag_meter_severity_normal">Normale</string>
     <string name="world_lag_meter_severity_unknown">Sconosciuto</string>
@@ -3384,6 +3397,7 @@
         <item quantity="many">Minimappa · Nord in alto · %1$d residenti vicini</item>
         <item quantity="other">Minimappa · Nord in alto · %1$d residenti vicini</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Minimappa · nord in alto</string>
     <string name="world_map_mini_title">Minimappa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigazione attiva</string>
     <string name="world_map_no_regions_found">Nessuna regione online trovata per \"%1$s\".</string>
@@ -3474,6 +3488,8 @@
     <string name="world_map_tile_current_region">%1$s, regione attuale</string>
     <string name="world_map_tile_named">%1$s, griglia %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Tessera d\'acqua offline a %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">CDN riquadri non raggiungibile · griglia di riserva</string>
+    <string name="world_map_tile_status_live">Riquadro mappa SL dal vivo · z%1$d</string>
     <string name="world_map_tile_unnamed">Regione alla griglia %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">In attesa dei dati della regione.</string>
     <string name="world_media_filter_action_add">Aggiungi</string>
@@ -4587,6 +4603,16 @@
     <string name="world_sound_world_master_note">Silenzia audio 3D, musica del lotto e media del lotto. I segnali UI restano indipendenti.</string>
     <string name="world_sound_world_master_percent">Master mondo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principale del mondo</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d persona nelle vicinanze%2$s</item>
+        <item quantity="many">%1$d persone nelle vicinanze%2$s</item>
+        <item quantity="other">%1$d persone nelle vicinanze%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Modalità risparmio"</string>
+    <string name="world_stats_simple_fps_measuring">Misurazione fotogrammi…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
+    <string name="world_stats_simple_loading">Caricamento dettagli scena…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Ombre attive"</string>
     <string name="world_target_picker_close_cd">Chiudi selettore bersagli</string>
     <string name="world_target_picker_empty_all">Nessun avatar o oggetto vicino entro %1$s.</string>
     <string name="world_target_picker_empty_avatars">Nessun avatar vicino entro %1$s.</string>
@@ -4598,6 +4624,9 @@
     <string name="world_target_picker_title">Scegli un bersaglio</string>
     <string name="world_target_picker_type_avatar">Avatar</string>
     <string name="world_target_picker_type_object">Oggetto</string>
+    <string name="world_telemetry_health_heavy">Pesante</string>
+    <string name="world_telemetry_health_moderate">Moderato</string>
+    <string name="world_telemetry_health_smooth">Fluido</string>
     <string name="world_teleport_destination_fallback">Destinazione</string>
     <string name="world_teleport_failed_destination">Teletrasporto non riuscito · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Comprimi elenco delle posizioni di teletrasporto recenti</string>

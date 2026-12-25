@@ -1213,7 +1213,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     color = pillColors.content,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1229,7 +1229,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_expressive_viewer),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1246,7 +1246,7 @@ private fun ColumnScope.LoginBrandHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHighest)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1282,7 +1282,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.primary)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_win95"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1302,7 +1302,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
                     .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_frutiger_aero"),
             ) {
                 Text(
@@ -1403,7 +1403,7 @@ private fun ColumnScope.LoginBrandHeader(
                     ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1423,7 +1423,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1443,7 +1443,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1457,7 +1457,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -1490,7 +1490,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1576,7 +1576,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
     }
 
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
 }
 
 @Composable
@@ -1660,7 +1660,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
             contentColor = cs.primary,
-            borderColor = cs.primary.copy(alpha = 0.35f),
+            borderColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1668,7 +1668,7 @@ private fun ColumnScope.LoginStatusBanners(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1778,7 +1778,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            borderColor = cs.error.copy(alpha = 0.45f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
@@ -1797,7 +1797,7 @@ private fun ColumnScope.LoginStatusBanners(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(top = 4.dp),
+                            .padding(top = LocalLinkpointDensity.current.microSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -2441,7 +2441,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_favorites"),
                 )
                 favoriteOptions.forEachIndexed { index, fav ->
@@ -2503,7 +2503,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_recent"),
                 )
                 recentOptions.forEachIndexed { index, recent ->
@@ -3184,7 +3184,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = LinkpointIcons.System.Fingerprint,
+                imageVector = LinkpointIcons.System.AuthKey,
                 contentDescription = null,
                 tint = if (biometricReadiness == LoginBiometricReadiness.READY) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -4586,7 +4586,7 @@ private fun LoginHandoffBanner(
         shape = LocalLinkpointLook.current.cardShape,
         containerColor = handoffColors.container,
         contentColor = handoffColors.content,
-        borderColor = cs.primary.copy(alpha = 0.4f),
+        borderColor = cs.primary,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
@@ -4801,7 +4801,7 @@ internal fun LoginCardShell(
                         .fillMaxWidth()
                         .padding(
                             start = 0.dp,
-                            top = 4.dp,
+                            top = look.densityTokens.microSpacing,
                             end = 0.dp,
                             bottom = look.densityTokens.cardContentPadding.calculateBottomPadding(),
                         ),
