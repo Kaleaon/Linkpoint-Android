@@ -201,6 +201,7 @@ class EdgeToEdgeThemeRobolectricTest {
 
     @Test
     @Config(qualifiers = "+night")
+    @Suppress("DEPRECATION") // Exercise the intentional legacy status-bar compatibility path.
     fun syncDialogWindowSystemBarsUpdatesPolarityAndDisablesContrastEnforcement() {
         var activePalette by mutableStateOf(lightPalette)
         var capturedDialogWindow: Window? = null
@@ -281,6 +282,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION") // Exercise the intentional legacy status-bar compatibility path.
     fun configureDialogWindowSystemBarsUsesShortEdgesCutoutModeOnApi29() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true
@@ -323,6 +325,7 @@ class EdgeToEdgeThemeRobolectricTest {
     }
 
     @Test
+    @Suppress("DEPRECATION") // Exercise the intentional legacy status-bar compatibility path.
     fun configureDialogWindowSystemBarsUsesAlwaysCutoutModeOnApi30() {
         val window = composeRule.activity.window
         window.isStatusBarContrastEnforced = true
