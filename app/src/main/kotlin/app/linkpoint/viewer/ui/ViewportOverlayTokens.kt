@@ -114,12 +114,23 @@ internal fun resolveViewportOverlayScrimColors(
         Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
     )
 
-    val topScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA)
-    val topScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA)
-    val bottomScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA)
-    val bottomScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA)
+    val opaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val topScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA,
+    )
+    val topScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA,
+    )
     val scrimFeather = extra.overlayScrim.copy(alpha = 0f)
-    val glassPillContainer = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_GLASS_PILL_ALPHA)
+    val glassPillContainer = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_GLASS_PILL_ALPHA,
+    )
 
     val topComposited = sceneBackdrops.flatMap { backdrop ->
         listOf(
