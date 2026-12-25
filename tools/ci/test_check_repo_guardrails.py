@@ -3994,6 +3994,37 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_bare_roborazzi_record_command_sits_beside_flagged_one(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                (),
+                "\n`./gradlew :app:recordRoborazziDebug`\n",
+                "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true",
+            ),
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '\necho "./gradlew :app:recordRoborazziDebug"\n',
+                ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for rel_path, writable_dirs, appended, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                # The flagged command stays; only a bare duplicate is added.
+                self.assertIn(
+                    "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                    content,
+                )
+                target_path.write_text(content + appended, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_auto_publish_md_references_stale_setup_gradle_v5(self) -> None:
         fixture = self._create_repo_fixture()
         doc_path = fixture / "docs/AUTO-PUBLISH.md"
