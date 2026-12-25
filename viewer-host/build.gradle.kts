@@ -161,7 +161,9 @@ configurations.configureEach {
 
             "androidx.emoji2:emoji2-views-helper" -> useVersion("1.4.0")
 
-            "androidx.lifecycle:lifecycle-viewmodel" -> useVersion(libs.versions.lifecycle.get())
+            "androidx.lifecycle:lifecycle-service",
+            "androidx.lifecycle:lifecycle-viewmodel",
+            -> useVersion(libs.versions.lifecycle.get())
         }
     }
 }
