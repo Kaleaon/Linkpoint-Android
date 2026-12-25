@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -381,6 +382,82 @@ class WorldRadialPieMenuTest {
         )
         assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
         assertEquals(cs.onSurface, metroColors.inactiveText)
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsMeetsWcagContrastAcrossAllFivePipBoyPalettes() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val failures = mutableListOf<String>()
+
+        for (paletteKey in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra)
+            assertTrue("Expected Pip-Boy look for $paletteKey", isPipBoyRadialPieLook(look))
+
+            val glassOnColors = resolveRadialPieSliceColors(
+                colorScheme = cs,
+                extra = extra,
+                look = look,
+                glassEnabled = true,
+            )
+            val glassOffColors = resolveRadialPieSliceColors(
+                colorScheme = cs,
+                extra = extra,
+                look = look,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "$paletteKey Pip-Boy radial pie colors must be invariant to glassEnabled",
+                glassOnColors,
+                glassOffColors,
+            )
+            assertEquals(
+                "$paletteKey activeStroke must be opaque",
+                1f,
+                glassOnColors.activeStroke.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "$paletteKey inactiveStroke must be opaque",
+                1f,
+                glassOnColors.inactiveStroke.alpha,
+                0.0001f,
+            )
+
+            val overlay = cs.hudOverlaySurface(look)
+            val primaryContainer = cs.primaryContainer
+            val backdrops = listOf(
+                "hudOverlaySurface" to overlay.copy(alpha = 1f),
+                "hudOverlaySurfaceOverBlack" to ColorContrast.compositeOver(overlay, Color.Black),
+                "hudOverlaySurfaceOverWhite" to ColorContrast.compositeOver(overlay, Color.White),
+                "primaryContainer" to primaryContainer.copy(alpha = 1f),
+                "primaryContainerOverBlack" to ColorContrast.compositeOver(primaryContainer, Color.Black),
+                "primaryContainerOverWhite" to ColorContrast.compositeOver(primaryContainer, Color.White),
+            )
+            for ((label, bg) in backdrops) {
+                val activeRatio = ColorContrast.contrastRatio(glassOnColors.activeStroke, bg)
+                if (activeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$paletteKey activeStroke vs $label = ${"%.2f".format(activeRatio)}:1 < 3.0:1"
+                }
+                val inactiveRatio = ColorContrast.contrastRatio(glassOnColors.inactiveStroke, bg)
+                if (inactiveRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$paletteKey inactiveStroke vs $label = ${"%.2f".format(inactiveRatio)}:1 < 3.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Pip-Boy radial pie stroke contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 
     @Test
