@@ -554,7 +554,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = accentColor,
                     colorScheme = cs,
