@@ -182,18 +182,7 @@ internal data class QuickTouchOutcome(
     val performHaptic: Boolean,
 )
 
-internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
-    if (obj.clickAction != ClickAction.TOUCH) return obj.clickAction
-    var cur = obj
-    var hops = 0
-    while (cur.parentId != 0L && hops++ < 8) {
-        val parent = scene.get(cur.parentId) ?: break
-        if (parent.isAvatar) break
-        if (parent.clickAction != ClickAction.TOUCH) return parent.clickAction
-        cur = parent
-    }
-    return obj.clickAction
-}
+internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = ClickAction.resolveEffective(obj, scene)
 
 internal fun dispatchQuickTouch(
     hit: PickHit,

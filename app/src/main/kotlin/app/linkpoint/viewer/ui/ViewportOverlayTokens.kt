@@ -48,15 +48,6 @@ internal fun Modifier.viewportOverlayBottomSafeAreaPadding(
 ): Modifier = windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
 
 /**
- * Applies full [WindowInsets.safeDrawing] clearance across all edges for full-bleed viewport
- * overlays whose interactive chrome spans the viewport.
- */
-@Composable
-internal fun Modifier.viewportOverlaySafeAreaPadding(
-    insets: WindowInsets = WindowInsets.safeDrawing,
-): Modifier = windowInsetsPadding(insets)
-
-/**
  * Pure, unit-testable scrim, pill, mode-toggle, and shutter color tokens for full-bleed camera
  * and viewport overlays.
  *
