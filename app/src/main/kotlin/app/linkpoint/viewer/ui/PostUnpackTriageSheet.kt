@@ -150,6 +150,7 @@ internal fun PostUnpackTriageSheet(
     ThemedBottomSheet(
         onDismissRequest = { if (!isApplying) onDismiss() },
         paneTitleText = stringResource(R.string.unpack_triage_sheet_title),
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
