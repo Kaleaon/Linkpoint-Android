@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.InstallGitHooksTask
 import app.linkpoint.buildlogic.ResolveVerificationDependenciesTask
 import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_TASK_NAME
+import app.linkpoint.buildlogic.isImportBuild
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -16,17 +17,7 @@ plugins {
     alias(libs.plugins.spotless) apply false
 }
 
-val hasLocalTestSuites =
-    layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("viewer-contracts/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
-        layout.projectDirectory.dir("mockgrid").asFile.isDirectory
-val isImportBuild =
-    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
-        !hasLocalTestSuites
+val isImportBuild = isImportBuild(project)
 val isJvmOnly =
     providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() == true
 
