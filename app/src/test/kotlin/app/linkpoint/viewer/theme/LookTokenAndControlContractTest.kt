@@ -4558,7 +4558,7 @@ class LookTokenAndControlContractTest {
                     val sweep = resolvedLook.desktopAdaptation.sweep
                     val isLcarsSplitFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME
                     val isSweepDesk = isLcarsSplitFrame &&
-                        (pack.look.head == HeadStyle.SWEEP || wc.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) &&
+                        pack.look.head == HeadStyle.SWEEP &&
                         pack.look.card != CardStyle.CHAMFER
                     val isTitlebarChrome = pack.look.head == HeadStyle.TITLEBAR
                     assertEquals(isSweepDesk, chrome.isSweepDesk)
@@ -4658,12 +4658,9 @@ class LookTokenAndControlContractTest {
                         }
                     }
 
-                    val expectedShowElbowBar = isLcarsSplitFrame && sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER
+                    val expectedShowElbowBar = isSweepDesk && sweep.showElbowBar
                     assertEquals(expectedShowElbowBar, chrome.showElbowBar)
-                    val expectedElbowVisible = isLcarsSplitFrame && (
-                        (isSweepDesk && (pack.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-                            (sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER)
-                        )
+                    val expectedElbowVisible = expectedShowElbowBar
                     assertEquals(expectedElbowVisible, chrome.elbowBadge.visible)
                     if (isSweepDesk) {
                         assertEquals(if (isActive) "LCARS" else "SYS", chrome.elbowBadge.label)
@@ -4787,6 +4784,76 @@ class LookTokenAndControlContractTest {
                             ColorContrast.WCAG_AA_CHROME,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveFloaterChromeDisablesElbowChromeForAllNonLcarsLayoutsAcrossAll64PalettesAndNullAdaptations() {
+        val nonLcarsPacks = LayoutPacks.ALL.filter { it.key != LayoutPacks.LCARS.key }
+        assertEquals(20, nonLcarsPacks.size)
+
+        val inkBase = Palettes.byKey("ink")
+        val lcarsBase = Palettes.byKey("lcars")
+        val testPalettes = Palettes.ALL + listOf(
+            PaletteDef(
+                key = "custom_null_adaptation",
+                name = inkBase.name,
+                light = inkBase.light,
+                note = inkBase.note,
+                c = inkBase.c,
+                desktopAdaptation = null,
+            ),
+            PaletteDef(
+                key = "lcars_null_adaptation",
+                name = lcarsBase.name,
+                light = lcarsBase.light,
+                note = lcarsBase.note,
+                c = lcarsBase.c,
+                desktopAdaptation = null,
+            ),
+        )
+
+        for (palette in testPalettes) {
+            for (pack in nonLcarsPacks) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val resolvedLook = LookResolver.resolve(
+                    layout = pack,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                )
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        val tag = "${pack.key} x ${palette.key} active=$isActive shaded=$isShaded"
+                        assertFalse("$tag must not resolve isSweepDesk", chrome.isSweepDesk)
+                        assertFalse("$tag must not enable showElbowBar", chrome.showElbowBar)
+                        assertFalse("$tag must not enable elbowBadge.visible", chrome.elbowBadge.visible)
+                    }
+                }
+            }
+
+            val lcarsScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+            val lcarsExtra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, lcarsScheme)
+            val lcarsLook = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = lcarsScheme,
+                extra = lcarsExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = lcarsLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "lcars x ${palette.key} active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must resolve isSweepDesk", chrome.isSweepDesk)
+                    assertTrue("$tag must enable showElbowBar", chrome.showElbowBar)
+                    assertTrue("$tag must enable elbowBadge.visible", chrome.elbowBadge.visible)
+                    assertEquals(if (isActive) "LCARS" else "SYS", chrome.elbowBadge.label)
                 }
             }
         }
@@ -5084,7 +5151,17 @@ class LookTokenAndControlContractTest {
                 assertEquals(0.dp, da.cameraHud.panelRadius)
                 assertEquals(0.dp, da.cameraHud.buttonRadius)
                 assertEquals(0.dp, da.sweep.titleCapRadius)
+                assertFalse("${palette.key} Swiss windowChrome.shadow must be disabled", da.windowChrome.shadow.enabled)
+                assertFalse("${palette.key} Swiss menuBar.dropdownShadow must be disabled", da.menuBar.dropdownShadow.enabled)
+                assertFalse("${palette.key} Swiss cameraHud.shadow must be disabled", da.cameraHud.shadow.enabled)
                 assertFalse("${palette.key} Swiss sweep.showElbowBar must remain false", da.sweep.showElbowBar)
+
+                val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
+                    desktopAdaptation = da,
+                    flatOverlayChrome = resolvedLook.flatOverlayChrome,
+                )
+                assertEquals("${palette.key} Swiss menuBar dropdownShadow must be NONE", DesktopShadowSpec.NONE, menuBarChrome.dropdownShadow)
+                assertEquals("${palette.key} Swiss menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBarChrome.dropdownShadowElevation)
 
                 for (isActive in listOf(true, false)) {
                     for (isShaded in listOf(true, false)) {

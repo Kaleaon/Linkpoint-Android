@@ -18,6 +18,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
 import org.gradle.workers.WorkerExecutor
@@ -595,6 +596,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeTexcompTask
 @Inject
 constructor(
@@ -704,6 +706,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeJ2kTask
 @Inject
 constructor(
@@ -831,6 +834,7 @@ constructor(
     }
 }
 
+@DisableCachingByDefault(because = "Benchmarks measure live wall-clock host timings and must not be restored from build cache.")
 abstract class BenchmarkNativeVorbisTask
 @Inject
 constructor(
