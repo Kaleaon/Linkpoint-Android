@@ -3101,11 +3101,15 @@ internal fun LayoutWireframePreview(
 
             NavChrome.SKEUOMORPH -> {
                 // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                for (bar in arrayOf(floatArrayOf(2.5f, 5f, 0.7f), floatArrayOf(h - 7.5f, 5.5f, 0.55f))) {
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
+                )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
                     drawRoundRect(
-                        color = muted.copy(alpha = bar[2]),
-                        topLeft = Offset(3f, bar[0]),
-                        size = Size(w - 6f, bar[1]),
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
                         cornerRadius = CornerRadius(4f, 4f),
                     )
                 }

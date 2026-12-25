@@ -75,7 +75,6 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -1112,8 +1111,10 @@ internal fun SoundRadarOverlayContent(
         } ?: snapshot
     }
 
-    val startPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
-    val endPad = maxOf(LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, trailingDrawerClearance)
+    // Fixed outer inset (pack-invariant footprint): do not derive from the
+    // density-varying textButtonHorizontalPadding button-interior token.
+    val startPad = 8.dp + extraHudPadH
+    val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier

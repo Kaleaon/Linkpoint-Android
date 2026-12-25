@@ -115,6 +115,9 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             ) {
+                // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
+                // button and the title/count column; wrap below 680dp so the title and buttons
+                // never collapse on tablet split panes.
                 val isCompactHeader = maxWidth < 680.dp
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -919,9 +922,13 @@ internal fun ClassicInventoryStickyToolbar(
             val compactHostActionCount =
                 (if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) 1 else 0) +
                     (if (inventoryHostContext.onCollapseSidePane != null) 1 else 0)
-            val stackCompactToolbarActions = isCompactToolbar &&
-                compactHostActionCount > 0 &&
-                toolbarMaxWidth < (292.dp + 48.dp * compactHostActionCount)
+            val stackCompactToolbarActions = isCompactToolbar && (
+                toolbarMaxWidth < 320.dp ||
+                    (
+                        compactHostActionCount > 0 &&
+                            toolbarMaxWidth < (292.dp + 48.dp * compactHostActionCount)
+                        )
+                )
             val stackToolbarActions = !isCompactToolbar &&
                 toolbarMaxWidth < (if (inventoryHostContext.onCollapseSidePane != null) 728.dp else 680.dp)
             Column(modifier = Modifier.fillMaxWidth()) {

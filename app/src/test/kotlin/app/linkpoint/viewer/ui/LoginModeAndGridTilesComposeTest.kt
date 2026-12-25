@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -35,9 +36,12 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -303,6 +307,7 @@ class LoginModeAndGridTilesComposeTest {
         var glassEnabled by mutableStateOf(true)
         var observedContentColor by mutableStateOf(Color.Unspecified)
         var expectedCardContentColor by mutableStateOf(Color.Unspecified)
+        var expectedGlassContentColor by mutableStateOf(Color.Unspecified)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = activeLayout) {
@@ -310,6 +315,28 @@ class LoginModeAndGridTilesComposeTest {
                     val layout = LocalLinkpointLayout.current
                     val look = LocalLinkpointLook.current
                     expectedCardContentColor = look.cardContentColor
+                    // FrostedBackdropScope calibrates content color against the
+                    // frosted envelope when glass is on and treatment is FROSTED;
+                    // mirror its resolver inputs (alpha/refraction from LoginCardShell).
+                    expectedGlassContentColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        resolveFrostedSurfaceTreatment(
+                            resolvedContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            isLight = LocalLinkpoint.current.isLight,
+                            colorScheme = MaterialTheme.colorScheme,
+                            rawContentColor = look.cardContentColor,
+                            overlayColor = if (look.paletteOverlayEnabled) {
+                                look.paletteOverlayColor
+                            } else {
+                                Color.Unspecified
+                            },
+                            overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                            overlayBlendMode = look.paletteOverlayBlendMode,
+                            alpha = 0.84f,
+                            refractionStrength = 1.0f,
+                        ).contentColor
+                    } else {
+                        look.cardContentColor
+                    }
                     LoginCardShell(
                         layout = layout,
                         look = look,
@@ -343,8 +370,8 @@ class LoginModeAndGridTilesComposeTest {
                 liquidGlassEntries.single().second.contains("cornerRadius=${pack.cornerMedium}"),
             )
             assertEquals(
-                "Expected ${pack.key} LoginCardShell to provide look.cardContentColor when glassEnabled=true",
-                expectedCardContentColor,
+                "Expected ${pack.key} LoginCardShell to provide frosted-calibrated content color when glassEnabled=true",
+                expectedGlassContentColor,
                 observedContentColor,
             )
 

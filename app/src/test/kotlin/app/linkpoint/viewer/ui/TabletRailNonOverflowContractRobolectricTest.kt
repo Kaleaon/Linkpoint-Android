@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -35,6 +37,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -55,6 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * Behavioral Compose Robolectric contract tests verifying that:
@@ -714,5 +720,158 @@ class TabletRailNonOverflowContractRobolectricTest {
             "FrutigerAeroStartOrb must remain at least 48dp tall at 1024x600, got ${orbBounds.height}",
             orbBounds.height >= 48.dp,
         )
+    }
+
+    @Test
+    fun m3ExpressiveShell_preservesAdaptiveRailWidthUnder48dpStartCutout() {
+        val app = testApp()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val pack = packFor(NavChrome.M3_EXPRESSIVE)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.M3_EXPRESSIVE,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val baselineRailBounds = composeRule.onNodeWithTag("shell_m3_expressive_rail").getUnclippedBoundsInRoot()
+        val baselineTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+            .getUnclippedBoundsInRoot()
+
+        val density = hostView.resources.displayMetrics.density
+        val startCutoutDp = 48f
+        composeRule.runOnIdle {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of((startCutoutDp * density).toInt(), 0, 0, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val cutoutRailBounds = composeRule.onNodeWithTag("shell_m3_expressive_rail").getUnclippedBoundsInRoot()
+        val cutoutTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "M3 rail surface must remain anchored to the start edge behind cutout, got left=${cutoutRailBounds.left}",
+            cutoutRailBounds.left.value <= 0.5f,
+        )
+        assertEquals(
+            "M3 rail outer surface width must expand by the 48dp start cutout instead of shrinking inner content",
+            baselineRailBounds.width.value + startCutoutDp,
+            cutoutRailBounds.width.value,
+            1.5f,
+        )
+        assertTrue(
+            "M3 rail tab must clear the 48dp start cutout, got left=${cutoutTabBounds.left}",
+            cutoutTabBounds.left.value >= startCutoutDp - 0.5f,
+        )
+        assertTrue(
+            "M3 rail tab width under 48dp start cutout (${cutoutTabBounds.width}) must match zero-cutout width (${baselineTabBounds.width})",
+            abs(cutoutTabBounds.width.value - baselineTabBounds.width.value) <= 1.5f,
+        )
+        for (dest in NavDestination.ALL_ITEMS) {
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.name} width (${bounds.width}) must be >= 48.dp under 48dp start cutout",
+                bounds.width.value >= 47.5f,
+            )
+            assertTrue(
+                "Tab ${dest.name} height (${bounds.height}) must be >= 48.dp under 48dp start cutout",
+                bounds.height.value >= 47.5f,
+            )
+        }
+    }
+
+    @Test
+    fun adaptiveM3NavigationRail_topOverflowDoesNotOverlapVisibleTabsAndExposesFitMetrics() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.M3_EXPRESSIVE) {
+                Box(Modifier.size(width = 160.dp, height = 420.dp)) {
+                    AdaptiveM3NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        baseWidth = 104.dp,
+                        modifier = Modifier.testTag("overflow_m3_rail"),
+                    ) {
+                        NavDestination.ALL_ITEMS.forEach { dest ->
+                            AdaptiveM3NavigationRailItem(
+                                selected = dest == NavDestination.WORLD,
+                                onClick = {},
+                                icon = { Text(dest.name.take(1)) },
+                                label = { Text(dest.name) },
+                                modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fitMetricNodes = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertTrue(
+            "AdaptiveM3NavigationRail must expose shellRailFitMetrics in the semantics tree",
+            fitMetricNodes.isNotEmpty(),
+        )
+        val solvedMetrics = fitMetricNodes.first().config[ShellRailFitMetricsKey]
+        assertTrue(
+            "Constrained 420dp AdaptiveM3NavigationRail must report requiresScroll = true",
+            solvedMetrics.requiresScroll,
+        )
+
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        repeat(3) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val topOverflowNode = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists().fetchSemanticsNode()
+        val topOverflowBoundsDp = composeRule.onNodeWithTag("adaptive_rail_overflow_top").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Top overflow control height (${topOverflowBoundsDp.height}) must be >= 48.dp",
+            topOverflowBoundsDp.height.value >= 47.5f,
+        )
+
+        val topOverflowBottomPx = topOverflowNode.boundsInRoot.bottom
+        var checkedVisibleTabs = 0
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").fetchSemanticsNode()
+            val clippedBounds = tabNode.boundsInRoot
+            if (clippedBounds.height > 1f) {
+                checkedVisibleTabs++
+                assertTrue(
+                    "Visible tab ${dest.name} clipped top (${clippedBounds.top}px) must not overlap top overflow control bottom (${topOverflowBottomPx}px)",
+                    clippedBounds.top >= topOverflowBottomPx - 1f,
+                )
+            }
+        }
+        assertTrue("Expected at least one visible rail tab after scrolling", checkedVisibleTabs > 0)
     }
 }
