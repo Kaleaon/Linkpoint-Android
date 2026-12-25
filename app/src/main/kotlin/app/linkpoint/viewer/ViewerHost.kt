@@ -7070,18 +7070,17 @@ class ViewerHost(
             var lastRecordedChatId = Long.MIN_VALUE
             session.chat.collect { entries ->
                 if (!chatLogsEnabled.value) {
-                    entries.filterNot { it.isHistorical }.lastOrNull()?.let {
-                        lastRecordedChatId = maxOf(lastRecordedChatId, it.id)
+                    entries.latestLiveChatId()?.let {
+                        lastRecordedChatId = maxOf(lastRecordedChatId, it)
                     }
                     return@collect
                 }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
-                for (e in entries) {
-                    if (e.isHistorical) continue
-                    if (e.id <= lastRecordedChatId) continue
-                    lastRecordedChatId = e.id
-                    if (e.kind == ChatKind.SYSTEM) continue
+                var account: String? = null
+                var legacyAccount: String? = null
+                lastRecordedChatId = entries.forEachNewLiveChatEntry(lastRecordedChatId) { e ->
+                    if (e.kind == ChatKind.SYSTEM) return@forEachNewLiveChatEntry
+                    val resolvedAccount = account ?: activeAccountKey().also { account = it }
+                    val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
                     val (chKey, chLabel) = when (e.kind) {
                         ChatKind.IM -> {
                             val sid = e.sessionId?.toString() ?: e.fromId?.toString() ?: "im"
@@ -7105,7 +7104,7 @@ class ViewerHost(
                                 else -> null
                             }
                             if (peerId != null) {
-                                val _ = offlineOutboxStore.recordImPeer(account, imChannelKey, peerId, partner)
+                                val _ = offlineOutboxStore.recordImPeer(resolvedAccount, imChannelKey, peerId, partner)
                             }
                             imChannelKey to "IM · $partner"
                         }
@@ -7114,10 +7113,10 @@ class ViewerHost(
 
                         ChatKind.LOCAL -> ChatLogStore.CHANNEL_LOCAL to "Local Chat"
 
-                        ChatKind.SYSTEM -> continue
+                        ChatKind.SYSTEM -> return@forEachNewLiveChatEntry
                     }
                     chatLogStore.append(
-                        account,
+                        resolvedAccount,
                         ChatLogRecord(
                             timestampMs = e.timestampMs,
                             channelKey = chKey,
@@ -7126,7 +7125,7 @@ class ViewerHost(
                             message = e.text,
                             outgoing = e.outgoing,
                         ),
-                        legacyAccountKey = legacyAccount,
+                        legacyAccountKey = resolvedLegacyAccount,
                     )
                 }
             }
@@ -7160,34 +7159,39 @@ class ViewerHost(
             session.groupChat.collect { byGroup ->
                 if (!chatLogsEnabled.value) {
                     for ((gid, list) in byGroup) {
-                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                        list.latestLiveGroupChatId()?.let { maxId ->
                             val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
                             lastRecordedGroupIds[gid] = maxOf(prev, maxId)
                         }
                     }
                     return@collect
                 }
-                val account = activeAccountKey()
-                val legacyAccount = legacyActiveAccountKey()
+                var account: String? = null
+                var legacyAccount: String? = null
                 for ((gid, list) in byGroup) {
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
-                    for (g in list) {
-                        if (g.isHistorical) continue
-                        val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
-                        if (g.id <= prev) continue
-                        lastRecordedGroupIds[gid] = g.id
+                    val prev = lastRecordedGroupIds[gid] ?: Long.MIN_VALUE
+                    var groupName: String? = null
+                    val updatedId = list.forEachNewLiveGroupChatEntry(prev) { g ->
+                        val resolvedAccount = account ?: activeAccountKey().also { account = it }
+                        val resolvedLegacyAccount = legacyAccount ?: legacyActiveAccountKey().also { legacyAccount = it }
+                        val resolvedGroupName = groupName ?: (
+                            session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                            ).also { groupName = it }
                         chatLogStore.append(
-                            account,
+                            resolvedAccount,
                             ChatLogRecord(
                                 timestampMs = g.timestampMs,
                                 channelKey = "group_$gid",
-                                channelLabel = "Group · $groupName",
+                                channelLabel = "Group · $resolvedGroupName",
                                 senderName = g.fromName.ifBlank { "Resident" },
                                 message = g.text,
                                 outgoing = g.outgoing,
                             ),
-                            legacyAccountKey = legacyAccount,
+                            legacyAccountKey = resolvedLegacyAccount,
                         )
+                    }
+                    if (updatedId != Long.MIN_VALUE) {
+                        lastRecordedGroupIds[gid] = updatedId
                     }
                 }
             }
@@ -12163,12 +12167,29 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
-    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
-        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    fun updateLayoutViewport(
+        widthDp: Int,
+        heightDp: Int,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.updateViewport(
+            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
+            headerHeightDp = headerHeightDp,
+        )
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
-        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    fun floatLayoutPanel(
+        panelId: String,
+        rect: LpRect? = null,
+        persist: Boolean = true,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.floatPanel(
+            panelId = panelId,
+            rect = rect,
+            persist = persist,
+            headerHeightDp = headerHeightDp,
+        )
     }
 
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
