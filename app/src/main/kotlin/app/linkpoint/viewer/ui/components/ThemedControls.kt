@@ -39,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -165,6 +164,7 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -173,6 +173,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
+import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
  * Propagates the paired semantic `on*Container` contrast color from a colored [ThemedSurface]
@@ -2875,7 +2876,8 @@ fun ThemedTab(
                             Modifier
                                 .clip(look.navIndicatorShape)
                                 .roundedTactileBevel(
-                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    cornerRadius = layout.navIndicatorRadius.topStart,
+                                    bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
                                 )
@@ -2970,7 +2972,7 @@ fun ThemedTab(
                     displayCompactLabel,
                     textStyle,
                     windowWidthDp,
-                    configuration.fontScale,
+                    currentEffectiveFontScale(),
                 ) {
                     mutableStateOf(false)
                 }
@@ -5650,7 +5652,7 @@ fun ThemedCircularProgressIndicator(
             strokeWidth = strokeWidth,
         )
     } else {
-        CircularProgressIndicator(
+        MaterialCircularProgressIndicator(
             modifier = modifier,
             color = color,
             trackColor = trackColor,
@@ -5684,7 +5686,7 @@ fun ThemedCircularProgressIndicator(
             strokeWidth = strokeWidth,
         )
     } else {
-        CircularProgressIndicator(
+        MaterialCircularProgressIndicator(
             progress = progress,
             modifier = modifier,
             color = color,

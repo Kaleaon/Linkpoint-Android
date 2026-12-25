@@ -956,6 +956,7 @@ internal fun GroupsChat(
                                     onDismissRequest = { showRoster = false },
                                     paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
+                                    compactHeightScrollAdaptive = false,
                                     delegateHeaderFocus = true,
                                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                 ) {

@@ -1454,7 +1454,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    fun polishedGlassShell_compactDockHas12dpFloatingMarginsAndPillTouchTargets() {
+    fun polishedGlassShell_compactDockHas16dpFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp
         var glassEnabled by mutableStateOf(true)
@@ -1489,20 +1489,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
             assertEquals(
-                "Polished dock start margin must be 12.dp (glass=$effectsEnabled)",
-                12f,
+                "Polished dock start margin must be 16.dp (glass=$effectsEnabled)",
+                16f,
                 dockBounds.left.value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock end margin must be 12.dp (glass=$effectsEnabled)",
-                12f,
+                "Polished dock end margin must be 16.dp (glass=$effectsEnabled)",
+                16f,
                 (viewportWidth - dockBounds.right).value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock bottom margin must be 12.dp (glass=$effectsEnabled)",
-                12f,
+                "Polished dock bottom margin must be 16.dp (glass=$effectsEnabled)",
+                16f,
                 (viewportHeight - dockBounds.bottom).value,
                 1.0f,
             )
@@ -3220,7 +3220,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val secondTileTag = "more_item_${worldTiles[1].name.lowercase()}"
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+            // COMPACT density: COMFORTABLE packs intentionally step down to a
+            // single column at 360dp (min tile text width), so pin the
+            // two-column breakpoint with a pack that keeps two columns there.
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.COMPACT) {
                 Box(Modifier.size(width = viewportWidth, height = 533.dp)) {
                     MoreScreen(host = testHost())
                 }

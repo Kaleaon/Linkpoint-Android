@@ -1888,7 +1888,6 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
                         .heightIn(max = 360.dp)
                         .testTag("im_compose_resident_list"),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
@@ -2038,7 +2037,7 @@ private fun ImComposeResidentCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier.size(40.dp),
@@ -2070,6 +2069,7 @@ private fun ImComposeResidentCard(
                             fontWeight = FontWeight.SemiBold,
                             color = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         Icon(
@@ -2111,7 +2111,7 @@ private fun ImComposeResidentCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = item.name,
@@ -2132,7 +2132,7 @@ private fun ImComposeResidentCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (distanceLabel != null) {
                     ThemedSurface(
@@ -2147,6 +2147,7 @@ private fun ImComposeResidentCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2175,6 +2176,7 @@ private fun ImComposeResidentCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2202,6 +2204,7 @@ private fun ImComposeResidentCard(
                                 text = addActionLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2226,6 +2229,7 @@ private fun ImComposeResidentCard(
                         text = imActionLabel,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

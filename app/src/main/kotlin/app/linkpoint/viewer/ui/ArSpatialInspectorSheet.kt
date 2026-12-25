@@ -837,7 +837,7 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", lineHeight = 16.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", lineHeight = 18.sp),
             color = cs.primary,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )

@@ -5870,11 +5870,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n"
-                "            -Plinkpoint.enableSpotless=false \\\n"
-                "            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n"
-                "            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (

@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -421,10 +422,10 @@ class MultiTeleportPssSoakInstrumentationTest {
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
             AndroidLoopbackMultiRegionGrid(
+                workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
                 regionCount = TELEPORT_COUNT + 2,
                 textureSizePx = SOAK_TEXTURE_SIZE_PX,
                 primTexturesPerRegion = soakPrimTexturesPerRegion,
-                meshesPerRegion = SOAK_MESHES_PER_REGION,
             ).start()
         } else {
             null
@@ -1180,7 +1181,6 @@ class MultiTeleportPssSoakInstrumentationTest {
         internal const val SOAK_PRIM_TEXTURES_PER_REGION = 24
         private const val SOAK_TERRAIN_TEXTURES_PER_REGION = 4
         private const val MAX_SOAK_PRIM_TEXTURES_PER_REGION = 56
-        private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
         internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1506,12 +1507,13 @@ internal fun rememberOsNotificationsEnabled(
     checker: (Context) -> Boolean = ::isOsNotificationsEnabled,
 ): Boolean {
     val appContext = remember(context) { context.applicationContext ?: context }
+    val currentChecker by rememberUpdatedState(checker)
     val enabled by produceState(
         initialValue = initialEnabled,
-        keys = arrayOf(appContext, refreshKey, ioDispatcher, checker),
+        keys = arrayOf(appContext, refreshKey, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
-            checker(appContext)
+            currentChecker(appContext)
         }
     }
     return enabled

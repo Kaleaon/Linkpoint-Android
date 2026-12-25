@@ -82,6 +82,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -2018,16 +2019,17 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
                 val expectHiddenIndicator = resolved.usesRetroBevelChrome() ||
+                    resolved.usesSkeuomorphTactileBevel() ||
                     resolved.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
                     resolved.surfaceTreatment == SurfaceTreatment.GLOSS
                 if (expectHiddenIndicator) {
                     assertFalse(
-                        "$tag tab showIndicator must be false for retro bevel, Aqua porcelain, and gloss packs",
+                        "$tag tab showIndicator must be false for retro bevel, Skeuomorph tactile bevel, Aqua porcelain, and gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 } else {
                     assertTrue(
-                        "$tag tab showIndicator must be true for non-retro/non-aqua/non-gloss packs",
+                        "$tag tab showIndicator must be true for non-retro/non-skeuomorph/non-aqua/non-gloss packs",
                         tabRowStyle.showIndicator,
                     )
                 }
@@ -6650,8 +6652,23 @@ class LookTokenAndControlContractTest {
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 border = expectedHudStroke,
             )
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style", expectedHudStroke, explicitOverlayStyle.border)
-            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy", expectedHudStroke, explicitOverlayPolicy.surfaceBorder)
+            // Explicit SolidColor strokes are contrast-clamped against the
+            // container (alpha raised minimally); width/hue routing preserved.
+            val hudContrastBg = if (look.viewportOverlaySurface.alpha < 1f) {
+                ColorContrast.compositeOver(look.viewportOverlaySurface, cs.surface)
+            } else {
+                look.viewportOverlaySurface
+            }
+            val clampedHudStroke = BorderStroke(
+                expectedHudStroke.width,
+                look.resolveInteractiveBorderColor(
+                    color = hudBorderColor,
+                    containerColor = hudContrastBg,
+                    clampOpaque = true,
+                ),
+            )
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in style (contrast-clamped)", clampedHudStroke, explicitOverlayStyle.border)
+            assertEquals("$tag Metro VIEWPORT_OVERLAY must preserve caller SolidColor hudOverlayBorderColor in policy (contrast-clamped)", clampedHudStroke, explicitOverlayPolicy.surfaceBorder)
 
             // 3. ThemedCard opt-outs and gradient border preservation
             val cardNoDefault = resolveThemedCardSurfacePolicy(

@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
@@ -116,11 +117,9 @@ internal fun createTestViewerSession(
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
-    defaultCreationPermissions: () -> app.linkpoint.core.model.DefaultCreationPermissions = {
-        app.linkpoint.core.model.DefaultCreationPermissions.DEFAULT
-    },
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -141,6 +140,7 @@ internal fun createTestViewerSession(
         pingTimeoutMs = pingTimeoutMs,
         maxMissedPings = maxMissedPings,
         mirrorScriptDebugToLocalChat = mirrorScriptDebugToLocalChat,
+        defaultCreationPermissions = defaultCreationPermissions,
         assetDiskCache = assetDiskCache,
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
@@ -162,7 +162,6 @@ internal fun createTestViewerSession(
         presenceNoticeFormatter = presenceNoticeFormatter,
         initialChatOutboundOptions = initialChatOutboundOptions,
         studioLocalAssets = studioLocalAssets,
-        defaultCreationPermissions = defaultCreationPermissions,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

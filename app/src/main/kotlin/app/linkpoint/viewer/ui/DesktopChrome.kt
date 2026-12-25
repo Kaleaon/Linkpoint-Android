@@ -273,7 +273,7 @@ private fun Modifier.desktopDockEdgeFadeMask(
                 if (fadeLeft) {
                     drawRect(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, Color.Black),
+                            colors = listOf(Color.Transparent, ColorContrast.BLACK),
                             startX = 0f,
                             endX = fadeWidthPx,
                         ),
@@ -286,7 +286,7 @@ private fun Modifier.desktopDockEdgeFadeMask(
                     val rightStartX = (size.width - fadeWidthPx).coerceAtLeast(0f)
                     drawRect(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Black, Color.Transparent),
+                            colors = listOf(ColorContrast.BLACK, Color.Transparent),
                             startX = rightStartX,
                             endX = size.width,
                         ),
