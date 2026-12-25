@@ -353,6 +353,33 @@ class AvatarSystemTest {
         assertNull(AvatarTextureSlots.bakedIndexToSlot(-1))
         assertNull(AvatarTextureSlots.bakedIndexToSlot(11))
 
+        // Registry invariants: 34 wearable slots across the 15 textured
+        // wearable types, each with a unique index, a baked layer in
+        // 0..10 and a non-blank unique label. Only the five alpha slots
+        // are alpha masks; every other slot (tattoo/universal included)
+        // must stay unflagged so baking never treats it as a mask.
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.size)
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.map { it.teIndex }.toSet().size)
+        assertEquals(15, AvatarTextureSlots.WEARABLE_SLOTS.map { it.wearableType }.toSet().size)
+        assertTrue(AvatarTextureSlots.WEARABLE_SLOTS.all { it.bakedIndex in 0..10 })
+        assertTrue(AvatarTextureSlots.WEARABLE_SLOTS.all { it.label.isNotBlank() })
+        assertEquals(34, AvatarTextureSlots.WEARABLE_SLOTS.map { it.label }.toSet().size)
+        assertEquals(
+            setOf(
+                AvatarTextureSlots.HEAD_ALPHA,
+                AvatarTextureSlots.UPPER_ALPHA,
+                AvatarTextureSlots.LOWER_ALPHA,
+                AvatarTextureSlots.EYES_ALPHA,
+                AvatarTextureSlots.HAIR_ALPHA,
+            ),
+            AvatarTextureSlots.WEARABLE_SLOTS.filter { it.isAlphaMask }.map { it.teIndex }.toSet(),
+        )
+        assertTrue(
+            AvatarTextureSlots.WEARABLE_SLOTS
+                .filter { it.isAlphaMask }
+                .all { it.wearableType == WearableType.ALPHA },
+        )
+
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
             Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),

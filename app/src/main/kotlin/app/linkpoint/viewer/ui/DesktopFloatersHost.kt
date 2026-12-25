@@ -341,18 +341,23 @@ internal fun DesktopFloatersHost(
                                     packKey = layoutState.packKey,
                                 )
                                 val isTopFocused = panelId == topFocusedPanelId
+                                val isShaded = panelId in shadedPanels
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
                                         {
-                                            ThemedHudChip(
-                                                label = stringResource(R.string.inventory_new_window_short),
+                                            val extraChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                                                isActive = isTopFocused,
+                                                isShaded = isShaded,
+                                            )
+                                            FloaterCaptionButton(
+                                                chrome = extraChrome,
                                                 icon = LinkpointIcons.Action.Add,
+                                                contentDescription = stringResource(R.string.inventory_menu_new_window),
                                                 enabled = canOpenMoreInventoryWindows,
                                                 onClick = {
                                                     host.focusLayoutPanel(panelId)
                                                     host.openNewInventoryWindow()
                                                 },
-                                                accessibilityLabel = stringResource(R.string.inventory_menu_new_window),
                                                 modifier = Modifier.testTag("floater_inventory_new_window"),
                                             )
                                         }
@@ -366,7 +371,7 @@ internal fun DesktopFloatersHost(
                                     viewport = liveViewport,
                                     stackIndex = panelState.stackIndex,
                                     isFocused = isTopFocused,
-                                    shaded = panelId in shadedPanels,
+                                    shaded = isShaded,
                                     canMinimise = panelDef.canMinimise,
                                     canClose = panelDef.canClose,
                                     onFocus = {
