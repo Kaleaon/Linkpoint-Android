@@ -66,6 +66,9 @@
         <item quantity="many">%1$d attachés</item>
         <item quantity="other">%1$d attachés</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Attaché</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM : %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Retour aux tenues</string>
     <string name="bom_layer_cat_all">Tout</string>
     <string name="bom_layer_cat_attachments">Objets attachés</string>
@@ -144,12 +147,18 @@
     <string name="bom_wardrobe_search_label">Rechercher nom, emplacement ou dossier</string>
     <string name="bom_wardrobe_status_active">Actif</string>
     <string name="bom_wardrobe_status_synced_folders">Dossiers de garde-robe synchronisés</string>
+    <string name="bom_wardrobe_type_body_part">Partie du corps</string>
+    <string name="bom_wardrobe_type_clothing">Vêtement</string>
+    <string name="bom_wardrobe_type_item">Objet</string>
+    <string name="bom_wardrobe_type_mesh">Maillage</string>
+    <string name="bom_wardrobe_type_object">Objet</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d dossier de garde-robe pas encore chargé</item>
         <item quantity="many">%1$d dossiers de garde-robe pas encore chargés</item>
         <item quantity="other">%1$d dossiers de garde-robe pas encore chargés</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Chargez Vêtements, Parties du corps et Objets pour tout parcourir</string>
+    <string name="bom_wardrobe_unnamed_item">Élément sans nom</string>
     <string name="bubble_chat_disconnected_banner">Déconnecté — ouvrez Linkpoint pour vous reconnecter</string>
     <string name="bubble_chat_open_in_app">Ouvrir dans Linkpoint</string>
     <string name="bubble_chat_title_default">Chat Linkpoint</string>
@@ -1378,6 +1387,10 @@
     <string name="settings_graphics_atmospheric_sky">Éclairage atmosphérique / dynamique du ciel</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Le ciel, les reflets et l\'éclairage IBL suivent le cycle jour EEP de la région</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Désactivé — ciel plat et éclairage ambiant classique</string>
+    <string name="settings_graphics_avatar_physics_label">Physique de l\'avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulation en temps réel de rebond et de balancement pour les couches physiques de l\'avatar (poitrine, ventre, fesses).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Désactivé (0 %) — volumes de collision statiques.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Actif — réduit automatiquement en mode économie d\'énergie ou limite thermique.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contour 3D lumineux avec balayage fluide de bas en haut une fois chargé</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Révélation Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Afficher les parties et accessoires de l’avatar dès leur réception</string>
@@ -1686,6 +1699,17 @@
     <string name="settings_lovense_enable_title">Activer l\'API standard Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">L\'hôte doit être 127.0.0.1, localhost ou une IP LAN privée / un hôte .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Point de terminaison enregistré : %1$s</string>
+    <string name="settings_lovense_error_api_code">Erreur API Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Erreur API Lovense (%1$d) : %2$s</string>
+    <string name="settings_lovense_error_command_failed">Échec de la commande Lovense.</string>
+    <string name="settings_lovense_error_command_failed_detail">Échec de la commande Lovense : %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Impossible de joindre l\'application compagnon Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Impossible de joindre l\'application compagnon Lovense : %1$s</string>
+    <string name="settings_lovense_error_disabled">L\'intégration Lovense est désactivée.</string>
+    <string name="settings_lovense_error_http_status">L\'application compagnon Lovense a renvoyé HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Erreur : %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Échec de l\'impulsion de test.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Échec de l\'impulsion de test : %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">%1$d jouet trouvé : %2$s</item>
         <item quantity="many">%1$d jouets trouvés : %2$s</item>
@@ -1763,6 +1787,13 @@
     <string name="settings_maturity_desc_adult">Régions et résultats de recherche Général, Modéré et Adulte.</string>
     <string name="settings_maturity_desc_general">Régions, parcelles et résultats de recherche classés Général uniquement.</string>
     <string name="settings_maturity_desc_moderate">Régions, événements et résultats de recherche Général et Modéré.</string>
+    <string name="settings_maturity_error_disconnected">Connectez-vous à une grille avant de modifier la maturité du compte.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">Le niveau demandé (%1$s) dépasse l\'éligibilité du compte (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Mise à jour de maturité refusée (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Cette grille n\'indique pas de limite de maturité du compte.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Cette grille n\'annonce pas les mises à jour de préférence de maturité.</string>
+    <string name="settings_maturity_error_update_failed">Impossible de mettre à jour la maturité du compte.</string>
+    <string name="settings_maturity_error_update_failed_detail">Impossible de mettre à jour la maturité du compte : %1$s</string>
     <string name="settings_maturity_ineligible">Indisponible pour ce compte (éligible jusqu’à %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Connectez-vous à une grille pour afficher ou modifier la maturité du compte synchronisée avec le serveur.</string>
     <string name="settings_maturity_notice_unsupported">Cette grille n’a pas annoncé de contrôles de préférence de maturité. Les modifications sont indisponibles ici.</string>
@@ -1992,6 +2023,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Aucune texture chargée dans l\'inventaire. Ouvrez votre dossier Textures ou collez une texture UUID ci-dessous.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — utiliser Enregistrer sous Copie</string>
     <string name="settings_outfits_appearance_outfits">Tenues</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rebond du ventre</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Rebond de la poitrine</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Décolleté et balancement</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Rebond et balancement des fesses</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Réduire %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Développer %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Curseurs physiques réinitialisés par défaut</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Curseurs physiques réinitialisés par défaut</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Aucun curseur physique ne correspond à « %1$s ».</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Rechercher %1$d curseur physique…</item>
+        <item quantity="many">Rechercher %1$d curseurs physiques…</item>
+        <item quantity="other">Rechercher %1$d curseurs physiques…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d curseur</item>
+        <item quantity="many">%1$d curseurs</item>
+        <item quantity="other">%1$d curseurs</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Choisir</string>
     <string name="settings_outfits_appearance_pick_texture_title">Choisir %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (pas de modification)</string>

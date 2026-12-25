@@ -58,6 +58,9 @@
     <plurals name="bom_layer_attachment_count">
         <item quantity="other">装着物 %1$d</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">装着中</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">アウトフィットに戻る</string>
     <string name="bom_layer_cat_all">すべて</string>
     <string name="bom_layer_cat_attachments">装着物</string>
@@ -132,10 +135,16 @@
     <string name="bom_wardrobe_search_label">名前、スロット、フォルダを検索</string>
     <string name="bom_wardrobe_status_active">有効</string>
     <string name="bom_wardrobe_status_synced_folders">ワードローブフォルダを同期しました</string>
+    <string name="bom_wardrobe_type_body_part">身体パーツ</string>
+    <string name="bom_wardrobe_type_clothing">衣類</string>
+    <string name="bom_wardrobe_type_item">アイテム</string>
+    <string name="bom_wardrobe_type_mesh">メッシュ</string>
+    <string name="bom_wardrobe_type_object">オブジェクト</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="other">未読み込みのワードローブフォルダ %1$d 件</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">衣類・身体パーツ・オブジェクトを取得してすべて表示</string>
+    <string name="bom_wardrobe_unnamed_item">名称未設定アイテム</string>
     <string name="bubble_chat_disconnected_banner">切断中 — Linkpoint を開いて再接続してください</string>
     <string name="bubble_chat_open_in_app">Linkpoint で開く</string>
     <string name="bubble_chat_title_default">Linkpoint チャット</string>
@@ -1318,6 +1327,10 @@
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">空、反射、IBLライティングがリージョンのEEP日中サイクルに連動します</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">オフ — 単色の空と従来の環境光</string>
+    <string name="settings_graphics_avatar_physics_label">アバター物理</string>
+    <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
+    <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">有効 — 省電力または温度制限時に自動的にスケールダウンされます。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">読み込み完了時に足元から滑らかに現れる発光3Dリム輪郭</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">フレネル表示</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">アバターのパーツや装着物を読み込み次第そのまま表示します</string>
@@ -1622,6 +1635,17 @@
     <string name="settings_lovense_enable_title">Lovense標準APIを有効にする</string>
     <string name="settings_lovense_endpoint_host_invalid">ホストは 127.0.0.1、localhost、またはプライベート LAN IP / .lovense.club ホストである必要があります。</string>
     <string name="settings_lovense_endpoint_saved">エンドポイントを保存しました: %1$s</string>
+    <string name="settings_lovense_error_api_code">Lovense APIエラー (%1$d)。</string>
+    <string name="settings_lovense_error_api_code_detail">Lovense APIエラー (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Lovenseコマンドに失敗しました。</string>
+    <string name="settings_lovense_error_command_failed_detail">Lovenseコマンドに失敗しました: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Lovenseコンパニオンアプリに接続できません。</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Lovenseコンパニオンアプリに接続できません: %1$s</string>
+    <string name="settings_lovense_error_disabled">Lovense連携は無効です。</string>
+    <string name="settings_lovense_error_http_status">Lovenseコンパニオンアプリが HTTP %1$d を返しました。</string>
+    <string name="settings_lovense_error_status">エラー: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">テストパルスに失敗しました。</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">テストパルスに失敗しました: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="other">%1$d 個のトイが見つかりました: %2$s</item>
     </plurals>
@@ -1691,6 +1715,13 @@
     <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
     <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
     <string name="settings_maturity_desc_moderate">一般およびモデレートのリージョン、イベント、検索結果。</string>
+    <string name="settings_maturity_error_disconnected">アカウントのレーティングを変更する前にグリッドへ接続してください。</string>
+    <string name="settings_maturity_error_exceeds_eligibility">要求されたレーティング (%1$s) はアカウントの利用資格 (%2$s) を超えています。</string>
+    <string name="settings_maturity_error_http_rejected">レーティング更新が拒否されました (HTTP %1$d)。</string>
+    <string name="settings_maturity_error_missing_grid_limit">このグリッドはアカウントのレーティング上限を通知していません。</string>
+    <string name="settings_maturity_error_unsupported_capabilities">このグリッドはレーティング設定の更新機能を提供していません。</string>
+    <string name="settings_maturity_error_update_failed">アカウントのレーティング更新に失敗しました。</string>
+    <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
     <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
     <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
@@ -1892,6 +1923,21 @@
     <string name="settings_outfits_appearance_no_inventory_textures">在庫がまだ積み込まれるテクスチャはありません。 テクスチャフォルダを開き、下にあるテクスチャUUIDを貼り付けます。</string>
     <string name="settings_outfits_appearance_no_modify_hint">変更不可アイテム — 「コピーとして保存」を使用してください</string>
     <string name="settings_outfits_appearance_outfits">アウトフィット</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">腹部の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">胸の上下の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">胸の寄せと左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">臀部の上下・左右の揺れ</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">%1$s を折りたたむ</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">%1$s を展開</string>
+    <string name="settings_outfits_appearance_physics_reset_status">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">物理スライダーをデフォルトにリセットしました</string>
+    <string name="settings_outfits_appearance_physics_search_empty">「%1$s」に一致する物理スライダーはありません。</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="other">%1$d 件の物理スライダーを検索…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="other">%1$d スライダー</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">ピックアップ</string>
     <string name="settings_outfits_appearance_pick_texture_title">%1$sを選ぶ</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (変更なし)</string>
