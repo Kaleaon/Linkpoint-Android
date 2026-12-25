@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Tous les filtres de gravité sont désactivés. Activez un niveau ou effacez les filtres pour afficher les journaux en mémoire tampon.</string>
     <string name="dest_grid_console_empty_filter_no_match">Aucun journal en mémoire tampon ne correspond aux filtres de gravité et de recherche actifs.</string>
     <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Aucun journal de télémétrie</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore a refusé de créer %1$s dans Téléchargements.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Erreur inconnue</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
     <string name="dest_grid_console_info_count">INFO : %1$d</string>
+    <string name="dest_grid_console_no_match_title">Aucun journal correspondant</string>
     <string name="dest_grid_console_pause">PAUSE</string>
     <string name="dest_grid_console_resume">REPRENDRE</string>
     <plurals name="dest_grid_console_resume_buffered">
