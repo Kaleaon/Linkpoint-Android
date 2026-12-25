@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambientes 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Espacialização estéreo fixa sem rastreamento de cabeça</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Áudio espacial com rastreamento de cabeça ativado para fones compatíveis</string>
-    <string name="settings_audio_voice_listen_only_summary">Ouvir canais de voz sem transmitir seu microfone</string>
-    <string name="settings_audio_voice_listen_only_title">Modo somente ouvir</string>
     <string name="settings_audio_voice_master_note">Controla o áudio do mundo, a música e a mídia do terreno.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mixer de som ao vivo</string>
@@ -719,6 +717,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Projetos do Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Área temporária de envios em lote</string>
     <string name="settings_cache_shared_chat_logs_label">Transcrições de chat legadas</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Arquivos temporários de exportação COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exportações compartilhadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
@@ -2677,6 +2676,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Permitir ignorar Não Perturbe</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorar Não Perturbe: Desativado — ative nas configurações do canal do Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorar Não Perturbe: Ativado</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorar Não Perturbe: —</string>
     <string name="sound_ui_categories_section">Categorias de som</string>
     <string name="sound_ui_category_camera_summary">Cliques do obturador em capturas 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Câmera e interface</string>

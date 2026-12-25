@@ -1170,7 +1170,7 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
     colorScheme: androidx.compose.material3.ColorScheme,
-    activeLayout: LayoutPack,
+    @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
     PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
@@ -1178,6 +1178,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1199,9 +1200,6 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
         previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
-
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
