@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "0bc03d503d5a216a4a53485065b4c7582a7e162998c65ac1123b11b9dd6464b8"
+    "benchmarksSha256": "89ddcdf83c5bc3ecb6ea2398087bf51057c83dfeef9065ecc28722e58db6b969"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -386,25 +386,45 @@
       "p05": 17.922,
       "p95": 61.824
     },
-    "ChatTailScanDeltaBenchmarkTest::group_4000_tail_scan": {
+    "ChatTailScanDeltaBenchmarkTest::group4000_legacy": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
-      "metric": "group_4000_tail_scan",
+      "metric": "group4000_legacy",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 40,
-      "median": 4.104264,
-      "p05": 2.615403,
-      "p95": 5.376594
+      "sampleCount": 30,
+      "median": 192.993256,
+      "p05": 168.226506,
+      "p95": 319.808777
     },
-    "ChatTailScanDeltaBenchmarkTest::local_1000_tail_scan": {
+    "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
-      "metric": "local_1000_tail_scan",
+      "metric": "group4000_tail",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 40,
-      "median": 0.812869,
-      "p05": 0.559002,
-      "p95": 0.954288
+      "sampleCount": 30,
+      "median": 2.726083,
+      "p05": 2.620452,
+      "p95": 8.163542
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 16.123621,
+      "p05": 11.568318,
+      "p95": 57.587675
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.489109,
+      "p05": 0.441834,
+      "p95": 0.976505
     },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
