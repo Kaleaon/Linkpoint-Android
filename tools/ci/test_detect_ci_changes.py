@@ -3416,8 +3416,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertNotIn("lib-lint-debug", jobs, "Expected lib-lint-debug to be consolidated into app-lint-debug")
 
+        self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(
+            jobs["app-compile-debug"].get("if"),
+            "needs.detect-changes.outputs.app == 'true'",
+        )
+
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails"])
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
             "needs.detect-changes.outputs.app == 'true'",
@@ -3474,6 +3481,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
+        self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
         self.assertIn("app-unit-tests", verify_gate_needs)
         self.assertNotIn("lib-lint-debug", verify_gate_needs)
@@ -3484,10 +3492,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertNotIn("RUN_LIB_LINT_DEBUG", verify_gate_env)
         self.assertEqual(
+            verify_gate_env.get("RUN_APP_COMPILE_DEBUG"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
             verify_gate_env.get("RUN_APP_LINT_DEBUG"),
             "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
+        self.assertIn('check_job "app-compile-debug"', verify_gate_runs)
         self.assertIn('check_job "app-checks"', verify_gate_runs)
         self.assertIn('check_job "app-unit-tests"', verify_gate_runs)
         self.assertNotIn('check_job "lib-lint-debug"', verify_gate_runs)
