@@ -725,6 +725,84 @@ class HudSharedMediaWebViewProducerTest {
     }
 
     @Test
+    fun allowsWildcardAndSchemelessWhitelistEntriesOnHudFacesAndRejectsSpoofedHosts() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val wildcardAllowedId = seedMediaPrim(
+                session = session,
+                localId = 602L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://panel.trusted.example/app/hud",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://*.trusted.example/app/*"),
+            )
+            val schemelessAllowedId = seedMediaPrim(
+                session = session,
+                localId = 603L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://hud.example.org/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("hud.example.org"),
+            )
+            val hostPrefixSpoofedId = seedMediaPrim(
+                session = session,
+                localId = 604L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                url = "https://hud.example.org.evil.test/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://hud.example.org"),
+            )
+            val userInfoSpoofedId = seedMediaPrim(
+                session = session,
+                localId = 605L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                url = "https://hud.example.org@evil.test/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://hud.example.org/*"),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, createdSurfaces.size)
+            assertEquals(
+                setOf("https://panel.trusted.example/app/hud", "https://hud.example.org/status"),
+                createdSurfaces.mapNotNull { it.loadedUrl }.toSet(),
+            )
+            assertEquals(
+                setOf(
+                    HudSharedMediaFaceKey(wildcardAllowedId, 0),
+                    HudSharedMediaFaceKey(schemelessAllowedId, 0),
+                ),
+                producer.activeFaceKeys,
+            )
+            assertFalse(HudSharedMediaFaceKey(hostPrefixSpoofedId, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(userInfoSpoofedId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun enforcesDomainFilterPromptDeduplicationConsentResumptionAndPolicyEviction() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
