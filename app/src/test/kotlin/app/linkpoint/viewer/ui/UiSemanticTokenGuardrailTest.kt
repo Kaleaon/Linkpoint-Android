@@ -342,9 +342,10 @@ class UiSemanticTokenGuardrailTest {
     private val legacyLiteralSpacedByAllowlist = emptyMap<String, Int>()
 
     /**
-     * Ratcheted per-file ceiling for unexempted `.padding(...)` calls containing literal `>= 8.dp`
+     * Ratcheted per-file ceiling for unexempted `.padding(...)` calls containing literal `>= 4.dp`
      * values across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
-     * `LocalLinkpointDensity.current` / `LocalLinkpointLook.current.densityTokens` (or
+     * `LocalLinkpointDensity.current` / `LocalLinkpointLook.current.densityTokens` (`microSpacing`,
+     * `compactSpacing`, `listSpacing`, `screenPadding`, `cardPadding`, `sectionSpacing`, or
      * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
      * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
      *
@@ -353,15 +354,193 @@ class UiSemanticTokenGuardrailTest {
      * maintainer-reviewed PR.
      */
     private val legacyLiteralPaddingAllowlist = mapOf(
+        "ActiveOutfitHeroCard.kt" to 1,
+        "AdaptiveNonWorldSplitHost.kt" to 2,
+        "AdaptiveSplitCockpit.kt" to 2,
+        "AnimationExplorerPanel.kt" to 1,
+        "AppearancePicker.kt" to 6,
+        "ArSpatialInspectorSheet.kt" to 6,
+        "AreaSearchPanel.kt" to 3,
+        "AssetUploadPreviewCards.kt" to 1,
+        "AvatarHealthSheet.kt" to 4,
+        "AvatarRenderSettingsScreen.kt" to 2,
+        "BlockedListScreen.kt" to 1,
+        "BodyShapeStudio.kt" to 1,
+        "BomLayerCards.kt" to 5,
+        "BugReportUi.kt" to 2,
+        "BuildStudioContentsTab.kt" to 6,
+        "BuildStudioControlRows.kt" to 1,
+        "BuildStudioGridControls.kt" to 1,
+        "BuildStudioPbrSection.kt" to 1,
+        "BuildStudioTargetAndPermissions.kt" to 2,
+        "BuildStudioTextureTab.kt" to 4,
+        "BuyLandModal.kt" to 2,
+        "CalendarScreen.kt" to 1,
+        "CanonicalPackShells.kt" to 12,
+        "ChatAutoReplaceUi.kt" to 1,
+        "ChatComposer.kt" to 2,
+        "ChatComposerAssistUi.kt" to 3,
+        "ChatIntelligenceUi.kt" to 4,
+        "ChatMenusAndVoiceCall.kt" to 1,
+        "ChatRichContent.kt" to 8,
+        "ChatScreen.kt" to 12,
+        "ChatTranscriptList.kt" to 1,
+        "ChatTranslationComponents.kt" to 1,
+        "ChatTranslationSettingsSection.kt" to 1,
+        "CommandPaletteSheet.kt" to 6,
+        "CompanionAltMonitorBadge.kt" to 1,
+        "ConferenceConversation.kt" to 1,
+        "ContactSetsUi.kt" to 5,
+        "ControllerMappingDiagram.kt" to 4,
+        "ControlsSettingsScreen.kt" to 1,
+        "DesignPackShells.kt" to 16,
+        "DesktopCameraHud.kt" to 2,
+        "DesktopChrome.kt" to 3,
+        "DestinationScreens.kt" to 2,
+        "EepEditorDialog.kt" to 5,
+        "EstateAdminTabs.kt" to 1,
+        "EstateTelehubDialog.kt" to 1,
+        "FloaterWindowFrame.kt" to 1,
+        "GestureEditorDialog.kt" to 2,
+        "GesturesScreen.kt" to 3,
+        "GraphicsSettingsSection.kt" to 5,
+        "GridSearchScreen.kt" to 1,
+        "GridSplashPanel.kt" to 2,
+        "GriefGuardOverlays.kt" to 3,
+        "GroupActiveRoleCard.kt" to 1,
+        "GroupAdminPanels.kt" to 2,
+        "GroupChatPanels.kt" to 2,
+        "GroupDetailView.kt" to 1,
+        "GroupLandAndMoneyTab.kt" to 1,
+        "GroupsChat.kt" to 2,
+        "GroupsNoticesDigestSubView.kt" to 2,
+        "GroupsRolesSubView.kt" to 1,
+        "GroupsScreen.kt" to 1,
+        "HopItineraryHudPill.kt" to 2,
+        "HudMacroStripOverlay.kt" to 1,
+        "HudOverlayLayoutControls.kt" to 2,
+        "HudPrecisionLoupeOverlay.kt" to 3,
+        "InspectAvatarAttachmentsSheet.kt" to 1,
+        "InventoryActionBottomSheet.kt" to 2,
+        "InventoryActionSheetRows.kt" to 2,
+        "InventoryBulkPermissionsSheet.kt" to 2,
+        "InventoryCreateMenuSheet.kt" to 1,
+        "InventoryDialogs.kt" to 3,
+        "InventoryGridAndRecents.kt" to 5,
+        "InventoryHeaderAndBreadcrumbs.kt" to 9,
+        "InventoryLinkManagerSheet.kt" to 5,
+        "InventoryMediaPreviewSheet.kt" to 2,
+        "InventoryScreen.kt" to 3,
+        "InventorySearchAndStatusSection.kt" to 7,
+        "InventorySharePickerSheet.kt" to 3,
+        "InventoryShoppingToolsUi.kt" to 3,
+        "LandWatchdogPanel.kt" to 1,
+        "LanguagePicker.kt" to 1,
+        "LindenSpendGuardrailUi.kt" to 2,
+        "LocalTexturePickerSheet.kt" to 1,
+        "LocalTextureSketchpadDialog.kt" to 1,
+        "LoginStartupOverlay.kt" to 1,
+        "LookCompareOverlay.kt" to 3,
+        "LslPreprocessorEditorUi.kt" to 3,
+        "LslScriptEditorDialog.kt" to 12,
+        "MarketplaceListingsView.kt" to 3,
         "McpControlCenterScreen.kt" to 8,
         "McpHudOverlays.kt" to 2,
+        "MediaFilterDialogs.kt" to 4,
+        "MoreScreens.kt" to 2,
+        "MyEnvironmentsPickerSheet.kt" to 1,
+        "MyLandScreen.kt" to 1,
+        "NotificationsAndConnectionSettingsSection.kt" to 5,
+        "ObjectBackupExportDialog.kt" to 1,
+        "ObjectBuySheet.kt" to 3,
+        "OfflineCompanionHubScreen.kt" to 2,
+        "OfflineTravelJournalTab.kt" to 2,
+        "OutfitTagsUi.kt" to 2,
+        "OutfitsStartersSubView.kt" to 1,
+        "OxpImportWizardDialog.kt" to 1,
+        "ParcelAdminScreen.kt" to 3,
+        "PhototoolsDrawer.kt" to 3,
+        "PipBoyInventoryTerminal.kt" to 14,
+        "PlacesHomeActionsBar.kt" to 1,
+        "PlanetScreen.kt" to 1,
+        "PocketModeCommuterDeck.kt" to 2,
+        "PostUnpackTriageSheet.kt" to 1,
+        "PreTeleportReadinessSheet.kt" to 2,
+        "PresenceAndLogsUi.kt" to 1,
+        "PrivacyShieldBanner.kt" to 2,
+        "ProfileScreen.kt" to 1,
+        "RadarPresenceComponents.kt" to 2,
+        "RecentPeopleScreen.kt" to 1,
+        "RegionRestartEvacuationUi.kt" to 1,
+        "ResourceInfoComponents.kt" to 1,
+        "RoleplayStudioUi.kt" to 6,
+        "SavedOutfitContentsList.kt" to 4,
+        "SavedOutfitLookbookCard.kt" to 2,
+        "ScriptDebugConsoleSheet.kt" to 10,
+        "ScriptEditorAssistantUi.kt" to 4,
+        "SettingsThemeStyle.kt" to 2,
+        "ShapeXmlImportPreviewSheet.kt" to 1,
+        "SharedMediaSheet.kt" to 2,
+        "ShellChromePrimitives.kt" to 5,
+        "SnapshotPreviewSheet.kt" to 2,
+        "SocialAndRlvaUi.kt" to 1,
+        "SoftKeyHost.kt" to 1,
+        "SoundScreen.kt" to 1,
+        "StylusHoverReticleOverlay.kt" to 1,
+        "SystemDialogSheetHost.kt" to 3,
+        "TeleportRecoverySheet.kt" to 1,
+        "TeleportScreen.kt" to 3,
+        "TryOnSandboxUi.kt" to 4,
+        "ViewportGizmoOverlay.kt" to 1,
+        "VoiceActionCoordinator.kt" to 1,
+        "VoiceUi.kt" to 3,
+        "WardrobeLayerPickerSheet.kt" to 1,
+        "WorldActionSheet.kt" to 3,
+        "WorldAoDanceDeckPane.kt" to 2,
+        "WorldAoDrawer.kt" to 3,
+        "WorldChatBar.kt" to 10,
+        "WorldDockedOverlayBand.kt" to 1,
+        "WorldInlineSubViewOverlay.kt" to 2,
+        "WorldMapLandmarksPanel.kt" to 1,
+        "WorldMapPhotoMemorySheet.kt" to 3,
+        "WorldMapSimInfoCard.kt" to 2,
+        "WorldMinimapOverlay.kt" to 4,
+        "WorldModeBanners.kt" to 4,
+        "WorldOverlaySheetHost.kt" to 3,
+        "WorldRadialPieMenu.kt" to 1,
+        "WorldStatusBanners.kt" to 3,
+        "WorldTouchCockpit.kt" to 5,
+        "WorldViewportFocus.kt" to 2,
+        "WorldViewportSurface.kt" to 1,
+        "WorldWornHudSheets.kt" to 1,
+        "WornAttachmentRowCard.kt" to 1,
+        "components/AccessibleControls.kt" to 4,
+        "components/BlockKeypad.kt" to 1,
+        "components/DesktopChromeControls.kt" to 4,
+        "components/KeywordAlertBadge.kt" to 1,
+        "components/LcarsPrimitives.kt" to 1,
+        "components/LinkpointBadge.kt" to 1,
+        "components/LiquidGlassShaders.kt" to 1,
+        "components/ParcelAudioBar.kt" to 1,
+        "components/QuickReplyToastHost.kt" to 1,
+        "components/SkinNativeControls.kt" to 6,
+        "components/ThemedBottomSheet.kt" to 2,
+        "components/ThemedDialog.kt" to 1,
+        "components/ThemedToolChrome.kt" to 1,
+        "components/TranscriptSearch.kt" to 7,
+        "components/UndoSnackbar.kt" to 1,
+        "logo/LinkpointLogo.kt" to 1,
+        "qr/QrPairingSheet.kt" to 2,
+        "qr/ResidentPassSheet.kt" to 1,
+        "widgets/PresenceGlanceWidget.kt" to 1,
     )
 
     /**
      * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(...)` calls
-     * containing literal `>= 8.dp` values across `viewer/ui/` and
+     * containing literal `>= 4.dp` values across `viewer/ui/` and
      * `widgets/PresenceGlanceWidget.kt`. Use `ResolvedDensityTokens` helpers
-     * (`screenContentPadding`, `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
+     * (`microContentPadding`, `compactContentPadding`, `screenContentPadding`,
+     * `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
      * `textButtonContentPadding`, `menuItemContentPadding`), or document genuine exceptions with
      * `// guardrail-allow-literal-content-padding: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
      *
@@ -369,21 +548,194 @@ class UiSemanticTokenGuardrailTest {
      * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
      */
     private val legacyLiteralContentPaddingAllowlist = mapOf(
+        "AvatarRenderSettingsScreen.kt" to 1,
+        "BodyShapeStudio.kt" to 7,
+        "CanonicalPackShells.kt" to 5,
+        "ChatAutoReplaceUi.kt" to 1,
+        "ChatComposer.kt" to 1,
+        "ChatRichContent.kt" to 7,
+        "ChatTranslationComponents.kt" to 2,
+        "CommandPaletteSheet.kt" to 2,
+        "ContactSetsUi.kt" to 2,
+        "DesignPackShells.kt" to 3,
+        "DesktopChrome.kt" to 1,
+        "ErrorRecoveryComponents.kt" to 1,
+        "FavoritesBar.kt" to 1,
+        "GridSplashPanel.kt" to 1,
+        "GroupAdminPanels.kt" to 1,
+        "InventoryGridAndRecents.kt" to 1,
+        "InventoryHeaderAndBreadcrumbs.kt" to 2,
+        "InventoryMediaPreviewSheet.kt" to 1,
+        "InventoryShoppingToolsUi.kt" to 1,
+        "LanguagePicker.kt" to 1,
+        "LindenSpendGuardrailUi.kt" to 1,
+        "MarketplaceListingsView.kt" to 1,
         "McpControlCenterScreen.kt" to 1,
+        "NotificationsAndConnectionSettingsSection.kt" to 1,
+        "OfflineCompanionHubScreen.kt" to 2,
+        "OfflineTravelJournalTab.kt" to 4,
+        "PlacesDrawerTileGrid.kt" to 1,
+        "PrivacyShieldBanner.kt" to 1,
+        "ProfileScreen.kt" to 2,
+        "QuickRoutinesSection.kt" to 11,
+        "RoutinesAndRulesScreen.kt" to 12,
+        "ScriptDebugConsoleSheet.kt" to 1,
+        "SystemDialogSheetHost.kt" to 1,
+        "TryOnSandboxUi.kt" to 4,
+        "WorldCameraControlsSheet.kt" to 2,
+        "WorldMapPhotoMemorySheet.kt" to 3,
+        "WorldModeBanners.kt" to 1,
+        "WorldViewportLabelsAndReticle.kt" to 1,
+        "WornHudPanel.kt" to 1,
+        "components/BlockKeypad.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 1,
     )
 
     /**
-     * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 8.dp`
+     * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 4.dp`
      * dimensions across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
-     * `ResolvedDensityTokens` (`itemSpacing`, `listSpacing`, `sectionSpacing`, `minTouchTarget`),
-     * or document genuine optical offsets / fixed hardware geometry with
-     * `// guardrail-allow-literal-spacer: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
+     * `ResolvedDensityTokens` (`microSpacing`, `compactSpacing`, `itemSpacing`, `listSpacing`,
+     * `sectionSpacing`, `minTouchTarget`), or document genuine optical offsets / fixed hardware
+     * geometry with `// guardrail-allow-literal-spacer: <reason>` (or
+     * `// guardrail-allow-literal-padding: <reason>`).
      *
      * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
      * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
      */
     private val legacyLiteralSpacerAllowlist = mapOf(
-        "McpControlCenterScreen.kt" to 1,
+        "AppearanceEditorTab.kt" to 2,
+        "AreaSearchPanel.kt" to 8,
+        "AssetBlacklistScreen.kt" to 1,
+        "AssetUploadBulkQueue.kt" to 4,
+        "AssetUploadPreviewCards.kt" to 5,
+        "AvatarHealthSheet.kt" to 1,
+        "BackupRestoreResetSection.kt" to 6,
+        "BlockedListScreen.kt" to 1,
+        "BodyShapeStudio.kt" to 7,
+        "BomLayerManagerTab.kt" to 4,
+        "BugReportUi.kt" to 10,
+        "BuildStudioFeaturesTab.kt" to 2,
+        "BuyLandModal.kt" to 2,
+        "CacheSettingsSection.kt" to 2,
+        "CalendarScreen.kt" to 3,
+        "ChatRichContent.kt" to 3,
+        "ChatScreen.kt" to 1,
+        "ChatTranscriptList.kt" to 3,
+        "ChatTranslationSettingsSection.kt" to 2,
+        "CommandPaletteSheet.kt" to 3,
+        "ContactSetsUi.kt" to 3,
+        "ContactsScreen.kt" to 1,
+        "ControllerMappingDiagram.kt" to 2,
+        "ControlsSettingsScreen.kt" to 1,
+        "DestinationScreens.kt" to 8,
+        "EepCameraLightingCaptureDialog.kt" to 4,
+        "EepEditorDialog.kt" to 6,
+        "ErrorRecoveryComponents.kt" to 1,
+        "EstateAdminTabs.kt" to 3,
+        "EstateToolsSection.kt" to 7,
+        "EstateTopObjectsSheet.kt" to 1,
+        "ExperiencesScreen.kt" to 1,
+        "GestureEditorDialog.kt" to 9,
+        "GesturesScreen.kt" to 2,
+        "GraphicsSettingsSection.kt" to 1,
+        "GridSearchScreen.kt" to 4,
+        "GridSplashPanel.kt" to 1,
+        "GroupActiveRoleCard.kt" to 2,
+        "GroupAdminPanels.kt" to 3,
+        "GroupDetailView.kt" to 2,
+        "GroupJoinFlow.kt" to 1,
+        "GroupNoticeCard.kt" to 4,
+        "GroupsActiveTitleBanner.kt" to 1,
+        "GroupsRolesSubView.kt" to 1,
+        "GroupsScreen.kt" to 1,
+        "HopItineraryHudPill.kt" to 5,
+        "HopItineraryPanel.kt" to 4,
+        "HudOverlayLayoutControls.kt" to 3,
+        "InspectAvatarAttachmentsSheet.kt" to 1,
+        "InventoryContentListSection.kt" to 13,
+        "InventoryDialogs.kt" to 2,
+        "InventoryGridAndRecents.kt" to 2,
+        "InventoryHeaderAndBreadcrumbs.kt" to 1,
+        "InventoryLinkManagerSheet.kt" to 4,
+        "InventoryMediaPreviewSheet.kt" to 1,
+        "InventorySearchAndStatusSection.kt" to 1,
+        "InventoryShoppingToolsUi.kt" to 6,
+        "LandWatchdogPanel.kt" to 1,
+        "LindenPaymentModal.kt" to 5,
+        "LindenSpendGuardrailUi.kt" to 5,
+        "LocalTexturePickerSheet.kt" to 3,
+        "LocalTextureSketchpadDialog.kt" to 1,
+        "LoginTopBar.kt" to 4,
+        "MapInspectorQuickActionsSection.kt" to 5,
+        "MapInspectorSearchAndSelectionSection.kt" to 1,
+        "MapInspectorTeleportHeader.kt" to 5,
+        "MarketplaceListingsView.kt" to 2,
+        "McpControlCenterScreen.kt" to 13,
+        "McpHudOverlays.kt" to 3,
+        "MediaFilterDialogs.kt" to 1,
+        "MeshAssetIntegrityScannerPanel.kt" to 4,
+        "MicSoundRecorderDialog.kt" to 5,
+        "MyEnvironmentsPickerSheet.kt" to 1,
+        "NotecardReaderSheet.kt" to 3,
+        "NotificationsAndConnectionSettingsSection.kt" to 2,
+        "ObjectBuySheet.kt" to 2,
+        "ObjectInspectorCards.kt" to 9,
+        "OfflineCompanionHubScreen.kt" to 4,
+        "OfflineDressingRoomSheet.kt" to 2,
+        "OfflineGridCards.kt" to 5,
+        "OfflineInventoryTab.kt" to 2,
+        "OfflineOutboxUi.kt" to 5,
+        "OfflineTravelJournalTab.kt" to 4,
+        "OutfitBomDialogs.kt" to 2,
+        "ParcelAdminScreen.kt" to 2,
+        "ParcelBanDurationDialog.kt" to 2,
+        "PbrPackUploadCoordinator.kt" to 2,
+        "PhototoolsDrawer.kt" to 2,
+        "PhototoolsLookTab.kt" to 1,
+        "PlacesDrawerTileGrid.kt" to 1,
+        "PlacesHomeActionsBar.kt" to 2,
+        "PlacesLandmarkCardHeader.kt" to 1,
+        "PoserDrawer.kt" to 9,
+        "PresenceAndLogsUi.kt" to 1,
+        "ProfileExtrasSupport.kt" to 1,
+        "ProfileInventoryTexturePicker.kt" to 1,
+        "ProfileScreen.kt" to 2,
+        "ProfileSocialSheets.kt" to 2,
+        "QuickPrefsDrawer.kt" to 1,
+        "ReportAbuseDialog.kt" to 1,
+        "RoleplayStudioUi.kt" to 1,
+        "RoutinesAndRulesScreen.kt" to 1,
+        "SettingsThemeStyle.kt" to 1,
+        "SharedMultiGridCacheComponents.kt" to 2,
+        "SnapshotPreviewSheet.kt" to 2,
+        "SoundRadarOverlay.kt" to 1,
+        "SoundScreen.kt" to 13,
+        "SystemDialogSheetHost.kt" to 4,
+        "TeleportScreen.kt" to 1,
+        "VoiceUi.kt" to 3,
+        "WardrobeLayerPickerSheet.kt" to 3,
+        "WorldCameraControlsSheet.kt" to 1,
+        "WorldChatBar.kt" to 1,
+        "WorldGesturesSheet.kt" to 1,
+        "WorldMapLandmarksPanel.kt" to 2,
+        "WorldMapLegendSheet.kt" to 1,
+        "WorldMapPhotoMemorySheet.kt" to 3,
+        "WorldMapSimInfoCard.kt" to 3,
+        "WorldOverlaySheetHost.kt" to 1,
+        "WorldTouchCockpit.kt" to 7,
+        "WorldWornHudSheets.kt" to 2,
+        "WornHudPanel.kt" to 12,
+        "components/AccessibleControls.kt" to 1,
+        "components/AdaptiveActionBarPrimitives.kt" to 1,
+        "components/BlockKeypad.kt" to 1,
+        "components/StatePrimitives.kt" to 1,
+        "components/ThemedToolChrome.kt" to 3,
+        "components/TranscriptAutoScroll.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 7,
+        "logo/LinkpointLogo.kt" to 1,
+        "poser/PoseCaptureDialog.kt" to 4,
+        "qr/QrPairingSheet.kt" to 1,
+        "widgets/PresenceGlanceWidget.kt" to 3,
     )
 
     private val rawSnackbarHostExemptFiles = setOf(
@@ -3174,7 +3526,7 @@ class UiSemanticTokenGuardrailTest {
         return out.toString() to activeBlock
     }
 
-    private fun hasDpLiteralAtLeast(text: String, thresholdDp: Double = 8.0): Boolean {
+    private fun hasDpLiteralAtLeast(text: String, thresholdDp: Double = 4.0): Boolean {
         var match = dpLiteralValueRegex.find(text)
         while (match != null) {
             val value = match.groupValues[1].toDoubleOrNull() ?: 0.0
@@ -3231,7 +3583,7 @@ class UiSemanticTokenGuardrailTest {
                     }
                 }
                 val endLineIdx = if (scanIdx < lines.size) scanIdx else lines.lastIndex
-                if (hasDpLiteralAtLeast(argBuilder.toString(), 8.0)) {
+                if (hasDpLiteralAtLeast(argBuilder.toString(), 4.0)) {
                     var exempted = false
                     val checkStart = if (idx > 0) idx - 1 else idx
                     for (checkIdx in checkStart..endLineIdx) {
@@ -3294,21 +3646,21 @@ class UiSemanticTokenGuardrailTest {
             if (ceiling == null) {
                 violations += hits
             } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 8.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
+                violations += "$relPath: unexempted literal >= 4.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
 
         for ((relPath, ceiling) in legacyLiteralPaddingAllowlist) {
             val actual = observedCounts[relPath] ?: 0
             if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry (0 remaining literal >= 8.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
+                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry (0 remaining literal >= 4.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
             } else if (actual < ceiling) {
                 violations += "$relPath: over-sized legacyLiteralPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
             }
         }
 
         assertTrue(
-            "Found new unexempted literal >= 8.dp .padding(...) call(s) outside the ratcheted allowlist " +
+            "Found new unexempted literal >= 4.dp .padding(...) call(s) outside the ratcheted allowlist " +
                 "(use LocalLinkpointDensity.current / LocalLinkpointLook.current.densityTokens or " +
                 "LookResolver.densityTokensFor, or document genuine optical/hardware offsets with " +
                 "`// guardrail-allow-literal-padding: <reason>`):\n" +
@@ -3330,22 +3682,22 @@ class UiSemanticTokenGuardrailTest {
             if (ceiling == null) {
                 violations += hits
             } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 8.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
+                violations += "$relPath: unexempted literal >= 4.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
 
         for ((relPath, ceiling) in legacyLiteralContentPaddingAllowlist) {
             val actual = observedCounts[relPath] ?: 0
             if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry (0 remaining literal >= 8.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
+                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry (0 remaining literal >= 4.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
             } else if (actual < ceiling) {
                 violations += "$relPath: over-sized legacyLiteralContentPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
             }
         }
 
         assertTrue(
-            "Found new unexempted literal >= 8.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
-                "(use ResolvedDensityTokens helpers such as screenContentPadding/cardContentPadding/rowContentPadding/buttonContentPadding, " +
+            "Found new unexempted literal >= 4.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
+                "(use ResolvedDensityTokens helpers such as microContentPadding/compactContentPadding/screenContentPadding/cardContentPadding/rowContentPadding/buttonContentPadding, " +
                 "or document genuine exceptions with `// guardrail-allow-literal-content-padding: <reason>`):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -3365,22 +3717,22 @@ class UiSemanticTokenGuardrailTest {
             if (ceiling == null) {
                 violations += hits
             } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 8.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
+                violations += "$relPath: unexempted literal >= 4.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
             }
         }
 
         for ((relPath, ceiling) in legacyLiteralSpacerAllowlist) {
             val actual = observedCounts[relPath] ?: 0
             if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry (0 remaining literal >= 8.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
+                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry (0 remaining literal >= 4.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
             } else if (actual < ceiling) {
                 violations += "$relPath: over-sized legacyLiteralSpacerAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
             }
         }
 
         assertTrue(
-            "Found new unexempted literal >= 8.dp Spacer(...) call(s) outside the ratcheted allowlist " +
-                "(use ResolvedDensityTokens itemSpacing/listSpacing/sectionSpacing/minTouchTarget or " +
+            "Found new unexempted literal >= 4.dp Spacer(...) call(s) outside the ratcheted allowlist " +
+                "(use ResolvedDensityTokens microSpacing/compactSpacing/itemSpacing/listSpacing/sectionSpacing/minTouchTarget or " +
                 "LookResolver.densityTokensFor, or document genuine exceptions with `// guardrail-allow-literal-spacer: <reason>`):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -3400,14 +3752,16 @@ class UiSemanticTokenGuardrailTest {
             "// guardrail-allow-literal-padding: hardware hinge clearance",
             "Box(Modifier.padding(16.dp)) {}",
             "Box(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {}",
+            "Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {}",
+            "Box(Modifier.padding(horizontal = 2.dp, vertical = 1.dp)) {}",
             "Box(Modifier.padding(density.screenPadding)) {}",
             "// Box(Modifier.padding(16.dp)) {} commented out",
             "/* Box(Modifier.padding(24.dp)) {} block commented */",
         )
         val paddingViolations = findLiteralPaddingViolations("SamplePadding.kt", paddingSample)
         assertEquals(
-            "Expected exactly 3 literal padding violations (lines 1, 2, and empty-reason line 6), got: $paddingViolations",
-            3,
+            "Expected exactly 5 literal padding violations (lines 1, 2, empty-reason line 6, 4.dp line 10, and 6.dp line 11), got: $paddingViolations",
+            5,
             paddingViolations.size,
         )
 
@@ -3422,13 +3776,16 @@ class UiSemanticTokenGuardrailTest {
             "// guardrail-allow-literal-padding: fixed toolbar inset",
             "ThemedButton(contentPadding = PaddingValues(10.dp)) {}",
             "ThemedButton(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {}",
+            "ThemedButton(contentPadding = PaddingValues(horizontal = 2.dp, vertical = 1.dp)) {}",
+            "ThemedButton(contentPadding = density.microContentPadding) {}",
+            "ThemedButton(contentPadding = density.compactContentPadding) {}",
             "ThemedButton(contentPadding = density.buttonContentPadding) {}",
             "// LazyColumn(contentPadding = PaddingValues(16.dp)) {} commented out",
         )
         val contentPaddingViolations = findLiteralContentPaddingViolations("SampleContentPadding.kt", contentPaddingSample)
         assertEquals(
-            "Expected exactly 3 literal contentPadding violations (lines 1, 2, and empty-reason line 6), got: $contentPaddingViolations",
-            3,
+            "Expected exactly 4 literal contentPadding violations (lines 1, 2, empty-reason line 6, and 6.dp/4.dp line 10), got: $contentPaddingViolations",
+            4,
             contentPaddingViolations.size,
         )
 
@@ -3442,6 +3799,8 @@ class UiSemanticTokenGuardrailTest {
             "// guardrail-allow-literal-padding: hardware safe-area gap",
             "Spacer(Modifier.height(24.dp))",
             "Spacer(Modifier.height(4.dp))",
+            "Spacer(Modifier.width(6.dp))",
+            "Spacer(Modifier.height(2.dp))",
             "Spacer(Modifier.height(density.sectionSpacing))",
             "Spacer(Modifier.width(density.itemSpacing))",
             "// Spacer(Modifier.height(16.dp)) commented out",
@@ -3449,8 +3808,8 @@ class UiSemanticTokenGuardrailTest {
         )
         val spacerViolations = findLiteralSpacerViolations("SampleSpacer.kt", spacerSample)
         assertEquals(
-            "Expected exactly 3 literal Spacer violations (lines 1, 2, and empty-reason line 5), got: $spacerViolations",
-            3,
+            "Expected exactly 5 literal Spacer violations (lines 1, 2, empty-reason line 5, 4.dp line 9, and 6.dp line 10), got: $spacerViolations",
+            5,
             spacerViolations.size,
         )
     }
@@ -4974,5 +5333,116 @@ class UiSemanticTokenGuardrailTest {
         )
         assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
         assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
+    }
+
+    private val rawDisabledModifierAlphaExemptFiles = setOf(
+        "components/ThemedControlStateTokens.kt",
+        "components/SkinNativeControls.kt",
+    )
+
+    /**
+     * Ratcheted allowlist for pre-existing non-disabled HUD overlay/layout fades that use
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming and mini-feed
+     * expanded dimming). Do not add disabled controls or increase counts here.
+     */
+    private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
+        "WorldOverlaySheetHost.kt" to 2,
+        "WorldCamFlyActionCluster.kt" to 1,
+    )
+
+    private val inlineModifierAlphaExemptionRegex = Regex("""//\s*guardrail-allow-modifier-alpha:\s*\S+""")
+    private val rawConditionalModifierAlphaRegex = Regex(
+        """\.alpha\s*\(\s*if\s*\([^)]*\)\s*(?:(?:1(?:\.0+)?f?\s+else\s+0?\.\d+f?)|(?:0?\.\d+f?\s+else\s+1(?:\.0+)?f?))\s*\)""",
+    )
+    private val rawOutfitActionAlphaCallRegex = Regex("""\.alpha\s*\([^)]*\boutfitActionAlpha\s*\(""")
+    private val localDisabledAlphaValRegex = Regex(
+        """\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=\s*(?:if\s*\([^)]*\)\s*(?:(?:1(?:\.0+)?f?\s+else\s+0?\.\d+f?)|(?:0?\.\d+f?\s+else\s+1(?:\.0+)?f?))|[^\n]*\boutfitActionAlpha\s*\()""",
+    )
+    private val modifierAlphaIdentifierRegex = Regex("""\.alpha\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)""")
+
+    private fun findRawDisabledModifierAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val disabledAlphaVars = mutableSetOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            if (declarationLineRegex.find(trimmed) != null) {
+                disabledAlphaVars.clear()
+            }
+            localDisabledAlphaValRegex.find(codeLine)?.let { match ->
+                disabledAlphaVars += match.groupValues[1]
+            }
+            if (inlineModifierAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val isConditionalDisabledAlpha = rawConditionalModifierAlphaRegex.find(codeLine) != null
+            val isOutfitAlphaCall = rawOutfitActionAlphaCallRegex.find(codeLine) != null
+            val isDisabledAlphaVarCall = modifierAlphaIdentifierRegex.find(codeLine)
+                ?.groupValues
+                ?.get(1)
+                ?.let { it in disabledAlphaVars } == true
+            if (isConditionalDisabledAlpha || isOutfitAlphaCall || isDisabledAlphaVarCall) {
+                violations += "$relPath:${idx + 1}: raw disabled Modifier.alpha(...) -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawDisabledModifierAlphaOutsideControlTokenHelpers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDisabledModifierAlphaExemptFiles) continue
+            val found = findRawDisabledModifierAlphaViolations(relPath, readSourceLines(file))
+            val allowedCount = nonDisabledConditionalModifierAlphaAllowlist[relPath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        assertTrue(
+            "Raw disabled Modifier.alpha(...) calls found outside ThemedControlStateTokens.kt and " +
+                "SkinNativeControls.kt. Use Modifier.themedEnabledState(enabled) for disabled controls, " +
+                "or annotate non-disabled animations/decorative fades with " +
+                "`// guardrail-allow-modifier-alpha: <reason>`:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDisabledModifierAlphaGuardrailFlagsConditionalDisabledAlphaAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleScreen(enabled: Boolean, disabled: Boolean, pulseAlpha: Float) {",
+            "    val rowAlpha = if (enabled) 1f else 0.5f",
+            "    val outfitAlpha = InventoryActionLogic.outfitActionAlpha(enabled)",
+            "    Box(modifier = Modifier.alpha(if (enabled) 1f else 0.5f)) {}",
+            "    Box(modifier = Modifier.alpha(if (disabled) 0.42f else 1f)) {}",
+            "    Box(modifier = Modifier.alpha(InventoryActionLogic.outfitActionAlpha(enabled))) {}",
+            "    Box(modifier = Modifier.alpha(rowAlpha)) {}",
+            "    Box(modifier = Modifier.alpha(outfitAlpha)) {}",
+            "    Box(modifier = Modifier.themedEnabledState(enabled)) {}",
+            "    Box(modifier = Modifier.alpha(pulseAlpha)) {}",
+            "    Box(modifier = Modifier.alpha(0f)) {}",
+            "    Box(modifier = Modifier.alpha(if (enabled) 1f else 0.4f)) {} // guardrail-allow-modifier-alpha: decorative fade",
+            "}",
+        )
+        val violations = findRawDisabledModifierAlphaViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected lines 5..9 to be flagged and themedEnabledState / animation / inline-exempt lines to pass, got: $violations",
+            5,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleScreen.kt:5: raw disabled"))
+        assertTrue(violations[1].startsWith("SampleScreen.kt:6: raw disabled"))
+        assertTrue(violations[2].startsWith("SampleScreen.kt:7: raw disabled"))
+        assertTrue(violations[3].startsWith("SampleScreen.kt:8: raw disabled"))
+        assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
     }
 }
