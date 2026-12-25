@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -2428,7 +2429,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         }
         var viewportWidth by mutableStateOf(360.dp)
         var viewportHeight by mutableStateOf(800.dp)
-        var activeFontScale by mutableStateOf(1.5f)
+        var activeFontScale by mutableFloatStateOf(1.5f)
         var observedOverlayTopInset = 0.dp
 
         composeRule.setContent {
@@ -2878,7 +2879,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     private fun assertPortraitTabletBreakpointsAndSplitCockpit() {
         val host = testHost()
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var showSplitCockpitPreview by mutableStateOf(false)
 
         composeRule.setContent {
@@ -3604,7 +3605,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         // Compose rendering under RTL and high display densities (3x and 4x).
         var selected by mutableStateOf(true)
-        var previewDensity by mutableStateOf(3f)
+        var previewDensity by mutableFloatStateOf(3f)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -4027,7 +4028,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         )
 
         var activeChrome by mutableStateOf(representativeShells.first().first)
-        var currentFontScale by mutableStateOf(1.5f)
+        var currentFontScale by mutableFloatStateOf(1.5f)
         var currentHeight by mutableStateOf(540.dp)
         var selected by mutableStateOf(NavDestination.CHAT)
 
@@ -4350,7 +4351,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             shouldFoldBalanceIntoOverflow(1024, fontScale = 2.0f),
         )
 
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var balanceClicks = 0
 
         composeRule.setContent {
@@ -4414,7 +4415,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360x640dp_lcarsNonWorldHeaderFoldsBalanceIntoOverflowAndPreservesTitleWidth() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp")
-        var fontScaleOverride by mutableStateOf(1.0f)
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
         var balanceClicks = 0
 
         composeRule.setContent {

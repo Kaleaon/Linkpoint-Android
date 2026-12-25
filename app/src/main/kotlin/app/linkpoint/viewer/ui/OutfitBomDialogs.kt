@@ -460,7 +460,7 @@ internal fun AppearanceSyncStatusBanner(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
             ) {
                 Row(

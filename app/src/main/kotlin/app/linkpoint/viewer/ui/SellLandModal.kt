@@ -330,7 +330,7 @@ fun SellLandModal(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
