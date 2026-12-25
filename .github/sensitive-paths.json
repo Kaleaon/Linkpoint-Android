@@ -67,6 +67,7 @@
         "world/build.gradle.kts",
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
+        "wear-contract/build.gradle.kts",
         "core/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",

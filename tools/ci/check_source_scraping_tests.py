@@ -37,6 +37,7 @@ TEST_ROOT_REL_PATHS = (
     Path("viewer-data/src/benchmarkTest/kotlin"),
     Path("media-audio/src/test/kotlin"),
     Path("media-audio/src/benchmarkTest/kotlin"),
+    Path("wear-contract/src/test/kotlin"),
     Path("core/src/test/kotlin"),
     Path("core/src/settingsTest/kotlin"),
     Path("core/src/benchmarkTest/kotlin"),

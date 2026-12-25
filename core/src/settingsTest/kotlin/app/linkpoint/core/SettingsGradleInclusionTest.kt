@@ -44,6 +44,7 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir)
 
         assertEquals("Expected Gradle projects to succeed on slim layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertFalse("Expected :mockgrid to be excluded:\n${result.output}", result.output.contains("Project ':mockgrid'"))
     }
@@ -85,6 +86,7 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir, jvmOnly = false)
 
         assertEquals("Expected Gradle projects to succeed on full non-JVM layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertTrue("Expected :mockgrid to be included:\n${result.output}", result.output.contains("Project ':mockgrid'"))
         assertTrue("Expected :viewer-contracts to be included:\n${result.output}", result.output.contains("Project ':viewer-contracts'"))
@@ -438,6 +440,7 @@ class SettingsGradleInclusionTest {
         val projectScripts =
             listOf(
                 "build.gradle.kts",
+                "wear-contract/build.gradle.kts",
                 "core/build.gradle.kts",
                 "viewer-contracts/build.gradle.kts",
                 "world/build.gradle.kts",
@@ -664,6 +667,7 @@ class SettingsGradleInclusionTest {
         val projectDir = tempFolder.newFolder()
         val _ = repoRoot.resolve("settings.gradle.kts").copyTo(projectDir.resolve("settings.gradle.kts"))
 
+        createStubModule(projectDir, "wear-contract")
         createStubModule(projectDir, "core")
         if (includeMockgridDir) {
             createStubModule(projectDir, "mockgrid")

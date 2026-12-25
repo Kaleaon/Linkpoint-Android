@@ -143,6 +143,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         ":world" to "preBuild",
         ":viewer-data" to "preBuild",
         ":media-audio" to "preBuild",
+        ":wear-contract" to "compileKotlin",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
         ":wear" to "preBuild",

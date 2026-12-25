@@ -48,6 +48,7 @@
 /world/build.gradle.kts @Kaleaon
 /viewer-data/build.gradle.kts @Kaleaon
 /media-audio/build.gradle.kts @Kaleaon
+/wear-contract/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon

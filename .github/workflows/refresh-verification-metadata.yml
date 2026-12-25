@@ -187,6 +187,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -250,6 +251,7 @@ jobs:
           ./gradlew \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \

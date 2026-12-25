@@ -280,7 +280,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_gradle": True,
                 "jvm_tests": True,
                 "app": True,
-                "wear": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
@@ -309,7 +309,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "jvm_gradle": True,
                         "jvm_tests": True,
                         "app": True,
-                        "wear": True,
+                        "wear": False,
                         "filament_matc": False,
                         "app_build": True,
                         "app_instrumentation": False,
@@ -420,7 +420,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
-        self.assertTrue(flags["wear"])
+        self.assertFalse(flags["wear"])
         self.assertTrue(flags["opensim"])
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
@@ -886,7 +886,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"], flags)
                 self.assertTrue(flags["mockgrid"], flags)
                 self.assertTrue(flags["app"], flags)
-                self.assertTrue(flags["wear"], flags)
+                self.assertFalse(flags["wear"], flags)
                 self.assertTrue(flags["app_build"], flags)
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertTrue(flags["import_build"], flags)
@@ -1143,6 +1143,45 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
         doc_flags = detector.classify_changed_files(["wear/README.md"])
         self.assertEqual(doc_flags, detector.ALL_FALSE_FLAGS)
+
+    def test_wear_contract_paths_trigger_core_app_wear_and_import_build(self) -> None:
+        for path in (
+            "wear-contract/build.gradle.kts",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/tools/PresenceStatus.kt",
+        ):
+            with self.subTest(wear_contract_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": False,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
+        test_flags = detector.classify_changed_files([
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
+        ])
+        self.assertTrue(test_flags["core"], test_flags)
+        self.assertTrue(test_flags["app"], test_flags)
+        self.assertFalse(test_flags["wear"], test_flags)
+        self.assertFalse(test_flags["app_build"], test_flags)
+        self.assertFalse(test_flags["import_build"], test_flags)
 
     def test_format_job_summary_for_wear_test_and_lint(self) -> None:
         enabled_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
