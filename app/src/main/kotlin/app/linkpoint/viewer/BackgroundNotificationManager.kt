@@ -2694,7 +2694,7 @@ class BackgroundNotificationManager internal constructor(
         val summaryLine = if (privacyShieldActive) {
             strings.redactedNotificationBody
         } else {
-            val formattedAmount = "L${notice.amount}"
+            val formattedAmount = "L$${notice.amount}"
             val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
             val counterparty = if (canShowNames()) notice.targetName.ifBlank { strings.fallbackResident } else strings.fallbackResident
             val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
