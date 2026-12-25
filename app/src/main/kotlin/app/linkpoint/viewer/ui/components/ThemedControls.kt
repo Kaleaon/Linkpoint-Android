@@ -112,6 +112,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -2762,7 +2763,7 @@ fun ThemedTab(
                     displayLabel,
                     displayCompactLabel,
                     textStyle,
-                    configuration.screenWidthDp,
+                    LocalWindowInfo.current.containerSize.width,
                     configuration.fontScale,
                 ) {
                     mutableStateOf(false)
