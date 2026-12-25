@@ -89,24 +89,20 @@ tasks.named<Jar>("jar") {
     from(mcpSchema.output)
 }
 
-configurations.named("apiElements") {
-    outgoing.variants.matching { it.name == "classes" }.configureEach {
-        mcpSchema.output.classesDirs.forEach { classesDir ->
-            artifact(classesDir) {
-                builtBy(mcpSchema.classesTaskName)
-            }
-        }
-    }
-}
+// The isolated schema is Kotlin-only. Publishing every classesDirs entry would
+// also advertise the nonexistent compileMcpSchemaJava NO-SOURCE output, which
+// AGP tries to read while processing the app/wear manifests and AAR metadata.
+val compileMcpSchemaKotlin =
+    tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>("compileMcpSchemaKotlin")
+val mcpSchemaKotlinClasses = compileMcpSchemaKotlin.flatMap { it.destinationDirectory }
 
-// Android consumers dex the runtimeElements classes variant, not the jar:
-// without this, mcpSchema classes (McpAccessScope et al.) compile but are
-// missing from the APK and crash on first class load.
-configurations.named("runtimeElements") {
-    outgoing.variants.matching { it.name == "classes" }.configureEach {
-        mcpSchema.output.classesDirs.forEach { classesDir ->
-            artifact(classesDir) {
-                builtBy(mcpSchema.classesTaskName)
+// Android consumers may dex the unjarred runtime classes variant. Keep the
+// actual Kotlin schema classes available through both API and runtime variants.
+listOf("apiElements", "runtimeElements").forEach { elements ->
+    configurations.named(elements) {
+        outgoing.variants.matching { it.name == "classes" }.configureEach {
+            artifact(mcpSchemaKotlinClasses) {
+                builtBy(compileMcpSchemaKotlin)
             }
         }
     }
