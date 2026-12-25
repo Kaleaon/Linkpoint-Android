@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AssetUploadQuote
@@ -959,28 +962,52 @@ internal fun UploadReceiptsCard(
 @Composable
 internal fun TelemetryStatRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                fontFeatureSettings = "tnum",
-                fontWeight = FontWeight.Medium,
-            ),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val fontScale = LocalDensity.current.fontScale
+    val valueStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Medium,
+    )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackVertically = maxWidth < 280.dp || fontScale >= 1.5f
+        if (stackVertically) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
     }
 }
 
