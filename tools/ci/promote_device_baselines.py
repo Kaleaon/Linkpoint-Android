@@ -379,6 +379,24 @@ def _replace_ratchet_token(
     return False
 
 
+def _activate_json_ratchet(
+    file_path: Path,
+    key: str,
+) -> bool:
+    if not file_path.is_file():
+        return False
+    data = load_json_strict(str(file_path))
+    if not isinstance(data, dict):
+        raise PromotionValidationError(
+            f"Ratchet config {file_path} must be a JSON object."
+        )
+    if data.get(key) is True:
+        return False
+    data[key] = True
+    file_path.write_text(_format_json_document(data), encoding="utf-8")
+    return True
+
+
 def apply_ci_ratchets(
     repo_root: Path,
     promoted_keys: set[str],
@@ -386,8 +404,7 @@ def apply_ci_ratchets(
     """Activate one-way strict CI ratchets for promoted artifact scopes."""
     activated: list[str] = []
     guardrails_path = repo_root / "tools" / "ci" / "check_repo_guardrails.sh"
-    reusable_verify_path = repo_root / ".github" / "workflows" / "reusable-verify.yml"
-    physical_lab_path = repo_root / ".github" / "workflows" / "physical-device-lab.yml"
+    ratchet_config_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
 
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(
@@ -396,12 +413,13 @@ def apply_ci_ratchets(
             'EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1")
-        if _replace_ratchet_token(
-            reusable_verify_path,
-            r"^(\s*EMULATOR_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
-            r"\g<1>'1'",
+        if _activate_json_ratchet(
+            ratchet_config_path,
+            "emulatorMacrobenchmarkFailOnNew",
         ):
-            activated.append("reusable-verify.yml: EMULATOR_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+            activated.append(
+                "device_baseline_ratchet.json: emulatorMacrobenchmarkFailOnNew=true (--fail-on-new)"
+            )
 
     if "pss_soak" in promoted_keys:
         if _replace_ratchet_token(
@@ -434,12 +452,13 @@ def apply_ci_ratchets(
             'PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: PHYSICAL_MACROBENCHMARK_STRICT=1")
-        if _replace_ratchet_token(
-            physical_lab_path,
-            r"^(\s*PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
-            r"\g<1>'1'",
+        if _activate_json_ratchet(
+            ratchet_config_path,
+            "physicalMacrobenchmarkFailOnNew",
         ):
-            activated.append("physical-device-lab.yml: PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+            activated.append(
+                "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)"
+            )
 
     if "physical_pss_soak" in promoted_keys:
         if _replace_ratchet_token(
