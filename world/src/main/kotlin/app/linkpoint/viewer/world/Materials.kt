@@ -1995,6 +1995,14 @@ internal class MaterialVariantWarmupCoordinator {
         /** Default maximum Phase 2 secondary shader warmups dispatched per idle frame. */
         const val DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME: Int = 1
 
+        /** Idle-frame secondary work cannot compete with the first backend-completed presentation. */
+        fun canDrainSecondaryOnIdleFrame(
+            destroyed: Boolean,
+            shaderVariantWarmupSupported: Boolean,
+            firstFrameCompleted: Boolean,
+            gpuFallenBehind: Boolean,
+        ): Boolean = !destroyed && shaderVariantWarmupSupported && firstFrameCompleted && !gpuFallenBehind
+
         /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
