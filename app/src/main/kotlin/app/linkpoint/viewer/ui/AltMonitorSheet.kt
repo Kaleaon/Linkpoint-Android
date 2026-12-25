@@ -356,36 +356,36 @@ fun AltMonitorSheetContent(
                     horizontalSpacing = density.compactSpacing,
                     verticalSpacing = density.compactSpacing,
                 ) {
-                ThemedButton(
-                    onClick = { onPromoteTo3d(selectedAlt.profile) },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_promote_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_promote_to_3d),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { pendingDisconnectAlt = selectedAlt },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_disconnect_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_disconnect),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    ThemedButton(
+                        onClick = { onPromoteTo3d(selectedAlt.profile) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_promote_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_promote_to_3d),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { pendingDisconnectAlt = selectedAlt },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_disconnect_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_disconnect),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
