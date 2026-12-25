@@ -249,8 +249,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
         }
 
-        fun sanitizedFolderFetchCause(): java.io.IOException? =
-            lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
+        fun sanitizedFolderFetchCause(): java.io.IOException? = lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
     }
 
     internal fun matchCreatedInventoryCandidate(

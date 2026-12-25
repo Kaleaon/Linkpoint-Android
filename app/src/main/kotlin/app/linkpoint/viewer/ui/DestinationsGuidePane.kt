@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +31,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -64,7 +64,7 @@ internal fun ColumnScope.DestinationsGuidePane(
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
 
     BoxWithConstraints(
         modifier = modifier

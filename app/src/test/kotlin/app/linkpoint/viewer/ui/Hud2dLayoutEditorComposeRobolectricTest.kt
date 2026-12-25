@@ -28,7 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -151,8 +151,18 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_hud_layout_preview")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertContentDescriptionContains(context.getString(R.string.hud_layout_orientation_landscape))
-            .assertContentDescriptionContains("6/10")
+            .assertContentDescriptionEquals(
+                context.getString(
+                    R.string.hud_layout_preview_cd,
+                    context.getString(R.string.hud_layout_orientation_landscape),
+                    6,
+                    settingsWithCustomCluster.globalScalePercent,
+                    settingsWithCustomCluster.horizontalPaddingPercent,
+                    settingsWithCustomCluster.topPaddingPercent,
+                    settingsWithCustomCluster.bottomPaddingPercent,
+                    10,
+                ),
+            )
 
         composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
             .performScrollTo()
