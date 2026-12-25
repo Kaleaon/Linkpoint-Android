@@ -880,6 +880,55 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `import rejects malformed face indices before upload or rez`() = runTest {
+        val legacyId = UUID.randomUUID()
+        val face = FaceAppearance(
+            textureId = permittedTexId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = legacyId,
+        )
+        val root = OxpPrim(
+            linkNumber = 1,
+            isRoot = true,
+            name = "Malformed Mesh",
+            position = Vec3(128f, 128f, 30f),
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(default = face, faces = emptyMap()),
+        )
+        val invalidPrims = listOf(-1, 64, 100_000_000, Int.MAX_VALUE).map { index ->
+            root.copy(textures = TextureEntry(default = face, faces = mapOf(index to face)))
+        } + root.copy(pbrMaterialIds = List(65) { Llsd.NIL_UUID })
+        for (prim in invalidPrims) {
+            val archive = OxpArchive(
+                name = "Malformed Face Archive",
+                linkset = listOf(prim),
+                assets = mapOf(
+                    permittedTexId to OxpBundledAsset(
+                        assetId = permittedTexId,
+                        assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                        name = "Diffuse",
+                        extension = "j2c",
+                        bytes = byteArrayOf(1, 2, 3),
+                    ),
+                ),
+                legacyMaterials = mapOf(legacyId to LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK)),
+            )
+            val session = FakeOxpImportSession(selfId = creatorId)
+            val coordinator = OxpImportCoordinator(session, rezObjectTimeoutMs = 500L)
+            val quote = coordinator.quoteAssetUploads(archive)
+            val outcome = coordinator.importArchive(archive, prequotedUploads = quote.quotesByAssetId)
+            assertTrue("Expected Failed, got $outcome", outcome is OxpImportOutcome.Failed)
+            assertTrue((outcome as OxpImportOutcome.Failed).cause.message.orEmpty().contains("face indices"))
+            assertEquals(0, session.uploadCount)
+            assertTrue(session.sentAddFlags.isEmpty())
+            assertTrue(session.committedLegacyMaterials.isEmpty())
+        }
+    }
+
+    @Test
     fun `import round-trip restores remapped legacy materials to default and explicit faces`() = runTest {
         val rootFullId = UUID.randomUUID()
         val normTexId = UUID.randomUUID()

@@ -422,6 +422,22 @@ class OxpImportCoordinator(
             return OxpImportOutcome.Blocked(preflight)
         }
 
+        val invalidFacePrim = archive.linkset.firstOrNull { prim ->
+            prim.textures?.explicitFaces?.any { it !in 0 until OXP_MAX_TEXTURE_FACES } == true ||
+                prim.pbrMaterialIds.size > OXP_MAX_TEXTURE_FACES
+        }
+        if (invalidFacePrim != null) {
+            return OxpImportOutcome.Failed(
+                rezzedPrimsCount = 0,
+                uploadedAssetsCount = 0,
+                restoredItemsCount = 0,
+                localIds = emptyList(),
+                cause = IllegalArgumentException(
+                    "Prim '${invalidFacePrim.name}' has face indices outside the supported 0–63 texture-entry range.",
+                ),
+            )
+        }
+
         val supportsLegacyMaterials = session.supportsLegacyMaterials
         val selection = if (uploadBundledAssets) {
             selectAssetsForUpload(
@@ -1124,7 +1140,7 @@ class OxpImportCoordinator(
         legacyMaterials: Map<UUID, LegacyMaterial>,
         remappedAssetIds: Map<UUID, UUID>,
     ): Map<LegacyMaterial, List<Int>> {
-        val faceCount = resolvePrimFaceCount(prim)
+        val faceCount = resolvePrimFaceCount(prim).coerceIn(1, OXP_MAX_TEXTURE_FACES)
         val faceIndices = LinkedHashSet<Int>(faceCount + textureEntry.explicitFaces.size)
         for (faceIdx in 0 until faceCount) {
             faceIndices += faceIdx
@@ -1258,6 +1274,8 @@ class OxpImportCoordinator(
     }
 
     companion object {
+        // TextureEntry encodes face masks using a 64-bit bitfield.
+        private const val OXP_MAX_TEXTURE_FACES = 64
         const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
     }
 }
