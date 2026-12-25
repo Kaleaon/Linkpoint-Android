@@ -210,7 +210,7 @@ internal fun resolveWorldChatBarBorder(
     pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+    pack.navChrome == NavChrome.STARGATE_COMMAND || pack.navChrome == NavChrome.LEFT_RAIL -> null
 
     pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
