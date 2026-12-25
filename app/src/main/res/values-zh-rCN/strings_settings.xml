@@ -480,8 +480,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D 环境音效</string>
     <string name="settings_audio_voice_head_tracked_summary_off">不使用头部追踪的固定立体声空间音频</string>
     <string name="settings_audio_voice_head_tracked_summary_on">为受支持的耳机启用头部追踪空间音频</string>
-    <string name="settings_audio_voice_listen_only_summary">收听语音频道而不发送麦克风音频</string>
-    <string name="settings_audio_voice_listen_only_title">仅收听模式</string>
     <string name="settings_audio_voice_master_note">控制世界音效、音乐和地块媒体音量。</string>
     <string name="settings_audio_voice_master_volume_label">主音量</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
