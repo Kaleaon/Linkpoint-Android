@@ -383,6 +383,7 @@ internal fun NonWorldSplitHost(
     val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
     val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY &&
+        sidePaneVisible &&
         dualPaneInventoryEnabled
     val canToggleDualPaneInventory = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY
@@ -391,9 +392,13 @@ internal fun NonWorldSplitHost(
         isDualPaneActive = isDualPaneInventoryActive,
         onToggleDualPane = if (canToggleDualPaneInventory) {
             {
-                val next = host.inventoryPaneCoordinator.toggleDualPane()
-                if (next && !sidePaneVisible) {
-                    onToggleSidePaneVisible()
+                if (isDualPaneInventoryActive) {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+                } else {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+                    if (!sidePaneVisible) {
+                        onToggleSidePaneVisible()
+                    }
                 }
             }
         } else {
@@ -733,6 +738,8 @@ internal fun NonWorldSplitHost(
                                 hasMultipleWindows = true,
                                 onOpenNewWindow = { host.openNewInventoryWindow() },
                                 onCloseAllWindows = { host.closeAllInventoryWindows() },
+                                onCollapseSidePane = headerCollapseAction,
+                                collapseIcon = headerCollapseIcon,
                             ),
                         ) {
                             Box(
@@ -782,7 +789,7 @@ internal fun NonWorldSplitHost(
 }
 
 @Composable
-private fun SidePaneCollapseButton(
+internal fun SidePaneCollapseButton(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
