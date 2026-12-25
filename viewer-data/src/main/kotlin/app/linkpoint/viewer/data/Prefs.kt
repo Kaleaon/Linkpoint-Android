@@ -38,6 +38,24 @@ import app.linkpoint.viewer.world.SsaoQuality
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Controls whether World 3D HUD overlays display plain-language labels ([SIMPLE]) or raw
+ * technical telemetry counters and abbreviations ([ADVANCED]).
+ */
+enum class TelemetryVerbosity(val storageKey: String) {
+    SIMPLE("simple"),
+    ADVANCED("advanced"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): TelemetryVerbosity = when (raw?.trim()?.lowercase()) {
+            ADVANCED.storageKey -> ADVANCED
+            SIMPLE.storageKey -> SIMPLE
+            else -> SIMPLE
+        }
+    }
+}
+
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
 class Prefs(
     val sp: SharedPreferences,
@@ -950,6 +968,7 @@ class Prefs(
         internal const val KEY_CHAT_BUBBLE_OPACITY = "chat_bubble_opacity"
         internal const val KEY_CHAT_BUBBLE_FADE_SECONDS = "chat_bubble_fade_seconds"
         internal const val KEY_SHOW_OBJECT_CHAT_BUBBLES = "show_object_chat_bubbles"
+        internal const val KEY_TELEMETRY_VERBOSITY = "telemetry_verbosity"
         const val MIN_CHAT_BUBBLE_OPACITY: Float = 0.40f
         const val MAX_CHAT_BUBBLE_OPACITY: Float = 1.00f
         const val DEFAULT_CHAT_BUBBLE_OPACITY: Float = 0.80f
@@ -1833,6 +1852,11 @@ class Prefs(
     var showLagMeter: Boolean
         get() = sp.getBoolean("show_lag_meter", false)
         set(v) = sp.edit { putBoolean("show_lag_meter", v) }
+
+    /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
+    var telemetryVerbosity: TelemetryVerbosity
+        get() = TelemetryVerbosity.fromKey(sp.getString(KEY_TELEMETRY_VERBOSITY, TelemetryVerbosity.SIMPLE.storageKey))
+        set(v) = sp.edit { putString(KEY_TELEMETRY_VERBOSITY, v.storageKey) }
 
     /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
     var mouselookSelfVisibility: MouselookSelfVisibility

@@ -681,6 +681,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
+                                    telemetryVerbosity = telemetryVerbosity,
                                 )
                             }
                         } else {
