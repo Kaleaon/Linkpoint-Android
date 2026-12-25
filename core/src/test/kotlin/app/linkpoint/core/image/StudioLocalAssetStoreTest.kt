@@ -1041,9 +1041,11 @@ class StudioLocalAssetStoreTest {
 
         // Request 200 bytes: the 512-byte .tmp file alone satisfies bytesToFree in Step 1,
         // yet the cold load must still enforce maxDiskEntries = 2 and evict Oldest.
+        val oldestBytes = coldStore.pngFileFor(oldest.id).length()
+        assertTrue(oldestBytes > 0L)
         val result = coldStore.reclaimBytes(200L)
-        assertEquals(1, result.filesRemoved)
-        assertEquals(512L, result.bytesFreed)
+        assertEquals(2, result.filesRemoved)
+        assertEquals(512L + oldestBytes, result.bytesFreed)
         assertTrue(coldStore.isLoaded)
         assertFalse("Step 1 must reclaim .tmp file", tmpFile.exists())
         assertTrue("reconcileOrphans = false must preserve orphan .png when Step 1 already satisfied bytesToFree", orphanPng.isFile)
@@ -1060,6 +1062,40 @@ class StudioLocalAssetStoreTest {
         assertFalse(reloaded.contains(oldest.id))
         assertTrue(reloaded.contains(middle.id))
         assertTrue(reloaded.contains(newest.id))
+    }
+
+    @Test
+    fun `cold quota eviction counts towards requested bytes and preserves other valid PNGs`() {
+        val projectDir = tempFolder.newFolder("cold_reclaim_counts_quota")
+        var nowMs = 1_000L
+        val writer = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            clockMs = { nowMs++ },
+        )
+        val oldest = writer.register("Oldest", 16, 16, patternedRgba(16, 16), false).first
+        val middle = writer.register("Middle", 16, 16, patternedRgba(16, 16), false).first
+        val newest = writer.register("Newest", 16, 16, patternedRgba(16, 16), false).first
+        val bytes = writer.pngFileFor(oldest.id).length()
+        assertTrue(bytes > 0L)
+        val cold = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            autoLoad = false,
+        )
+
+        val result = cold.reclaimBytes(bytes)
+        assertEquals(1, result.filesRemoved)
+        assertEquals(bytes, result.bytesFreed)
+        assertFalse(cold.contains(oldest.id))
+        assertTrue(cold.contains(middle.id))
+        assertTrue(cold.contains(newest.id))
+        assertTrue(cold.pngFileFor(middle.id).isFile)
+        assertTrue(cold.pngFileFor(newest.id).isFile)
     }
 
     @Test
