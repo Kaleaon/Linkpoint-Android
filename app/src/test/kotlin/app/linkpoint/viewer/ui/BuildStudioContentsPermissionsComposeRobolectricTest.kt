@@ -442,7 +442,7 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
     }
 
     @Test
-    fun ownedPrimWithZeroCopyEligibleItemsDisablesBulkCopyAndCopyWearButtons() {
+    fun ownedPrimWithOnlyNoCopyItemsEnablesBulkUnpackButtonsAndFormatsMoveStatus() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         configureSessionIdentity(app.host.session, selfId = selfId)
@@ -487,8 +487,79 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("contents_copy_to_inventory").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_wear").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_try_on").assertIsEnabled()
+
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.world_build_studio_moving_items, 1, 1),
+            formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 1, movableCount = 1, alsoWear = false),
+        )
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.world_build_studio_moving_wearing_items, 1, 1),
+            formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 1, movableCount = 1, alsoWear = true),
+        )
+        assertEquals(
+            app.resources.getString(
+                R.string.world_build_studio_copying_and_moving_items,
+                app.resources.getQuantityString(R.plurals.unpack_item_count, 2, 2),
+                app.resources.getQuantityString(R.plurals.unpack_item_count, 1, 1),
+            ),
+            formatBuildStudioBulkUnpackStatus(app.resources, eligibleCount = 3, movableCount = 1, alsoWear = false),
+        )
+    }
+
+    @Test
+    fun groupOwnedPrimWithOnlyNoCopyItemsDisablesBulkUnpackButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        configureSessionIdentity(app.host.session, selfId = selfId, activeGroupId = groupId)
+
+        val objId = UUID.randomUUID()
+        val selected = SimObject(localId = 861L, fullId = objId, ownerId = null)
+        val groupOwnedModInfo = ObjectInspectInfo(
+            objectId = objId,
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val noCopyItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objId,
+            assetId = UUID.randomUUID(),
+            name = "Group No-Copy Collectable",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            ownerId = null,
+        )
+        val items = listOf(noCopyItem)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioContentsTab(
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
+                        selectedObject = selected,
+                        inspectInfo = groupOwnedModInfo,
+                        items = items,
+                        loadState = TaskInventoryLoadState.Loaded(items),
+                        scriptStatusMap = emptyMap(),
+                        isConnected = true,
+                        host = app.host,
+                    )
+                }
+            }
+        }
+
         val _ = composeRule.onNodeWithTag("contents_copy_to_inventory").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("contents_copy_and_wear").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("contents_copy_and_try_on").assertIsNotEnabled()
     }
 
     @Test
