@@ -2196,11 +2196,7 @@ private fun DrawScope.drawMacAquaGel(
     )
     drawPath(
         path = specularPath,
-        brush = Brush.verticalGradient(
-            colors = palette.specularStops,
-            startY = capTop,
-            endY = capTop + capH,
-        ),
+        brush = Brush.verticalGradient(palette.specularStops),
     )
     // Subtle bottom internal light bounce
     drawPath(

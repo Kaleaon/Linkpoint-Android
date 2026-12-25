@@ -908,7 +908,7 @@ class UiSemanticTokenGuardrailTest {
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
     private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 24,
+        "AppearancePicker.kt" to 23,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
