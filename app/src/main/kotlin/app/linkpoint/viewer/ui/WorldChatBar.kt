@@ -3429,11 +3429,17 @@ private fun WorldChatMiniFeed(
             )
         }
 
+        NavChrome.LEFT_RAIL -> {
+            Modifier.artDecoSteppedFrame(
+                fallbackAccent = look.inputUnfocusedBorder,
+                isFocused = false,
+            )
+        }
+
         NavChrome.BOTTOM_DOCK,
         NavChrome.BOTTOM_TERMINAL,
         NavChrome.LCARS_SPLIT_FRAME,
         NavChrome.TOP_PIVOT,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,

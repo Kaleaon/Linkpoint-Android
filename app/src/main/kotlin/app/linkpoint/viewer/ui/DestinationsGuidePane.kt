@@ -32,6 +32,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /**
  * Shared embedded Destinations Guide pane used by both [PlacesDrawer] and [GridSearchScreen].
@@ -91,6 +92,7 @@ internal fun ColumnScope.DestinationsGuidePane(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val destinationsStateTokens = rememberThemedControlStateTokens()
             ThemedIconButton(
                 onClick = { controller.goBack() },
                 enabled = controller.canGoBack,
@@ -104,7 +106,7 @@ internal fun ColumnScope.DestinationsGuidePane(
                     tint = if (controller.canGoBack) {
                         cs.onSurfaceVariant
                     } else {
-                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                        destinationsStateTokens.iconButtonDisabledContentColor
                     },
                     modifier = Modifier.size(18.dp),
                 )
