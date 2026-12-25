@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">创建者配置</string>
     <string name="commerce_grid_search_destination_coords_unavailable">无法获取 %1$s 的目的地坐标</string>
     <string name="commerce_grid_search_duration_minutes">%1$s 分钟</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">按日期</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">即将举行</string>
+    <string name="commerce_grid_search_event_day_next">后一天</string>
+    <string name="commerce_grid_search_event_day_previous">前一天</string>
+    <string name="commerce_grid_search_event_day_today">今天</string>
     <string name="commerce_grid_search_event_details_unavailable">无法获取 %1$s 的活动详情</string>
     <string name="commerce_grid_search_fallback_classified">分类广告</string>
     <string name="commerce_grid_search_fallback_event">活动 #%1$s</string>

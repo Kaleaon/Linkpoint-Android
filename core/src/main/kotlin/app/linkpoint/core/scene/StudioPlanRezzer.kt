@@ -153,8 +153,23 @@ data class StudioPlan(
     fun toPrimforgeProject(): PrimforgeProject {
         val effectiveRoot = if (prims.isEmpty()) 0 else rootIndex.coerceIn(0, prims.lastIndex)
         val rootLocalId = (effectiveRoot + 1).toLong()
+        val rootPrim = prims.getOrNull(effectiveRoot)
+        val rootPos = rootPrim?.positionOffset ?: Vec3.ZERO
+        val rootRot = rootPrim?.rotation?.normalized() ?: Quat.IDENTITY
+        val invRootRot = rootRot.inverse().normalized()
         val convertedPrims = prims.mapIndexed { idx, prim ->
             val localId = (idx + 1).toLong()
+            val isChild = prims.size > 1 && idx != effectiveRoot
+            val localPos = if (isChild) {
+                invRootRot.rotate(prim.positionOffset - rootPos)
+            } else {
+                prim.positionOffset
+            }
+            val localRot = if (isChild) {
+                (invRootRot * prim.rotation.normalized()).normalized()
+            } else {
+                prim.rotation.normalized()
+            }
             val effectiveParams = if (prim.params == PrimParams() && prim.preset != PrimPreset.BOX) {
                 prim.params.copy(
                     pathCurve = prim.preset.pathCurve,
@@ -166,15 +181,15 @@ data class StudioPlan(
             LocalScenePrim(
                 localId = localId,
                 name = prim.name.take(63),
-                x = prim.positionOffset.x,
-                y = prim.positionOffset.y,
-                z = prim.positionOffset.z,
+                x = localPos.x,
+                y = localPos.y,
+                z = localPos.z,
                 sx = prim.scale.x,
                 sy = prim.scale.y,
                 sz = prim.scale.z,
-                parentId = if (prims.size <= 1 || idx == effectiveRoot) 0L else rootLocalId,
+                parentId = if (isChild) rootLocalId else 0L,
                 linkOrder = idx,
-                rotation = prim.rotation,
+                rotation = localRot,
                 params = effectiveParams,
                 textures = prim.textures,
                 materialIds = prim.materialIds,
@@ -922,6 +937,7 @@ data class StudioBuildReconcileItem(
     val existingFullId: UUID? = null,
     val existingLocalId: Long? = null,
     val targetPosition: Vec3,
+    val targetRotation: Quat = prim.rotation.normalized(),
     val projectPropertyHash: String,
     val livePropertyHash: String? = null,
 )
@@ -1347,20 +1363,26 @@ class StudioPlanRezCoordinator(
         val regionId = canonicalRegionIdentity(session.region.value)
         val anchor = resolveAnchor(anchorOverride, manifest) ?: return null
 
+        val primsByLocalId = HashMap<Long, LocalScenePrim>(project.prims.size)
+        for (prim in project.prims) {
+            primsByLocalId[prim.localId] = prim
+        }
         val rootIdx = project.rootPrimIndex()
         val rootOrigin = if (relativeToRoot && project.prims.isNotEmpty()) {
-            val rp = project.prims[rootIdx]
-            Vec3(rp.x, rp.y, rp.z)
+            resolveLocalScenePrimWorldTransform(project.prims[rootIdx], primsByLocalId).position
         } else {
             Vec3.ZERO
         }
 
         val items = ArrayList<StudioBuildReconcileItem>(project.prims.size)
         for (prim in project.prims) {
-            val targetPos = computeTargetPosition(anchor, rootOrigin, prim)
+            val worldTransform = resolveLocalScenePrimWorldTransform(prim, primsByLocalId)
+            val targetPos = computeTargetPosition(anchor, rootOrigin, worldTransform.position)
+            val targetRot = worldTransform.rotation
             val projectHash = computeProjectPrimHash(
                 prim = prim,
                 targetPosition = targetPos,
+                targetRotation = targetRot,
                 promotedTextures = promotedTextures,
                 promotedMaterials = promotedMaterials,
             )
@@ -1376,6 +1398,7 @@ class StudioPlanRezCoordinator(
                     prim = prim,
                     kind = StudioBuildReconcileActionKind.REZ_NEW,
                     targetPosition = targetPos,
+                    targetRotation = targetRot,
                     projectPropertyHash = projectHash,
                 )
             } else {
@@ -1394,6 +1417,7 @@ class StudioPlanRezCoordinator(
                     existingFullId = liveObj.fullId ?: fullUuid,
                     existingLocalId = liveObj.localId,
                     targetPosition = targetPos,
+                    targetRotation = targetRot,
                     projectPropertyHash = projectHash,
                     livePropertyHash = currentLiveHash,
                 )
@@ -1901,6 +1925,7 @@ class StudioPlanRezCoordinator(
                         fullId = item.existingFullId,
                         prim = prim,
                         targetPosition = item.targetPosition,
+                        targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = true,
@@ -2017,6 +2042,7 @@ class StudioPlanRezCoordinator(
                         fullId = liveBeforeApply?.fullId,
                         prim = prim,
                         targetPosition = item.targetPosition,
+                        targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
                         isInPlaceUpdate = false,
@@ -2160,10 +2186,13 @@ class StudioPlanRezCoordinator(
                 }
             }
             val delinkedLocalIds = HashSet<Long>(delinkIds.size)
+            val unconfirmedDelinkLocalIds = HashSet<Long>()
             var emittedLinkingProgress = false
             if (delinkIds.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
+                if (session.state.value != ConnectionState.CONNECTED ||
+                    canonicalRegionIdentity(session.region.value) != regionId
+                ) {
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedCount,
                         localIds = trackedLocalIds.toList(),
@@ -2189,7 +2218,24 @@ class StudioPlanRezCoordinator(
                 )
                 emittedLinkingProgress = true
                 session.delinkObjects(delinkIds)
-                val _ = delinkedLocalIds.addAll(delinkIds)
+                val confirmedDelinkIds = awaitPrimsDelinked(delinkIds, regionId)
+                if (session.state.value != ConnectionState.CONNECTED ||
+                    canonicalRegionIdentity(session.region.value) != regionId
+                ) {
+                    return StudioPlanRezOutcome.Interrupted(
+                        rezzedCount = rezzedCount,
+                        localIds = trackedLocalIds.toList(),
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(
+                            rezzedCount = rezzedCount,
+                        ),
+                    )
+                }
+                val _ = delinkedLocalIds.addAll(confirmedDelinkIds)
+                for (id in delinkIds) {
+                    if (id !in confirmedDelinkIds) {
+                        val _ = unconfirmedDelinkLocalIds.add(id)
+                    }
+                }
             }
 
             val linksetGroups = buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
@@ -2201,9 +2247,16 @@ class StudioPlanRezCoordinator(
                         liveChild == null || liveChild.parentId != rootLiveId
                     }
             }
-            if (linksetsNeedingLink.isNotEmpty()) {
+            val eligibleLinksetsNeedingLink = linksetsNeedingLink.filterNot { group ->
+                hasMemberParentedToOtherRoot(group)
+            }
+            val confirmedLinkedLocalIds = HashSet<Long>()
+            val unconfirmedLinkLocalIds = HashSet<Long>()
+            if (eligibleLinksetsNeedingLink.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
+                if (session.state.value != ConnectionState.CONNECTED ||
+                    canonicalRegionIdentity(session.region.value) != regionId
+                ) {
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedCount,
                         localIds = trackedLocalIds.toList(),
@@ -2229,9 +2282,11 @@ class StudioPlanRezCoordinator(
                         ),
                     )
                 }
-                for (rootFirstIds in linksetsNeedingLink) {
+                for (rootFirstIds in eligibleLinksetsNeedingLink) {
                     currentCoroutineContext().ensureActive()
-                    if (session.state.value != ConnectionState.CONNECTED) {
+                    if (session.state.value != ConnectionState.CONNECTED ||
+                        canonicalRegionIdentity(session.region.value) != regionId
+                    ) {
                         return StudioPlanRezOutcome.Interrupted(
                             rezzedCount = rezzedCount,
                             localIds = trackedLocalIds.toList(),
@@ -2242,13 +2297,30 @@ class StudioPlanRezCoordinator(
                     }
                     session.linkObjects(rootFirstIds)
                     linked = true
+                    val linkConfirmed = awaitLinksetConfirmed(rootFirstIds, regionId)
+                    if (session.state.value != ConnectionState.CONNECTED ||
+                        canonicalRegionIdentity(session.region.value) != regionId
+                    ) {
+                        return StudioPlanRezOutcome.Interrupted(
+                            rezzedCount = rezzedCount,
+                            localIds = trackedLocalIds.toList(),
+                            interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+                        )
+                    }
+                    if (linkConfirmed) {
+                        val _ = confirmedLinkedLocalIds.addAll(rootFirstIds)
+                    } else {
+                        val _ = unconfirmedLinkLocalIds.addAll(rootFirstIds)
+                    }
                 }
             }
 
             // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
             for ((localId, flags) in deferredFlagFinalizations) {
                 currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
+                if (session.state.value != ConnectionState.CONNECTED ||
+                    canonicalRegionIdentity(session.region.value) != regionId
+                ) {
                     return StudioPlanRezOutcome.Interrupted(
                         rezzedCount = rezzedCount,
                         localIds = trackedLocalIds.toList(),
@@ -2264,22 +2336,25 @@ class StudioPlanRezCoordinator(
                 )
             }
 
-            // Capture final canonical world-space live hashes after Phase 4 linking and Phase 5
-            // deferred flag finalization complete, persisting only if any record changed.
-            if (syncedProjectPrimIds.isNotEmpty() || linked || deferredFlagFinalizations.isNotEmpty()) {
-                val linkedLocalIds = if (linked) {
-                    linksetsNeedingLink.flatten().toHashSet()
-                } else {
-                    emptySet()
-                }
+            // Capture final canonical world-space live hashes after Phase 4 delinking/linking and
+            // Phase 5 deferred flag finalization complete, persisting only if any record changed.
+            if (syncedProjectPrimIds.isNotEmpty() ||
+                confirmedLinkedLocalIds.isNotEmpty() ||
+                delinkedLocalIds.isNotEmpty() ||
+                deferredFlagFinalizations.isNotEmpty()
+            ) {
                 val flagFinalizedLocalIds = if (deferredFlagFinalizations.isNotEmpty()) {
                     deferredFlagFinalizations.mapTo(HashSet()) { it.first }
                 } else {
                     emptySet()
                 }
                 for ((projectPrimId, liveLocalId) in liveLocalIdsByProjectPrim) {
+                    if (liveLocalId in unconfirmedDelinkLocalIds || liveLocalId in unconfirmedLinkLocalIds) {
+                        continue
+                    }
                     val shouldRefresh = projectPrimId in syncedProjectPrimIds ||
-                        liveLocalId in linkedLocalIds ||
+                        liveLocalId in confirmedLinkedLocalIds ||
+                        liveLocalId in delinkedLocalIds ||
                         liveLocalId in flagFinalizedLocalIds
                     if (!shouldRefresh) continue
                     val existingRecord = manifestPrims[projectPrimId] ?: continue
@@ -2371,6 +2446,7 @@ class StudioPlanRezCoordinator(
         fullId: UUID?,
         prim: LocalScenePrim,
         targetPosition: Vec3,
+        targetRotation: Quat,
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
         isInPlaceUpdate: Boolean,
@@ -2379,7 +2455,7 @@ class StudioPlanRezCoordinator(
         val (wirePosition, wireRotation) = resolveWireTransform(
             localId = localId,
             targetWorldPosition = targetPosition,
-            targetWorldRotation = prim.rotation,
+            targetWorldRotation = targetRotation,
         )
         session.editObjectTransform(
             localId = localId,
@@ -2603,18 +2679,97 @@ class StudioPlanRezCoordinator(
         } ?: false
     }
 
+    private fun isPrimDelinkedInScene(localId: Long): Boolean {
+        val live = session.scene.get(localId) ?: return true
+        return live.parentId == 0L
+    }
+
+    private suspend fun awaitPrimsDelinked(
+        localIds: Collection<Long>,
+        expectedRegionId: String,
+    ): Set<Long> {
+        if (localIds.isEmpty()) return emptySet()
+        val allDelinked = { localIds.all { isPrimDelinkedInScene(it) } }
+        if (!allDelinked()) {
+            val _ = withTimeoutOrNull(rezObjectTimeoutMs) {
+                val _ = combine(
+                    session.state,
+                    session.region,
+                    session.scene.structuralRevision,
+                ) { connState, regionInfo, _ ->
+                    connState to regionInfo
+                }.first { (connState, regionInfo) ->
+                    connState != ConnectionState.CONNECTED ||
+                        canonicalRegionIdentity(regionInfo) != expectedRegionId ||
+                        allDelinked()
+                }
+            }
+        }
+        if (session.state.value != ConnectionState.CONNECTED ||
+            canonicalRegionIdentity(session.region.value) != expectedRegionId
+        ) {
+            return emptySet()
+        }
+        return localIds.filterTo(HashSet()) { isPrimDelinkedInScene(it) }
+    }
+
+    private fun hasMemberParentedToOtherRoot(rootFirstIds: List<Long>): Boolean {
+        if (rootFirstIds.isEmpty()) return false
+        val rootLiveId = rootFirstIds.first()
+        val liveRoot = session.scene.get(rootLiveId)
+        if (liveRoot != null && liveRoot.parentId != 0L) return true
+        for (childLiveId in rootFirstIds.drop(1)) {
+            val liveChild = session.scene.get(childLiveId)
+            if (liveChild != null && liveChild.parentId != 0L && liveChild.parentId != rootLiveId) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isLinksetConfirmedInScene(rootFirstIds: List<Long>): Boolean {
+        if (rootFirstIds.size < 2) return true
+        val rootLiveId = rootFirstIds.first()
+        return rootFirstIds.drop(1).all { childLiveId ->
+            session.scene.get(childLiveId)?.parentId == rootLiveId
+        }
+    }
+
+    private suspend fun awaitLinksetConfirmed(
+        rootFirstIds: List<Long>,
+        expectedRegionId: String,
+    ): Boolean {
+        if (isLinksetConfirmedInScene(rootFirstIds)) return true
+        return withTimeoutOrNull(rezObjectTimeoutMs) {
+            val _ = combine(
+                session.state,
+                session.region,
+                session.scene.structuralRevision,
+            ) { connState, regionInfo, _ ->
+                connState to regionInfo
+            }.first { (connState, regionInfo) ->
+                connState != ConnectionState.CONNECTED ||
+                    canonicalRegionIdentity(regionInfo) != expectedRegionId ||
+                    isLinksetConfirmedInScene(rootFirstIds)
+            }
+            session.state.value == ConnectionState.CONNECTED &&
+                canonicalRegionIdentity(session.region.value) == expectedRegionId &&
+                isLinksetConfirmedInScene(rootFirstIds)
+        } ?: false
+    }
+
     private fun resolveLinksetRootId(
         prim: LocalScenePrim,
         primsByLocalId: Map<Long, LocalScenePrim>,
     ): Long = resolveProjectLinksetRootId(prim, primsByLocalId)
 
-    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
+    private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, worldPosition: Vec3): Vec3 {
         val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
         val maxY = session.regionSizeY.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
         return Vec3(
-            x = (anchor.x + (prim.x - rootOrigin.x)).coerceIn(0f, maxX),
-            y = (anchor.y + (prim.y - rootOrigin.y)).coerceIn(0f, maxY),
-            z = (anchor.z + (prim.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
+            x = (anchor.x + (worldPosition.x - rootOrigin.x)).coerceIn(0f, maxX),
+            y = (anchor.y + (worldPosition.y - rootOrigin.y)).coerceIn(0f, maxY),
+            z = (anchor.z + (worldPosition.z - rootOrigin.z)).coerceIn(0f, MAX_REGION_Z),
         )
     }
 

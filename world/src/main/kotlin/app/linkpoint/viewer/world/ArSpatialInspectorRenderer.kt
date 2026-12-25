@@ -745,6 +745,7 @@ class ArSpatialInspectorRenderer(
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
+                true
             },
             abandonResourcesCpuOnly = {
                 subjectEntities.clear()
