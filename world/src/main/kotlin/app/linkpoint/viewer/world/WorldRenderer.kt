@@ -1409,7 +1409,13 @@ class WorldRenderer(
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
     override fun configureGizmo(config: ViewportGizmoConfig) {
+        val wasMeasuring = gizmoController.isMeasureMode
         gizmoController.configure(config)
+        if (!wasMeasuring && gizmoController.isMeasureMode) {
+            // End only gestures already started before entering Measure; never start a scripted grab in it.
+            hudControls.onHudGrabCancel()
+            worldTouchGrab.onWorldGrabCancel()
+        }
     }
 
     override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
@@ -2113,7 +2119,7 @@ class WorldRenderer(
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
         isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = hudRenderer::pickAt,
@@ -2150,6 +2156,7 @@ class WorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         onWorldTerrainTapProvider = { onWorldTerrainTap },
+        isReadOnlyMeasureMode = { gizmoController.isMeasureMode },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
@@ -2162,7 +2169,7 @@ class WorldRenderer(
         session = session,
         viewportPicker = viewportPicker,
         isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
     )
 
@@ -3650,10 +3657,10 @@ class WorldRenderer(
             tapMaxDurationMs = TAP_MAX_MS,
             doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
             doubleTapSlopPx = doubleTapSlop,
-            isHudEditActive = hudControls::isHudEditActive,
+            isHudEditActive = { !gizmoController.isMeasureMode && hudControls.isHudEditActive() },
             onHudPinch = hudControls::onHudPinch,
             onHudPan = hudControls::onHudPan,
-            onHudGrabDown = hudControls::onHudGrabDown,
+            onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) },
             onHudGrabMove = hudControls::onHudGrabMove,
             onHudGrabUp = hudControls::onHudGrabUp,
             onHudGrabCancel = hudControls::onHudGrabCancel,
@@ -3661,12 +3668,12 @@ class WorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
-            onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+            onWorldGrabHold = { view, x, y -> !gizmoController.isMeasureMode && worldTouchGrab.onWorldGrabHold(view, x, y) },
             onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
             onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
             onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
-            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
+            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode && !gizmoController.isMeasureMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
             onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
             onStylusPrimaryButton = { view, x, y ->
@@ -3716,7 +3723,7 @@ class WorldRenderer(
                     onCameraPassthroughRecenter?.invoke()
                 }
             },
-            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled && !gizmoController.isMeasureMode },
             canStartHudLoupeAt = { view, x, y ->
                 onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
             },

@@ -842,7 +842,8 @@ internal fun OfflineBuildStudioScreen(
 
     val gizmoCallbacks = remember(state) {
         ViewportGizmoCallbacks(
-            onBuildTransformApply = { updates, isFinal, beforePositions ->
+            onBuildTransformApply = transform@{ updates, isFinal, beforePositions ->
+                if (gizmoMode == GizmoMode.MEASURE) return@transform
                 state.applyGizmoTransformUpdates(
                     updates = updates,
                     isFinal = isFinal,

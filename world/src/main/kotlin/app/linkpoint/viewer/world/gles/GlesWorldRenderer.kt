@@ -747,7 +747,13 @@ class GlesWorldRenderer(
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
     override fun configureGizmo(config: ViewportGizmoConfig) {
+        val wasMeasuring = gizmoController.isMeasureMode
         gizmoController.configure(config)
+        if (!wasMeasuring && gizmoController.isMeasureMode) {
+            // End only gestures already started before entering Measure; never start a scripted grab in it.
+            hudControls.onHudGrabCancel()
+            worldTouchGrab.onWorldGrabCancel()
+        }
     }
 
     override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
@@ -890,7 +896,7 @@ class GlesWorldRenderer(
         multiHudState = multiHudState,
         isDestroyed = { destroyed },
         isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
         surfaceProvider = { attachedSurface },
         pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
@@ -1219,6 +1225,7 @@ class GlesWorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
         onWorldTerrainTapProvider = { onWorldTerrainTap },
+        isReadOnlyMeasureMode = { gizmoController.isMeasureMode },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
@@ -1231,7 +1238,7 @@ class GlesWorldRenderer(
         session = session,
         viewportPicker = viewportPicker,
         isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode },
+        isDiagnosticPickMode = { diagnosticPickMode || gizmoController.isMeasureMode },
         isHapticsEnabled = { hapticsEnabled },
     )
 
@@ -9541,10 +9548,10 @@ class GlesWorldRenderer(
             tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
             doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
             doubleTapSlopPx = doubleTapSlop,
-            isHudEditActive = hudControls::isHudEditActive,
+            isHudEditActive = { !gizmoController.isMeasureMode && hudControls.isHudEditActive() },
             onHudPinch = hudControls::onHudPinch,
             onHudPan = hudControls::onHudPan,
-            onHudGrabDown = hudControls::onHudGrabDown,
+            onHudGrabDown = { view, x, y -> !gizmoController.isMeasureMode && hudControls.onHudGrabDown(view, x, y) },
             onHudGrabMove = hudControls::onHudGrabMove,
             onHudGrabUp = hudControls::onHudGrabUp,
             onHudGrabCancel = hudControls::onHudGrabCancel,
@@ -9552,12 +9559,12 @@ class GlesWorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
-            onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+            onWorldGrabHold = { view, x, y -> !gizmoController.isMeasureMode && worldTouchGrab.onWorldGrabHold(view, x, y) },
             onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
             onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
             onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
-            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
+            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode && !gizmoController.isMeasureMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
             onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
             onStylusPrimaryButton = { view, x, y ->
@@ -9571,7 +9578,7 @@ class GlesWorldRenderer(
             onAltPrimaryFocusDown = { view, x, y ->
                 viewportPicker.dispatchAltFocusPick(view, x, y)
             },
-            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled && !gizmoController.isMeasureMode },
             canStartHudLoupeAt = { view, x, y ->
                 onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
             },
