@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
@@ -65,20 +66,27 @@ class ChatTailScanDeltaBenchmarkTest {
         }
         val legacyLocalNs = System.nanoTime() - legacyLocalStartNs
 
-        val tailLocalEntries = ArrayList<ChatEntry>(1_000)
-        var tailLocalSum = 0L
-        var tailLocalLastId = -1L
-        val tailLocalStartNs = System.nanoTime()
-        for (seq in 1L..1_000L) {
-            val _ = tailLocalEntries.add(chatEntry(seq))
-            tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
-                tailLocalSum += entry.id
+        val tailLocalSamples = LongArray(30)
+        var tailLocalNs = 0L
+        for (sampleIdx in tailLocalSamples.indices) {
+            val tailLocalEntries = ArrayList<ChatEntry>(1_000)
+            var tailLocalSum = 0L
+            var tailLocalLastId = -1L
+            val tailLocalStartNs = System.nanoTime()
+            for (seq in 1L..1_000L) {
+                val _ = tailLocalEntries.add(chatEntry(seq))
+                tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
+                    tailLocalSum += entry.id
+                }
             }
+            val elapsedNs = System.nanoTime() - tailLocalStartNs
+            tailLocalSamples[sampleIdx] = elapsedNs
+            if (sampleIdx == tailLocalSamples.lastIndex) {
+                tailLocalNs = elapsedNs
+            }
+            assertEquals(legacyLocalSum, tailLocalSum)
+            assertEquals(1_000L, tailLocalLastId)
         }
-        val tailLocalNs = System.nanoTime() - tailLocalStartNs
-
-        assertEquals(legacyLocalSum, tailLocalSum)
-        assertEquals(1_000L, tailLocalLastId)
 
         // 2. 4,000 group chat messages across 16 groups (250 entries per group).
         val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
@@ -105,27 +113,47 @@ class ChatTailScanDeltaBenchmarkTest {
         }
         val legacyGroupNs = System.nanoTime() - legacyGroupStartNs
 
-        val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
-        val tailGroupLast = HashMap<UUID, Long>()
-        var tailGroupSum = 0L
-        seq = 1L
-        val tailGroupStartNs = System.nanoTime()
-        for (round in 0 until 250) {
-            for (g in 0 until 16) {
-                val target = groupIds[g]
-                val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in tailBuckets) {
-                    if (list.latestLiveGroupChatId() == null) continue
-                    val prev = tailGroupLast[gid] ?: -1L
-                    tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
-                        tailGroupSum += entry.id
+        val tailGroupSamples = LongArray(30)
+        var tailGroupNs = 0L
+        for (sampleIdx in tailGroupSamples.indices) {
+            val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
+            val tailGroupLast = HashMap<UUID, Long>()
+            var tailGroupSum = 0L
+            seq = 1L
+            val tailGroupStartNs = System.nanoTime()
+            for (round in 0 until 250) {
+                for (g in 0 until 16) {
+                    val target = groupIds[g]
+                    val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
+                    for ((gid, list) in tailBuckets) {
+                        if (list.latestLiveGroupChatId() == null) continue
+                        val prev = tailGroupLast[gid] ?: -1L
+                        tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
+                            tailGroupSum += entry.id
+                        }
                     }
                 }
             }
+            val elapsedNs = System.nanoTime() - tailGroupStartNs
+            tailGroupSamples[sampleIdx] = elapsedNs
+            if (sampleIdx == tailGroupSamples.lastIndex) {
+                tailGroupNs = elapsedNs
+            }
+            assertEquals(legacyGroupSum, tailGroupSum)
         }
-        val tailGroupNs = System.nanoTime() - tailGroupStartNs
 
-        assertEquals(legacyGroupSum, tailGroupSum)
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "tail_local_1000",
+            samplesNanos = tailLocalSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "tail_group_4000",
+            samplesNanos = tailGroupSamples,
+            unit = "ms",
+        )
         println(
             "ChatTailScanDelta microbenchmark: " +
                 "local1000 legacy=${legacyLocalNs / 1_000}us tail=${tailLocalNs / 1_000}us; " +

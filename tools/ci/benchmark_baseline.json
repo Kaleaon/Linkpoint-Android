@@ -386,6 +386,26 @@
       "p05": 17.922,
       "p95": 61.824
     },
+    "ChatTailScanDeltaBenchmarkTest::tail_group_4000": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "tail_group_4000",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 28.391542,
+      "p05": 2.950936,
+      "p95": 31.906136
+    },
+    "ChatTailScanDeltaBenchmarkTest::tail_local_1000": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "tail_local_1000",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.463222,
+      "p05": 0.419396,
+      "p95": 0.878537
+    },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
       "metric": "preset_json_roundtrip_24_presets_x20",
