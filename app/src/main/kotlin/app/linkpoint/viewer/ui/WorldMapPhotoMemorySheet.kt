@@ -254,6 +254,7 @@ internal fun WorldMapPhotoMemorySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("world_map_photo_memory_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

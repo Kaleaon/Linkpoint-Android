@@ -1201,7 +1201,7 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         assertEquals(
@@ -1264,6 +1264,16 @@ class InventoryPushAndFetchRefreshTest {
                 objectProperties = groupOwnedModProps,
                 objectOwnerId = null,
                 item = copyableItem.copy(ownerId = null),
+                agentId = agentId,
+                activeGroupId = groupId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = groupOwnedModProps,
+                objectOwnerId = null,
+                item = copyableItem.copy(ownerId = groupId, groupId = groupId),
                 agentId = agentId,
                 activeGroupId = groupId,
             ),
@@ -1370,13 +1380,14 @@ class InventoryPushAndFetchRefreshTest {
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         val groupOwnedNoModProps = ObjectInspectInfo(
             objectId = objectId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_COPY,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
         // Object-level ownership helper checks
@@ -1388,7 +1399,7 @@ class InventoryPushAndFetchRefreshTest {
         assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedModProps, null, agentId, activeGroupId = otherGroupId))
         assertFalse(ObjectPermissionsLogic.canUnpackObject(groupOwnedNoModProps, null, agentId, activeGroupId = groupId))
 
-        // Mixed copyable + no-copy items on owned prim filters to copyable items only
+        // Mixed copyable + no-copy items on owned prim includes both copyable and movable items
         val mixedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = ownedProps,
             objectOwnerId = agentId,
@@ -1396,20 +1407,23 @@ class InventoryPushAndFetchRefreshTest {
             agentId = agentId,
         )
         assertTrue(mixedResult.hasEligibleItems)
-        assertEquals(listOf(copyable1, copyable2), mixedResult.eligibleItems)
+        assertEquals(listOf(copyable1, noCopy, copyable2), mixedResult.eligibleItems)
+        assertEquals(1, mixedResult.movableCount)
         assertEquals(0, mixedResult.skippedNotOwnerCount)
-        assertEquals(1, mixedResult.skippedNoCopyCount)
+        assertEquals(0, mixedResult.skippedNoCopyCount)
 
-        // All no-copy items on owned prim
+        // All no-copy items on owned prim remain eligible for move
         val allNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = ownedProps,
             objectOwnerId = agentId,
             items = listOf(noCopy),
             agentId = agentId,
         )
-        assertFalse(allNoCopyResult.hasEligibleItems)
+        assertTrue(allNoCopyResult.hasEligibleItems)
+        assertEquals(listOf(noCopy), allNoCopyResult.eligibleItems)
+        assertEquals(1, allNoCopyResult.movableCount)
         assertEquals(0, allNoCopyResult.skippedNotOwnerCount)
-        assertEquals(1, allNoCopyResult.skippedNoCopyCount)
+        assertEquals(0, allNoCopyResult.skippedNoCopyCount)
 
         // Non-owned prim marks every item NOT_OWNER
         val nonOwnedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
@@ -1419,10 +1433,11 @@ class InventoryPushAndFetchRefreshTest {
             agentId = agentId,
         )
         assertFalse(nonOwnedResult.hasEligibleItems)
+        assertEquals(0, nonOwnedResult.movableCount)
         assertEquals(2, nonOwnedResult.skippedNotOwnerCount)
         assertEquals(0, nonOwnedResult.skippedNoCopyCount)
 
-        // Group-owned prim with matching active group + modify permission allows copyable items
+        // Group-owned prim with matching active group + modify permission allows copyable items and skips no-copy
         val groupAllowedResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = groupOwnedModProps,
             objectOwnerId = null,
@@ -1431,17 +1446,32 @@ class InventoryPushAndFetchRefreshTest {
             activeGroupId = groupId,
         )
         assertEquals(listOf(copyable2), groupAllowedResult.eligibleItems)
+        assertEquals(0, groupAllowedResult.movableCount)
         assertEquals(0, groupAllowedResult.skippedNotOwnerCount)
         assertEquals(1, groupAllowedResult.skippedNoCopyCount)
 
-        // Missing properties gracefully falls back to item permissions
+        // Group-owned prim with only no-copy items has no eligible items
+        val groupAllNoCopyResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+            objectProperties = groupOwnedModProps,
+            objectOwnerId = null,
+            items = listOf(noCopy),
+            agentId = agentId,
+            activeGroupId = groupId,
+        )
+        assertFalse(groupAllNoCopyResult.hasEligibleItems)
+        assertEquals(0, groupAllNoCopyResult.movableCount)
+        assertEquals(0, groupAllNoCopyResult.skippedNotOwnerCount)
+        assertEquals(1, groupAllNoCopyResult.skippedNoCopyCount)
+
+        // Missing properties gracefully falls back to item permissions (non-group prim allows ELIGIBLE_MOVE)
         val missingPropsResult = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
             objectProperties = null,
             objectOwnerId = null,
             items = listOf(copyable2, noCopy),
             agentId = agentId,
         )
-        assertEquals(listOf(copyable2), missingPropsResult.eligibleItems)
-        assertEquals(1, missingPropsResult.skippedNoCopyCount)
+        assertEquals(listOf(copyable2, noCopy), missingPropsResult.eligibleItems)
+        assertEquals(1, missingPropsResult.movableCount)
+        assertEquals(0, missingPropsResult.skippedNoCopyCount)
     }
 }

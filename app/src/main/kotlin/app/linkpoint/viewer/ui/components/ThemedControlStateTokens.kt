@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -13,13 +16,19 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
@@ -99,7 +108,16 @@ data class ThemedControlStateTokens(
     val switchUncheckedTrackColor: Color,
     val radioUnselectedAccentBorderColor: Color,
     val sliderUnfilledSegmentBorderColor: Color,
+    val hoveredSurfaceOverlayColor: Color,
+    val pressedSurfaceOverlayColor: Color,
+    val draggedSurfaceOverlayColor: Color,
+    val hoveredBorderColor: Color,
+    val pressedBorderColor: Color,
+    val draggedBorderColor: Color,
+    val dragElevationDelta: Dp = DRAG_ELEVATION_DELTA,
     val disabledAlpha: Float = DISABLED_ALPHA,
+    /** True when these tokens were resolved under system high contrast. */
+    val highContrast: Boolean = false,
 ) {
     companion object {
         /**
@@ -109,6 +127,14 @@ data class ThemedControlStateTokens(
          */
         const val DISABLED_ALPHA: Float = 0.45f
         const val HIGH_CONTRAST_DISABLED_ALPHA: Float = 0.65f
+
+        /** Shared state-layer overlay alphas for pointer hover, active press, and drag feedback. */
+        const val HOVER_OVERLAY_ALPHA: Float = 0.10f
+        const val PRESSED_OVERLAY_ALPHA: Float = 0.16f
+        const val DRAGGED_OVERLAY_ALPHA: Float = 0.20f
+
+        /** Subtle elevation lift applied to floating windows while moving or resizing. */
+        val DRAG_ELEVATION_DELTA: Dp = 6.dp
 
         private const val HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
         private const val HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
@@ -511,6 +537,28 @@ data class ThemedControlStateTokens(
                 minRatio = chromeFloor,
             )
 
+            // Interactive pointer hover, pressed, and dragged state tokens: base tints and border
+            // accents are contrast-verified (>= 3.0:1 WCAG AA chrome, or >= 4.5:1 in high contrast)
+            // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
+            val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = chromeFloor,
+            )
+            val hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA)
+            val pressedSurfaceOverlayColor = pressedBorderColor.copy(alpha = PRESSED_OVERLAY_ALPHA)
+            val draggedSurfaceOverlayColor = draggedBorderColor.copy(alpha = DRAGGED_OVERLAY_ALPHA)
+
             return ThemedControlStateTokens(
                 errorContainerColor = errorContainerColor,
                 errorBorderColor = errorBorderColor,
@@ -567,7 +615,15 @@ data class ThemedControlStateTokens(
                 switchUncheckedTrackColor = switchUncheckedTrackColor,
                 radioUnselectedAccentBorderColor = radioUnselectedAccentBorderColor,
                 sliderUnfilledSegmentBorderColor = sliderUnfilledSegmentBorderColor,
+                hoveredSurfaceOverlayColor = hoveredSurfaceOverlayColor,
+                pressedSurfaceOverlayColor = pressedSurfaceOverlayColor,
+                draggedSurfaceOverlayColor = draggedSurfaceOverlayColor,
+                hoveredBorderColor = hoveredBorderColor,
+                pressedBorderColor = pressedBorderColor,
+                draggedBorderColor = draggedBorderColor,
+                dragElevationDelta = DRAG_ELEVATION_DELTA,
                 disabledAlpha = resolvedDisabledAlpha,
+                highContrast = highContrast,
             )
         }
     }
@@ -601,6 +657,157 @@ fun Modifier.themedEnabledState(
     enabled: Boolean,
     disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
 ): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+
+/**
+ * Pure-Kotlin resolved visual state for pointer hover, press, and drag interactions.
+ */
+@Immutable
+data class InteractiveStateVisuals(
+    val overlayColor: Color,
+    val borderColor: Color?,
+    val isInteractiveActive: Boolean,
+)
+
+/**
+ * Resolves the active interactive overlay and border accent from [tokens] with deterministic
+ * precedence (`dragged > pressed > hovered > idle`). Disabled controls always resolve to an
+ * inert state so pointer hover never highlights disabled targets.
+ */
+fun resolveInteractiveStateVisuals(
+    tokens: ThemedControlStateTokens,
+    enabled: Boolean,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+): InteractiveStateVisuals {
+    if (!enabled) {
+        return InteractiveStateVisuals(
+            overlayColor = Color.Transparent,
+            borderColor = null,
+            isInteractiveActive = false,
+        )
+    }
+    return when {
+        dragged -> InteractiveStateVisuals(
+            overlayColor = tokens.draggedSurfaceOverlayColor,
+            borderColor = tokens.draggedBorderColor,
+            isInteractiveActive = true,
+        )
+
+        pressed -> InteractiveStateVisuals(
+            overlayColor = tokens.pressedSurfaceOverlayColor,
+            borderColor = tokens.pressedBorderColor,
+            isInteractiveActive = true,
+        )
+
+        hovered -> InteractiveStateVisuals(
+            overlayColor = tokens.hoveredSurfaceOverlayColor,
+            borderColor = tokens.hoveredBorderColor,
+            isInteractiveActive = true,
+        )
+
+        else -> InteractiveStateVisuals(
+            overlayColor = Color.Transparent,
+            borderColor = null,
+            isInteractiveActive = false,
+        )
+    }
+}
+
+/**
+ * Draws a contrast-verified state-layer overlay and optional border accent over a control when
+ * [enabled] and any of [hovered], [pressed], or [dragged] is active. Returns `this` unchanged at
+ * rest or when disabled so resting snapshots, semantics, and layout bounds remain untouched.
+ */
+fun Modifier.themedInteractiveStateOverlay(
+    tokens: ThemedControlStateTokens,
+    shape: Shape = RectangleShape,
+    enabled: Boolean = true,
+    hovered: Boolean = false,
+    pressed: Boolean = false,
+    dragged: Boolean = false,
+    borderWidth: Dp = 1.dp,
+    drawBorder: Boolean = true,
+): Modifier {
+    val visuals = resolveInteractiveStateVisuals(
+        tokens = tokens,
+        enabled = enabled,
+        hovered = hovered,
+        pressed = pressed,
+        dragged = dragged,
+    )
+    if (!visuals.isInteractiveActive) return this
+    return this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        if (visuals.overlayColor.alpha > 0f) {
+            drawOutline(outline = outline, color = visuals.overlayColor)
+        }
+        val borderColor = visuals.borderColor
+        if (drawBorder && borderColor != null && borderWidth > 0.dp) {
+            drawOutline(
+                outline = outline,
+                color = borderColor,
+                style = Stroke(width = borderWidth.toPx()),
+            )
+        }
+    }
+}
+
+/**
+ * Attaches a pointer hover cursor ([PointerIcon.Hand] by default, or [PointerIcon.Text] for text
+ * inputs) when [enabled] is true, leaving disabled controls visually inert on pointer hover.
+ */
+fun Modifier.themedPointerHoverIcon(
+    enabled: Boolean = true,
+    icon: PointerIcon = PointerIcon.Hand,
+): Modifier = if (enabled) this.pointerHoverIcon(icon) else this
+
+/**
+ * Shared Compose modifier that observes hover, press, and drag interactions on an existing
+ * [interactionSource], applies Linkpoint's contrast-verified state overlay and border accent,
+ * and attaches a pointer hover icon when [enabled] is true.
+ */
+@Composable
+fun Modifier.themedInteractiveState(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = true,
+    enableHover: Boolean = true,
+): Modifier {
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    return this
+        .then(
+            if (enabled && enableHover) {
+                Modifier.hoverable(interactionSource = interactionSource, enabled = true)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (enabled && pointerIcon != null) {
+                Modifier.themedPointerHoverIcon(enabled = true, icon = pointerIcon)
+            } else {
+                Modifier
+            },
+        )
+        .themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = shape,
+            enabled = enabled,
+            hovered = isHovered,
+            pressed = isPressed,
+            dragged = isDragged,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+        )
+}
 
 /**
  * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
@@ -678,6 +885,7 @@ internal fun resolveThemedTabRowStyle(
     colorScheme: ColorScheme? = null,
 ): ThemedTabRowStyle {
     val showIndicator = !look.usesRetroBevelChrome() &&
+        !look.usesSkeuomorphTactileBevel() &&
         look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
         look.surfaceTreatment != SurfaceTreatment.GLOSS
     if (look.look.seg == SegStyle.PIVOT) {
@@ -1215,7 +1423,7 @@ private fun resolveContainerAwareCallerBorder(
                 containerColor = resolvedContainerColor,
                 clampOpaque = true,
             )
-            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+            if (clampedColor == solidColor) border else LookResolver.borderStroke(color = clampedColor, width = border.width)
         } else {
             border
         }

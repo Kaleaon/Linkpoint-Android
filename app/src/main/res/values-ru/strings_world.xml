@@ -471,7 +471,7 @@
     <string name="hud_layout_padding_top_label">Верхний отступ</string>
     <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
-    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/6): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/%7$d): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
     <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
     <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
@@ -744,7 +744,7 @@
     <string name="roleplay_dice_roll_action">Бросить</string>
     <string name="roleplay_dice_tray_toggle_cd">Показать или скрыть панель броска костей</string>
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
-    <string name="roleplay_ooc_placeholder">OOC-сообщение...</string>
+    <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
@@ -771,7 +771,7 @@
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
-    <string name="roleplay_persona_titler_command_hint">напр. title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
     <string name="roleplay_persona_titler_command_label">Команда титлера</string>
     <string name="roleplay_strip_toggle_cd">Показать или скрыть инструменты ролевой игры</string>
     <string name="sketchpad_brush_size_label">Размер кисти</string>
@@ -921,6 +921,9 @@
     <string name="unpack_banner_working_label">Распаковка коробки…</string>
     <string name="unpack_banner_working_title">Распаковка %1$s</string>
     <string name="unpack_box_did_not_rez">Коробка не появилась здесь. Убедитесь, что участок разрешает строительство/размещение, или перейдите в песочницу.</string>
+    <string name="unpack_copied_and_moved_into_folder">Скопировано %1$s и перемещено %2$s в «%3$s».</string>
+    <string name="unpack_copied_and_moved_returned">Скопировано %1$s и перемещено %2$s в «%3$s», коробка возвращена в инвентарь.</string>
+    <string name="unpack_copied_and_moved_wearing">Скопировано %1$s и перемещено %2$s в «%3$s», надето %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Скопирован %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
         <item quantity="few">Скопированы %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
@@ -965,6 +968,19 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Перемещён %1$d объект в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s», коробка возвращена в инвентарь.</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s», коробка возвращена в инвентарь.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Перемещено %1$s в «%2$s», надето %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Перемещён %1$d объект в «%2$s».</item>
+        <item quantity="few">Перемещены %1$d объекта в «%2$s».</item>
+        <item quantity="many">Перемещено %1$d объектов в «%2$s».</item>
+        <item quantity="other">Перемещено %1$d объекта в «%2$s».</item>
+    </plurals>
     <string name="unpack_no_copyable">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте коснуться в мире).</string>
     <string name="unpack_no_copyable_returned">В «%1$s» не найдено копируемых объектов (возможно, нужен скрипт распаковки по касанию — попробуйте надеть или коснуться в мире). Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_no_items_arrived">
@@ -985,6 +1001,13 @@
     <string name="unpack_reading_named_box_contents">Чтение содержимого «%1$s»…</string>
     <string name="unpack_returning_box">Возврат коробки в инвентарь…</string>
     <string name="unpack_rezzing_box">Размещение коробки перед аватаром…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">пропущен %1$d объект</item>
+        <item quantity="few">пропущено %1$d объекта</item>
+        <item quantity="many">пропущено %1$d объектов</item>
+        <item quantity="other">пропущено %1$d объекта</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Тайм-аут чтения содержимого «%1$s».</string>
     <string name="unpack_timeout_reading_returned">Тайм-аут чтения содержимого «%1$s». Коробка возвращена в инвентарь.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1629,6 +1652,24 @@
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
     <string name="world_build_copy_to_inventory_cd">Скопировать предмет в инвентарь</string>
+    <string name="world_build_default_perms_category_gestures">Жесты</string>
+    <string name="world_build_default_perms_category_notecards">Заметки</string>
+    <string name="world_build_default_perms_category_objects">Объекты</string>
+    <string name="world_build_default_perms_category_scripts">Скрипты</string>
+    <string name="world_build_default_perms_category_uploads">Загрузки</string>
+    <string name="world_build_default_perms_category_wearables">Одежда</string>
+    <string name="world_build_default_perms_chip">Права по умолчанию</string>
+    <string name="world_build_default_perms_copy">Копирование</string>
+    <string name="world_build_default_perms_everyone_copy">Разрешить всем копировать</string>
+    <string name="world_build_default_perms_modify">Изменение</string>
+    <string name="world_build_default_perms_next_owner_rule">Следующий владелец должен сохранить как минимум копирование или передачу.</string>
+    <string name="world_build_default_perms_reset">Сбросить</string>
+    <string name="world_build_default_perms_saved_status">Права создания по умолчанию сохранены</string>
+    <string name="world_build_default_perms_section_next_owner">Следующий владелец</string>
+    <string name="world_build_default_perms_section_sharing">Совместный доступ</string>
+    <string name="world_build_default_perms_share_group">Поделиться с группой</string>
+    <string name="world_build_default_perms_title">Права создания по умолчанию</string>
+    <string name="world_build_default_perms_transfer">Передача</string>
     <string name="world_build_edit_kind_features">Функции</string>
     <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
@@ -1940,12 +1981,14 @@
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
+    <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Копирование %1$d объекта в инвентарь…</item>
         <item quantity="few">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="many">Копирование %1$d объектов в инвентарь…</item>
         <item quantity="other">Копирование %1$d объекта в инвентарь…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Копирование %1$s, перемещение %2$s и надевание…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Копирование и надевание %1$d объекта…</item>
         <item quantity="few">Копирование и надевание %1$d объектов…</item>
@@ -2198,6 +2241,18 @@
     <string name="world_build_studio_move_no_copy_body">«%1$s» нельзя копировать. Перемещение в этот объект удалит его из вашего Инвентаря.</string>
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Перемещение и надевание %1$d объекта…</item>
+        <item quantity="few">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="many">Перемещение и надевание %1$d объектов…</item>
+        <item quantity="other">Перемещение и надевание %1$d объектов…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Мультивыбор</string>
     <string name="world_build_studio_name">Имя</string>
     <string name="world_build_studio_new_script">Новый скрипт</string>
@@ -3137,7 +3192,12 @@
     <string name="world_inspector_linkset_owner_value">Владелец: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Корень</string>
-    <string name="world_inspector_linkset_show_more">Показать ещё (осталось %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Показать ещё (осталось %1$d)</item>
+        <item quantity="few">Показать ещё (осталось %1$d)</item>
+        <item quantity="many">Показать ещё (осталось %1$d)</item>
+        <item quantity="other">Показать ещё (осталось %1$d)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Свернуть части связки</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Развернуть части связки</string>
     <string name="world_inspector_perm_copy_short">КОП</string>
@@ -3539,7 +3599,6 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
     <string name="world_map_mini_recenter">По центру</string>

@@ -9,11 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -47,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,10 +56,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -81,7 +74,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AutoPilotState
@@ -117,7 +109,6 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
-import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -128,7 +119,6 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -144,10 +134,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
-import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -163,6 +151,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -170,13 +160,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -527,241 +514,32 @@ internal fun PeopleSubScreenFilterStrip(
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubId = subViewSelections[screenKey] ?: entries.first().id
     val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = look.densityTokens
-    val density = LocalDensity.current
-    val adaptiveScroll = rememberShouldScrollCompactNavBar()
-    var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
-    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-    val isPivot = look.look.seg == SegStyle.PIVOT
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
-    val pipBoyContrastTokens = if (isPipBoy) {
-        val lp = LocalLinkpoint.current
-        resolvePipBoyRuntimeContrastTokens(
-            colorScheme = cs,
-            isLight = lp.isLight,
-            trackOutline = lp.trackOutline,
+    val options = entries.map { entry ->
+        ThemedSegmentedOption(
+            value = entry.id,
+            label = entry.labelRes?.let { stringResource(it) } ?: entry.label,
+            testTag = peopleSubScreenFilterTabTag(screenKey, entry.id),
         )
-    } else {
-        null
     }
-    val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
-    val trackColor = when {
-        isPipBoy -> cs.surface
-        isPivot -> Color.Transparent
-        else -> cs.surfaceContainerLow
-    }
-    val trackBorder = when {
-        isPipBoy -> look.borderStroke(
-            color = pipBoyContrastTokens?.inactiveBorder ?: cs.primary,
-            width = pipBoyRuleWidth,
-        )
 
-        isPivot -> null
-
-        else -> look.borderStroke(
-            color = cs.outlineVariant,
-            width = look.controlBorderWidth,
-        )
-    }
-    val selectedBg = if (isPipBoy) {
-        cs.primary
-    } else {
-        cs.subtleContainerTint(ContainerTone.PRIMARY).compositeOver(trackColor)
-    }
-    val selectedFg = when {
-        isPipBoy -> ColorContrast.ensureMinContrast(
-            fg = cs.onPrimary,
-            bg = selectedBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-
-        isPivot -> look.segActiveContent
-
-        else -> ColorContrast.ensureMinContrast(
-            fg = cs.primary,
-            bg = selectedBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val selectedBorderColor = if (isPipBoy) {
-        cs.primary
-    } else {
-        ColorContrast.ensureMinContrast(
-            fg = cs.primary.copy(alpha = 0.55f).compositeOver(trackColor),
-            bg = trackColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-    }
-    val inactiveFg = if (isPivot && !isPipBoy) {
-        look.segInactiveContent
-    } else {
-        ColorContrast.ensureMinContrast(
-            fg = cs.onSurfaceVariant,
-            bg = trackColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val trackShape = if (isPipBoy || isPivot) RectangleShape else look.segShape
-    val segmentShape = if (isPipBoy || isPivot) RectangleShape else look.segShape
-
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = densityTokens.listSpacing,
-                vertical = 2.dp,
-            )
-            .testTag("people_subscreen_filter_strip_${screenKey.lowercase()}"),
-        role = ThemedSurfaceRole.BADGE,
-        shape = trackShape,
-        containerColor = trackColor,
-        border = trackBorder,
-        useDefaultBorder = false,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { size ->
-                    measuredWidthDp = with(density) { size.width.toDp() }
-                },
-        ) {
-            val useScroll = isPivot ||
-                entries.size > 3 ||
-                adaptiveScroll ||
-                (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
-            val scrollState = rememberScrollState()
-            val rowInnerPadding = if (isPivot) 0.dp else 2.dp
-            val rowModifier = if (useScroll) {
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState)
-                    .selectableGroup()
-                    .padding(rowInnerPadding)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .padding(rowInnerPadding)
-            }
-            Row(
-                modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                entries.forEach { entry ->
-                    val selected = entry.id == activeSubId
-                    val rawLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
-                    val baseLabel = when {
-                        isPipBoy -> rawLabel.uppercase(currentLocale)
-                        isPivot -> rawLabel.lowercase(currentLocale)
-                        look.uppercaseLabels -> rawLabel.uppercase(currentLocale)
-                        else -> rawLabel
-                    }
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val minTouchHeight = if (isPipBoy) {
-                        densityTokens.minTouchTarget.coerceAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
-                    } else {
-                        densityTokens.minTouchTarget
-                    }
-                    val itemBaseModifier = if (useScroll) {
-                        Modifier
-                            .defaultMinSize(minWidth = 72.dp, minHeight = minTouchHeight)
-                            .linkpointBringIntoViewOnFocus()
-                    } else {
-                        Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = minTouchHeight)
-                    }
-                    val showSelectedChip = selected && (!isPivot || isPipBoy)
-                    val pivotIndicatorModifier = if (selected && isPivot && !isPipBoy) {
-                        Modifier.drawBehind {
-                            val barPx = 2.dp.toPx()
-                            drawRect(
-                                color = selectedFg,
-                                topLeft = Offset(0f, size.height - barPx),
-                                size = Size(size.width, barPx),
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-                    CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = segmentShape,
-                            containerColor = if (showSelectedChip) selectedBg else Color.Transparent,
-                            contentColor = if (selected) selectedFg else inactiveFg,
-                            border = if (showSelectedChip) {
-                                look.borderStroke(selectedBorderColor, if (isPipBoy) pipBoyRuleWidth else 1.dp)
-                            } else {
-                                null
-                            },
-                            useDefaultBorder = false,
-                            applySurfaceTreatment = false,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = itemBaseModifier
-                                .clip(segmentShape)
-                                .then(pivotIndicatorModifier)
-                                .audioSelectable(
-                                    selected = selected,
-                                    interactionSource = interactionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Tab,
-                                    sound = UiInteractionSound.TAB_SWITCH,
-                                    hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
-                                    onClick = { host.subViews.select(screenKey, entry.id) },
-                                )
-                                .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = densityTokens.compactSpacing),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val labelWeight = if (selected) {
-                                    if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
-                                } else {
-                                    FontWeight.Medium
-                                }
-                                val labelLetterSpacing = if (isPipBoy) {
-                                    0.8.sp
-                                } else {
-                                    MaterialTheme.typography.labelMedium.letterSpacing
-                                }
-                                val labelColor = if (selected) selectedFg else inactiveFg
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isPipBoy && selected) {
-                                        PipBoyTerminalPromptPrefix(
-                                            glyph = "> ",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = labelWeight,
-                                            letterSpacing = labelLetterSpacing,
-                                            color = labelColor,
-                                            testTagValue = "${peopleSubScreenFilterTabTag(screenKey, entry.id)}_pipboy_prompt",
-                                        )
-                                    }
-                                    Text(
-                                        text = baseLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = labelWeight,
-                                        letterSpacing = labelLetterSpacing,
-                                        color = labelColor,
-                                        maxLines = 1,
-                                        softWrap = !useScroll,
-                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = activeSubId,
+        onSelect = { host.subViews.select(screenKey, it) },
+        modifier = modifier.padding(
+            horizontal = densityTokens.listSpacing,
+            vertical = 2.dp,
+        ),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = entries.size > 3,
+        compact = true,
+        minTouchTargetHeight = if (isPipBoy) PIP_BOY_MIN_TOUCH_TARGET else 48.dp,
+        containerTestTag = "people_subscreen_filter_strip_${screenKey.lowercase()}",
+        hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1254,6 +1032,7 @@ fun FriendsScreen(
                         paneTitleText = friendPaneTitle,
                         sheetState = sheetState,
                         delegateHeaderFocus = true,
+                        compactHeightScrollAdaptive = false,
                         archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     ) {
                         friendDetailContent(

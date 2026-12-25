@@ -468,7 +468,7 @@
     <string name="hud_layout_padding_top_label">上の余白</string>
     <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
     <string name="hud_layout_panel_summary">装着中のHUDを一括で拡大縮小し、ノッチや曲面ベゼル、下部コントロールと重ならないよう画面端の余白を調整します。</string>
-    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（%2$d/6表示中）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（%2$d/%7$d表示中）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
     <string name="hud_layout_reset_button">すべての倍率・余白・位置をリセット</string>
     <string name="hud_layout_reset_undo">すべてのHUD倍率、余白、縦横の位置をデフォルトにリセットしました</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
@@ -729,7 +729,7 @@
     <string name="roleplay_dice_roll_action">振る</string>
     <string name="roleplay_dice_tray_toggle_cd">カスタムダイストレイを切り替え</string>
     <string name="roleplay_export_ic_log_cd">ICチャットログをエクスポート</string>
-    <string name="roleplay_ooc_placeholder">OOCメッセージ...</string>
+    <string name="roleplay_ooc_placeholder">OOCメッセージ…</string>
     <string name="roleplay_persona_active_badge">使用中</string>
     <string name="roleplay_persona_ao_section">AOセット</string>
     <string name="roleplay_persona_cancel_action">キャンセル</string>
@@ -756,7 +756,7 @@
     <string name="roleplay_persona_switch_done">ペルソナ「%1$s」に切り替えました</string>
     <string name="roleplay_persona_switch_partial">「%1$s」に切り替えました（警告: %2$s）</string>
     <string name="roleplay_persona_titler_channel_label">タイトラーチャンネル</string>
-    <string name="roleplay_persona_titler_command_hint">例: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">例: title キャプテン・リラ</string>
     <string name="roleplay_persona_titler_command_label">タイトラーコマンド</string>
     <string name="roleplay_strip_toggle_cd">ロールプレイツールを切り替え</string>
     <string name="sketchpad_brush_size_label">ブラシサイズ</string>
@@ -897,6 +897,9 @@
     <string name="unpack_banner_working_label">ボックスを開封中…</string>
     <string name="unpack_banner_working_title">%1$sを開封中</string>
     <string name="unpack_box_did_not_rez">ここでボックスをレズできませんでした。この区画で建築・レズが許可されているか確認するか、サンドボックスへ移動してください。</string>
+    <string name="unpack_copied_and_moved_into_folder">「%3$s」に%1$sをコピーし、%2$sを移動しました。</string>
+    <string name="unpack_copied_and_moved_returned">「%3$s」に%1$sをコピーし、%2$sを移動して、ボックスをインベントリに戻しました。</string>
+    <string name="unpack_copied_and_moved_wearing">「%3$s」に%1$sをコピーし、%2$sを移動して、%4$sを装着しています。</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">「%2$s」に%1$d件のアイテムをコピーし、ボックスをインベントリへ戻しました。</item>
     </plurals>
@@ -923,6 +926,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">「%2$s」に%1$d件のアイテムを移動し、ボックスをインベントリに戻しました。</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">「%2$s」に%1$sを移動し、%3$sを装着しています。</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">「%2$s」に%1$d件のアイテムを移動しました。</item>
+    </plurals>
     <string name="unpack_no_copyable">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。ワールド内でタッチしてみてください）。</string>
     <string name="unpack_no_copyable_returned">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。装着するかワールド内でタッチしてみてください）。ボックスをインベントリへ戻しました。</string>
     <plurals name="unpack_no_items_arrived">
@@ -937,6 +947,10 @@
     <string name="unpack_reading_named_box_contents">「%1$s」の内容物を読み込んでいます…</string>
     <string name="unpack_returning_box">ボックスをインベントリへ戻しています…</string>
     <string name="unpack_rezzing_box">アバターの前にボックスをレズしています…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">%1$d件をスキップ</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s（%2$s）</string>
     <string name="unpack_timeout_reading">「%1$s」の内容読み込みがタイムアウトしました。</string>
     <string name="unpack_timeout_reading_returned">「%1$s」の内容読み込みがタイムアウトしました。ボックスをインベントリへ戻しました。</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1461,6 +1475,24 @@
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
     <string name="world_build_copy_to_inventory_cd">アイテムをインベントリへコピー</string>
+    <string name="world_build_default_perms_category_gestures">ジェスチャー</string>
+    <string name="world_build_default_perms_category_notecards">ノートカード</string>
+    <string name="world_build_default_perms_category_objects">オブジェクト</string>
+    <string name="world_build_default_perms_category_scripts">スクリプト</string>
+    <string name="world_build_default_perms_category_uploads">アップロード</string>
+    <string name="world_build_default_perms_category_wearables">ウェアラブル</string>
+    <string name="world_build_default_perms_chip">デフォルト権限</string>
+    <string name="world_build_default_perms_copy">コピー</string>
+    <string name="world_build_default_perms_everyone_copy">全員にコピーを許可</string>
+    <string name="world_build_default_perms_modify">変更</string>
+    <string name="world_build_default_perms_next_owner_rule">次の所有者は少なくともコピーまたは譲渡を保持する必要があります。</string>
+    <string name="world_build_default_perms_reset">リセット</string>
+    <string name="world_build_default_perms_saved_status">デフォルト作成権限を保存しました</string>
+    <string name="world_build_default_perms_section_next_owner">次の所有者</string>
+    <string name="world_build_default_perms_section_sharing">共有</string>
+    <string name="world_build_default_perms_share_group">グループと共有</string>
+    <string name="world_build_default_perms_title">デフォルト作成権限</string>
+    <string name="world_build_default_perms_transfer">譲渡</string>
     <string name="world_build_edit_kind_features">機能</string>
     <string name="world_build_edit_kind_legacy_material">マテリアル</string>
     <string name="world_build_edit_kind_object_flags">オブジェクトフラグ</string>
@@ -1700,9 +1732,11 @@
     <string name="world_build_studio_copy_rotation_cd">回転をコピー</string>
     <string name="world_build_studio_copy_size_cd">サイズをコピー</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s を持ち物にコピーできませんでした。</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$sをコピーし、%2$sをインベントリへ移動しています…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$sをコピーし、%2$sを移動して装着しています…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">%1$d件のアイテムをコピーして装着しています…</item>
     </plurals>
@@ -1949,6 +1983,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
     <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
     <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">%1$d件のアイテムをインベントリへ移動しています…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">%1$d件のアイテムを移動して装着しています…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_name">お名前 (必須)</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
@@ -2813,7 +2853,9 @@
     <string name="world_inspector_linkset_owner_value">所有者: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">ルート</string>
-    <string name="world_inspector_linkset_show_more">さらに表示（残り %1$d 件）</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">さらに表示（残り %1$d 件）</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">リンクセットパーツを折りたたむ</string>
     <string name="world_inspector_linkset_toggle_expand_cd">リンクセットパーツを展開</string>
     <string name="world_inspector_perm_copy_short">コピー</string>
@@ -3179,7 +3221,6 @@
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
     <string name="world_map_mini_bookmark">ブックマーク</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">テレポート ホーム</string>
     <string name="world_map_mini_north">北</string>
     <string name="world_map_mini_recenter">最近の投稿</string>

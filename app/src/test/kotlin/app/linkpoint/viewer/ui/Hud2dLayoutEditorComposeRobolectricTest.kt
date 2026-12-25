@@ -152,7 +152,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertContentDescriptionContains(context.getString(R.string.hud_layout_orientation_landscape))
-            .assertContentDescriptionContains("3/6")
+            .assertContentDescriptionContains("6/10")
 
         composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
             .performScrollTo()

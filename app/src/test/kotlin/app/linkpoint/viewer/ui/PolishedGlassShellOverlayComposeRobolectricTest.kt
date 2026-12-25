@@ -214,9 +214,9 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 0.dp,
                 measuredInsets.calculateTopPadding(),
             )
-            val expectedBottomInset = dockBounds.height + 12.dp
+            val expectedBottomInset = dockBounds.height + 16.dp
             assertEquals(
-                "Bottom LocalShellOverlayInsets must match floating dock height + 12.dp margin (glass=$effectsEnabled)",
+                "Bottom LocalShellOverlayInsets must match floating dock height + 16.dp margin (glass=$effectsEnabled)",
                 expectedBottomInset.value,
                 measuredInsets.calculateBottomPadding().value,
                 1.5f,
@@ -937,8 +937,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             1.5f,
         )
         assertEquals(
-            "MapPortraitActionFooter button must sit directly above floating dock + 6dp row padding without extra 48dp navBottom gap",
-            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            "MapPortraitActionFooter button must sit directly above floating dock + 8dp row padding without extra 48dp navBottom gap",
+            rootBounds.bottom.value - bottomOverlayDp - 8f,
             teleportButtonBounds.bottom.value,
             1.5f,
         )
@@ -2000,6 +2000,66 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(qualifiers = "w600dp-h900dp-port")
+    fun book600dpFloatingDockClearsVerticalHingeForBothGlassStates() {
+        val viewportWidth = 600.dp
+        val viewportHeight = 900.dp
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { 290.dp.roundToPx() }
+            val hingeRightPx = with(density) { 310.dp.roundToPx() }
+            val heightPx = with(density) { viewportHeight.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx,
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalGlassEffectsEnabled provides glassEnabled,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("polished_book_world_body"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread { glassEnabled = effectsEnabled }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+            assertTrue(
+                "600dp BOOK shell_polished_dock ($dockBounds) must stay disjoint from vertical hinge [290dp..310dp] (glass=$effectsEnabled)",
+                dockBounds.right.value <= 290f + 1.5f || dockBounds.left.value >= 310f - 1.5f,
+            )
+            assertTrue(
+                "600dp BOOK shell_polished_dock ($dockBounds) must stay within viewport width (glass=$effectsEnabled)",
+                dockBounds.left.value >= -1.5f && dockBounds.right.value <= viewportWidth.value + 1.5f,
+            )
+        }
+    }
+
+    @Test
     fun bookFoldable640PolishedDockStaysInsideLeadingPaneAndClearsHinge() {
         verifyBookPolishedDock(
             viewportWidthInt = 640,
@@ -2201,7 +2261,6 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

@@ -468,7 +468,7 @@
     <string name="hud_layout_padding_top_label">顶部边距</string>
     <string name="hud_layout_panel_subtitle">缩放 %1$d%% · 边距 水平 %2$d%% · 顶部 %3$d%% · 底部 %4$d%%</string>
     <string name="hud_layout_panel_summary">全局调整已穿戴 HUD 的大小，并设置视口边缘内边距，避免叠加层被刘海、曲面边框和底部控件遮挡。</string>
-    <string name="hud_layout_preview_cd">%1$s HUD 叠加层布局预览（可见 %2$d/6），缩放 %3$d%%，水平边距 %4$d%%，顶部边距 %5$d%%，底部边距 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD 叠加层布局预览（可见 %2$d/%7$d），缩放 %3$d%%，水平边距 %4$d%%，顶部边距 %5$d%%，底部边距 %6$d%%</string>
     <string name="hud_layout_reset_button">重置所有缩放、边距和位置</string>
     <string name="hud_layout_reset_undo">已将所有 HUD 缩放、边距以及竖屏和横屏位置重置为默认值</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
@@ -729,7 +729,7 @@
     <string name="roleplay_dice_roll_action">投掷</string>
     <string name="roleplay_dice_tray_toggle_cd">切换自定义骰子面板</string>
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
-    <string name="roleplay_ooc_placeholder">OOC 消息...</string>
+    <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
@@ -756,7 +756,7 @@
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
-    <string name="roleplay_persona_titler_command_hint">例如 title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
     <string name="roleplay_persona_titler_command_label">称号器命令</string>
     <string name="roleplay_strip_toggle_cd">切换角色扮演工具栏</string>
     <string name="sketchpad_brush_size_label">画笔大小</string>
@@ -897,6 +897,9 @@
     <string name="unpack_banner_working_label">正在解包盒子…</string>
     <string name="unpack_banner_working_title">正在解包 %1$s</string>
     <string name="unpack_box_did_not_rez">盒子未能在此生成。请确认该地块允许建造/生成物体，或前往沙盒区域。</string>
+    <string name="unpack_copied_and_moved_into_folder">已将 %1$s 复制并移动 %2$s 到“%3$s”。</string>
+    <string name="unpack_copied_and_moved_returned">已将 %1$s 复制并移动 %2$s 到“%3$s”，并将盒子退回库存。</string>
+    <string name="unpack_copied_and_moved_wearing">已将 %1$s 复制并移动 %2$s 到“%3$s”，并正在穿戴 %4$s。</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">已将 %1$d 个项目复制到“%2$s”，并将盒子退回库存。</item>
     </plurals>
@@ -923,6 +926,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">已将 %1$s 移动到“%2$s”，并正在穿戴 %3$s。</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”。</item>
+    </plurals>
     <string name="unpack_no_copyable">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试在世界中点击它）。</string>
     <string name="unpack_no_copyable_returned">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试穿戴或在世界中点击它）。盒子已退回库存。</string>
     <plurals name="unpack_no_items_arrived">
@@ -937,6 +947,10 @@
     <string name="unpack_reading_named_box_contents">正在读取“%1$s”中的内容…</string>
     <string name="unpack_returning_box">正在将盒子退回库存…</string>
     <string name="unpack_rezzing_box">正在化身前方生成盒子…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">已跳过 %1$d 个项目</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s（%2$s。）</string>
     <string name="unpack_timeout_reading">读取“%1$s”内容超时。</string>
     <string name="unpack_timeout_reading_returned">读取“%1$s”内容超时。盒子已退回库存。</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1461,6 +1475,24 @@
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
     <string name="world_build_copy_to_inventory_cd">复制物品至库存</string>
+    <string name="world_build_default_perms_category_gestures">手势</string>
+    <string name="world_build_default_perms_category_notecards">记事卡</string>
+    <string name="world_build_default_perms_category_objects">物体</string>
+    <string name="world_build_default_perms_category_scripts">脚本</string>
+    <string name="world_build_default_perms_category_uploads">上传</string>
+    <string name="world_build_default_perms_category_wearables">服饰</string>
+    <string name="world_build_default_perms_chip">默认权限</string>
+    <string name="world_build_default_perms_copy">复制</string>
+    <string name="world_build_default_perms_everyone_copy">允许所有人复制</string>
+    <string name="world_build_default_perms_modify">修改</string>
+    <string name="world_build_default_perms_next_owner_rule">下一位所有者必须至少保留复制或转让权限。</string>
+    <string name="world_build_default_perms_reset">重置</string>
+    <string name="world_build_default_perms_saved_status">已保存默认创建权限</string>
+    <string name="world_build_default_perms_section_next_owner">下一位所有者</string>
+    <string name="world_build_default_perms_section_sharing">共享</string>
+    <string name="world_build_default_perms_share_group">与群组共享</string>
+    <string name="world_build_default_perms_title">默认创建权限</string>
+    <string name="world_build_default_perms_transfer">转让</string>
     <string name="world_build_edit_kind_features">特性</string>
     <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
@@ -1700,9 +1732,11 @@
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
+    <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">正在复制 %1$s、移动 %2$s 并穿戴…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">正在复制并穿戴 %1$d 个项目…</item>
     </plurals>
@@ -1949,6 +1983,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" 不可复制。将其移入此物体会将其从您的库存中移除。</string>
     <string name="world_build_studio_move_no_copy_confirm">移入物体</string>
     <string name="world_build_studio_move_no_copy_title">移动不可复制物品？</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">正在将 %1$d 个项目移动到库存…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">正在移动并穿戴 %1$d 个项目…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_new_script">新建脚本</string>
@@ -2813,7 +2853,9 @@
     <string name="world_inspector_linkset_owner_value">所有者：%1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">根部</string>
-    <string name="world_inspector_linkset_show_more">显示更多（剩余 %1$d 项）</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">显示更多（剩余 %1$d 项）</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
     <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
     <string name="world_inspector_perm_copy_short">复制</string>
@@ -3179,7 +3221,6 @@
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
     <string name="world_map_mini_recenter">近期</string>

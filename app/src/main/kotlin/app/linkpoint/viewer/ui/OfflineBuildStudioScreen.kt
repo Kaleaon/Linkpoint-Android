@@ -8,7 +8,6 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,6 +107,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -290,8 +290,7 @@ internal fun formatOfflineColladaExportError(
 
     else -> resources.getString(
         R.string.offline_build_collada_export_failed,
-        error.message?.takeIf { it.isNotBlank() }
-            ?: resources.getString(R.string.shell_dest_unknown_error),
+        resources.getString(R.string.shell_dest_unknown_error),
     )
 }
 
@@ -609,7 +608,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -670,7 +669,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -722,8 +721,7 @@ internal fun OfflineBuildStudioScreen(
                         statusBanner = BuildStudioStatus(
                             message = ctx.getString(
                                 R.string.shell_dest_pfs_failed,
-                                err.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                err.toUserFacingError(ctx),
                             ),
                             isError = true,
                         )
@@ -1076,8 +1074,7 @@ internal fun OfflineBuildStudioScreen(
                             statusBanner = BuildStudioStatus(
                                 message = ctx.getString(
                                     R.string.shell_dest_pfs_failed,
-                                    e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                    e.toUserFacingError(ctx),
                                 ),
                                 isError = true,
                             )
@@ -2337,7 +2334,7 @@ internal fun OfflineBuildStudioScreen(
         splitSelection = splitSelection,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
+        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2522,7 +2519,7 @@ private fun OfflineBuildViewportFallbackCard(
                 text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = if (app.linkpoint.viewer.theme.currentEffectiveFontScale() >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -2570,12 +2567,11 @@ internal fun OfflineBuildViewportControlBar(
         },
     )
 
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("offline_build_viewport_controls"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedHudChip(

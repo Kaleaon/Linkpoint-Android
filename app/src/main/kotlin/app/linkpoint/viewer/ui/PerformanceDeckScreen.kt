@@ -1,15 +1,14 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -150,6 +152,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                 LinkpointIcons.Media.Play
                             },
                             active = deckState.isSetActive,
+                            checked = deckState.isSetActive,
                             onClick = { host.togglePerformanceSetActive() },
                             modifier = Modifier.testTag("performance_deck_set_toggle"),
                         )
@@ -198,6 +201,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                             label = stringResource(R.string.performance_deck_announcer_settings),
                             icon = LinkpointIcons.System.Sliders,
                             active = showAnnouncerSettings,
+                            checked = showAnnouncerSettings,
                             onClick = { showAnnouncerSettings = !showAnnouncerSettings },
                             modifier = Modifier.testTag("performance_deck_announcer_settings_toggle"),
                         )
@@ -246,29 +250,27 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                                 .testTag("performance_deck_announcer_settings_panel"),
                             verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                            ) {
-                                ThemedTextField(
-                                    value = channelDraft,
-                                    onValueChange = { raw -> channelDraft = raw.filter { it.isDigit() }.take(8) },
-                                    label = { Text(stringResource(R.string.performance_deck_channel_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("performance_deck_channel_input"),
-                                )
-                                ThemedTextField(
-                                    value = cooldownDraft,
-                                    onValueChange = { raw -> cooldownDraft = raw.filter { it.isDigit() }.take(3) },
-                                    label = { Text(stringResource(R.string.performance_deck_cooldown_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("performance_deck_cooldown_input"),
-                                )
-                            }
+                            AdaptiveCompactActionRow(
+                                spacing = density.itemSpacing,
+                                primaryAction = { fieldModifier ->
+                                    ThemedTextField(
+                                        value = channelDraft,
+                                        onValueChange = { raw -> channelDraft = raw.filter { it.isDigit() }.take(8) },
+                                        label = { Text(stringResource(R.string.performance_deck_channel_label)) },
+                                        singleLine = true,
+                                        modifier = fieldModifier.testTag("performance_deck_channel_input"),
+                                    )
+                                },
+                                secondaryAction = { fieldModifier ->
+                                    ThemedTextField(
+                                        value = cooldownDraft,
+                                        onValueChange = { raw -> cooldownDraft = raw.filter { it.isDigit() }.take(3) },
+                                        label = { Text(stringResource(R.string.performance_deck_cooldown_label)) },
+                                        singleLine = true,
+                                        modifier = fieldModifier.testTag("performance_deck_cooldown_input"),
+                                    )
+                                },
+                            )
                             ThemedTextField(
                                 value = trackTemplateDraft,
                                 onValueChange = { trackTemplateDraft = it },
@@ -359,10 +361,11 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                         }
                     },
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        itemVerticalAlignment = Alignment.Bottom,
                     ) {
                         Text(
                             text = formattedTotal,
@@ -423,6 +426,7 @@ fun PerformanceDeckScreen(host: ViewerHost) {
                             },
                             icon = LinkpointIcons.Action.Edit,
                             active = editingCueId != null,
+                            checked = editingCueId != null,
                             onClick = {
                                 if (editingCueId != null) {
                                     editingCueId = null
@@ -538,14 +542,11 @@ private fun SupporterTipRow(
         relativeTime,
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("performance_deck_supporter_row_${supporter.noticeId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    AdaptiveCompactEntityHeader(
+        modifier = Modifier.testTag("performance_deck_supporter_row_${supporter.noticeId}"),
+        horizontalSpacing = density.itemSpacing,
+        verticalSpacing = density.itemSpacing,
+        title = {
             Text(
                 text = supporter.supporterName,
                 style = MaterialTheme.typography.bodyMedium,
@@ -561,24 +562,34 @@ private fun SupporterTipRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        ThemedButton(
-            onClick = onThank,
-            enabled = thankEnabled,
-            variant = if (supporter.thanked) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("performance_deck_thank_btn_${supporter.noticeId}"),
-        ) {
-            Text(
-                text = if (supporter.thanked) {
-                    stringResource(R.string.performance_deck_thanked_action)
+        },
+        trailing = {
+            val thankStateDescription = stringResource(
+                if (supporter.thanked) {
+                    R.string.performance_deck_thanked_action
                 } else {
-                    stringResource(R.string.performance_deck_thank_action)
+                    R.string.performance_deck_thank_action
                 },
             )
-        }
-    }
+            ThemedButton(
+                onClick = onThank,
+                enabled = thankEnabled,
+                variant = if (supporter.thanked) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { stateDescription = thankStateDescription }
+                    .testTag("performance_deck_thank_btn_${supporter.noticeId}"),
+            ) {
+                Text(
+                    text = if (supporter.thanked) {
+                        stringResource(R.string.performance_deck_thanked_action)
+                    } else {
+                        stringResource(R.string.performance_deck_thank_action)
+                    },
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -589,7 +600,8 @@ private fun HostCuePadGrid(
     onCueTap: (HostCueMacro) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val rows = cues.chunked(2)
+    val columns = if (rememberIsUltraCompactWidth()) 1 else 2
+    val rows = cues.chunked(columns)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
@@ -601,6 +613,11 @@ private fun HostCuePadGrid(
             ) {
                 rowCues.forEach { cue ->
                     val isEditingThis = editingCueId == cue.id
+                    val cueStateDescription = if (isEditingThis) {
+                        stringResource(R.string.performance_deck_edit_cues)
+                    } else {
+                        cue.label
+                    }
                     ThemedButton(
                         onClick = { onCueTap(cue) },
                         enabled = editingCueId != null || chatEnabled,
@@ -608,6 +625,7 @@ private fun HostCuePadGrid(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { stateDescription = cueStateDescription }
                             .testTag("performance_deck_cue_btn_${cue.id}"),
                     ) {
                         Text(
@@ -617,7 +635,7 @@ private fun HostCuePadGrid(
                         )
                     }
                 }
-                if (rowCues.size == 1) {
+                if (columns > 1 && rowCues.size == 1) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -650,10 +668,8 @@ private fun VenueStreamSwitcherPanel(
                 modifier = Modifier.testTag("performance_deck_bookmarks_empty"),
             )
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 bookmarks.forEach { bookmark ->

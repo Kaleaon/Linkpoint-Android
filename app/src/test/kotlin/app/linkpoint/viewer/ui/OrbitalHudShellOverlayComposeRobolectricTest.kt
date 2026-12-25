@@ -33,6 +33,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,6 +46,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -1834,6 +1837,16 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "Book WorldScreen split_cockpit_expand ($expandBounds) must stay right of vertical hinge [290dp..310dp]",
             expandBounds.left.value >= 310f - 1.5f,
         )
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book WorldScreen shell_orbital_canopy ($canopyBounds) must stay disjoint from vertical hinge [290dp..310dp]",
+            canopyBounds.right.value <= 290f + 1.5f || canopyBounds.left.value >= 310f - 1.5f,
+        )
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book WorldScreen shell_orbital_dock ($dockBounds) must stay disjoint from vertical hinge [290dp..310dp]",
+            dockBounds.right.value <= 290f + 1.5f || dockBounds.left.value >= 310f - 1.5f,
+        )
     }
 
     @Test
@@ -2222,6 +2235,183 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "PORTRAIT_STACKED canopy (${portraitStackedCanopy.width}) must exceed 56%-capped WIDE_HORIZONTAL canopy (${wideHorizontalCanopy.width})",
             portraitStackedCanopy.width.value > wideHorizontalCanopy.width.value + 16f,
         )
+    }
+
+    @Test
+    fun mainPortraitTablet840x1280_orbitalHudCanopyKeepsFullWidthAcrossFontScaleLargeTypeAndIme() {
+        RuntimeEnvironment.setQualifiers("w840dp-h1280dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousFloaters = host.desktopFloatersEnabled.value
+        val previousLargeType = host.largeTypeEnabled.value
+        host.setDesktopFloatersEnabled(false)
+        host.setLargeTypeEnabled(false)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        var fontScale by mutableStateOf(1.2f)
+        var largeTypeEnabled by mutableStateOf(false)
+        var provideAmbientWindowClass by mutableStateOf(true)
+        lateinit var hostView: View
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                    LocalLargeTypeEnabled provides largeTypeEnabled,
+                ) {
+                    val ambientWindowClass = if (provideAmbientWindowClass) {
+                        rememberLinkpointWindowClass(
+                            posture = WindowPostureState.FLAT,
+                            largeTypeEnabled = largeTypeEnabled,
+                        )
+                    } else {
+                        null
+                    }
+                    CompositionLocalProvider(
+                        LocalLinkpointWindowClass provides ambientWindowClass,
+                    ) {
+                        LinkpointTheme(
+                            palette = Palettes.ALL.first(),
+                            layout = orbitalLayout(),
+                            largeTypeEnabled = largeTypeEnabled,
+                        ) {
+                            Main(
+                                host = host,
+                                state = ConnectionState.CONNECTED,
+                                worldViewportOverride = { _, _, _, _ -> Box(Modifier.fillMaxSize()) },
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // With custom fontScale = 1.2f on 840x1280 portrait tablet, shell must stay in PORTRAIT_STACKED
+            // and keep the full ORBITAL_WIDE_CANOPY_MAX_WIDTH rather than narrowing to 56%.
+            val fontScaledCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Custom fontScale=1.2f must not drop post-rail PORTRAIT_STACKED width on 840x1280 tablet",
+                ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+                fontScaledCanopy.width.value,
+                2f,
+            )
+
+            // Enabling Large Type must keep shell and body aligned on PORTRAIT_STACKED.
+            composeRule.runOnUiThread {
+                largeTypeEnabled = true
+                host.setLargeTypeEnabled(true)
+            }
+            composeRule.waitForIdle()
+
+            val largeTypeCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Large Type enabled must not narrow Orbital canopy to 56% on 840x1280 tablet",
+                ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+                largeTypeCanopy.width.value,
+                2f,
+            )
+
+            // Opening the on-screen keyboard reduces container height without changing width;
+            // the shell must retain the measured post-rail width and keep full canopy width.
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTopDp = 24f,
+                    imeBottomDp = 240f,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val imeCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Active IME must not invalidate post-rail PORTRAIT_STACKED width on 840x1280 tablet",
+                ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+                imeCanopy.width.value,
+                2f,
+            )
+
+            // Standalone rendering with LocalLinkpointWindowClass == null still resolves via currentLinkpointWindowClass().
+            composeRule.runOnUiThread {
+                provideAmbientWindowClass = false
+            }
+            composeRule.waitForIdle()
+
+            val standaloneCanopy = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            assertEquals(
+                "Standalone rendering with null LocalLinkpointWindowClass must keep full canopy width",
+                ORBITAL_WIDE_CANOPY_MAX_WIDTH.value,
+                standaloneCanopy.width.value,
+                2f,
+            )
+        } finally {
+            host.setDesktopFloatersEnabled(previousFloaters)
+            host.setLargeTypeEnabled(previousLargeType)
+        }
+    }
+
+    @Test
+    fun mainDesktop1440x900_withDesktopFloatersEnabledKeepsFullOrbitalCanopyWithoutDroppingSplitState() {
+        RuntimeEnvironment.setQualifiers("w1440dp-h900dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousFloaters = host.desktopFloatersEnabled.value
+        val previousLargeType = host.largeTypeEnabled.value
+        val previousLayoutState = host.layoutState.value
+        host.setDesktopFloatersEnabled(true)
+        host.setLargeTypeEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.2f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                    LocalLargeTypeEnabled provides true,
+                ) {
+                    val ambientWindowClass = rememberLinkpointWindowClass(
+                        posture = WindowPostureState.FLAT,
+                        largeTypeEnabled = true,
+                    )
+                    CompositionLocalProvider(
+                        LocalLinkpointWindowClass provides ambientWindowClass,
+                    ) {
+                        LinkpointTheme(
+                            palette = Palettes.ALL.first(),
+                            layout = orbitalLayout(),
+                            largeTypeEnabled = true,
+                        ) {
+                            Main(
+                                host = host,
+                                state = ConnectionState.CONNECTED,
+                                worldViewportOverride = { _, _, _, _ ->
+                                    Box(Modifier.fillMaxSize().testTag("stub_desktop_world_viewport"))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Both shell (desktop menu bar) and body (desktop floaters world viewport) resolve DESKTOP_FLOATERS.
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stub_desktop_world_viewport").assertIsDisplayed()
+        } finally {
+            host.layoutPackController.updateState { previousLayoutState }
+            host.setDesktopFloatersEnabled(previousFloaters)
+            host.setLargeTypeEnabled(previousLargeType)
+        }
     }
 
     @Test
