@@ -15,6 +15,7 @@ import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1106,6 +1107,15 @@ class LocalUiSounds constructor(
      */
     fun stop() {
         stopInternal(invalidatePolicyCache = false)
+    }
+
+    /** Wait for already queued audio IPC, including asynchronous focus abandonment. */
+    suspend fun awaitQueuedAudioWork() {
+        val barrier = CompletableDeferred<Unit>()
+        audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+            val _ = barrier.complete(Unit)
+        }
+        barrier.await()
     }
 
     /**
