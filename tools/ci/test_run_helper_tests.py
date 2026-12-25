@@ -165,6 +165,28 @@ class RunHelperTestsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("TIMEOUT", result.stderr)
 
+    def test_verbose_child_reports_test_names_before_timeout(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._write_module(
+            root / "tools/ci/test_slow.py",
+            (
+                "import time, unittest\n"
+                "class Slow(unittest.TestCase):\n"
+                "    def test_waiting_guardrail(self):\n"
+                "        time.sleep(5)\n"
+            ),
+        )
+        self._write_module(
+            root / "tools/opensim/test_ok.py",
+            "import unittest\nclass Ok(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
+        )
+
+        result = self._run_cli(root, "--workers", "2", "--timeout", "1", "--verbose")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TIMEOUT", result.stderr)
+        self.assertIn("test_waiting_guardrail", result.stderr)
+        self.assertIn("test_ok", result.stderr)
+
     def test_forwards_raw_workflow_commands_on_passing_module(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self._write_module(
@@ -273,7 +295,7 @@ class RunHelperTestsTest(unittest.TestCase):
         active_names: set[str] = set()
         recorded_inner: dict[str, int] = {}
 
-        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False):
             nonlocal observed_overlap
             with lock:
                 active_names.add(mod.rel_path)
@@ -339,7 +361,7 @@ class RunHelperTestsTest(unittest.TestCase):
         active_slots = 0
         peak_slots = 0
 
-        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable):
+        def fake_run_module(mod, *, repo_root, inner_workers, timeout_seconds, python_executable, verbose=False):
             nonlocal active_slots, peak_slots
             cost = min(workers, self_parallel_inner) if mod.self_parallel else 1
             with lock:

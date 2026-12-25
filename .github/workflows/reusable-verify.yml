@@ -160,7 +160,7 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          python3 tools/ci/run_helper_tests.py >"${log_file}" 2>&1 || status=$?
+          python3 tools/ci/run_helper_tests.py --verbose >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
