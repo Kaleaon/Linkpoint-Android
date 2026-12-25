@@ -83,6 +83,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "app/src/benchmark/",
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
