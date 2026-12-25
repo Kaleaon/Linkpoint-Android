@@ -14,6 +14,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -453,11 +455,12 @@ internal class WorldRendererFrameLoopDelegate(
                 } else {
                     0
                 }
-                val externalMeasuredGpuNanos = if (externalDrainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[externalDrainedGpuCount - 1]
-                } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-                }
+                val externalMeasuredGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = externalDrainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                )
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -481,6 +484,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = externalMeasuredGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -1486,7 +1490,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
-                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes) / (1024L * 1024L)).toInt()
+                FramePacingTelemetry.bytesToMb(totalTrackedGpuTextureBytes())
             }
             stats = stats.copy(
                 fps = frameCount,
@@ -2215,11 +2219,12 @@ internal class WorldRendererFrameLoopDelegate(
                 } else {
                     0
                 }
-                val measuredGpuDurationNanos = if (drainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[drainedGpuCount - 1]
-                } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-                }
+                val measuredGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = drainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                )
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -2256,6 +2261,7 @@ internal class WorldRendererFrameLoopDelegate(
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = measuredGpuDurationNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -2352,7 +2358,7 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes,
+                textureBytes = totalTrackedGpuTextureBytes(),
                 geometryBytes = geometryBytes,
                 shadowBufferBytes = estimateShadowAndPassBufferBytes(),
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,
