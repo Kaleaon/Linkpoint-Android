@@ -88,6 +88,7 @@ CORE_RE = re.compile(
     r"core/"
     r"|test-vectors/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
 
@@ -99,6 +100,7 @@ MOCKGRID_RE = re.compile(
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
 
@@ -121,6 +123,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|compose_stability\.conf$"
     r")"
 )
@@ -219,7 +222,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline|ReactivePreloadingPolicy|ViewerHostCacheMaintenance|ViewerReconnect)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|media|net|notifications|search|tiles|ui|voice|widgets|xr)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|input|mediaaudio|net|notifications|search|tiles|ui|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/(OfflineInventorySnapshotStore|.*CacheController)\.kt$"

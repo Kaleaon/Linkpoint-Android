@@ -539,6 +539,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SETTINGS_MCP_HUD_WANTS_TO_RUN -> R.string.settings_mcp_hud_wants_to_run
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE -> R.string.settings_outfits_appearance_body_shape
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SAVED -> R.string.settings_outfits_appearance_saved
+        ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS -> R.string.settings_outfits_appearance_starters
         ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_WORN -> R.string.settings_outfits_appearance_worn
         ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_ADD_OUTFIT -> R.string.settings_outfits_error_add_outfit
         ViewerHostStringKey.SETTINGS_OUTFITS_ERROR_REMOVE_OUTFIT -> R.string.settings_outfits_error_remove_outfit

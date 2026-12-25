@@ -232,8 +232,8 @@ class LindenPaymentModalTest {
         assertFalse("WorldActionSheet must not send unconfirmed single-tap payObject", worldSheetSrc.contains("session.payObject("))
         assertTrue("WorldActionSheet must open confirmed LindenPaymentModal", worldSheetSrc.contains("host.openPaymentModal("))
 
-        val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue("ProfileDialog must offer Pay L$ action", infoSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
+        val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
+        assertTrue("ProfileScreen must offer Pay L$ action", profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
 
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
         assertEquals(

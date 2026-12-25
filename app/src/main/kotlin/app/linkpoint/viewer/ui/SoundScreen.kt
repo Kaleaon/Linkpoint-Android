@@ -126,7 +126,16 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
+internal const val SOUND_VOICE_PANEL_KEY = "voice_sheet"
+internal const val SOUND_UI_SOUNDS_PANEL_KEY = "local_ui_sounds"
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
+
+internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
+    SOUND_VOICE_PANEL_KEY -> 0
+    SOUND_UI_SOUNDS_PANEL_KEY -> 4
+    SOUND_NOTIFICATIONS_PANEL_KEY -> 5
+    else -> -1
+}
 
 @Composable
 private fun SpatialAndRadarControlsSection(
@@ -234,10 +243,7 @@ fun SoundScreen(host: ViewerHost) {
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSoundTargetKey) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
-        val targetIndex = when (targetKey) {
-            SOUND_NOTIFICATIONS_PANEL_KEY -> 5
-            else -> -1
-        }
+        val targetIndex = resolveSoundTargetIndex(targetKey)
         if (targetIndex >= 0) {
             soundListState.animateScrollToItem(targetIndex)
         }

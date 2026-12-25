@@ -2414,6 +2414,8 @@
         <item quantity="other">%1$d risultati. Miglior risultato: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Nessun comando corrispondente</string>
+    <string name="world_command_palette_routine_busy">Un\'altra routine è già in esecuzione. Fermala o attendi che termini.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s è già in esecuzione. Fermala o attendi che termini.</string>
     <string name="world_command_palette_routine_started">Routine avviata: %1$s</string>
     <string name="world_command_palette_run">Esegui</string>
     <string name="world_command_palette_run_cd">Esegui %1$s</string>
@@ -2424,6 +2426,8 @@
     <string name="world_command_palette_section_recent">Recenti</string>
     <string name="world_command_palette_shortcut_triggered">Aperto: %1$s</string>
     <string name="world_command_palette_title">Tavolozza comandi</string>
+    <string name="world_command_palette_tool_failed">Impossibile eseguire %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Impossibile eseguire %1$s: %2$s</string>
     <string name="world_command_palette_undo">Annulla</string>
     <string name="world_command_palette_undone">Ambiente e impostazioni precedenti ripristinati.</string>
     <string name="world_command_palette_voice_cd">Comando vocale</string>

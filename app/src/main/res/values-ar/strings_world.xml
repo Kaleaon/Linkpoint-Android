@@ -2693,6 +2693,8 @@
         <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
+    <string name="world_command_palette_routine_busy">هناك إجراء آخر قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
+    <string name="world_command_palette_routine_busy_named">الإجراء %1$s قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
     <string name="world_command_palette_run_cd">تشغيل %1$s</string>
@@ -2703,6 +2705,8 @@
     <string name="world_command_palette_section_recent">الأخيرة</string>
     <string name="world_command_palette_shortcut_triggered">تم الفتح: %1$s</string>
     <string name="world_command_palette_title">لوحة الأوامر</string>
+    <string name="world_command_palette_tool_failed">تعذر تشغيل %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">تعذر تشغيل %1$s: %2$s</string>
     <string name="world_command_palette_undo">تراجع</string>
     <string name="world_command_palette_undone">تمت استعادة البيئة والإعدادات السابقة.</string>
     <string name="world_command_palette_voice_cd">أمر صوتي</string>

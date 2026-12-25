@@ -14,15 +14,80 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
+private const val MAX_LINEAR_ARRAY_COPIES = 64
+private const val MAX_LINEAR_ARRAY_NEW_PARTS = 512
+private const val MIN_LINEAR_ARRAY_STEP_METRES = 0.001f
+
+private data class LinearArrayFieldErrors(
+    val countError: Boolean = false,
+    val xError: Boolean = false,
+    val yError: Boolean = false,
+    val zError: Boolean = false,
+)
+
 private fun String.metres(): Float = trim().replace(',', '.').toFloatOrNull() ?: Float.NaN
+
+private fun computeLinearArrayFieldErrors(
+    state: OfflineBuildStudioState,
+    copies: Int,
+    step: Vec3,
+): LinearArrayFieldErrors {
+    val copiesInRange = copies in 1..MAX_LINEAR_ARRAY_COPIES
+    val roots = state.promotedSelectedRoots()
+    val exceedsCapacity = if (copiesInRange && roots.isNotEmpty()) {
+        val limit = minOf(MAX_LINEAR_ARRAY_NEW_PARTS, PrimforgeProjectCodec.MAX_PRIMS - state.scene.size) / copies
+        val totalSourceParts = roots.sumOf { root -> state.scene.linksetMembers(root).size }
+        roots.size > limit || totalSourceParts > limit
+    } else {
+        false
+    }
+    val xNonFinite = !step.x.isFinite()
+    val yNonFinite = !step.y.isFinite()
+    val zNonFinite = !step.z.isFinite()
+    val allAxesFinite = !xNonFinite && !yNonFinite && !zNonFinite
+    val stepTooSmall = allAxesFinite && step.length() < MIN_LINEAR_ARRAY_STEP_METRES
+
+    var xOutOfBounds = false
+    var yOutOfBounds = false
+    var zOutOfBounds = false
+    if (copiesInRange && roots.isNotEmpty()) {
+        val scale = copies.toFloat()
+        for (root in roots) {
+            if (root.parentId != 0L) continue
+            if (!xNonFinite) {
+                val endX = root.position.x + step.x * scale
+                if (endX !in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_X) xOutOfBounds = true
+            }
+            if (!yNonFinite) {
+                val endY = root.position.y + step.y * scale
+                if (endY !in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_Y) yOutOfBounds = true
+            }
+            if (!zNonFinite) {
+                val endZ = root.position.z + step.z * scale
+                if (endZ !in 0f..PrimAlignSolver.DEFAULT_MAX_REGION_Z) zOutOfBounds = true
+            }
+        }
+    }
+
+    return LinearArrayFieldErrors(
+        countError = !copiesInRange || exceedsCapacity,
+        xError = xNonFinite || stepTooSmall || xOutOfBounds,
+        yError = yNonFinite || stepTooSmall || yOutOfBounds,
+        zError = zNonFinite || stepTooSmall || zOutOfBounds,
+    )
+}
 
 @Composable
 internal fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss: () -> Unit) {
@@ -33,6 +98,12 @@ internal fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss:
     val copies = count.toIntOrNull() ?: 0
     val step = Vec3(x.metres(), y.metres(), z.metres())
     val parts = state.arrayPartCount(copies, step)
+    val invalidMessage = stringResource(R.string.offline_array_invalid)
+    val fieldErrors = if (parts == 0) {
+        computeLinearArrayFieldErrors(state = state, copies = copies, step = step)
+    } else {
+        LinearArrayFieldErrors()
+    }
 
     ThemedDialog(
         title = stringResource(R.string.offline_array_title),
@@ -58,25 +129,56 @@ internal fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss:
                 value = count,
                 onValueChange = { count = it },
                 label = { Text(stringResource(R.string.offline_array_count)) },
+                isError = fieldErrors.countError,
+                errorMessage = if (fieldErrors.countError) invalidMessage else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("offline_array_count"),
             )
-            ArrayOffset("X", x) { x = it }
-            ArrayOffset("Y", y) { y = it }
-            ArrayOffset("Z", z) { z = it }
-            if (parts == 0) Text(stringResource(R.string.offline_array_invalid))
+            ArrayOffset(
+                axis = "X",
+                value = x,
+                isError = fieldErrors.xError,
+                errorMessage = if (fieldErrors.xError) invalidMessage else null,
+            ) { x = it }
+            ArrayOffset(
+                axis = "Y",
+                value = y,
+                isError = fieldErrors.yError,
+                errorMessage = if (fieldErrors.yError) invalidMessage else null,
+            ) { y = it }
+            ArrayOffset(
+                axis = "Z",
+                value = z,
+                isError = fieldErrors.zError,
+                errorMessage = if (fieldErrors.zError) invalidMessage else null,
+            ) { z = it }
+            if (parts == 0) {
+                ThemedInlineStatusBanner(
+                    message = invalidMessage,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("offline_array_invalid_banner"),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ArrayOffset(axis: String, value: String, change: (String) -> Unit) {
+private fun ArrayOffset(
+    axis: String,
+    value: String,
+    isError: Boolean,
+    errorMessage: String?,
+    change: (String) -> Unit,
+) {
     // Text keyboards also expose the minus sign on devices with unsigned decimal keyboards.
     ThemedTextField(
         value = value,
         onValueChange = change,
         label = { Text(stringResource(R.string.offline_array_step, axis)) },
+        isError = isError,
+        errorMessage = errorMessage,
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("offline_array_step_$axis"),
     )

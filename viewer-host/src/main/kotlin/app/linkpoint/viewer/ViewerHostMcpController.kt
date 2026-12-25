@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
@@ -125,6 +126,23 @@ data class AutomationUndoSnapshot(
 )
 
 /**
+ * Outcome of requesting a [QuickRoutine] start via [ViewerHostMcpController.startQuickRoutine].
+ */
+sealed interface QuickRoutineStartResult {
+    /** The routine won single-flight ownership and began executing. */
+    data object Started : QuickRoutineStartResult
+
+    /** Another routine is already executing under [QuickRoutineRunner]'s single-flight lock. */
+    data class AlreadyRunning(
+        val activeRoutineId: String?,
+        val activeRoutineName: String?,
+    ) : QuickRoutineStartResult
+
+    /** Execution was blocked because the Emergency Kill Switch is engaged. */
+    data object BlockedByKillSwitch : QuickRoutineStartResult
+}
+
+/**
  * Cohesive feature controller for Local & Internet MCP Server control, safety policy,
  * token rotation, custom Quick Routines, and event-driven Automation Rules, delegated from [ViewerHost].
  */
@@ -138,6 +156,7 @@ class ViewerHostMcpController(
     private val startForegroundServiceAction: (Intent) -> Unit = { host.app.startForegroundService(it) },
     private val stopServiceAction: (Intent) -> Unit = { host.app.stopService(it) },
     private val scope: CoroutineScope = host.scope,
+    private val undoSnapshotProvider: (() -> AutomationUndoSnapshot)? = null,
 ) {
     @Volatile
     private var lastUndoSnapshot: AutomationUndoSnapshot? = null
@@ -460,7 +479,7 @@ class ViewerHostMcpController(
     ): McpExecutionResult {
         val undoable = toolName in COMMAND_PALETTE_UNDOABLE_TOOLS
         val preSnapshot = if (undoable && !host.mcpPolicy.killSwitchEngaged.value) {
-            captureUndoSnapshot()
+            captureUndoSnapshotSafely("executeCommandPaletteTool:$toolName")
         } else {
             null
         }
@@ -493,23 +512,47 @@ class ViewerHostMcpController(
         )
     }
 
-    fun startQuickRoutine(routine: QuickRoutine) {
+    @IgnorableReturnValue
+    fun startQuickRoutine(routine: QuickRoutine): QuickRoutineStartResult {
+        if (host.mcpPolicy.killSwitchEngaged.value) {
+            host.mcpPolicy.recordAuditEvent(
+                clientName = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
+                action = "ROUTINE_BLOCKED",
+                summary = "${routine.name} blocked by Emergency Kill Switch",
+                decision = McpAuditDecision.KILLED,
+                note = QuickRoutineRunner.KILL_SWITCH_REASON,
+            )
+            host.bugReporter.recordBreadcrumb(
+                "mcp",
+                "Blocked Quick Routine '${routine.id}' because Emergency Kill Switch is engaged",
+            )
+            return QuickRoutineStartResult.BlockedByKillSwitch
+        }
         val started = host.quickRoutineRunner.start(
             routine = routine,
             scope = host.scope,
             onBeforeStart = {
                 if (!host.mcpPolicy.killSwitchEngaged.value) {
-                    lastManualUndoSnapshot = captureUndoSnapshot()
-                    host.canUndoQuickRoutineStateFlow.value = true
+                    val snapshot = captureUndoSnapshotSafely("startQuickRoutine:${routine.id}")
+                    if (snapshot != null) {
+                        lastManualUndoSnapshot = snapshot
+                        host.canUndoQuickRoutineStateFlow.value = true
+                    }
                 }
             },
         )
         if (!started) {
+            val activeRunning = host.quickRoutineStatus.value as? QuickRoutineStatus.Running
             host.bugReporter.recordBreadcrumb(
                 "mcp",
                 "Ignored Quick Routine '${routine.id}' because another routine is active",
             )
+            return QuickRoutineStartResult.AlreadyRunning(
+                activeRoutineId = activeRunning?.routineId,
+                activeRoutineName = activeRunning?.routineName,
+            )
         }
+        return QuickRoutineStartResult.Started
     }
 
     /**
@@ -679,6 +722,18 @@ class ViewerHostMcpController(
         val updated = host.automationRulesState.value.filterNot { it.id == ruleId }
         host.automationRulesState.value = updated
         host.prefs.saveAutomationRules(updated)
+    }
+
+    private fun captureUndoSnapshotSafely(operation: String): AutomationUndoSnapshot? = try {
+        undoSnapshotProvider?.invoke() ?: captureUndoSnapshot()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        host.bugReporter.recordBreadcrumb(
+            "mcp",
+            "Failed to capture undo snapshot for $operation: ${e.message ?: e::class.simpleName}",
+        )
+        null
     }
 
     private fun captureUndoSnapshot(): AutomationUndoSnapshot {

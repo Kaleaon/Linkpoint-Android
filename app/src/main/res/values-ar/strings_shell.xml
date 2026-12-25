@@ -1817,6 +1817,11 @@
     <string name="shell_login_biometric_failed_lockout">محاولات كثيرة جداً. انتظر قليلاً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_failed_timeout">انتهت مهلة المطالبة. حاول مجدداً أو أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_biometric_not_found">لم يتم العثور على كلمة مرور محفوظة لهذا الحساب. أدخل كلمة المرور يدوياً.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">الفتح البيومتري غير مسجل</string>
+    <string name="shell_login_biometric_readiness_off">الفتح البيومتري متوقف</string>
+    <string name="shell_login_biometric_readiness_ready">الفتح البيومتري جاهز</string>
+    <string name="shell_login_biometric_readiness_security_update">يلزم تحديث أمان للفتح البيومتري</string>
+    <string name="shell_login_biometric_readiness_unavailable">الفتح البيومتري غير متاح</string>
     <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
     <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
     <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
@@ -1865,6 +1870,7 @@
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_home">البيت</string>
+    <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
     <string name="shell_login_language_cd">اللغة: %1$s</string>
     <string name="shell_login_last_location">آخر موقع</string>
@@ -1913,6 +1919,9 @@
     <string name="shell_login_remove_profile">إزالة</string>
     <string name="shell_login_reset_password">إعادة كلمة السر</string>
     <string name="shell_login_save_password_encrypted">حفظ كلمة المرور (مشفّرة)</string>
+    <string name="shell_login_save_profile">حفظ الملف الشخصي</string>
+    <string name="shell_login_save_profile_name_required">أدخل اسم المقيم قبل حفظ الملف الشخصي.</string>
+    <string name="shell_login_save_profile_saved">تم حفظ الملف الشخصي لـ %1$s على %2$s.</string>
     <string name="shell_login_saved_accounts">الحسابات المحتفظ بها</string>
     <string name="shell_login_send_bug_report_cd">إرسال تقرير خطأ إلى GitHub أو عرض تقارير الأعطال المحفوظة</string>
     <plurals name="shell_login_send_bug_report_saved">

@@ -390,6 +390,11 @@ def tune_import_build_gradle_properties(text: str) -> str:
             updated_lines.append("\n")
         updated_lines.append(f"org.gradle.workers.max={IMPORT_BUILD_GRADLE_WORKERS_MAX}\n")
 
+    if not any(line.strip() == "linkpoint.exportedImportBuild=true" for line in updated_lines):
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r\n")):
+            updated_lines.append("\n")
+        updated_lines.append("linkpoint.exportedImportBuild=true\n")
+
     return "".join(updated_lines)
 
 

@@ -2053,7 +2053,7 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("if (!willAutoReconnect)"))
         assertTrue(hostSrc.contains("ViewerService.updateNotification("))
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
-        assertTrue(hostSrc.contains("private fun startOrUpdateViewerService("))
+        assertTrue(hostSrc.contains("internal fun syncForegroundService("))
         // Ensure scheduleAutoReconnect does not call startForegroundService directly.
         val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
         assertFalse(

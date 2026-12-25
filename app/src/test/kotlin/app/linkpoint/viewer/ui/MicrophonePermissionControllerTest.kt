@@ -46,16 +46,16 @@ class MicrophonePermissionControllerTest {
     }
 
     @Test
-    fun `resolveMicrophonePermissionAction covers all grant, prior-request, and rationale combinations`() {
+    fun `resolveRuntimePermissionAction covers all grant, prior-request, and rationale combinations`() {
         val cases = listOf(
-            Triple(true, false, false) to Pair(MicrophonePermissionAction.GRANTED, false),
-            Triple(true, false, true) to Pair(MicrophonePermissionAction.GRANTED, false),
-            Triple(true, true, false) to Pair(MicrophonePermissionAction.GRANTED, false),
-            Triple(true, true, true) to Pair(MicrophonePermissionAction.GRANTED, false),
-            Triple(false, false, false) to Pair(MicrophonePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, false, true) to Pair(MicrophonePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, true) to Pair(MicrophonePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, false) to Pair(MicrophonePermissionAction.SHOW_SETTINGS_RECOVERY, true),
+            Triple(true, false, false) to Pair(RuntimePermissionAction.GRANTED, false),
+            Triple(true, false, true) to Pair(RuntimePermissionAction.GRANTED, false),
+            Triple(true, true, false) to Pair(RuntimePermissionAction.GRANTED, false),
+            Triple(true, true, true) to Pair(RuntimePermissionAction.GRANTED, false),
+            Triple(false, false, false) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
+            Triple(false, false, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
+            Triple(false, true, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
+            Triple(false, true, false) to Pair(RuntimePermissionAction.SHOW_SETTINGS_RECOVERY, true),
         )
         for ((input, expected) in cases) {
             val (isGranted, alreadyRequested, shouldShowRationale) = input
@@ -63,7 +63,7 @@ class MicrophonePermissionControllerTest {
             assertEquals(
                 "Action mismatch for isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
                 expectedAction,
-                resolveMicrophonePermissionAction(
+                resolveRuntimePermissionAction(
                     isGranted = isGranted,
                     alreadyRequested = alreadyRequested,
                     shouldShowRationale = shouldShowRationale,
@@ -72,7 +72,7 @@ class MicrophonePermissionControllerTest {
             assertEquals(
                 "Permanent denial mismatch for isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
                 expectedPermanent,
-                isMicrophonePermissionPermanentlyDenied(
+                isRuntimePermissionPermanentlyDenied(
                     isGranted = isGranted,
                     alreadyRequested = alreadyRequested,
                     shouldShowRationale = shouldShowRationale,

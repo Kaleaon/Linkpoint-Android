@@ -2321,6 +2321,8 @@
         <item quantity="other">%1$d Treffer. Bester Treffer: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Keine passenden Befehle</string>
+    <string name="world_command_palette_routine_busy">Eine andere Routine läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
     <string name="world_command_palette_routine_started">Routine gestartet: %1$s</string>
     <string name="world_command_palette_run">Ausführen</string>
     <string name="world_command_palette_run_cd">%1$s ausführen</string>
@@ -2331,6 +2333,8 @@
     <string name="world_command_palette_section_recent">Zuletzt verwendet</string>
     <string name="world_command_palette_shortcut_triggered">Geöffnet: %1$s</string>
     <string name="world_command_palette_title">Befehlspalette</string>
+    <string name="world_command_palette_tool_failed">Ausführen von %1$s fehlgeschlagen.</string>
+    <string name="world_command_palette_tool_failed_detail">Ausführen von %1$s fehlgeschlagen: %2$s</string>
     <string name="world_command_palette_undo">Rückgängig</string>
     <string name="world_command_palette_undone">Vorherige Umgebung und Einstellungen wiederhergestellt.</string>
     <string name="world_command_palette_voice_cd">Sprachbefehl</string>

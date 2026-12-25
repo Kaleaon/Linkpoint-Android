@@ -475,15 +475,27 @@ class UiAudioPolicyCoordinatorTest {
         assertEquals(2, queryCount.get())
         assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
 
-        // abandonFocusOnBackground invalidates cached state; foreground warmUpAsync refreshes without main-thread IPC.
+        // abandonFocusOnBackground only releases chime focus and does not invalidate the cached policy state.
         ringerMode = AudioManager.RINGER_MODE_NORMAL
         soundEffects = false
         coordinator.abandonFocusOnBackground()
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(2, queryCount.get())
+        assertEquals(0, pendingRefreshTasks.size)
+
+        // stopObserving() owns cache invalidation when observers transition from active to stopped.
+        policyGate.startObserving()
+        policyGate.stopObserving()
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertEquals(0, pendingRefreshTasks.size)
+
+        // Foreground warmUpAsync refreshes without main-thread IPC.
         policyGate.warmUpAsync()
         assertEquals(2, queryCount.get())
         assertEquals(1, pendingRefreshTasks.size)
         pendingRefreshTasks.removeAt(0).run()
         assertEquals(3, queryCount.get())
+        assertTrue(policyGate.policyState.value.isCacheWarm)
         assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
         assertFalse(coordinator.canPlayInteraction(0.7f, userInitiated = false))
     }
@@ -880,7 +892,8 @@ class UiAudioPolicyCoordinatorTest {
             assertFalse(coordinator.isFocusHeld)
             assertEquals(0, coordinator.activeLeases)
             assertEquals(1, bridge.focusAbandonCount)
-            assertEquals(1, bridge.invalidateCount)
+            // Cache invalidation is owned by SystemAudioPolicyGate.stopObserving(), not UI chime backgrounding.
+            assertEquals(0, bridge.invalidateCount)
         }
     }
 
@@ -1476,5 +1489,77 @@ class UiAudioPolicyCoordinatorTest {
 
         inForeground = false
         assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+    }
+
+    @Test
+    fun stopObservingInvalidatesCachedStateAndInvalidateWhileObservingSchedulesFreshRefresh() {
+        var ringerMode = AudioManager.RINGER_MODE_NORMAL
+        val queryCount = AtomicInteger(0)
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+        var registerCount = 0
+        var unregisterCount = 0
+        val fakeObserverHandle = object : SystemAudioPolicyGate.AndroidPolicyBridge.ObserverHandle {
+            override fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            ) {
+                registerCount++
+            }
+
+            override fun unregister() {
+                unregisterCount++
+            }
+        }
+
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = {
+                val _ = queryCount.incrementAndGet()
+                AudioManager.MODE_NORMAL
+            },
+            ringerModeProvider = { ringerMode },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { 1_000L },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+            observerHandle = fakeObserverHandle,
+        )
+        val policyGate = SystemAudioPolicyGate(bridge)
+
+        policyGate.startObserving()
+        assertEquals(1, registerCount)
+        policyGate.warmUpAsync()
+        assertEquals(1, pendingRefreshTasks.size)
+        pendingRefreshTasks.removeAt(0).run()
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertTrue(policyGate.allowsSpokenReadout())
+        assertEquals(1, queryCount.get())
+
+        // Invalidating while observers remain active schedules a fresh background refresh immediately.
+        ringerMode = AudioManager.RINGER_MODE_SILENT
+        policyGate.invalidateCachedState()
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertEquals(1, pendingRefreshTasks.size)
+
+        pendingRefreshTasks.removeAt(0).run()
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertFalse(policyGate.allowsSpokenReadout())
+        assertEquals(2, queryCount.get())
+
+        // Stopping observers invalidates cached state without scheduling a refresh.
+        policyGate.stopObserving()
+        assertEquals(1, unregisterCount)
+        assertFalse(policyGate.isObserving)
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertEquals(0, pendingRefreshTasks.size)
+
+        // Calling stopObserving() again is idempotent and does not alter state or schedule refreshes.
+        policyGate.stopObserving()
+        assertEquals(1, unregisterCount)
+        assertEquals(0, pendingRefreshTasks.size)
     }
 }

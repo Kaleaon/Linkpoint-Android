@@ -386,10 +386,16 @@ class ScreenSubViewRegistry(
                     code = "02",
                 ),
                 SubViewEntry(
+                    id = "starters",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_STARTERS),
+                    code = "03",
+                ),
+                SubViewEntry(
                     id = "appearance",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_BODY_SHAPE),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_OUTFITS_APPEARANCE_SHORT),
-                    code = "03",
+                    code = "04",
                 ),
             ),
             SCREEN_OBJECTS to listOf(

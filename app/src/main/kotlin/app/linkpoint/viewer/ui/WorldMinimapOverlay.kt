@@ -2685,6 +2685,7 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
+    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2692,7 +2693,7 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
+        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -2719,3 +2720,9 @@ fun WaypointAutopilotStrip(
         }
     }
 }
+
+internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+    fg = colorScheme.tertiary,
+    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)

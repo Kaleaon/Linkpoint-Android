@@ -567,7 +567,6 @@ internal fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -877,7 +876,6 @@ internal fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
         borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
