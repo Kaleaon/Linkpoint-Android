@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "0bc03d503d5a216a4a53485065b4c7582a7e162998c65ac1123b11b9dd6464b8"
+    "benchmarksSha256": "8e1bd375f53ede20f6025045e067c713b68e968598adf450d0d818e07da63d34"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -386,6 +386,26 @@
       "p05": 17.922,
       "p95": 61.824
     },
+    "ChatTailScanDeltaBenchmarkTest::group4000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "group4000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 188.464137,
+      "p05": 158.448646,
+      "p95": 223.95514
+    },
+    "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "group4000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 2.713601,
+      "p05": 2.641976,
+      "p95": 3.906579
+    },
     "ChatTailScanDeltaBenchmarkTest::group_4000_tail_scan": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
       "metric": "group_4000_tail_scan",
@@ -395,6 +415,26 @@
       "median": 4.104264,
       "p05": 2.615403,
       "p95": 5.376594
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 14.58146,
+      "p05": 12.856653,
+      "p95": 39.269409
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.175996,
+      "p05": 0.143845,
+      "p95": 0.608863
     },
     "ChatTailScanDeltaBenchmarkTest::local_1000_tail_scan": {
       "suite": "ChatTailScanDeltaBenchmarkTest",

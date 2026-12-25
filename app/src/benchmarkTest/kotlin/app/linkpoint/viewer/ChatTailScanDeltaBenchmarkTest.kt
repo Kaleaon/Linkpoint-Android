@@ -40,6 +40,7 @@ class ChatTailScanDeltaBenchmarkTest {
         isHistorical = id < 0L,
     )
 
+    // 1,000 local chat messages (capped at 1,000 retained entries), legacy full scan.
     private fun runLegacyLocal1000(): Pair<Long, Long> {
         val localEntries = ArrayList<ChatEntry>(1_000)
         var legacyLocalSum = 0L
@@ -69,6 +70,7 @@ class ChatTailScanDeltaBenchmarkTest {
         return tailLocalSum to tailLocalLastId
     }
 
+    // 4,000 group chat messages across 16 groups (250 entries per group), legacy full scan.
     private fun runLegacyGroup4000(groupIds: List<UUID>): Long {
         val legacyBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
         val legacyGroupLast = HashMap<UUID, Long>()
@@ -120,36 +122,31 @@ class ChatTailScanDeltaBenchmarkTest {
         val initialBlackholeState = blackhole.flush()
 
         val warmupIterations = 15
-        val measuredSamples = 40
+        val isolatedSamples = 40
+        val comparisonSamples = 30
 
-        // 1. 1,000 local chat messages (capped at 1,000 retained entries).
+        // 1. Isolated tail-scan measurements (1,000 local messages & 4,000 group messages).
         // Warm up and measure tail scan in isolation before legacy comparison so
-        // legacy full-scan allocations do not perturb tail-scan latency samples.
+        // legacy full-scan allocations do not perturb isolated tail-scan latency samples.
         repeat(warmupIterations) {
             val (sum, lastId) = runTailLocal1000()
             blackhole.consume(sum)
             blackhole.consume(lastId)
         }
 
-        val tailLocalSamplesNanos = LongArray(measuredSamples)
-        var tailLocalSum = 0L
-        var tailLocalLastId = -1L
-        for (sample in 0 until measuredSamples) {
+        val isolatedTailLocalSamplesNanos = LongArray(isolatedSamples)
+        var isolatedTailLocalSum = 0L
+        var isolatedTailLocalLastId = -1L
+        for (sample in 0 until isolatedSamples) {
             val startNs = System.nanoTime()
             val (sum, lastId) = runTailLocal1000()
-            tailLocalSamplesNanos[sample] = System.nanoTime() - startNs
-            tailLocalSum = sum
-            tailLocalLastId = lastId
+            isolatedTailLocalSamplesNanos[sample] = System.nanoTime() - startNs
+            isolatedTailLocalSum = sum
+            isolatedTailLocalLastId = lastId
             blackhole.consume(sum)
             blackhole.consume(lastId)
         }
 
-        val (legacyLocalSum, legacyLocalLastId) = runLegacyLocal1000()
-        assertEquals(legacyLocalSum, tailLocalSum)
-        assertEquals(1_000L, legacyLocalLastId)
-        assertEquals(1_000L, tailLocalLastId)
-
-        // 2. 4,000 group chat messages across 16 groups (250 entries per group).
         val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
 
         repeat(warmupIterations) {
@@ -157,18 +154,61 @@ class ChatTailScanDeltaBenchmarkTest {
             blackhole.consume(sum)
         }
 
-        val tailGroupSamplesNanos = LongArray(measuredSamples)
-        var tailGroupSum = 0L
-        for (sample in 0 until measuredSamples) {
+        val isolatedTailGroupSamplesNanos = LongArray(isolatedSamples)
+        var isolatedTailGroupSum = 0L
+        for (sample in 0 until isolatedSamples) {
             val startNs = System.nanoTime()
             val sum = runTailGroup4000(groupIds)
-            tailGroupSamplesNanos[sample] = System.nanoTime() - startNs
-            tailGroupSum = sum
+            isolatedTailGroupSamplesNanos[sample] = System.nanoTime() - startNs
+            isolatedTailGroupSum = sum
             blackhole.consume(sum)
         }
 
-        val legacyGroupSum = runLegacyGroup4000(groupIds)
-        assertEquals(legacyGroupSum, tailGroupSum)
+        // 2. Paired before-vs-after legacy vs tail-scan comparison (30 samples each).
+        val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
+        var warmSum = 0L
+        repeat(50) {
+            warmSum += warmupLocal.filterNot { it.isHistorical }.filter { it.id > 99L }.sumOf { it.id }
+            val _ = warmupLocal.forEachNewLiveChatEntry(99L) { warmSum += it.id }
+        }
+        assertTrue(warmSum > 0L)
+
+        val legacyLocalSamples = LongArray(comparisonSamples)
+        val tailLocalSamples = LongArray(comparisonSamples)
+        repeat(comparisonSamples) { idx ->
+            val legacyStartNs = System.nanoTime()
+            val (legacySum, legacyLastId) = runLegacyLocal1000()
+            legacyLocalSamples[idx] = System.nanoTime() - legacyStartNs
+
+            val tailStartNs = System.nanoTime()
+            val (tailSum, tailLastId) = runTailLocal1000()
+            tailLocalSamples[idx] = System.nanoTime() - tailStartNs
+
+            assertEquals(legacySum, tailSum)
+            assertEquals(legacySum, isolatedTailLocalSum)
+            assertEquals(1_000L, legacyLastId)
+            assertEquals(1_000L, tailLastId)
+            assertEquals(1_000L, isolatedTailLocalLastId)
+            blackhole.consume(legacySum)
+            blackhole.consume(tailSum)
+        }
+
+        val legacyGroupSamples = LongArray(comparisonSamples)
+        val tailGroupSamples = LongArray(comparisonSamples)
+        repeat(comparisonSamples) { idx ->
+            val legacyStartNs = System.nanoTime()
+            val legacySum = runLegacyGroup4000(groupIds)
+            legacyGroupSamples[idx] = System.nanoTime() - legacyStartNs
+
+            val tailStartNs = System.nanoTime()
+            val tailSum = runTailGroup4000(groupIds)
+            tailGroupSamples[idx] = System.nanoTime() - tailStartNs
+
+            assertEquals(legacySum, tailSum)
+            assertEquals(legacySum, isolatedTailGroupSum)
+            blackhole.consume(legacySum)
+            blackhole.consume(tailSum)
+        }
 
         val flushedBlackhole = blackhole.flush()
         assertTrue("Expected blackhole to consume tail-scan results", blackhole.consumedCount > 0L)
@@ -177,14 +217,52 @@ class ChatTailScanDeltaBenchmarkTest {
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
             metric = "local_1000_tail_scan",
-            samplesNanos = tailLocalSamplesNanos,
+            samplesNanos = isolatedTailLocalSamplesNanos,
             unit = "ms",
         )
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
             metric = "group_4000_tail_scan",
-            samplesNanos = tailGroupSamplesNanos,
+            samplesNanos = isolatedTailGroupSamplesNanos,
             unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "local1000_legacy",
+            samplesNanos = legacyLocalSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "local1000_tail",
+            samplesNanos = tailLocalSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group4000_legacy",
+            samplesNanos = legacyGroupSamples,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group4000_tail",
+            samplesNanos = tailGroupSamples,
+            unit = "ms",
+        )
+
+        val legacyGroupMedianNs = legacyGroupSamples.sorted()[comparisonSamples / 2]
+        val tailGroupMedianNs = tailGroupSamples.sorted()[comparisonSamples / 2]
+        println(
+            "ChatTailScanDelta microbenchmark (median of $comparisonSamples): " +
+                "local1000 legacy=${legacyLocalSamples.sorted()[comparisonSamples / 2] / 1_000}us " +
+                "tail=${tailLocalSamples.sorted()[comparisonSamples / 2] / 1_000}us; " +
+                "group4000 legacy=${legacyGroupMedianNs / 1_000}us tail=${tailGroupMedianNs / 1_000}us",
+        )
+        assertTrue(
+            "Expected tail scan to outperform legacy full scan on 4,000 group messages " +
+                "(legacy=${legacyGroupMedianNs}ns, tail=${tailGroupMedianNs}ns)",
+            tailGroupMedianNs < legacyGroupMedianNs,
         )
     }
 }
