@@ -67,8 +67,10 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     /**
-     * Representative phone screens covering HUD, shell chrome, lists, forms, maps, settings, and
-     * login for frameless 320dp flip-phone snapshots.
+     * Representative phone screens covering HUD, shell chrome, lists, forms, maps, and settings
+     * for frameless 320dp flip-phone snapshots (`login` has no shell chrome and is already
+     * captured identically at w320dp-h533dp by [CatalogFormFactorVisualSnapshotTest] as
+     * `catalog_login_flip_phone_320dp.png`).
      */
     val REPRESENTATIVE_PHONE_SCREEN_IDS: List<String> = listOf(
         "world",
@@ -78,7 +80,6 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "map",
         "settings",
         "more",
-        "login",
     )
 
     val EXPANDED_REPRESENTATIVE_BUCKETS: List<String> = listOf(
@@ -164,7 +165,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
  * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
  *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
  * 4. Compact 320dp phone with shell chrome (`w320dp-h533dp`, 22 non-login canonical screens)
- * 5. Frameless 320dp flip-phone (`w320dp-h533dp`, 8 representative phone screens)
+ * 5. Frameless 320dp flip-phone (`w320dp-h533dp`, 7 representative phone screens)
  * 6. Compact phone 2.0x font scale (`w360dp-h800dp`, 2.0x font scale, 18 non-overlapping screens)
  * 7. Standard phone light theme (`w412dp-h915dp-port`, representative accessibility screens)
  * 8. All 21 [NavChrome] layout packs in [LayoutPacks.ALL] on 360dp phone shell chrome (`chat`).
