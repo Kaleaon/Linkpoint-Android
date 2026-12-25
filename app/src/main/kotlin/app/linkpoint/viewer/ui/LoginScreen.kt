@@ -450,28 +450,16 @@ fun LoginScreen(host: ViewerHost) {
     )
     val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
     val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
-        left = if (startupOverlay == StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginOptionsSoftKeyLabel,
-                onInvoke = { showAppearance = true },
-            )
-        } else {
-            null
-        },
+        left = SoftKeyAction(
+            label = loginOptionsSoftKeyLabel,
+            onInvoke = { showAppearance = true },
+        ),
         center = SoftKeyAction(
             label = loginSelectSoftKeyLabel,
             legendOnly = true,
         ),
-        right = if (startupOverlay != StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginBackSoftKeyLabel,
-                onInvoke = navigateStartupOverlayBack,
-            )
-        } else {
-            null
-        },
+        right = null,
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
