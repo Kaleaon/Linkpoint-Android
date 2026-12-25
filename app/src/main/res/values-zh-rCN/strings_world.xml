@@ -878,6 +878,9 @@
     <string name="unpack_banner_working_label">正在解包盒子…</string>
     <string name="unpack_banner_working_title">正在解包 %1$s</string>
     <string name="unpack_box_did_not_rez">盒子未能在此生成。请确认该地块允许建造/生成物体，或前往沙盒区域。</string>
+    <string name="unpack_copied_and_moved_into_folder">已将 %1$s 复制并移动 %2$s 到“%3$s”。</string>
+    <string name="unpack_copied_and_moved_returned">已将 %1$s 复制并移动 %2$s 到“%3$s”，并将盒子退回库存。</string>
+    <string name="unpack_copied_and_moved_wearing">已将 %1$s 复制并移动 %2$s 到“%3$s”，并正在穿戴 %4$s。</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">已将 %1$d 个项目复制到“%2$s”，并将盒子退回库存。</item>
     </plurals>
@@ -904,6 +907,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">已将 %1$s 移动到“%2$s”，并正在穿戴 %3$s。</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”。</item>
+    </plurals>
     <string name="unpack_no_copyable">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试在世界中点击它）。</string>
     <string name="unpack_no_copyable_returned">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试穿戴或在世界中点击它）。盒子已退回库存。</string>
     <plurals name="unpack_no_items_arrived">
@@ -918,6 +928,10 @@
     <string name="unpack_reading_named_box_contents">正在读取“%1$s”中的内容…</string>
     <string name="unpack_returning_box">正在将盒子退回库存…</string>
     <string name="unpack_rezzing_box">正在化身前方生成盒子…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">已跳过 %1$d 个项目</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s（%2$s。）</string>
     <string name="unpack_timeout_reading">读取“%1$s”内容超时。</string>
     <string name="unpack_timeout_reading_returned">读取“%1$s”内容超时。盒子已退回库存。</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1679,9 +1693,11 @@
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
+    <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">正在复制 %1$s、移动 %2$s 并穿戴…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">正在复制并穿戴 %1$d 个项目…</item>
     </plurals>
@@ -1928,6 +1944,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" 不可复制。将其移入此物体会将其从您的库存中移除。</string>
     <string name="world_build_studio_move_no_copy_confirm">移入物体</string>
     <string name="world_build_studio_move_no_copy_title">移动不可复制物品？</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">正在将 %1$d 个项目移动到库存…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">正在移动并穿戴 %1$d 个项目…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_new_script">新建脚本</string>

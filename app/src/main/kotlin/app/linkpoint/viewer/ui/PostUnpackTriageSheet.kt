@@ -67,6 +67,7 @@ internal fun PostUnpackTriageSheet(
     host: ViewerHost,
     folderId: UUID,
     sourceBoxItemId: UUID?,
+    skippedItemCount: Int = 0,
     onDismiss: () -> Unit,
     onCompleted: (TriageBatchExecutionResult) -> Unit,
 ) {
@@ -74,11 +75,12 @@ internal fun PostUnpackTriageSheet(
     val locales = LocalConfiguration.current.locales
     val activeLocaleTags = locales.toLanguageTags()
     val activeLocale = locales.get(0) ?: Locale.getDefault()
-    val plan = remember(inv, folderId, sourceBoxItemId, activeLocaleTags, activeLocale) {
+    val plan = remember(inv, folderId, sourceBoxItemId, skippedItemCount, activeLocaleTags, activeLocale) {
         PostUnpackTriageLogic.buildTriagePlan(
             inv = inv,
             folderId = folderId,
             sourceBoxItemId = sourceBoxItemId,
+            skippedItemCount = skippedItemCount,
             locale = activeLocale,
         )
     }
@@ -96,7 +98,7 @@ internal fun PostUnpackTriageSheet(
 
     var selectedDestinationId by remember(folderId) { mutableStateOf<UUID?>(null) }
     var selectedTrashItemIds by remember(folderId) { mutableStateOf(plan.defaultTrashItemIds) }
-    var trashSourceBox by remember(folderId, sourceBoxItemId) { mutableStateOf(plan.defaultTrashSourceBox) }
+    var trashSourceBox by remember(folderId, sourceBoxItemId, skippedItemCount) { mutableStateOf(plan.defaultTrashSourceBox) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var isApplying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

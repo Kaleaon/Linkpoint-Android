@@ -1892,6 +1892,7 @@ fun InventoryUnpackStatusBanner(
             host = host,
             folderId = doneState.destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
+            skippedItemCount = doneState.skippedItemCount,
             onDismiss = { showTriageSheet = false },
             onCompleted = { result ->
                 showTriageSheet = false

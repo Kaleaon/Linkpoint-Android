@@ -894,6 +894,9 @@
     <string name="unpack_banner_working_label">Desempacotando caixa…</string>
     <string name="unpack_banner_working_title">Desempacotando %1$s</string>
     <string name="unpack_box_did_not_rez">A caixa não materializou aqui. Verifique se este terreno permite construir/materializar ou vá para uma sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s copiado(s) e %2$s movido(s) para \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">%1$s copiado(s) e %2$s movido(s) para \"%3$s\", e a caixa foi devolvida ao inventário.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s copiado(s) e %2$s movido(s) para \"%3$s\" e vestindo %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d item copiado para \"%2$s\" e caixa devolvida ao inventário.</item>
         <item quantity="many">%1$d itens copiados para \"%2$s\" e caixa devolvida ao inventário.</item>
@@ -932,6 +935,17 @@
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d item movido para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+        <item quantity="many">%1$d itens movidos para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+        <item quantity="other">%1$d itens movidos para \"%2$s\" e a caixa foi devolvida ao inventário.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s movido(s) para \"%2$s\" e vestindo %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d item movido para \"%2$s\".</item>
+        <item quantity="many">%1$d itens movidos para \"%2$s\".</item>
+        <item quantity="other">%1$d itens movidos para \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">Nenhum item copiável encontrado em \"%1$s\" (pode usar um script de abrir ao tocar — tente tocar no mundo).</string>
     <string name="unpack_no_copyable_returned">Nenhum item copiável encontrado em \"%1$s\" (pode usar um script de abrir ao tocar — tente vestir ou tocar no mundo). Caixa devolvida ao inventário.</string>
     <plurals name="unpack_no_items_arrived">
@@ -950,6 +964,12 @@
     <string name="unpack_reading_named_box_contents">Lendo o conteúdo de \"%1$s\"…</string>
     <string name="unpack_returning_box">Devolvendo a caixa ao inventário…</string>
     <string name="unpack_rezzing_box">Materializando caixa à frente do avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d item ignorado</item>
+        <item quantity="many">%1$d itens ignorados</item>
+        <item quantity="other">%1$d itens ignorados</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Tempo esgotado ao ler o conteúdo de \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Tempo esgotado ao ler o conteúdo de \"%1$s\". Caixa devolvida ao inventário.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1839,11 +1859,13 @@
     <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_copy_to_inventory_failed">Não foi possível copiar %1$s para o inventário.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copiando %1$s e movendo %2$s para o inventário…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copiando %1$d item para o inventário…</item>
         <item quantity="many">Copiando %1$d itens para o inventário…</item>
         <item quantity="other">Copiando %1$d itens para o inventário…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copiando %1$s, movendo %2$s e vestindo…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copiando e vestindo %1$d item…</item>
         <item quantity="many">Copiando e vestindo %1$d itens…</item>
@@ -2094,6 +2116,16 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" não permite cópia. Movê-lo para este objeto o removerá do seu inventário.</string>
     <string name="world_build_studio_move_no_copy_confirm">Mover para o objeto</string>
     <string name="world_build_studio_move_no_copy_title">Mover item sem cópia?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Movendo %1$d item para o inventário…</item>
+        <item quantity="many">Movendo %1$d itens para o inventário…</item>
+        <item quantity="other">Movendo %1$d itens para o inventário…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Movendo e vestindo %1$d item…</item>
+        <item quantity="many">Movendo e vestindo %1$d itens…</item>
+        <item quantity="other">Movendo e vestindo %1$d itens…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Multi-selecionado</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_new_script">Novo script</string>

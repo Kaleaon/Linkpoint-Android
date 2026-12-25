@@ -893,6 +893,9 @@
     <string name="unpack_banner_working_label">Unpacking box…</string>
     <string name="unpack_banner_working_title">Unpacking %1$s</string>
     <string name="unpack_box_did_not_rez">Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">Copied %1$s and moved %2$s into \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">Copied %1$s and moved %2$s into \"%3$s\", and returned the box to Inventory.</string>
+    <string name="unpack_copied_and_moved_wearing">Copied %1$s and moved %2$s to \"%3$s\" and wearing %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Copied %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Copied %1$d items into \"%2$s\" and returned the box to Inventory.</item>
@@ -925,6 +928,15 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Moved %1$s to \"%2$s\" and wearing %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Moved %1$d item into \"%2$s\".</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try touching it in-world).</string>
     <string name="unpack_no_copyable_returned">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.</string>
     <plurals name="unpack_no_items_arrived">
@@ -941,6 +953,11 @@
     <string name="unpack_reading_named_box_contents">Reading contents inside \"%1$s\"…</string>
     <string name="unpack_returning_box">Returning box to Inventory…</string>
     <string name="unpack_rezzing_box">Rezzing box in front of avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d item skipped</item>
+        <item quantity="other">%1$d items skipped</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Timed out reading contents of \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Timed out reading contents of \"%1$s\". Box returned to Inventory.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1767,10 +1784,12 @@
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copying %1$s and moving %2$s to Inventory…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copying %1$d item to Inventory…</item>
         <item quantity="other">Copying %1$d items to Inventory…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copying %1$s, moving %2$s &amp; wearing…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copying &amp; wearing %1$d item…</item>
         <item quantity="other">Copying &amp; wearing %1$d items…</item>
@@ -2019,6 +2038,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
     <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Moving %1$d item to Inventory…</item>
+        <item quantity="other">Moving %1$d items to Inventory…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Moving &amp; wearing %1$d item…</item>
+        <item quantity="other">Moving &amp; wearing %1$d items…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">New Script</string>
