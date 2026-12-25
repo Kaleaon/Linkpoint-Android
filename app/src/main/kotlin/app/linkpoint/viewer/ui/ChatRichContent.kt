@@ -2045,12 +2045,20 @@ private fun ImComposeResidentCard(
                 modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val avatarBorder = look.cardBorder
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), shapes.avatarShape),
+                        .then(
+                            if (avatarBorder != null) {
+                                Modifier.border(avatarBorder, shapes.avatarShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("im_compose_avatar_${item.agentId}"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2119,13 +2127,11 @@ private fun ImComposeResidentCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (distanceLabel != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(look.badgeShape)
-                            .background(cs.surfaceContainer)
-                            .border(1.dp, cs.outlineVariant, look.badgeShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("im_compose_distance_pill_${item.agentId}"),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainer,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("im_compose_distance_pill_${item.agentId}"),
                     ) {
                         Text(
                             text = distanceLabel,

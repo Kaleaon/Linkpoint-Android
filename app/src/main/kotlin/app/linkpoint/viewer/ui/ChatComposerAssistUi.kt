@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -514,6 +515,7 @@ internal fun ChatComposerAssistStrip(
             }
 
             if (showHistory) {
+                val stateTokens = rememberThemedControlStateTokens()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start,
@@ -531,7 +533,7 @@ internal fun ChatComposerAssistStrip(
                             tint = if (controller.canRecallPrevious) {
                                 cs.onSurface
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                stateTokens.iconButtonDisabledContentColor
                             },
                             modifier = Modifier.size(20.dp),
                         )
@@ -549,7 +551,7 @@ internal fun ChatComposerAssistStrip(
                             tint = if (controller.canRecallNext) {
                                 cs.onSurface
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                stateTokens.iconButtonDisabledContentColor
                             },
                             modifier = Modifier.size(20.dp),
                         )
