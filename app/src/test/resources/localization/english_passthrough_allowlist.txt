@@ -106,6 +106,7 @@ string:settings_cache_unit_gb
 string:settings_cache_unit_mb
 string:settings_cellular_data_saver_budget_mb
 string:settings_chat_ai_threshold_option
+string:settings_connection_bandwidth_kbps
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_controls_unit_multiplier
