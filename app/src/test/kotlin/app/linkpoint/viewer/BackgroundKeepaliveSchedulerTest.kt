@@ -1418,8 +1418,9 @@ class BackgroundKeepaliveSchedulerTest {
     }
 
     @Test
-    fun companionOnlySessionArmsKeepaliveAlarmAndFansOutHeartbeatWhenPrimaryDisconnected() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun companionOnlySessionArmsKeepaliveAlarmAndFansOutHeartbeatWhenPrimaryDisconnected() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val backend = FakeAlarmBackend()
         val elapsed = AtomicLong(200_000L)
         val primaryState = ConnectionState.DISCONNECTED
@@ -1478,7 +1479,8 @@ class BackgroundKeepaliveSchedulerTest {
 
             val done = CompletableDeferred<Unit>()
             scheduler.onAlarmTriggered(onComplete = { val _ = done.complete(Unit) })
-            withTimeout(2_000L) { done.await() }
+            runCurrent()
+            assertTrue("Alarm heartbeat must complete under virtual time", done.isCompleted)
 
             assertEquals(0, primaryHeartbeats.get())
             assertEquals(1, companionHeartbeats.get())

@@ -740,6 +740,7 @@ internal fun ChangeThumbnailSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.thumbnail_sheet_title, target.name),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
