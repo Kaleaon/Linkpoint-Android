@@ -187,6 +187,7 @@ class ProfileSocialActionsComposeRobolectricTest {
                     val raw = bytesField.get(item) as ByteArray
                     packets += PacketCodec.decode(raw, raw.size)
                 }
+
                 "FlushBarrier" -> {
                     val ackField = item.javaClass.getDeclaredField("ack")
                     ackField.isAccessible = true

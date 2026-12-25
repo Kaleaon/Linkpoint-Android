@@ -8,10 +8,12 @@ import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
 import org.gradle.language.base.plugins.LifecycleBasePlugin
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.time.Duration
 
 plugins {
@@ -95,6 +97,22 @@ configurations.named("apiElements") {
             artifact(classesDir) {
                 builtBy(mcpSchema.classesTaskName)
             }
+        }
+    }
+}
+
+// Android consumers dex the runtimeElements classes variant, not the jar:
+// without this, mcpSchema classes (McpAccessScope et al.) compile but are
+// missing from the APK and crash on first class load.
+// Expose only the Kotlin output dir since mcpSchema has no Java sources
+// (compileMcpSchemaJava is NO-SOURCE and leaves build/classes/java/mcpSchema absent,
+// which fails AGP tasks such as generateDebugLocaleConfig and checkDebugAarMetadata).
+configurations.named("runtimeElements") {
+    outgoing.variants.matching { it.name == "classes" }.configureEach {
+        val compileMcpSchemaKotlin = tasks.named<KotlinCompile>("compileMcpSchemaKotlin")
+        artifact(compileMcpSchemaKotlin.flatMap { it.destinationDirectory }) {
+            type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+            builtBy(compileMcpSchemaKotlin)
         }
     }
 }

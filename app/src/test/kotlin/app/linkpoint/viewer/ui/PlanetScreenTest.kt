@@ -117,7 +117,11 @@ class PlanetScreenTest {
         app.host.worldSession.value = session
 
         composeRule.setContent {
-            LinkpointApp(app.host)
+            CompositionLocalProvider(
+                LocalInputModeManager provides TestInputModeManager(InputMode.Touch),
+            ) {
+                LinkpointApp(app.host)
+            }
         }
 
         composeRule.runOnUiThread {
@@ -594,7 +598,11 @@ class PlanetScreenTest {
         app.host.worldSession.value = session
 
         composeRule.setContent {
-            LinkpointApp(app.host)
+            CompositionLocalProvider(
+                LocalInputModeManager provides TestInputModeManager(InputMode.Touch),
+            ) {
+                LinkpointApp(app.host)
+            }
         }
         composeRule.waitForIdle()
 

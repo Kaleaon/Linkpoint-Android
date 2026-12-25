@@ -187,6 +187,7 @@ internal fun SpatialPinDetailSheet(
 
             ThemedFlowActionRow(
                 horizontalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                verticalSpacing = look.densityTokens.textButtonHorizontalPadding,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(

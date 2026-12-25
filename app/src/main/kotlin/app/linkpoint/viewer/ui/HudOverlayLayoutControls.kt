@@ -1096,6 +1096,7 @@ private fun HudOverlayLayoutPreview(
         settings.horizontalPaddingPercent,
         settings.topPaddingPercent,
         settings.bottomPaddingPercent,
+        Hud2dClusterId.entries.size,
     )
 
     ThemedSurface(
