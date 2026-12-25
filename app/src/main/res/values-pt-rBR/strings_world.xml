@@ -3736,6 +3736,8 @@
     <string name="world_one_handed_swap_to_right_cd">Trocar arco do polegar para a mão direita</string>
     <string name="world_outfit_lookbook_add">Adicionar</string>
     <string name="world_outfit_lookbook_close_cd">Fechar catálogo de roupas</string>
+    <string name="world_outfit_lookbook_current">Atual</string>
+    <string name="world_outfit_lookbook_current_cd">Traje atual, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Nenhuma roupa salva ainda.</string>
     <string name="world_outfit_lookbook_empty_pinned">Nenhuma roupa fixada ainda. Toque no ícone de alfinete em um cartão para fixá-la.</string>
     <string name="world_outfit_lookbook_filter_all">Todas (%1$d)</string>
@@ -3745,6 +3747,7 @@
         <item quantity="many">%1$d peças</item>
         <item quantity="other">%1$d peças</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
     <string name="world_outfit_lookbook_remove">Remover</string>
     <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>

@@ -3736,6 +3736,8 @@
     <string name="world_one_handed_swap_to_right_cd">Cambiar arco de pulgar a la mano derecha</string>
     <string name="world_outfit_lookbook_add">Añadir</string>
     <string name="world_outfit_lookbook_close_cd">Cerrar catálogo de atuendos</string>
+    <string name="world_outfit_lookbook_current">Actual</string>
+    <string name="world_outfit_lookbook_current_cd">Atuendo actual, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Aún no hay atuendos guardados.</string>
     <string name="world_outfit_lookbook_empty_pinned">Aún no hay atuendos fijados. Toca el ícono de chincheta en una tarjeta para fijarlo.</string>
     <string name="world_outfit_lookbook_filter_all">Todos (%1$d)</string>
@@ -3745,6 +3747,7 @@
         <item quantity="many">%1$d objetos</item>
         <item quantity="other">%1$d objetos</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Fijar atuendo</string>
     <string name="world_outfit_lookbook_remove">Quitar</string>
     <string name="world_outfit_lookbook_search_cd">Buscar atuendos</string>

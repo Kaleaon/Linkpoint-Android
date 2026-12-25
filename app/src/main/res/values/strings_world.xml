@@ -3616,6 +3616,8 @@
     <string name="world_one_handed_swap_to_right_cd">Swap thumb arc to right hand</string>
     <string name="world_outfit_lookbook_add">Add</string>
     <string name="world_outfit_lookbook_close_cd">Close Outfits lookbook</string>
+    <string name="world_outfit_lookbook_current">Current</string>
+    <string name="world_outfit_lookbook_current_cd">Current outfit, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">No saved outfits yet.</string>
     <string name="world_outfit_lookbook_empty_pinned">No pinned outfits yet. Tap the pin icon on an outfit card to pin it.</string>
     <string name="world_outfit_lookbook_filter_all">All (%1$d)</string>
@@ -3624,6 +3626,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Pin outfit</string>
     <string name="world_outfit_lookbook_remove">Remove</string>
     <string name="world_outfit_lookbook_search_cd">Search outfits</string>

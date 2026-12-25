@@ -3468,6 +3468,8 @@
     <string name="world_one_handed_swap_to_right_cd">엄지 아크를 오른손으로 전환</string>
     <string name="world_outfit_lookbook_add">추가</string>
     <string name="world_outfit_lookbook_close_cd">의상 룩북 닫기</string>
+    <string name="world_outfit_lookbook_current">착용 중</string>
+    <string name="world_outfit_lookbook_current_cd">현재 의상, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">저장된 의상이 아직 없습니다.</string>
     <string name="world_outfit_lookbook_empty_pinned">고정된 의상이 아직 없습니다. 의상 카드의 핀 아이콘을 눌러 고정하세요.</string>
     <string name="world_outfit_lookbook_filter_all">전체 (%1$d)</string>
@@ -3475,6 +3477,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d개 항목</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">의상 고정</string>
     <string name="world_outfit_lookbook_remove">제거</string>
     <string name="world_outfit_lookbook_search_cd">의상 검색</string>

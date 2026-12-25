@@ -3870,6 +3870,8 @@
     <string name="world_one_handed_swap_to_right_cd">Переключить дугу под правую руку</string>
     <string name="world_outfit_lookbook_add">Добавить</string>
     <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
+    <string name="world_outfit_lookbook_current">Текущий</string>
+    <string name="world_outfit_lookbook_current_cd">Текущий наряд, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>
     <string name="world_outfit_lookbook_empty_pinned">Закреплённых нарядов пока нет. Нажмите значок булавки на карточке, чтобы закрепить.</string>
     <string name="world_outfit_lookbook_filter_all">Все (%1$d)</string>
@@ -3880,6 +3882,7 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
     <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>

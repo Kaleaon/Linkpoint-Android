@@ -701,6 +701,8 @@ internal suspend fun executeInventoryFolderFetch(
     context?.let { e.toUserFacingError(it) } ?: fallbackError
 }
 
+internal const val SAVED_OUTFIT_PREFETCH_BATCH_SIZE = 8
+
 /**
  * Selects expanded outfit folders that are not yet loaded, not already in-flight, and not
  * suppressed by a prior failure so reactive reload effects deduplicate requests and avoid
@@ -717,6 +719,33 @@ internal fun selectExpandedOutfitFoldersToReload(
             folderId !in loadedFolders &&
             folderId !in loadingOutfitIds &&
             folderId !in failedOutfitIds &&
+            folderId !in this
+        ) {
+            add(folderId)
+        }
+    }
+}
+
+/**
+ * Selects a bounded batch of unloaded saved outfit folders to prefetch in the background so
+ * collapsed cards can show item count and summary metadata without flooding inventory sync.
+ */
+internal fun selectSavedOutfitFoldersToPrefetch(
+    savedOutfitIds: Collection<UUID>,
+    loadedFolders: Set<UUID>,
+    loadingOutfitIds: Set<UUID>,
+    failedOutfitIds: Set<UUID> = emptySet(),
+    attemptedPrefetchIds: Set<UUID> = emptySet(),
+    maxBatchSize: Int = SAVED_OUTFIT_PREFETCH_BATCH_SIZE,
+): List<UUID> = buildList {
+    if (maxBatchSize <= 0) return@buildList
+    for (folderId in savedOutfitIds) {
+        if (size >= maxBatchSize) break
+        if (
+            folderId !in loadedFolders &&
+            folderId !in loadingOutfitIds &&
+            folderId !in failedOutfitIds &&
+            folderId !in attemptedPrefetchIds &&
             folderId !in this
         ) {
             add(folderId)
