@@ -162,7 +162,7 @@ internal fun OutfitColorSwatchFilterBar(
                             if (isSelected) {
                                 Modifier
                                     .themedBorder(
-                                        width = 2.dp,
+                                        width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                         color = cs.secondary,
                                         shape = swatchShape,
                                     )
@@ -320,7 +320,7 @@ internal fun ManualColorSwatchPickerDialog(
                                     if (isSelected) {
                                         Modifier
                                             .themedBorder(
-                                                width = 2.dp,
+                                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
                                                 color = cs.primary,
                                                 shape = swatchShape,
                                             )

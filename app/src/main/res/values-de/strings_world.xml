@@ -734,7 +734,7 @@
     <string name="roleplay_dice_roll_action">Würfeln</string>
     <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
-    <string name="roleplay_ooc_placeholder">OOC-Nachricht...</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>
@@ -905,6 +905,9 @@
     <string name="unpack_banner_working_label">Box wird entpackt…</string>
     <string name="unpack_banner_working_title">%1$s wird entpackt</string>
     <string name="unpack_box_did_not_rez">Box konnte hier nicht gerezzt werden. Prüfe, ob diese Parzelle Bauen/Rezzen erlaubt, oder wechsle zu einer Sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">%1$s kopiert und %2$s in \"%3$s\" verschoben.</string>
+    <string name="unpack_copied_and_moved_returned">%1$s kopiert und %2$s in \"%3$s\" verschoben, Box ins Inventar zurückgegeben.</string>
+    <string name="unpack_copied_and_moved_wearing">%1$s kopiert und %2$s in \"%3$s\" verschoben, %4$s angezogen.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">%1$d Objekt in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" kopiert und die Box ins Inventar zurückgegeben.</item>
@@ -937,6 +940,15 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben und Box ins Inventar zurückgegeben.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">%1$s in \"%2$s\" verschoben und %3$s angezogen.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">%1$d Objekt in \"%2$s\" verschoben.</item>
+        <item quantity="other">%1$d Objekte in \"%2$s\" verschoben.</item>
+    </plurals>
     <string name="unpack_no_copyable">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuklicken).</string>
     <string name="unpack_no_copyable_returned">Keine kopierbaren Objekte in \"%1$s\" gefunden (verwendet möglicherweise ein Auspack-Skript — versuche es anzuziehen oder anzuklicken). Box wurde ins Inventar zurückgegeben.</string>
     <plurals name="unpack_no_items_arrived">
@@ -953,6 +965,11 @@
     <string name="unpack_reading_named_box_contents">Inhalt von \"%1$s\" wird gelesen…</string>
     <string name="unpack_returning_box">Box wird ins Inventar zurückgegeben…</string>
     <string name="unpack_rezzing_box">Box wird vor dem Avatar gerezzt…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d Objekt übersprungen</item>
+        <item quantity="other">%1$d Objekte übersprungen</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Zeitüberschreitung beim Lesen von \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Zeitüberschreitung beim Lesen von \"%1$s\". Box wurde ins Inventar zurückgegeben.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1780,10 +1797,12 @@
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">%1$d Objekt wird ins Inventar kopiert…</item>
         <item quantity="other">%1$d Objekte werden ins Inventar kopiert…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s werden kopiert, %2$s verschoben &amp; angezogen…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">%1$d Objekt wird kopiert &amp; angezogen…</item>
         <item quantity="other">%1$d Objekte werden kopiert &amp; angezogen…</item>
@@ -2032,6 +2051,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" ist nicht kopierbar. Durch das Verschieben in dieses Objekt wird es aus deinem Inventar entfernt.</string>
     <string name="world_build_studio_move_no_copy_confirm">In Objekt verschieben</string>
     <string name="world_build_studio_move_no_copy_title">Nicht kopierbares Objekt verschieben?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">%1$d Objekt wird ins Inventar verschoben…</item>
+        <item quantity="other">%1$d Objekte werden ins Inventar verschoben…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">%1$d Objekt wird verschoben &amp; angezogen…</item>
+        <item quantity="other">%1$d Objekte werden verschoben &amp; angezogen…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Mehrfachauswahl</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">Neues Skript</string>
@@ -2921,7 +2948,10 @@
     <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Stamm</string>
-    <string name="world_inspector_linkset_show_more">Mehr anzeigen (%1$d verbleibend)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (%1$d verbleibend)</item>
+        <item quantity="other">Mehr anzeigen (%1$d verbleibend)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>
@@ -3299,7 +3329,6 @@
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>

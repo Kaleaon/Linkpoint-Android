@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,6 +72,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -81,6 +87,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -92,10 +99,13 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -143,6 +153,22 @@ internal const val SOUND_RADAR_SIDE_TICK_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MIN_ALPHA: Float = 0.88f
 internal const val SOUND_RADAR_BLIP_MAX_ALPHA: Float = 1.0f
 internal const val SOUND_RADAR_HALO_ALPHA: Float = 0.94f
+
+/** Resolved corner radius and dashed stroke width for edit-mode safe-lane preview boxes. */
+internal data class SoundRadarEditPreviewLaneStyle(
+    val cornerRadius: Dp,
+    val strokeWidth: Dp,
+)
+
+/**
+ * Resolves edit-mode safe-lane preview box geometry from [look]: sharp packs (including Brutalist)
+ * use `0.dp` corners while rounded packs keep `10.dp` corners, and dashed stroke width tracks
+ * [ResolvedLook.hudOverlayBorderWidth].
+ */
+internal fun resolveSoundRadarEditPreviewLaneStyle(look: ResolvedLook): SoundRadarEditPreviewLaneStyle = SoundRadarEditPreviewLaneStyle(
+    cornerRadius = if (look.cornerProfile == CornerProfile.SHARP) 0.dp else 10.dp,
+    strokeWidth = look.hudOverlayBorderWidth,
+)
 
 /** Resolved dual-layer foreground and halo colors for all [SoundRadarOverlay] drawing passes. */
 internal data class SoundRadarContrastColors(
@@ -1077,6 +1103,8 @@ internal fun SoundRadarOverlayContent(
     val interactiveBlipsEnabled = !editPreviewMode &&
         (onSetSourceGain != null || onToggleSessionMute != null || onOpenMixer != null)
     var selectedBlipSnapshot by remember { mutableStateOf<SoundRadarBlip?>(null) }
+    var focusedBlipId by remember { mutableStateOf<String?>(null) }
+    var restoreBlipFocusRequester by remember { mutableStateOf<FocusRequester?>(null) }
     val activeSelectedBlip = selectedBlipSnapshot?.let { snapshot ->
         blips.firstOrNull {
             it.id == snapshot.id ||
@@ -1142,6 +1170,7 @@ internal fun SoundRadarOverlayContent(
                         aeroRingBase = aeroRingBase,
                         glassEnabled = glassEnabled,
                         selectedBlipId = activeSelectedBlip?.id,
+                        focusedBlipId = focusedBlipId,
                     )
                 }
                 if (interactiveBlipsEnabled) {
@@ -1151,54 +1180,73 @@ internal fun SoundRadarOverlayContent(
                     for (blip in blips) {
                         if (blip.kind == SoundRadarBlipKind.VOICE) continue
                         val sourceKey = blip.mixerSourceKey ?: blip.sourceId ?: continue
-                        val centerDp = computeSoundRadarBlipCenterPx(
-                            azimuthRad = blip.azimuthRad,
-                            ringCenter = Offset(ringCenterDp, ringCenterDp),
-                            ringRadiusPx = ringRadiusDp,
-                        )
-                        val distanceText = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
-                        val blipContentDesc = stringResource(
-                            R.string.world_sound_radar_blip_cd,
-                            blip.label,
-                            distanceText,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(
-                                    x = (centerDp.x - halfTargetDp).dp,
-                                    y = (centerDp.y - halfTargetDp).dp,
-                                )
-                                .size(SOUND_RADAR_BLIP_HIT_TARGET_DP.dp)
-                                .semantics {
-                                    contentDescription = blipContentDesc
-                                }
-                                .clickable(
-                                    role = Role.Button,
-                                    interactionSource = remember(blip.id) { MutableInteractionSource() },
-                                    indication = null,
-                                ) {
-                                    selectedBlipSnapshot = blip
-                                }
-                                .testTag("sound_radar_blip_hit_$sourceKey"),
-                        )
+                        key(blip.id) {
+                            val centerDp = computeSoundRadarBlipCenterPx(
+                                azimuthRad = blip.azimuthRad,
+                                ringCenter = Offset(ringCenterDp, ringCenterDp),
+                                ringRadiusPx = ringRadiusDp,
+                            )
+                            val distanceText = LocaleFormatters.formatMeters(blip.distanceMeters.coerceAtLeast(0f))
+                            val blipContentDesc = stringResource(
+                                R.string.world_sound_radar_blip_cd,
+                                blip.label,
+                                distanceText,
+                            )
+                            val blipInteractionSource = remember { MutableInteractionSource() }
+                            val blipFocusRequester = remember { FocusRequester() }
+                            Box(
+                                modifier = Modifier
+                                    .offset(
+                                        x = (centerDp.x - halfTargetDp).dp,
+                                        y = (centerDp.y - halfTargetDp).dp,
+                                    )
+                                    .size(SOUND_RADAR_BLIP_HIT_TARGET_DP.dp)
+                                    .focusRequester(blipFocusRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused) {
+                                            focusedBlipId = blip.id
+                                        } else if (focusedBlipId == blip.id) {
+                                            focusedBlipId = null
+                                        }
+                                    }
+                                    .semantics {
+                                        contentDescription = blipContentDesc
+                                    }
+                                    .linkpointFocusRing(
+                                        interactionSource = blipInteractionSource,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable(
+                                        role = Role.Button,
+                                        interactionSource = blipInteractionSource,
+                                        indication = null,
+                                    ) {
+                                        restoreBlipFocusRequester = blipFocusRequester
+                                        selectedBlipSnapshot = blip
+                                    }
+                                    .testTag("sound_radar_blip_hit_$sourceKey"),
+                            )
+                        }
                     }
                 }
             }
         }
         if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
+            val previewLaneStyle = remember(look) { resolveSoundRadarEditPreviewLaneStyle(look) }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
             ) {
                 val laneStroke = Stroke(
-                    width = 1.5.dp.toPx(),
+                    width = previewLaneStyle.strokeWidth.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
                 )
                 val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
                 val laneFill = cs.primary.copy(alpha = 0.08f)
                 val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
-                val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                val cornerPx = previewLaneStyle.cornerRadius.toPx()
+                val corner = CornerRadius(cornerPx, cornerPx)
                 if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
                     val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
                     for (interval in obstacleLayout.leftEdgeSafeIntervals) {
@@ -1268,35 +1316,38 @@ internal fun SoundRadarOverlayContent(
         if (activeSelectedBlip != null && interactiveBlipsEnabled) {
             val sourceKey = activeSelectedBlip.mixerSourceKey ?: activeSelectedBlip.sourceId
             if (sourceKey != null) {
-                // Transparent outside-dismiss catcher active ONLY while popover is open.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            selectedBlipSnapshot = null
-                        }
-                        .testTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG),
-                )
-                SoundRadarQuickMutePopover(
-                    blip = activeSelectedBlip,
-                    sourceKey = sourceKey,
-                    overrides = sourceOverrides,
-                    onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
-                    onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
-                    onOpenMixer = {
-                        selectedBlipSnapshot = null
-                        onOpenMixer?.invoke()
-                    },
+                AccessibleModalOverlayHost(
+                    paneTitle = activeSelectedBlip.label,
                     onDismiss = { selectedBlipSnapshot = null },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing)
-                        .widthIn(max = 360.dp)
-                        .fillMaxWidth(),
-                )
+                    scrimColor = Color.Transparent,
+                    contentAlignment = Alignment.BottomCenter,
+                    scrimTestTag = SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG,
+                    restoreFocusRequester = restoreBlipFocusRequester,
+                    focusKey = activeSelectedBlip.id,
+                ) { headerFocusRequester, dismissOverlay ->
+                    SoundRadarQuickMutePopover(
+                        blip = activeSelectedBlip,
+                        sourceKey = sourceKey,
+                        overrides = sourceOverrides,
+                        headerFocusRequester = headerFocusRequester,
+                        onSetSourceGain = { gain -> onSetSourceGain?.invoke(sourceKey, gain) },
+                        onToggleSessionMute = { onToggleSessionMute?.invoke(sourceKey) },
+                        onOpenMixer = {
+                            dismissOverlay()
+                            onOpenMixer?.invoke()
+                        },
+                        onDismiss = dismissOverlay,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = startPad,
+                                end = startPad,
+                                bottom = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            )
+                            .widthIn(max = 360.dp)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -1307,6 +1358,7 @@ private fun SoundRadarQuickMutePopover(
     blip: SoundRadarBlip,
     sourceKey: UUID,
     overrides: SoundSourceOverrides,
+    headerFocusRequester: FocusRequester,
     onSetSourceGain: (Float) -> Unit,
     onToggleSessionMute: () -> Unit,
     onOpenMixer: () -> Unit,
@@ -1345,10 +1397,7 @@ private fun SoundRadarQuickMutePopover(
 
     ThemedCard(
         modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { /* consume taps inside popover so outside-dismiss does not fire */ }
+            .consumeModalSurfaceTaps()
             .testTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG),
     ) {
         Column(
@@ -1369,6 +1418,7 @@ private fun SoundRadarQuickMutePopover(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                     )
                     Text(
                         text = "$categoryLabel · $modeLabel · $distanceLabel",
@@ -1800,6 +1850,7 @@ private fun DrawScope.drawSoundRadarRing(
     aeroRingBase: Color = Color.Transparent,
     glassEnabled: Boolean = true,
     selectedBlipId: String? = null,
+    focusedBlipId: String? = null,
 ) {
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val paddingPx = 14.dp.toPx()
@@ -2088,6 +2139,21 @@ private fun DrawScope.drawSoundRadarRing(
         val dirX = cos(midRad).toFloat()
         val dirY = sin(midRad).toFloat()
         val midPoint = Offset(center.x + dirX * radius, center.y + dirY * radius)
+
+        if (focusedBlipId != null && blip.id == focusedBlipId) {
+            drawCircle(
+                color = haloColor,
+                radius = 12.dp.toPx(),
+                center = midPoint,
+                style = Stroke(width = 4.dp.toPx()),
+            )
+            drawCircle(
+                color = colors.guideRingActive,
+                radius = 12.dp.toPx(),
+                center = midPoint,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
 
         if (selectedBlipId != null && blip.id == selectedBlipId) {
             drawCircle(
