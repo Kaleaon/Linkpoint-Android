@@ -852,9 +852,14 @@
     <string name="settings_chat_translation_title">Traduzione chat sul dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Chiedi conferma prima di scaricare modelli di traduzione offline (~30 MB) su rete cellulare o a consumo</string>
     <string name="settings_chat_translation_wifi_only_title">Download pacchetti lingua solo su Wi-Fi</string>
+    <string name="settings_compact_density_summary_off">Spaziatura predefinita del layout — attiva per margini e spaziature degli elenchi più compatti in tutti i layout</string>
+    <string name="settings_compact_density_summary_on">Attivato — margini e spaziature degli elenchi più compatti in tutti i layout mantenendo aree di tocco di 48dp</string>
+    <string name="settings_compact_density_title">Modalità densità compatta</string>
     <string name="settings_connection_auto_reconnect_summary_off">Spento — una connessione interrotta resta disconnessa finché non accedi di nuovo</string>
     <string name="settings_connection_auto_reconnect_summary_on">Attivo — se la connessione cade o cambi rete, Linkpoint si riconnette automaticamente all\'ultima posizione</string>
     <string name="settings_connection_auto_reconnect_title">Riconnessione automatica al cambio rete</string>
+    <string name="settings_connection_bandwidth_kbps">%1$s kbps</string>
+    <string name="settings_connection_disk_cache_title">Capacità cache su disco</string>
     <string name="settings_connection_handoff_enabled_summary_off">Disattivato — Linkpoint non annuncerà la navigazione della sessione attiva ai dispositivi Android 17 vicini</string>
     <string name="settings_connection_handoff_enabled_summary_on">Attivo — consente ai dispositivi Android 17 vicini di continuare nella tua regione e scheda attiva (o aprire uno SLURL web su desktop)</string>
     <string name="settings_connection_handoff_enabled_title">Handoff Android 17 (Continua su)</string>
@@ -862,6 +867,9 @@
     <string name="settings_connection_handoff_local_release_summary_on">Attivato — annuncia brevemente un token Wi-Fi locale monouso durante il passaggio affinché questo dispositivo si disconnetta correttamente prima dell\'accesso dell\'altro dispositivo</string>
     <string name="settings_connection_handoff_local_release_title">Rilascio sessione su rete locale</string>
     <string name="settings_connection_handoff_section_title">Passaggio tra dispositivi (Android 17)</string>
+    <string name="settings_connection_max_bandwidth_summary">Limita il traffico UDP del simulatore in primo piano.</string>
+    <string name="settings_connection_max_bandwidth_title">Larghezza di banda massima</string>
+    <string name="settings_connection_open_cache_manager">Apri gestore cache avanzato</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
     <string name="settings_connection_panel_title">Connessione e background</string>
     <string name="settings_connection_subtitle_battery_optimized">Batteria ottimizzata</string>
