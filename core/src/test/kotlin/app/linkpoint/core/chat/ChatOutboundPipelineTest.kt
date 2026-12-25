@@ -157,4 +157,63 @@ class ChatOutboundPipelineTest {
             ChatOutboundPipeline.prepareOutbound(longText, channel = 0, options = splitOff),
         )
     }
+
+    @Test
+    fun transformTextAppliesExplicitOocWrapAndSkipsPosesAlreadyWrappedAndNonZeroChannels() {
+        val parenOoc = ChatOutboundOptions(
+            wrapOutgoingOoc = true,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        val bracketOoc = ChatOutboundOptions(
+            wrapOutgoingOoc = true,
+            oocBracketStyle = OocBracketStyle.DOUBLE_BRACKET,
+        )
+
+        assertEquals(
+            "(( Ready for the tavern scene? ))",
+            ChatOutboundPipeline.transformText("Ready for the tavern scene?", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "[[ Ready for the tavern scene? ]]",
+            ChatOutboundPipeline.transformText("Ready for the tavern scene?", channel = 0, options = bracketOoc),
+        )
+
+        // /me poses and MU* poses remain unwrapped
+        assertEquals(
+            "/me adjusts her silver cloak",
+            ChatOutboundPipeline.transformText("/me adjusts her silver cloak", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "/me's eyes narrow",
+            ChatOutboundPipeline.transformText("/me's eyes narrow", channel = 0, options = bracketOoc),
+        )
+        assertEquals(
+            "/me waves warmly",
+            ChatOutboundPipeline.transformText(":waves warmly", channel = 0, options = parenOoc),
+        )
+
+        // Already-wrapped OOC text is not double-wrapped
+        assertEquals(
+            "(( already wrapped ))",
+            ChatOutboundPipeline.transformText("(( already wrapped ))", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "[[ already wrapped ]]",
+            ChatOutboundPipeline.transformText("[[ already wrapped ]]", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "((brb))",
+            ChatOutboundPipeline.transformText("((brb", channel = 0, options = parenOoc),
+        )
+
+        // Non-zero channels (HUDs, titlers) remain completely untouched
+        assertEquals(
+            "title Lyra Voss",
+            ChatOutboundPipeline.transformText("title Lyra Voss", channel = 9, options = parenOoc),
+        )
+        assertEquals(
+            "dance",
+            ChatOutboundPipeline.transformText("dance", channel = 1, options = bracketOoc),
+        )
+    }
 }
