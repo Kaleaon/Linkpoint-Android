@@ -29,41 +29,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.robolectric-test-limiter")
         target.pluginManager.apply("com.android.library")
 
-        val hasLocalTestSuites =
-            target.rootProject.layout.projectDirectory
-                .dir("app/src/test")
-                .asFile
-                .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-contracts/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("world/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("viewer-data/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("media-audio/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("core/src/test")
-                    .asFile
-                    .isDirectory ||
-                target.rootProject.layout.projectDirectory
-                    .dir("mockgrid")
-                    .asFile
-                    .isDirectory
-        val isImportBuild =
-            target.providers
-                .gradleProperty("linkpoint.importBuild")
-                .orNull
-                ?.toBoolean() == true ||
-                !hasLocalTestSuites
+        val isImportBuild = isImportBuild(target)
         val hasModuleTestSources =
             !isImportBuild &&
                 target.layout.projectDirectory

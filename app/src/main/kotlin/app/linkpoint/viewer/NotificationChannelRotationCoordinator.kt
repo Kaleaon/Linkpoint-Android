@@ -85,21 +85,11 @@ object NotificationChannelRotationCoordinator {
             toneUri: String?,
         ) -> Unit,
         persistRevision: (Int) -> Unit = { nextRevision ->
-            if (prefs != null) {
-                val _ = runCatching {
-                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                }.onFailure { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                }
-            }
+            prefs?.setNotificationChannelRevision(channel.channelId, nextRevision)
         },
         onDndOverrideLost: (Set<String>) -> Unit = { lost ->
             if (prefs != null) {
-                val _ = runCatching {
-                    val _ = mergeDndOverrideLostChannelIds(prefs, lost)
-                }.onFailure { throwable ->
-                    if (throwable is CancellationException) throw throwable
-                }
+                val _ = mergeDndOverrideLostChannelIds(prefs, lost)
             }
         },
     ): ChannelRotationResult {

@@ -25,6 +25,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -854,62 +856,69 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
     }
 
     @Test
-    fun `onTrimMemory moderate and normal keep bridge alive while aggressive stops idle service`() {
+    fun `onTrimMemory preserves the enabled bridge while disconnected from the grid`() {
         val service = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.STANDARD)
         val server = startEphemeralServer { service.nowMs() }
         service.server = server
+        service.lastMcpEnabledPref = true
         McpRuntime.isSessionConnected = { false }
-        McpRuntime.updateStatus(
-            McpRuntimeStatus.Running(
-                endpointUrl = server.endpoint.mcpUrl,
-                lanEnabled = false,
-                port = server.endpoint.port,
-            ),
+        val running = McpRuntimeStatus.Running(
+            endpointUrl = server.endpoint.mcpUrl,
+            lanEnabled = false,
+            port = server.endpoint.port,
         )
+        McpRuntime.updateStatus(running)
 
-        // MODERATE (5), NORMAL (10), and UI_HIDDEN (20 on STANDARD) must keep service alive.
         service.onTrimMemory(5)
-        assertNotNull(service.server)
         service.onTrimMemory(10)
-        assertNotNull(service.server)
         service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
-        assertNotNull(service.server)
+        service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+
+        assertTrue(service.server === server)
+        assertEquals(running, McpRuntime.status.value)
+        assertEquals(true, service.lastMcpEnabledPref)
+        assertEquals(0, service.stopForegroundCount)
         assertEquals(0, service.stopSelfCount)
 
-        // AGGRESSIVE (TRIM_MEMORY_BACKGROUND) stops idle service cleanly.
-        service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
-        assertNull(service.server)
-        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
-        assertEquals(false, service.lastMcpEnabledPref)
-        assertEquals(1, service.stopForegroundCount)
-        assertEquals(1, service.stopSelfCount)
+        val health = URI("http://127.0.0.1:${server.endpoint.port}/health").toURL().openConnection() as HttpURLConnection
+        try {
+            health.connectTimeout = 2_000
+            health.readTimeout = 2_000
+            health.setRequestProperty("Authorization", "Bearer 0123456789abcdef0123456789abcdef")
+            assertEquals(200, health.responseCode)
+        } finally {
+            health.disconnect()
+        }
     }
 
     @Test
-    fun `onTrimMemory UI_HIDDEN escalates to aggressive on CONSTRAINED tier and onLowMemory stops idle service`() {
+    fun `UI_HIDDEN on CONSTRAINED and onLowMemory preserve the enabled offline bridge`() {
         val constrainedService = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED)
-        val server1 = startEphemeralServer { constrainedService.nowMs() }
-        constrainedService.server = server1
-        McpRuntime.isSessionConnected = { false }
+        startEphemeralServer { constrainedService.nowMs() }.use { server ->
+            constrainedService.server = server
+            constrainedService.lastMcpEnabledPref = true
+            McpRuntime.isSessionConnected = { false }
 
-        constrainedService.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
-        assertNull(constrainedService.server)
-        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
-        assertEquals(1, constrainedService.stopSelfCount)
+            constrainedService.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            assertTrue(constrainedService.server === server)
+            assertEquals(true, constrainedService.lastMcpEnabledPref)
+            assertEquals(0, constrainedService.stopSelfCount)
+        }
 
         val lowMemService = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.STANDARD)
-        val server2 = startEphemeralServer { lowMemService.nowMs() }
-        lowMemService.server = server2
+        val server = startEphemeralServer { lowMemService.nowMs() }
+        lowMemService.server = server
+        lowMemService.lastMcpEnabledPref = true
         McpRuntime.isSessionConnected = { false }
 
         lowMemService.onLowMemory()
-        assertNull(lowMemService.server)
-        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
-        assertEquals(1, lowMemService.stopSelfCount)
+        assertTrue(lowMemService.server === server)
+        assertEquals(true, lowMemService.lastMcpEnabledPref)
+        assertEquals(0, lowMemService.stopSelfCount)
     }
 
     @Test
-    fun `onTrimMemory aggressive keeps bridge alive while an MCP session is connected`() {
+    fun `onTrimMemory aggressive keeps bridge alive while the grid session is connected`() {
         val service = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED)
         val server = startEphemeralServer { service.nowMs() }
         service.server = server
