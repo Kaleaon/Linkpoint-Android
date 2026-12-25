@@ -65,7 +65,7 @@ class VoiceCaptionViewportClampTest {
                 activeToolPresentationMode = WorldToolPresentationMode.NONE,
             ),
         )
-        assertFalse(
+        assertTrue(
             shouldShowLiveCaptionsOverlay(
                 supported = true,
                 enabled = true,

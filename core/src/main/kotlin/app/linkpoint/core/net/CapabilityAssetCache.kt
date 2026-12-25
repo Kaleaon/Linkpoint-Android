@@ -90,14 +90,14 @@ internal class AssetTelemetryCounters(
     val diskHitCount: Long get() = diskHits.get()
     val rawRamHitCount: Long get() = rawRamHits.get()
     val rawDiskHitCount: Long get() = rawDiskHits.get()
-    val totalCacheHits: Long get() = ramHits.get() + diskHits.get()
+    val totalCacheHits: Long get() = ramHits.get() + diskHits.get() + rawRamHits.get() + rawDiskHits.get()
     val missCount: Long get() = misses.get()
     val coalescedJoinCount: Long get() = coalescedJoins.get()
     val httpBytesInCount: Long get() = httpBytesIn.get()
 
     val overallCacheHitRate: Float?
         get() {
-            val hits = ramHits.get() + diskHits.get()
+            val hits = totalCacheHits
             val total = hits + misses.get()
             return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
