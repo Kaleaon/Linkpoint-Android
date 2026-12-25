@@ -1349,6 +1349,16 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertNotIn('.github/workflows/reusable-verify.yml', workflow)
         self.assertNotIn('.github/workflows/physical-device-lab.yml', workflow)
 
+    def test_promotion_candidate_bundle_is_scoped_to_current_run_attempt(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
+        # A matrix scope can fail during a rerun before uploading its validated
+        # bundle. The write job still executes when another scope succeeds, so
+        # it must not consume an artifact retained from an earlier attempt.
+        current = "name: promotion-candidates-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.scope }}"
+        legacy = "name: promotion-candidates-${{ github.run_id }}-${{ matrix.scope }}"
+        self.assertEqual(workflow.count(current), 2)
+        self.assertNotIn(legacy, workflow)
+
     def test_consumer_workflows_read_json_ratchet_config_with_calibrated_fallback(self) -> None:
         ratchet_config = json.loads(
             (REPO_ROOT / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
