@@ -2990,12 +2990,22 @@ internal fun resolveThemedSurfaceStyle(
         border?.let { stroke ->
             val solidColor = (stroke.brush as? SolidColor)?.value
             if (solidColor != null) {
-                val clampedColor = look.resolveInteractiveBorderColor(solidColor)
+                val clampedColor = look.resolveInteractiveBorderColor(
+                    color = solidColor,
+                    containerColor = contrastBg,
+                    clampOpaque = true,
+                )
                 if (clampedColor != solidColor) BorderStroke(stroke.width, clampedColor) else stroke
             } else {
                 stroke
             }
-        } ?: borderColor?.let { look.borderStroke(it) }
+        } ?: borderColor?.let {
+            look.borderStroke(
+                color = it,
+                containerColor = contrastBg,
+                clampOpaque = true,
+            )
+        }
     }
     val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
@@ -3681,12 +3691,28 @@ internal fun resolveThemedBorderSpec(
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
+    containerColor: Color? = null,
 ): ThemedBorderSpec {
     val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome()
+    val resolvedColor = when {
+        color != null -> look.resolveInteractiveBorderColor(
+            color = color,
+            enforceContrast = enforceContrast,
+            containerColor = containerColor,
+        )
+
+        containerColor != null -> look.resolveInteractiveBorderColor(
+            color = look.controlBorder,
+            enforceContrast = enforceContrast,
+            containerColor = containerColor,
+            clampOpaque = true,
+        )
+
+        else -> look.controlBorder
+    }
     return ThemedBorderSpec(
         width = if (suppressForRetroBevel) 0.dp else (width ?: look.controlBorderWidth),
-        color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
-            ?: look.controlBorder,
+        color = resolvedColor,
         shape = shape ?: resolveThemedBorderShape(look, role),
     )
 }
@@ -3695,8 +3721,9 @@ internal fun resolveThemedBorderSpec(
  * Draws a look-driven border reading [LocalLinkpointLook.current] border width
  * ([ResolvedLook.controlBorderWidth]), border color ([ResolvedLook.controlBorder]),
  * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
- * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
- * `false` (for WCAG-exempt disabled states).
+ * Active border colors are clamped to at least `3.0:1` against the look's default surfaces
+ * and optional [containerColor] unless [enforceContrast] is `false` (for WCAG-exempt disabled
+ * states).
  *
  * When [ResolvedLook.usesRetroBevelChrome] is true (Win95 Classic / Winamp Classic),
  * flat solid strokes are suppressed so 3D bevel frames remain unobstructed unless
@@ -3710,6 +3737,7 @@ fun Modifier.themedBorder(
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
+    containerColor: Color? = null,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -3719,6 +3747,7 @@ fun Modifier.themedBorder(
         role = role,
         enforceContrast = enforceContrast,
         allowOnRetroBevel = allowOnRetroBevel,
+        containerColor = containerColor,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -3731,8 +3760,9 @@ fun Modifier.themedBorder(
  * Draws a look-driven border using an explicit [BorderStroke] (for example from
  * [ResolvedLook.borderStroke] or [ResolvedLook.cardBorder]) and semantic shape
  * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
- * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
- * `false` (for WCAG-exempt disabled states).
+ * Active border colors are clamped to at least `3.0:1` against the look's default surfaces
+ * and optional [containerColor] unless [enforceContrast] is `false` (for WCAG-exempt disabled
+ * states).
  *
  * When [ResolvedLook.usesRetroBevelChrome] is true, flat solid strokes are suppressed
  * unless [allowOnRetroBevel] is `true` or [border] uses a non-solid brush.
@@ -3744,6 +3774,7 @@ fun Modifier.themedBorder(
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
     allowOnRetroBevel: Boolean = false,
+    containerColor: Color? = null,
 ): Modifier {
     val look = LocalLinkpointLook.current
     if (!allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor) {
@@ -3753,7 +3784,10 @@ fun Modifier.themedBorder(
     val resolvedBorder = if (enforceContrast) {
         val solidColor = (border.brush as? SolidColor)?.value
         if (solidColor != null) {
-            val clampedColor = look.resolveInteractiveBorderColor(solidColor)
+            val clampedColor = look.resolveInteractiveBorderColor(
+                color = solidColor,
+                containerColor = containerColor,
+            )
             if (clampedColor != solidColor) BorderStroke(border.width, clampedColor) else border
         } else {
             border
@@ -4471,23 +4505,27 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
     } else {
         0.dp
     }
-    val border = look.panelBorder
-        ?: look.viewportOverlayBorder
-        ?: if (look.look.card == CardStyle.CAP) {
-            val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
-                look.cardAccentBarColor
+    val border = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+        null
+    } else {
+        look.panelBorder
+            ?: look.viewportOverlayBorder
+            ?: if (look.look.card == CardStyle.CAP) {
+                val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
+                    look.cardAccentBarColor
+                } else {
+                    look.outlinedButtonBorder
+                }
+                val contrastBorderColor = ColorContrast.ensureMinContrast(
+                    rawBorderColor,
+                    look.viewportOverlaySurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                BorderStroke(1.dp, contrastBorderColor)
             } else {
-                look.outlinedButtonBorder
+                null
             }
-            val contrastBorderColor = ColorContrast.ensureMinContrast(
-                rawBorderColor,
-                look.viewportOverlaySurface,
-                ColorContrast.WCAG_AA_CHROME,
-            )
-            BorderStroke(1.dp, contrastBorderColor)
-        } else {
-            null
-        }
+    }
     val containerColor = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         look.viewportOverlaySurface.copy(alpha = 1f)
     } else {
@@ -4582,6 +4620,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
     )
+    val surfaceCornerFrame = LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame
     val decorated = when {
         style.showCrtBrackets -> treatmentModifier.pipBoyCornerBrackets(
             color = resolvePipBoyTacticalAccentColor(
@@ -4590,7 +4629,25 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
             ),
         )
 
-        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
+        surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = containerColor,
+            )
+            treatmentModifier.stargateTacticalFrame(
+                borderColor = tactical.border,
+                chevronColor = tactical.chevronActive,
+                chamferSize = 8.dp,
+                cornerRadii = resolveStargateChromeCornerRadii(
+                    cornerRadii = asymmetricCornerRadii,
+                    cornerRadius = effectiveCornerRadius,
+                    bottomCornerRadius = effectiveBottomCornerRadius,
+                ),
+            )
+        }
+
+        surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
             treatmentModifier.cyberpunkTacticalFrameForSurface(
                 accentColor = cs.primary,
                 containerColor = containerColor,
