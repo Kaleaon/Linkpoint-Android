@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1067,6 +1068,7 @@ internal fun WorldRadialPieMenuContent(
 
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
+        val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -1084,13 +1086,14 @@ internal fun WorldRadialPieMenuContent(
             }
         }
         val stateTokens = rememberThemedControlStateTokens()
-        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
+        val sliceColors = remember(cs, lp, look, glassEnabled, highContrast, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
                 stateTokens = stateTokens,
+                highContrast = highContrast,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -1719,11 +1722,11 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = colorScheme.primaryContainer
         val sliceBackdrops = listOf(
             inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, Color.Black),
-            ColorContrast.compositeOver(inactiveFill, Color.White),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
             activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, Color.Black),
-            ColorContrast.compositeOver(activeFill, Color.White),
+            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
         )
         val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.outgoingLiveRowBorder,
