@@ -1000,6 +1000,7 @@ internal fun ThemedDialog(
                         glassAlpha = 0.88f,
                         drawRim = tokens.border == null,
                         glassEnabled = glassEnabled,
+                        frameSurfaceBackground = tokens.surfaceColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
