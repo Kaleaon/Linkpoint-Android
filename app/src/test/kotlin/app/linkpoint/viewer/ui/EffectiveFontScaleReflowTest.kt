@@ -520,6 +520,26 @@ class EffectiveFontScaleReflowTest {
         var osFontScale by mutableFloatStateOf(1.0f)
         var largeTypeEnabled by mutableStateOf(false)
         var minHudWidth = 0.dp
+        val viewportWidth = 840.dp
+        val viewportHeight = 480.dp
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+        val dockedTrailingClearance = HUD_DOCKED_SIDE_DRAWER_WIDTH + HUD_DOCKED_SIDE_DRAWER_MARGIN + HUD_SLOT_HORIZONTAL_GUTTER
+        val clusterWidth = 174.dp
+        val clusterHeight = 160.dp
+        val placement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            trailingDrawerClearance = dockedTrailingClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = clusterHeight,
+            fallbackBottomEndClusterHeight = clusterHeight,
+            measuredBottomEndClusterWidth = clusterWidth,
+            fallbackBottomEndClusterWidth = clusterWidth,
+        )
+        val maxHudWidth = placement.maxPanelWidthDp
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -532,11 +552,12 @@ class EffectiveFontScaleReflowTest {
                     largeTypeEnabled = largeTypeEnabled,
                 ) {
                     minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {
                         DesktopCameraHud(
                             camMode = CameraMode.ORBIT,
                             onAction = {},
                             onClose = {},
+                            maxWidthDp = maxHudWidth,
                         )
                     }
                 }
@@ -565,8 +586,8 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) under Large Type at 1.0x, got $widthLargeType",
-            widthLargeType >= minHudWidth && widthLargeType > widthDefault,
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) and stay <= $maxHudWidth under Large Type at 1.0x, got $widthLargeType",
+            widthLargeType >= minHudWidth && widthLargeType > widthDefault && widthLargeType <= maxHudWidth + 1.dp,
         )
 
         composeRule.runOnIdle {
@@ -579,8 +600,51 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) at 1.5x OS scale, got $widthOs15x",
-            widthOs15x >= minHudWidth && widthOs15x > widthDefault,
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) and stay <= $maxHudWidth at 1.5x OS scale, got $widthOs15x",
+            widthOs15x >= minHudWidth && widthOs15x > widthDefault && widthOs15x <= maxHudWidth + 1.dp,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 2.0f
+            largeTypeEnabled = true
+        }
+        composeRule.waitForIdle()
+        val widthOs20xLargeType = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected DesktopCameraHud at 2.0x + Large Type ($widthOs20xLargeType) to stay capped at <= $maxHudWidth",
+            widthOs20xLargeType <= maxHudWidth + 1.dp,
+        )
+        val gridButtonTags = listOf(
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+        )
+        for (tag in gridButtonTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected $tag width >= 48dp at 2.0x + Large Type, got ${bounds.width}", bounds.width >= 47.5.dp)
+            assertTrue("Expected $tag height >= 48dp at 2.0x + Large Type, got ${bounds.height}", bounds.height >= 47.5.dp)
+        }
+        val panelRect = placement.panelBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            panelWidthDp = widthOs20xLargeType,
+        )
+        val clusterRight = (viewportWidth - dockedTrailingClearance).value
+        val clusterRect = HudRect(
+            left = clusterRight - clusterWidth.value,
+            top = (viewportHeight - hudBottomClearance - clusterHeight).value,
+            right = clusterRight,
+            bottom = (viewportHeight - hudBottomClearance).value,
+        )
+        assertFalse(
+            "Expected DesktopCameraHud at 2.0x + Large Type not to overlap bottom-end cluster: panel=$panelRect cluster=$clusterRect",
+            panelRect.overlaps(clusterRect),
         )
     }
 

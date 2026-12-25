@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -162,6 +163,7 @@ internal fun WorldInlineSubViewOverlayHost(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -171,6 +173,7 @@ internal fun WorldInlineSubViewOverlayHost(
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+    val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
 
     val graphicsSnapshot = remember(
         drawDistanceMeters,
@@ -187,6 +190,7 @@ internal fun WorldInlineSubViewOverlayHost(
         vramBudgetMb,
         maxTextureDimension,
         maxAvatarComplexity,
+        avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
@@ -210,6 +214,7 @@ internal fun WorldInlineSubViewOverlayHost(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxAvatarComplexity,
+            avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
@@ -257,6 +262,7 @@ internal fun WorldInlineSubViewOverlayHost(
         },
         modifier = modifier,
         showGfxReadoutStrip = showGfxReadoutStrip,
+        telemetryVerbosity = telemetryVerbosity,
     )
 }
 
@@ -286,6 +292,7 @@ internal fun WorldInlineSubViewOverlay(
     onToggleBatterySaver: () -> Unit,
     modifier: Modifier = Modifier,
     showGfxReadoutStrip: Boolean = true,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -344,6 +351,7 @@ internal fun WorldInlineSubViewOverlay(
                     frameRateCap = frameRateCap,
                     shadowDetail = shadowDetail,
                     batterySaverEnabled = batterySaverEnabled,
+                    telemetryVerbosity = telemetryVerbosity,
                     onCycleDrawDistance = onCycleDrawDistance,
                     onCycleQuality = onCycleQuality,
                     onCycleFrameRateCap = onCycleFrameRateCap,
@@ -415,24 +423,38 @@ private fun WorldInlineGfxReadoutStrip(
     frameRateCap: FrameRateCap,
     shadowDetail: Int,
     batterySaverEnabled: Boolean,
+    telemetryVerbosity: TelemetryVerbosity,
     onCycleDrawDistance: () -> Unit,
     onCycleQuality: () -> Unit,
     onCycleFrameRateCap: () -> Unit,
     onCycleShadowDetail: () -> Unit,
     onToggleBatterySaver: () -> Unit,
 ) {
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val drawValue = "${drawDistanceMeters.roundToInt()} m"
     val qualityValue = stringResource(qualityPreset.shortLabelRes)
     val fpsValue = stringResource(frameRateCap.labelRes())
     val shadowsValue = when (shadowDetail.coerceIn(0, 2)) {
-        0 -> stringResource(R.string.world_inline_gfx_shadows_off)
-        1 -> stringResource(R.string.world_inline_gfx_shadows_sun)
-        else -> stringResource(R.string.world_inline_gfx_shadows_all)
+        0 -> stringResource(
+            if (isSimple) R.string.world_inline_gfx_shadows_off_simple else R.string.world_inline_gfx_shadows_off,
+        )
+
+        1 -> stringResource(
+            if (isSimple) R.string.world_inline_gfx_shadows_sun_simple else R.string.world_inline_gfx_shadows_sun,
+        )
+
+        else -> stringResource(
+            if (isSimple) R.string.world_inline_gfx_shadows_all_simple else R.string.world_inline_gfx_shadows_all,
+        )
     }
     val batteryValue = if (batterySaverEnabled) {
-        stringResource(R.string.world_inline_gfx_battery_saver)
+        stringResource(
+            if (isSimple) R.string.world_inline_gfx_battery_saver_simple else R.string.world_inline_gfx_battery_saver,
+        )
     } else {
-        stringResource(R.string.world_inline_gfx_battery_full)
+        stringResource(
+            if (isSimple) R.string.world_inline_gfx_battery_full_simple else R.string.world_inline_gfx_battery_full,
+        )
     }
 
     Column(
@@ -442,15 +464,20 @@ private fun WorldInlineGfxReadoutStrip(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        // Top row: DRAW, QUALITY, FPS
+        // Top row: DRAW/VIEW DISTANCE, QUALITY/GRAPHICS, FPS/FRAME RATE
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             WorldInlineGfxReadoutTile(
-                label = stringResource(R.string.world_inline_gfx_draw_label),
+                label = stringResource(
+                    if (isSimple) R.string.world_inline_gfx_draw_label_simple else R.string.world_inline_gfx_draw_label,
+                ),
                 value = drawValue,
-                accessibleDescription = stringResource(R.string.world_inline_gfx_draw_cd, drawValue),
+                accessibleDescription = stringResource(
+                    if (isSimple) R.string.world_inline_gfx_draw_cd_simple else R.string.world_inline_gfx_draw_cd,
+                    drawValue,
+                ),
                 highlighted = false,
                 onClick = onCycleDrawDistance,
                 modifier = Modifier
@@ -458,7 +485,9 @@ private fun WorldInlineGfxReadoutStrip(
                     .testTag("world_inline_gfx_draw"),
             )
             WorldInlineGfxReadoutTile(
-                label = stringResource(R.string.world_inline_gfx_quality_label),
+                label = stringResource(
+                    if (isSimple) R.string.world_inline_gfx_quality_label_simple else R.string.world_inline_gfx_quality_label,
+                ),
                 value = qualityValue,
                 accessibleDescription = stringResource(R.string.world_inline_gfx_quality_cd, qualityValue),
                 highlighted = false,
@@ -468,9 +497,14 @@ private fun WorldInlineGfxReadoutStrip(
                     .testTag("world_inline_gfx_quality"),
             )
             WorldInlineGfxReadoutTile(
-                label = stringResource(R.string.world_inline_gfx_fps_label),
+                label = stringResource(
+                    if (isSimple) R.string.world_inline_gfx_fps_label_simple else R.string.world_inline_gfx_fps_label,
+                ),
                 value = fpsValue,
-                accessibleDescription = stringResource(R.string.world_inline_gfx_fps_cd, fpsValue),
+                accessibleDescription = stringResource(
+                    if (isSimple) R.string.world_inline_gfx_fps_cd_simple else R.string.world_inline_gfx_fps_cd,
+                    fpsValue,
+                ),
                 highlighted = false,
                 onClick = onCycleFrameRateCap,
                 modifier = Modifier

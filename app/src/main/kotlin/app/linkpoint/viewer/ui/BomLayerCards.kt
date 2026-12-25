@@ -62,7 +62,7 @@ internal fun BomChannelInspectorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = diag.spec.label,
+                    text = stringResource(diag.spec.labelRes()),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -116,7 +116,10 @@ internal fun BomChannelInspectorCard(
                 ) {
                     if (onSketchChannel != null) {
                         ThemedHudChip(
-                            label = stringResource(R.string.bom_layer_sketch_channel_action, diag.spec.shortLabel),
+                            label = stringResource(
+                                R.string.bom_layer_sketch_channel_action,
+                                stringResource(diag.spec.shortLabelRes()),
+                            ),
                             icon = Icons.Filled.Brush,
                             onClick = onSketchChannel,
                             modifier = Modifier.testTag("bom_channel_sketch_button"),
@@ -333,12 +336,19 @@ internal fun AttachmentSummaryRow(
     detachEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val subtitle = buildString {
-        append(if (summary.isHud) "${summary.attachmentPointLabel} · HUD" else summary.attachmentPointLabel)
-        if (summary.bomChannelsBound.isNotEmpty()) {
-            append(" · BoM: ")
-            append(summary.bomChannelsBound.joinToString(", "))
-        }
+    val baseSubtitle = if (summary.isHud) {
+        stringResource(R.string.bom_layer_attachment_subtitle_hud, summary.attachmentPointLabel)
+    } else {
+        summary.attachmentPointLabel
+    }
+    val subtitle = if (summary.bomChannelsBound.isNotEmpty()) {
+        stringResource(
+            R.string.bom_layer_attachment_subtitle_bom,
+            baseSubtitle,
+            summary.bomChannelsBound.joinToString(", "),
+        )
+    } else {
+        baseSubtitle
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,

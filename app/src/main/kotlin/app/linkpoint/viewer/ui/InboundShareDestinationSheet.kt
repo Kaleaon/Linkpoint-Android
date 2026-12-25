@@ -167,6 +167,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,
@@ -179,6 +181,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
         selfId,
         activeLocaleTags,
         defaultLocale,
+        residentFallback,
+        teleportOfferFallback,
     ) {
         val ims = chat.filter { it.kind == ChatKind.IM }
         val imsBySession = ims.mapNotNull { entry -> entry.sessionId?.let { it to entry } }
@@ -189,6 +193,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
             openPeerId = null,
             openPeerName = "",
             selfId = selfId,
+            residentFallback = residentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
         buildInboundShareConversations(
             imThreads = imThreads,
