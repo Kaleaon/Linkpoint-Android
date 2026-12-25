@@ -68,6 +68,8 @@ enum class GraphicsPreset(
     val terrainTriplanarFadeStartMeters: Float = 0f,
     /** Camera distance (m) where terrain triplanar projection cuts off completely to planar XY. */
     val terrainTriplanarFadeEndMeters: Float = 0f,
+    /** Tier-gated 3-tap Beer-powder cloud self-shadowing and high-altitude cirrus parallax deck (High and higher presets). */
+    val volumetricCloudsEnabled: Boolean = false,
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
@@ -255,6 +257,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 64f,
         terrainTriplanarFadeEndMeters = 96f,
+        volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
@@ -292,6 +295,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 96f,
         terrainTriplanarFadeEndMeters = 144f,
+        volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
@@ -329,6 +333,7 @@ enum class GraphicsPreset(
         terrainTriplanarEnabled = true,
         terrainTriplanarFadeStartMeters = 128f,
         terrainTriplanarFadeEndMeters = 192f,
+        volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
         labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
         shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
@@ -393,6 +398,20 @@ enum class ColorGradingLutQuality {
 enum class DisplayOutputColorSpace {
     SRGB,
     DISPLAY_P3,
+}
+
+/**
+ * Tier-gated cloud shading mode bound to `materials/clouds.mat` via `uCloudQuality`.
+ *
+ * - [LEGACY_SINGLE_TAP]: 1-tap self-shadow lookup with dual-lobe Henyey-Greenstein scattering
+ *   and no cirrus parallax deck (Low through Mid-High presets, [DeviceTier.CONSTRAINED],
+ *   Battery Saver, or thermal throttling).
+ * - [VOLUMETRIC_CIRRUS]: 3-tap Beer-powder sun-direction optical depth march plus high-altitude
+ *   cirrus parallax deck (unconstrained High, High-Ultra, and Ultra presets).
+ */
+enum class CloudShadingTier(val shaderParamValue: Float) {
+    LEGACY_SINGLE_TAP(0f),
+    VOLUMETRIC_CIRRUS(1f),
 }
 
 /**
@@ -785,6 +804,7 @@ object WorldRenderOptimization {
         val terrainTriplanarEnabled: Boolean = false,
         val terrainTriplanarFadeStartMeters: Float = 0f,
         val terrainTriplanarFadeEndMeters: Float = 0f,
+        val cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
         val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
     ) {
         val taaPreventFlickering: Boolean
@@ -953,6 +973,14 @@ object WorldRenderOptimization {
         } else {
             0f
         }
+        val cloudShadingTier = resolveCloudShadingTier(
+            presetLevel = clampedPresetLevel,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            gpuOverloaded = gpuOverloaded,
+            postProcessingSupported = postProcessingSupported,
+        )
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -998,8 +1026,43 @@ object WorldRenderOptimization {
             terrainTriplanarEnabled = terrainTriplanarEnabled,
             terrainTriplanarFadeStartMeters = terrainTriplanarFadeStartMeters,
             terrainTriplanarFadeEndMeters = terrainTriplanarFadeEndMeters,
+            cloudShadingTier = cloudShadingTier,
             taaPlan = taaPlan,
         )
+    }
+
+    /**
+     * Resolve the cloud shading tier (`uCloudQuality` in `materials/clouds.mat`) from the active
+     * [presetLevel], [deviceTier], [batterySaverEnabled], [thermalThrottling], [gpuOverloaded],
+     * and [postProcessingSupported] flags.
+     *
+     * Returns [CloudShadingTier.VOLUMETRIC_CIRRUS] only for unconstrained `HIGH`, `HIGH_ULTRA`,
+     * and `ULTRA` presets; returns [CloudShadingTier.LEGACY_SINGLE_TAP] for `LOW` through
+     * `MID_HIGH`, [DeviceTier.CONSTRAINED], Battery Saver, thermal throttling, GPU overload, or
+     * software-renderer fallback.
+     */
+    fun resolveCloudShadingTier(
+        presetLevel: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        postProcessingSupported: Boolean = true,
+    ): CloudShadingTier {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
+        val preset = GraphicsPreset.byLevel(clampedPresetLevel)
+        val throttled = batterySaverEnabled ||
+            gpuOverloaded ||
+            thermalThrottling ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            !tierPolicy.allowHeavyPostAndAa ||
+            !postProcessingSupported
+        return if (!throttled && preset.volumetricCloudsEnabled) {
+            CloudShadingTier.VOLUMETRIC_CIRRUS
+        } else {
+            CloudShadingTier.LEGACY_SINGLE_TAP
+        }
     }
 
     /**

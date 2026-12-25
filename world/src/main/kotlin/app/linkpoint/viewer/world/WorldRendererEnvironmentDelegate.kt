@@ -1463,6 +1463,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
                 fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
             )
+            environmentRenderer.setCloudShadingTier(profile.cloudShadingTier)
         }
     }
 
