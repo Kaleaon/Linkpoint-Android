@@ -235,7 +235,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText())
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
                         } finally {
                             handoffBusy = false
                         }
@@ -292,7 +292,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText())
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
                         } finally {
                             handoffBusy = false
                         }
@@ -1183,14 +1183,9 @@ private fun TriageBatchExecutionResult.toHandoffErrorUiText(): UiText? {
     }
 }
 
-private fun Exception.toHandoffErrorUiText(): UiText {
-    val msg = message?.trim()
-    return if (!msg.isNullOrEmpty()) {
-        UiText.DynamicString(msg)
-    } else {
-        UiText.StringResource(R.string.world_action_error_request_failed)
-    }
-}
+private fun Exception.toHandoffErrorUiText(context: android.content.Context): UiText = UiText.DynamicString(
+    toUserFacingError(context, R.string.world_action_error_request_failed),
+)
 
 @Composable
 private fun formatArcDeltaLabel(

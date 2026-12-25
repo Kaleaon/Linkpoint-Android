@@ -212,7 +212,7 @@ internal suspend fun ingestBulkUriToItem(
             is BulkSpoolWriteResult.Error -> {
                 if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
                 skippedItem(
-                    reason = writeResult.message?.takeIf { it.isNotBlank() }
+                    reason = writeResult.cause?.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset)
                         ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     kind = kind,
                 )
@@ -388,7 +388,7 @@ internal suspend fun ingestBulkUriToItem(
                     },
                     onFailure = { err ->
                         skippedItem(
-                            reason = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json),
+                            reason = err.toUserFacingError(ctx, R.string.commerce_upload_error_invalid_material_json),
                             kind = UploadAssetKind.MATERIAL,
                         )
                     },
@@ -429,7 +429,7 @@ internal suspend fun ingestBulkUriToItem(
         skippedItem(AssetUploadLogic.formatTooLargeError(errKind, tooLarge.maxBytes), resolvedKindForError)
     } catch (err: Exception) {
         skippedItem(
-            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+            err.toUserFacingError(ctx, R.string.commerce_upload_error_load_selected_asset),
             resolvedKindForError,
         )
     }
@@ -542,6 +542,7 @@ internal object BulkUploadRunner {
         defaultFailureMessage: String = "Upload failed.",
         missingPayloadMessage: String = "Encoded payload is missing or empty.",
         maxConcurrency: Int = 1,
+        failureMessage: (Throwable) -> String = { defaultFailureMessage },
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
@@ -620,7 +621,7 @@ internal object BulkUploadRunner {
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (err: Exception) {
-                            val message = err.message?.takeIf { it.isNotBlank() } ?: defaultFailureMessage
+                            val message = failureMessage(err)
                             mutex.withLock {
                                 failedByIndex[index] = item.id to message
                                 failedCount++
@@ -1954,6 +1955,7 @@ internal class BulkUploadController(
                         },
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         maxConcurrency = maxConcurrency,
+                        failureMessage = { it.toUserFacingError(ctx, R.string.upload_failed_generic) },
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
@@ -2047,8 +2049,8 @@ internal class BulkUploadController(
                     throw ce
                 } catch (err: Exception) {
                     quoteState = BatchUploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                        reason = UploadQuoteFailureReason.UploadFailed(err.message),
+                        message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                        reason = UploadQuoteFailureReason.UploadFailed(),
                     )
                 } finally {
                     onFinishUploading()
@@ -2126,8 +2128,8 @@ internal class BulkUploadController(
                     if (entry.status == BulkUploadItemStatus.QUOTING) entry.copy(status = BulkUploadItemStatus.READY) else entry
                 }
                 quoteState = BatchUploadQuoteState.Failed(
-                    message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
-                    reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
+                    message = err.toUserFacingError(ctx, R.string.commerce_upload_error_quote_failed),
+                    reason = UploadQuoteFailureReason.QuoteFetchFailed(),
                 )
             }
         }

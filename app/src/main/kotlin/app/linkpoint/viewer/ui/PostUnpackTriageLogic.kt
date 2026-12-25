@@ -320,7 +320,7 @@ internal object PostUnpackTriageLogic {
                 )
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
-                errors.addAll(bulk.errors)
+                if (bulk.failed > 0) context?.getString(R.string.world_action_error_request_failed)?.let(errors::add)
                 val failedSet = bulk.failedIds
                 val succeededEntries = validTrashItems
                     .filter { it.id !in failedSet }
@@ -541,7 +541,9 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
@@ -661,7 +663,9 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
