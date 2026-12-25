@@ -4218,7 +4218,7 @@ private fun PolishedGlassShell(
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp)
-                        .railItemModifier(selected = active)
+                        .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(pillBg, navShape)
                         .shellTabSelectable(
@@ -4568,7 +4568,7 @@ private fun TerminalWireframeShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape)
                             .background(if (active) cs.primaryContainer else cs.surface, navShape)
@@ -5300,7 +5300,11 @@ private fun LcarsSplitFrameShell(
                                         Modifier
                                             .fillMaxWidth()
                                             .minimumInteractiveComponentSize()
-                                            .railItemModifier(selected = active, minHeight = resolvedPrimaryHeight)
+                                            .railItemModifier(
+                                                selected = active,
+                                                minHeight = resolvedPrimaryHeight,
+                                                destination = dest,
+                                            )
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
@@ -5755,7 +5759,7 @@ private fun MetroPivotShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -6089,7 +6093,7 @@ private fun RuleAndRailShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.primaryContainer else Color.Transparent)
                             .drawBehind {
@@ -6481,7 +6485,7 @@ private fun PressEditorialShell(
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp)
-                                    .railItemModifier(selected = active)
+                                    .railItemModifier(selected = active, destination = dest)
                             }
                                 .clip(navShape)
                                 .shellTabSelectable(
@@ -6973,7 +6977,7 @@ private fun OrbitalHudShell(
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .defaultMinSize(minWidth = 48.dp)
-                    .railItemModifier(selected = active)
+                    .railItemModifier(selected = active, destination = dest)
                     .clip(navShape)
                     .orbitalNavPillBorder(
                         active = active,
@@ -7442,7 +7446,7 @@ private fun CompactDockShell(
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp)
-                        .railItemModifier(selected = active)
+                        .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(if (active) cs.primaryContainer else Color.Transparent)
                         .shellTabSelectable(
