@@ -10,7 +10,7 @@ Checks performed on a target APK:
   3. Every 64-bit ELF ``.so`` under ``lib/arm64-v8a/`` and ``lib/x86_64/``
      is a valid ELF64 shared library whose ``PT_LOAD`` program headers all
      declare ``p_align >= 16384`` (``0x4000``) and a multiple of ``0x4000``.
-  4. ``zipalign -c -P 16 4 <apk>`` exits with status code 0.
+  4. Filament APKs contain exactly one nonempty precompiled bundle for each\n     canonical top-level material source (runtime compilation is not packaged).\n  5. ``zipalign -c -P 16 4 <apk>`` exits with status code 0.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from pathlib import Path
 DEFAULT_EXPECTED_ABIS: tuple[str, ...] = ("arm64-v8a", "armeabi-v7a")
 SIXTY_FOUR_BIT_ABIS: frozenset[str] = frozenset({"arm64-v8a", "x86_64"})
 DISALLOWED_NATIVE_LIBS: frozenset[str] = frozenset({"libfilamat-jni.so"})
+FILAMENT_MATERIAL_SOURCE_DIR = Path(__file__).resolve().parents[2] / "materials"
 DEFAULT_MIN_PAGE_SIZE = 16384  # 0x4000 (16 KB)
 DEFAULT_MAX_APK_BYTES = 220_200_960  # 210 MiB unminified universal ARM release APK ceiling
 PREFERRED_BUILD_TOOLS_VERSION = "37.0.0"
@@ -213,6 +214,28 @@ def run_zipalign_check(
     return [msg]
 
 
+def check_filament_material_bundles(zf: zipfile.ZipFile) -> list[str]:
+    """Validate bundles needed by the runtime against the canonical material source set."""
+    sources = sorted(path.stem for path in FILAMENT_MATERIAL_SOURCE_DIR.glob("*.mat") if path.is_file())
+    if not sources:
+        return [f"No canonical Filament material sources found: {FILAMENT_MATERIAL_SOURCE_DIR}"]
+    expected = {f"assets/materials/{name}.filamat" for name in sources}
+    entries: dict[str, list[zipfile.ZipInfo]] = {}
+    for info in zf.infolist():
+        if info.filename in expected:
+            entries.setdefault(info.filename, []).append(info)
+    errors: list[str] = []
+    for name in sorted(expected):
+        matching = entries.get(name, [])
+        if not matching:
+            errors.append(f"Missing precompiled Filament material bundle: {name}")
+        elif len(matching) != 1:
+            errors.append(f"Duplicate precompiled Filament material bundle: {name}")
+        elif matching[0].is_dir() or matching[0].file_size == 0:
+            errors.append(f"Empty precompiled Filament material bundle: {name}")
+    return errors
+
+
 def verify_apk(
     apk_path: Path,
     expected_abis: Iterable[str] = DEFAULT_EXPECTED_ABIS,
@@ -305,6 +328,8 @@ def verify_apk(
                     errors.extend(
                         check_elf64_load_alignment(name, so_bytes, min_page_size=min_page_size)
                     )
+            if any("libfilament-jni.so" in libs for libs in libs_by_abi.values()):
+                errors.extend(check_filament_material_bundles(zf))
     except zipfile.BadZipFile as exc:
         return VerificationResult(
             apk_path=apk_path,
