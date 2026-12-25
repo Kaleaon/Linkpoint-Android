@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -137,11 +138,9 @@ internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
 internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
 
 /**
- * Computes whether a floating window's titlebar is too narrow to fit its leading controls (elbow
- * badge or Mac Aqua traffic lights), all visible inline caption buttons at [minTouchTarget],
- * optional [extraActionWidth], titlebar gaps/padding, and a minimum [minTitleWidth] reservation
- * for the title text. Mac Aqua traffic-light titlebars collapse only when an extra titlebar action
- * is present and inline controls would crowd the title below [minTitleWidth].
+ * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
+ * inline caption buttons at [minTouchTarget], any [extraActionWidth], titlebar gaps/padding, and a
+ * minimum [minTitleWidth] reservation for the title text.
  */
 internal fun shouldCollapseFloaterCaptionActions(
     floaterWidthDp: Dp,
@@ -155,40 +154,26 @@ internal fun shouldCollapseFloaterCaptionActions(
     minTitleWidth: Dp = FLOATER_TITLE_MIN_RESERVATION_DP.dp,
     extraActionWidth: Dp = 0.dp,
 ): Boolean {
-    val hasExtraAction = extraActionWidth > 0.dp
+    val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
+    val buttonsWidth = minTouchTarget * inlineButtonCount
     val elbowBadgeWidth = if (chrome.elbowBadge.visible) {
         chrome.elbowBadge.elbowWidth + (elbowBadgeHorizontalPadding * 2)
     } else {
         0.dp
     }
+    val rowChildCount = 2 +
+        (if (useTrafficLightControls) 1 else 0) +
+        (if (chrome.elbowBadge.visible) 1 else 0) +
+        (if (extraActionWidth > 0.dp) 1 else 0)
+    val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
         chrome.titleBarPadding.calculateRightPadding(layoutDirection)
-    if (useTrafficLightControls) {
-        if (!hasExtraAction) return false
-        val trafficLightCount = 1 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
-        val trafficLightsWidth = minTouchTarget * trafficLightCount
-        val trailingGeometryWidth = minTouchTarget
-        val rowChildCount = 1 + (if (chrome.elbowBadge.visible) 1 else 0) + 1 + 1 + 1
-        val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
-        val requiredInlineWidth = horizontalPadding +
-            trafficLightsWidth +
-            elbowBadgeWidth +
-            gapsWidth +
-            minTitleWidth +
-            extraActionWidth +
-            trailingGeometryWidth
-        return floaterWidthDp < requiredInlineWidth
-    }
-    val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
-    val buttonsWidth = minTouchTarget * inlineButtonCount
-    val rowChildCount = (if (chrome.elbowBadge.visible) 1 else 0) + 2 + (if (hasExtraAction) 1 else 0)
-    val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val requiredInlineWidth = horizontalPadding +
         elbowBadgeWidth +
         gapsWidth +
         minTitleWidth +
-        extraActionWidth +
-        buttonsWidth
+        buttonsWidth +
+        extraActionWidth
     return floaterWidthDp < requiredInlineWidth
 }
 
@@ -347,6 +332,8 @@ internal fun FloaterWindowFrame(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onResetRect: (() -> Unit)? = null,
+    onTransientRectChange: ((LpRect) -> Unit)? = null,
+    onRectCommit: (() -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -360,6 +347,8 @@ internal fun FloaterWindowFrame(
     val currentViewport by rememberUpdatedState(viewport)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
+    val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
     val currentOnClose by rememberUpdatedState(onClose)
 
@@ -373,7 +362,7 @@ internal fun FloaterWindowFrame(
     val elbowBadgeHorizontalPadding = look.lcars.headerHorizontalPadding
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
-    val headerHeightDp = chrome.titleBarHeight
+    val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
     val hasExtraAction = titleBarExtraAction != null
     var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
@@ -643,9 +632,7 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                    isMacAquaChrome -> Modifier.macAquaPinstripe()
-
-                    isMacAqua -> Modifier.macAquaPinstripe(
+                    isMacAquaChrome || isMacAqua -> Modifier.macAquaPinstripe(
                         base = titleBarBackground,
                         stripeColor = chrome.titleBarForeground,
                     )
@@ -780,51 +767,59 @@ internal fun FloaterWindowFrame(
                                 dragAccumX = 0f
                                 dragAccumY = 0f
                                 var dragged = false
+                                var emittedDragUpdate = false
                                 var totalDragPx = 0f
                                 val slopPx = viewConfiguration.touchSlop
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        if (!dragged && !change.isConsumed) {
-                                            val nowMs = change.uptimeMillis
-                                            val isDoubleTap = lastTitlebarTapUptimeMs > 0L &&
-                                                (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
-                                            if (isDoubleTap) {
-                                                lastTitlebarTapUptimeMs = 0L
-                                                currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
-                                                currentOnToggleShade()
-                                            } else {
-                                                lastTitlebarTapUptimeMs = nowMs
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            if (!dragged && !change.isConsumed) {
+                                                val nowMs = change.uptimeMillis
+                                                val isDoubleTap = lastTitlebarTapUptimeMs > 0L &&
+                                                    (nowMs - lastTitlebarTapUptimeMs) in 1L..viewConfiguration.doubleTapTimeoutMillis
+                                                if (isDoubleTap) {
+                                                    lastTitlebarTapUptimeMs = 0L
+                                                    currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
+                                                    currentOnToggleShade()
+                                                } else {
+                                                    lastTitlebarTapUptimeMs = nowMs
+                                                }
+                                            }
+                                            change.consume()
+                                            break
+                                        }
+                                        val delta = change.position - change.previousPosition
+                                        if (!dragged) {
+                                            totalDragPx += delta.getDistance()
+                                            if (totalDragPx >= slopPx) {
+                                                dragged = true
                                             }
                                         }
-                                        change.consume()
-                                        break
-                                    }
-                                    val delta = change.position - change.previousPosition
-                                    if (!dragged) {
-                                        totalDragPx += delta.getDistance()
-                                        if (totalDragPx >= slopPx) {
-                                            dragged = true
+                                        if (dragged && (delta.x != 0f || delta.y != 0f)) {
+                                            change.consume()
+                                            dragAccumX += with(density) { delta.x.toDp().value }
+                                            dragAccumY += with(density) { delta.y.toDp().value }
+                                            val dx = dragAccumX.roundToInt()
+                                            val dy = dragAccumY.roundToInt()
+                                            if (dx != 0 || dy != 0) {
+                                                dragAccumX -= dx
+                                                dragAccumY -= dy
+                                                val next = currentRect.copy(
+                                                    xDp = currentRect.xDp + dx,
+                                                    yDp = currentRect.yDp + dy,
+                                                )
+                                                (currentOnTransientRectChange ?: currentOnRectChange).invoke(
+                                                    LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                )
+                                                emittedDragUpdate = true
+                                            }
                                         }
                                     }
-                                    if (dragged && (delta.x != 0f || delta.y != 0f)) {
-                                        change.consume()
-                                        dragAccumX += with(density) { delta.x.toDp().value }
-                                        dragAccumY += with(density) { delta.y.toDp().value }
-                                        val dx = dragAccumX.roundToInt()
-                                        val dy = dragAccumY.roundToInt()
-                                        if (dx != 0 || dy != 0) {
-                                            dragAccumX -= dx
-                                            dragAccumY -= dy
-                                            val next = currentRect.copy(
-                                                xDp = currentRect.xDp + dx,
-                                                yDp = currentRect.yDp + dy,
-                                            )
-                                            currentOnRectChange(
-                                                LayoutPackStateController.enforceFloaterRect(next, currentViewport),
-                                            )
-                                        }
+                                } finally {
+                                    if (emittedDragUpdate) {
+                                        currentOnRectCommit?.invoke()
                                     }
                                 }
                             }
@@ -1158,31 +1153,53 @@ internal fun FloaterWindowFrame(
                                         customActions = resizeCustomActions
                                     }
                                     .pointerInput(panelId) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                currentOnFocus()
-                                                resizeAccumW = 0f
-                                                resizeAccumH = 0f
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                resizeAccumW += with(density) { dragAmount.x.toDp().value }
-                                                resizeAccumH += with(density) { dragAmount.y.toDp().value }
-                                                val dw = resizeAccumW.roundToInt()
-                                                val dh = resizeAccumH.roundToInt()
-                                                if (dw != 0 || dh != 0) {
-                                                    resizeAccumW -= dw
-                                                    resizeAccumH -= dh
-                                                    val next = currentRect.copy(
-                                                        widthDp = currentRect.widthDp + dw,
-                                                        heightDp = currentRect.heightDp + dh,
-                                                    )
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(next, currentViewport),
-                                                    )
-                                                }
-                                            },
-                                        )
+                                        var emittedResizeUpdate = false
+                                        try {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    currentOnFocus()
+                                                    resizeAccumW = 0f
+                                                    resizeAccumH = 0f
+                                                    emittedResizeUpdate = false
+                                                },
+                                                onDragEnd = {
+                                                    if (emittedResizeUpdate) {
+                                                        emittedResizeUpdate = false
+                                                        currentOnRectCommit?.invoke()
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    if (emittedResizeUpdate) {
+                                                        emittedResizeUpdate = false
+                                                        currentOnRectCommit?.invoke()
+                                                    }
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    resizeAccumW += with(density) { dragAmount.x.toDp().value }
+                                                    resizeAccumH += with(density) { dragAmount.y.toDp().value }
+                                                    val dw = resizeAccumW.roundToInt()
+                                                    val dh = resizeAccumH.roundToInt()
+                                                    if (dw != 0 || dh != 0) {
+                                                        resizeAccumW -= dw
+                                                        resizeAccumH -= dh
+                                                        val next = currentRect.copy(
+                                                            widthDp = currentRect.widthDp + dw,
+                                                            heightDp = currentRect.heightDp + dh,
+                                                        )
+                                                        (currentOnTransientRectChange ?: currentOnRectChange).invoke(
+                                                            LayoutPackStateController.enforceFloaterRect(next, currentViewport),
+                                                        )
+                                                        emittedResizeUpdate = true
+                                                    }
+                                                },
+                                            )
+                                        } finally {
+                                            if (emittedResizeUpdate) {
+                                                emittedResizeUpdate = false
+                                                currentOnRectCommit?.invoke()
+                                            }
+                                        }
                                     }
                                     .testTag("floater_resize_$panelId"),
                                 contentAlignment = Alignment.BottomEnd,
@@ -1211,7 +1228,6 @@ private fun FloaterAquaTrafficLightsRow(
     isFocused: Boolean,
     canClose: Boolean,
     canMinimise: Boolean,
-    showShade: Boolean,
     closeCd: String,
     minimiseCd: String,
     shadeCd: String,
@@ -1220,36 +1236,57 @@ private fun FloaterAquaTrafficLightsRow(
     onMinimise: () -> Unit,
     onFocus: () -> Unit,
     onToggleShade: () -> Unit,
+    showShade: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val visibleCount = (if (canClose) 1 else 0) + (if (canMinimise) 1 else 0) + (if (showShade) 1 else 0)
+    var slotIndex = 0
+
+    fun nextOrbPlacement(): Pair<Alignment, PaddingValues> {
+        val current = slotIndex++
+        return when {
+            visibleCount <= 1 -> Alignment.Center to PaddingValues(0.dp)
+            current == 0 -> Alignment.CenterEnd to PaddingValues(end = 4.dp)
+            current == visibleCount - 1 -> Alignment.CenterStart to PaddingValues(start = 4.dp)
+            else -> Alignment.Center to PaddingValues(0.dp)
+        }
+    }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.testTag("floater_aqua_traffic_lights_$panelId"),
     ) {
         if (canClose) {
+            val (orbAlignment, orbPadding) = nextOrbPlacement()
             MacAquaTrafficLightButton(
                 chrome = chrome,
                 dotColor = if (isFocused) cs.error else cs.outlineVariant,
                 contentDescription = closeCd,
                 chromeTestTag = "floater_close_chrome_$panelId",
                 sound = UiInteractionSound.DRAWER_CLOSE,
+                orbAlignment = orbAlignment,
+                orbPadding = orbPadding,
                 onClick = onClose,
                 modifier = Modifier.testTag("floater_close_$panelId"),
             )
         }
         if (canMinimise) {
+            val (orbAlignment, orbPadding) = nextOrbPlacement()
             MacAquaTrafficLightButton(
                 chrome = chrome,
                 dotColor = if (isFocused) lp.warn else cs.outlineVariant,
                 contentDescription = minimiseCd,
                 chromeTestTag = "floater_minimise_chrome_$panelId",
                 sound = UiInteractionSound.DRAWER_CLOSE,
+                orbAlignment = orbAlignment,
+                orbPadding = orbPadding,
                 onClick = onMinimise,
                 modifier = Modifier.testTag("floater_minimise_$panelId"),
             )
         }
         if (showShade) {
+            val (orbAlignment, orbPadding) = nextOrbPlacement()
             MacAquaTrafficLightButton(
                 chrome = chrome,
                 dotColor = if (isFocused) lp.ok else cs.outlineVariant,
@@ -1257,6 +1294,8 @@ private fun FloaterAquaTrafficLightsRow(
                 stateDescription = shadeStateDescription,
                 chromeTestTag = "floater_shade_chrome_$panelId",
                 sound = UiInteractionSound.SELECTION_TICK,
+                orbAlignment = orbAlignment,
+                orbPadding = orbPadding,
                 onClick = {
                     onFocus()
                     onToggleShade()
@@ -1330,6 +1369,8 @@ private fun MacAquaTrafficLightButton(
     stateDescription: String? = null,
     chromeTestTag: String? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    orbAlignment: Alignment = Alignment.Center,
+    orbPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val look = LocalLinkpointLook.current
     val minTouchTarget = look.densityTokens.minTouchTarget
@@ -1341,11 +1382,13 @@ private fun MacAquaTrafficLightButton(
         onClick = onClick,
         modifier = modifier,
         minWidth = minTouchTarget,
-        minHeight = minTouchTarget,
+        minHeight = maxOf(minTouchTarget, chrome.actionButtonSize, chrome.titleBarHeight),
         enforceMinimumInteractiveSize = true,
         stateDescription = stateDescription,
         chromeTestTag = chromeTestTag,
         sound = sound,
+        orbAlignment = orbAlignment,
+        orbPadding = orbPadding,
     )
 }
 
@@ -1367,6 +1410,8 @@ internal fun MacAquaTrafficLightOrbButton(
     stateDescription: String? = null,
     chromeTestTag: String? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    orbAlignment: Alignment = Alignment.Center,
+    orbPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -1407,10 +1452,11 @@ internal fun MacAquaTrafficLightOrbButton(
                 sound = sound,
                 onClick = onClick,
             ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = orbAlignment,
     ) {
         Box(
             modifier = Modifier
+                .padding(orbPadding)
                 .size(12.dp)
                 .clip(CircleShape)
                 .macAquaGel(
@@ -1431,12 +1477,13 @@ internal fun MacAquaTrafficLightOrbButton(
 }
 
 @Composable
-private fun FloaterCaptionButton(
+internal fun FloaterCaptionButton(
     chrome: ResolvedFloaterChrome,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     stateDescription: String? = null,
     chromeTestTag: String? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -1466,7 +1513,8 @@ private fun FloaterCaptionButton(
     } else {
         chrome.actionButtonForeground
     }
-    val buttonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
+    val baseButtonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
+    val buttonAlpha = if (enabled) baseButtonAlpha else baseButtonAlpha * 0.38f
     val visualBorder = when {
         useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 
@@ -1487,7 +1535,7 @@ private fun FloaterCaptionButton(
         modifier = modifier
             .defaultMinSize(
                 minWidth = minTouchTarget,
-                minHeight = minTouchTarget,
+                minHeight = maxOf(minTouchTarget, chrome.actionButtonSize, chrome.titleBarHeight),
             )
             .minimumInteractiveComponentSize()
             .then(
@@ -1504,6 +1552,7 @@ private fun FloaterCaptionButton(
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
