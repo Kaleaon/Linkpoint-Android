@@ -19,6 +19,9 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
@@ -91,6 +94,31 @@ class MultiTeleportPssSoakInstrumentationTest {
                 "Expected TRIM_MEMORY_UI_HIDDEN to enforce cache residency drop on deviceTier=$tier",
                 expectsUiHiddenCacheDrop(tier),
             )
+        }
+    }
+
+    @Test
+    fun soakFramingIncludesEveryFixturePrimAndMeshAtPortraitAndSquareAspects() {
+        val avatar = Vec3(122f, 122f, 26f)
+        val defaultFrustum = FrustumCuller.fromCamera(CameraRig().resolveMono(avatar), aspect = 0.5f)
+        assertTrue(
+            "Default avatar-centered view does not frame all 24 texture-bearing prims",
+            (0 until SOAK_PRIM_TEXTURES_PER_REGION).any {
+                !defaultFrustum.intersectsSphere(AndroidLoopbackMultiRegionGrid.primPosition(it), 2f)
+            },
+        )
+        for (count in listOf(SOAK_PRIM_TEXTURES_PER_REGION, MAX_SOAK_PRIM_TEXTURES_PER_REGION)) {
+            val positions = (0 until count).map { AndroidLoopbackMultiRegionGrid.primPosition(it) } +
+                (0 until 4).map { AndroidLoopbackMultiRegionGrid.meshPosition(it) }
+            val camera = CameraRig()
+            frameFixture(camera, count, 4)
+            for (aspect in listOf(0.5f, 1f)) {
+                val frustum = FrustumCuller.fromCamera(camera.resolveMono(avatar), aspect = aspect)
+                assertTrue(
+                    "Framed view must include all $count textured prims and four meshes at aspect $aspect",
+                    positions.all { frustum.intersectsSphere(it, 0f) },
+                )
+            }
         }
     }
 
@@ -624,6 +652,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                         return result.get()
                     }
 
+                    fun frameRegion(region: AndroidLoopbackMultiRegionGrid.SoakRegion) {
+                        val rig = if (useGles) glesRenderer?.cameraRig else filamentRenderer?.cameraRig
+                        checkNotNull(rig) { "Missing camera rig for $backendName" }
+                        dispatchTrimOnMainThread(scenario) {
+                            frameFixture(rig, region.primTextureIds.size, region.meshAssetIds.size)
+                        }
+                    }
+
                     markStage("connected")
                     // Wait for initial region 0 objects, capabilities, assets, and first render frames to settle.
                     waitForRegionSettled(
@@ -632,6 +668,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         snapshotResidency = ::snapshotResidency,
                         localGrid = localGrid,
                         expectedRegion = localGrid?.regions?.first(),
+                        frameFixtureRegion = ::frameRegion,
                         frameDiagnostics = ::frameDiagnosticsSummary,
                     )
 
@@ -658,6 +695,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                             snapshotResidency = ::snapshotResidency,
                             localGrid = localGrid,
                             expectedRegion = targetRegion,
+                            frameFixtureRegion = ::frameRegion,
                             frameDiagnostics = ::frameDiagnosticsSummary,
                         )
                         android.util.Log.i(
@@ -1008,6 +1046,25 @@ class MultiTeleportPssSoakInstrumentationTest {
         assertTrue("Timed out dispatching trim on main thread", latch.await(30, TimeUnit.SECONDS))
     }
 
+    // The fixture contains more unique texture-bearing objects than fit in the
+    // default avatar-centered view. Frame its actual positions via the renderer's
+    // camera so every requested asset represents real scene traversal, not a prefetch.
+    private fun frameFixture(rig: CameraRig, primCount: Int, meshCount: Int) {
+        val positions = (0 until primCount).map { AndroidLoopbackMultiRegionGrid.primPosition(it) } +
+            (0 until meshCount).map { AndroidLoopbackMultiRegionGrid.meshPosition(it) }
+        check(positions.isNotEmpty())
+        val center = Vec3(
+            (positions.minOf { it.x } + positions.maxOf { it.x }) * 0.5f,
+            (positions.minOf { it.y } + positions.maxOf { it.y }) * 0.5f,
+            (positions.minOf { it.z } + positions.maxOf { it.z }) * 0.5f,
+        )
+        rig.focusOn(center, focusDistance = 40f)
+        rig.yaw = (Math.PI / 2.0).toFloat()
+        rig.pitch = 1.1f
+        rig.fovDegrees = 60f
+        rig.rollDegrees = 0f
+    }
+
     private fun waitForRegionSettled(
         host: ViewerHost,
         expectedRegionName: String,
@@ -1015,6 +1072,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         localGrid: AndroidLoopbackMultiRegionGrid? = null,
         expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
         timeoutMs: Long = 30_000L,
+        frameFixtureRegion: (AndroidLoopbackMultiRegionGrid.SoakRegion) -> Unit,
         frameDiagnostics: () -> String = { "" },
     ) {
         val minSceneSize = if (localGrid != null && expectedRegion != null) {
@@ -1025,9 +1083,17 @@ class MultiTeleportPssSoakInstrumentationTest {
         val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
         val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
         val deadline = System.currentTimeMillis() + timeoutMs
+        var fixtureFramed = localGrid == null || expectedRegion == null
         while (System.currentTimeMillis() < deadline) {
             val currentRegion = host.session.region.value
             val sceneSize = host.session.scene.snapshot().size
+            if (!fixtureFramed && expectedRegion != null &&
+                currentRegion?.name.equals(expectedRegionName, ignoreCase = true) &&
+                sceneSize >= minSceneSize
+            ) {
+                frameFixtureRegion(expectedRegion)
+                fixtureFramed = true
+            }
             val residency = snapshotResidency()
             val assetsReady = if (localGrid != null && expectedMeshIds != null && expectedTexIds != null) {
                 val requestedMeshes = localGrid.meshRequests.toHashSet()
@@ -1040,6 +1106,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             if (currentRegion != null &&
                 currentRegion.name.equals(expectedRegionName, ignoreCase = true) &&
                 sceneSize >= minSceneSize &&
+                fixtureFramed &&
                 (residency.gpuTextureBytes > 0L || residency.drawnCount > 0) &&
                 assetsReady
             ) {

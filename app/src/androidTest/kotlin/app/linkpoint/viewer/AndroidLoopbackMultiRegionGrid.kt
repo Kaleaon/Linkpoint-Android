@@ -695,9 +695,6 @@ internal class AndroidLoopbackMultiRegionGrid(
         }
         region.primTextureIds.forEachIndexed { idx, texId ->
             if (generation != scenarioGeneration.get()) return
-            val x = 126f + (idx % 4) * 2.5f
-            val y = 119f + (idx / 4) * 2.5f
-            val z = 25f + (idx % 2) * 1.2f
             val localId = localIdBase + idx
             val pbrMaterialId = if (idx % 3 == 0 && region.pbrMaterialIds.isNotEmpty()) {
                 region.pbrMaterialIds[idx % region.pbrMaterialIds.size]
@@ -711,7 +708,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                         localId = localId,
                         fullId = regionUuid(0x12340000L, region.index, idx + 1),
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, z),
+                        position = primPosition(idx),
                         scale = Vec3(2.0f, 2.0f, 2.0f),
                         textureEntry = encodeSingleTextureEntry(texId),
                         meshAssetId = null,
@@ -725,8 +722,6 @@ internal class AndroidLoopbackMultiRegionGrid(
         }
         region.meshAssetIds.forEachIndexed { meshIdx, meshId ->
             if (generation != scenarioGeneration.get()) return
-            val x = 127f + meshIdx * 2.2f
-            val y = 120f + meshIdx * 1.5f
             val localId = localIdBase + region.primTextureIds.size.toLong() + meshIdx.toLong()
             val texId = region.primTextureIds[meshIdx % region.primTextureIds.size]
             val pbrMaterialId = if (meshIdx % 2 == 0 && region.pbrMaterialIds.isNotEmpty()) {
@@ -741,7 +736,7 @@ internal class AndroidLoopbackMultiRegionGrid(
                         localId = localId,
                         fullId = regionUuid(0x12340001L, region.index, meshIdx + 1),
                         pcode = PCode.PRIM,
-                        position = Vec3(x, y, 27.5f),
+                        position = meshPosition(meshIdx),
                         scale = Vec3(2.6f, 2.6f, 2.6f),
                         textureEntry = encodeSingleTextureEntry(texId),
                         meshAssetId = meshId,
@@ -946,6 +941,14 @@ internal class AndroidLoopbackMultiRegionGrid(
 
     companion object {
         const val DEFAULT_TEXTURE_SIZE_PX: Int = 256
+
+        internal fun primPosition(index: Int): Vec3 = Vec3(
+            126f + (index % 4) * 2.5f,
+            119f + (index / 4) * 2.5f,
+            25f + (index % 2) * 1.2f,
+        )
+
+        internal fun meshPosition(index: Int): Vec3 = Vec3(127f + index * 2.2f, 120f + index * 1.5f, 27.5f)
         private const val ATTACHMENT_POINT_CHEST: Int = 1
         private const val J2K_SEED_BANDS: Int = 2
         private const val REGION_LOCAL_ID_STRIDE: Long = 64L
