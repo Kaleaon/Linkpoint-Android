@@ -384,7 +384,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -437,6 +437,7 @@ jobs:
             :viewer-data:compileDebugKotlin \
             :media-audio:compileDebugKotlin \
             :app:compileDebugKotlin \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -531,7 +532,7 @@ jobs:
         if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Filament matc
         uses: ./.github/actions/setup-filament-matc
@@ -608,6 +609,7 @@ jobs:
             :media-audio:testDebugUnitTest \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -682,7 +684,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Filament matc
         uses: ./.github/actions/setup-filament-matc
@@ -747,6 +749,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:testDebugUnitTest \
             :app:verifyRoborazziDebug \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -822,7 +825,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -886,6 +889,7 @@ jobs:
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
             :app:lintDebug \
+            -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             --dependency-verification=strict \
             --continue \
@@ -945,7 +949,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -992,6 +996,7 @@ jobs:
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
             :app:lintRelease \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \

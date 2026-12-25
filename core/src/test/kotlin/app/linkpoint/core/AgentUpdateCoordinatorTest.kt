@@ -1107,4 +1107,52 @@ class AgentUpdateCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun agentControlBitsMatchWireTable() {
+        // AgentUpdate.ControlFlags is a U32 on the wire; every consumer
+        // references these symbolically, so pin each bit position here.
+        // Always-Run has no bit (Msg.SetAlwaysRun toggles it).
+        val bits = listOf(
+            AgentControl.AT_POS to 0,
+            AgentControl.AT_NEG to 1,
+            AgentControl.LEFT_POS to 2,
+            AgentControl.LEFT_NEG to 3,
+            AgentControl.UP_POS to 4,
+            AgentControl.UP_NEG to 5,
+            AgentControl.PITCH_POS to 6,
+            AgentControl.PITCH_NEG to 7,
+            AgentControl.YAW_POS to 8,
+            AgentControl.YAW_NEG to 9,
+            AgentControl.FAST_AT to 10,
+            AgentControl.FAST_LEFT to 11,
+            AgentControl.FAST_UP to 12,
+            AgentControl.FLY to 13,
+            AgentControl.STOP to 14,
+            AgentControl.FINISH_ANIM to 15,
+            AgentControl.STAND_UP to 16,
+            AgentControl.SIT_ON_GROUND to 17,
+            AgentControl.MOUSELOOK to 18,
+            AgentControl.NUDGE_AT_POS to 19,
+            AgentControl.NUDGE_AT_NEG to 20,
+            AgentControl.NUDGE_LEFT_POS to 21,
+            AgentControl.NUDGE_LEFT_NEG to 22,
+            AgentControl.NUDGE_UP_POS to 23,
+            AgentControl.NUDGE_UP_NEG to 24,
+            AgentControl.TURN_LEFT to 25,
+            AgentControl.TURN_RIGHT to 26,
+            AgentControl.AWAY to 27,
+            AgentControl.LBUTTON_DOWN to 28,
+            AgentControl.LBUTTON_UP to 29,
+            AgentControl.ML_LBUTTON_DOWN to 30,
+            AgentControl.ML_LBUTTON_UP to 31,
+        )
+        assertEquals(32, bits.size)
+        assertEquals(bits.size, bits.map { it.first }.toSet().size)
+        for ((value, bit) in bits) {
+            assertEquals("bit $bit", 1L shl bit, value)
+        }
+        assertEquals(0xFFFFFFFFL, bits.fold(0L) { acc, (value, _) -> acc or value })
+        assertTrue(AgentControl.ML_LBUTTON_UP > Int.MAX_VALUE.toLong())
+    }
 }
