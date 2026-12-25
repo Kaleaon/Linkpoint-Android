@@ -362,11 +362,25 @@
     <string name="group_notice_no_subject">(بدون موضوع)</string>
     <string name="group_notices_digest_banner_action">فتح الإشعارات</string>
     <string name="group_notices_digest_banner_empty">تصفّح الإشعارات المؤرشفة وهدايا المجموعات عبر جميع المجموعات المنضم إليها.</string>
-    <string name="group_notices_digest_banner_summary">%1$d إشعارات · %2$d غير مقروءة · %3$d بمرفقات</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="zero">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="one">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="two">%1$d إشعاران · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="few">%1$d إشعارات · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="many">%1$d إشعاراً · %2$d غير مقروءة · %3$d بمرفقات</item>
+        <item quantity="other">%1$d إشعار · %2$d غير مقروءة · %3$d بمرفقات</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">ملخص إشعارات المجموعات</string>
     <string name="group_notices_digest_cached_status">عرض الإشعارات المخزنة مؤقتًا</string>
     <string name="group_notices_digest_empty">لا توجد إشعارات مجموعات بعد. اضغط على تحديث لتحميل أحدث الإشعارات من مجموعاتك.</string>
-    <string name="group_notices_digest_refresh_progress">جارٍ تحديث %1$d من %2$d مجموعات…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="zero">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="one">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="two">جارٍ تحديث %1$d من %2$d مجموعتين…</item>
+        <item quantity="few">جارٍ تحديث %1$d من %2$d مجموعات…</item>
+        <item quantity="many">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+        <item quantity="other">جارٍ تحديث %1$d من %2$d مجموعة…</item>
+    </plurals>
     <string name="group_notices_digest_title">جميع إشعارات المجموعات (%1$d)</string>
     <string name="group_notices_digest_unread_badge">غير مقروء</string>
     <string name="group_notices_digest_updated_at">آخر تحديث %1$s</string>
@@ -1352,6 +1366,8 @@
     <string name="social_logs_clear_cd">مسح سجلات الدردشة</string>
     <string name="social_logs_clear_search_cd">مسح بحث السجلات</string>
     <string name="social_logs_export_open_failed">تعذر فتح الملف الوجهة.</string>
+    <string name="social_logs_ic_only_summary">إخفاء سطور OOC المحاطة بـ (( )) أو [[ ]] من المعاينة والتصدير</string>
+    <string name="social_logs_ic_only_title">داخل الشخصية (IC) فقط</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="zero">تحميل الإدخالات الأقدم (لا توجد إدخالات إضافية: %1$d)</item>
         <item quantity="one">تحميل الإدخالات الأقدم (إدخال واحد إضافي: %1$d)</item>
@@ -1362,6 +1378,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">لا توجد سجلات تطابق عامل التصفية الحالي.</string>
     <string name="social_logs_no_saved_transcripts">لا توجد سجلات دردشة محفوظة لهذا الحساب بعد.</string>
+    <string name="social_logs_range_1h">آخر ساعة</string>
+    <string name="social_logs_range_24h">آخر 24 ساعة</string>
+    <string name="social_logs_range_3h">آخر 3 ساعات</string>
+    <string name="social_logs_range_all">كل الأوقات</string>
     <string name="social_logs_record_summary">تُحفظ بخصوصية على هذا الجهاز لكل حساب مقيم</string>
     <string name="social_logs_record_title">تسجيل الدردشة المحلية والرسائل الفورية ودردشة المجموعات</string>
     <string name="social_logs_save_text_cd">حفظ السجلات كملف نصي</string>

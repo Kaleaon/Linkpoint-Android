@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -769,6 +770,12 @@ class OfflineSceneBuildBackendTest {
         assertRevisionOnlyBump {
             assertTrue(backend.updateObjectClickAction(prim.localId, clickAction = 4))
         }
+        assertRevisionOnlyBump {
+            assertTrue(backend.updateObjectMaterial(prim.localId, material = 0xF0 or PhysicalMaterial.PLASTIC))
+        }
+        assertEquals(PhysicalMaterial.PLASTIC, state.scene.get(prim.localId)?.physicalMaterial)
+        assertNotNull(state.undo())
+        assertEquals(PhysicalMaterial.WOOD, state.scene.get(prim.localId)?.physicalMaterial)
         assertRevisionOnlyBump {
             assertTrue(
                 backend.updateObjectPhysics(

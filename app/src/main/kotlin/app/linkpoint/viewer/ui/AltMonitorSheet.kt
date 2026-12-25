@@ -696,7 +696,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-        border = look.borderStroke(color = cs.secondary.copy(alpha = 0.45f), width = layout.borderWidth),
+        border = look.borderStroke(color = cs.secondary, width = layout.borderWidth),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alt_monitor_payment_${notice.id}"),
@@ -944,7 +944,7 @@ private fun InstantMessageInboxCard(
             else -> cs.surfaceContainer
         },
         border = look.borderStroke(
-            color = if (isSelectedReplyTarget || item.isOutgoing) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant,
+            color = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else cs.outlineVariant,
             width = layout.borderWidth,
         ),
         modifier = Modifier

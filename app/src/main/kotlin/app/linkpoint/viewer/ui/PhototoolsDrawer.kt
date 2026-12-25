@@ -980,7 +980,7 @@ private fun PhototoolsVideoSettingsSection(
         val blockReason = activeVideoState.lastBlockReason
         if (blockReason != null) {
             Text(
-                text = blockReason.statusMessage,
+                text = stringResource(blockReason.labelRes()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
                 modifier = Modifier
