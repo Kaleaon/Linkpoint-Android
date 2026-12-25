@@ -190,10 +190,9 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
         )
         assertEquals(defaultCs.surfaceContainer, defaultIncoming.surfaceStyle.containerColor)
         val defaultIncomingBorder = requireNotNull(defaultIncoming.surfaceStyle.border)
-        assertEquals(
-            defaultCs.outlineVariant.copy(alpha = 0.45f),
-            (defaultIncomingBorder.brush as SolidColor).value,
-        )
+        // Default live rows use the opaque outline token since the chrome contrast fix.
+        assertEquals(defaultLook.controlBorderWidth.coerceAtLeast(1.dp), defaultIncomingBorder.width)
+        assertEquals(defaultCs.outlineVariant, (defaultIncomingBorder.brush as SolidColor).value)
     }
 
     @Test
