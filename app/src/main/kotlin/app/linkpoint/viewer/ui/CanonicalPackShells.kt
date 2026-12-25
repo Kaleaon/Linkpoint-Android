@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +25,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -97,7 +99,24 @@ internal fun resolveSwissGridSpacing(
     headerVerticalPadding = spacingUnit * 0.5f,
 )
 
+internal val SWISS_GRID_WORDMARK_BASE_HEIGHT: Dp = 56.dp
+internal val SWISS_GRID_WORDMARK_MIN_LINE_BLOCK_HEIGHT: Dp = 32.dp
+
 internal fun resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+
+internal fun resolveSwissGridRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): ShellRailChromeBudget = resolveShellRailChromeBudget(
+    baseGap = baseGap,
+    mergeHeaderIntoRail = mergeHeaderIntoRail,
+    dividerThickness = dividerThickness,
+    customBaseHeaderHeight = SWISS_GRID_WORDMARK_BASE_HEIGHT,
+    customMinHeaderFontScaledHeight = SWISS_GRID_WORDMARK_MIN_LINE_BLOCK_HEIGHT,
+    fontScale = fontScale,
+)
 
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
@@ -127,6 +146,12 @@ internal fun SwissGridShell(
             .testTag("shell_swiss_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBudget = resolveSwissGridRailChromeBudget(
+                baseGap = swissSpacing.railItemSpacing,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -137,9 +162,11 @@ internal fun SwissGridShell(
                 contentPadding = PaddingValues(vertical = swissSpacing.railContentVerticalPadding),
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
                 primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -167,7 +194,7 @@ internal fun SwissGridShell(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(tabColors.container)
                             .shellTabSelectable(
@@ -204,9 +231,9 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -234,6 +261,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 20.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
@@ -328,6 +356,7 @@ internal fun SwissGridShell(
                                     tint = tabColors.content,
                                     iconSize = 18.dp,
                                     active = active,
+                                    activeTabContainerColor = tabColors.container,
                                 )
                                 Text(
                                     text = localizedTabLabel(dest),
@@ -376,6 +405,12 @@ internal fun BrutalistShell(
             .testTag("shell_brutalist_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 4.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -384,9 +419,11 @@ internal fun BrutalistShell(
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_brutalist_rail"),
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
-                baseGap = (panelGap * 0.5f).coerceIn(0.dp, 4.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                extraFixedHeight = 16.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -405,7 +442,7 @@ internal fun BrutalistShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
@@ -584,18 +621,8 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = RoundedCornerShape(
-        topEnd = pack.cornerLarge,
-        bottomEnd = pack.cornerLarge,
-    )
-    val topBarShape = if (compactPolicy.useStartRail) {
-        RoundedCornerShape(bottomEnd = pack.cornerLarge)
-    } else {
-        RoundedCornerShape(
-            bottomStart = pack.cornerLarge,
-            bottomEnd = pack.cornerLarge,
-        )
-    }
+    val railShape = LookResolver.railTrailingEdgeShapeFor(pack)
+    val topBarShape = LookResolver.topBarBottomShapeFor(pack, compactPolicy.useStartRail)
 
     Row(
         modifier = Modifier
@@ -604,6 +631,12 @@ internal fun SkeuomorphShell(
             .testTag("shell_skeuomorph_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -616,8 +649,11 @@ internal fun SkeuomorphShell(
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
-                baseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {
@@ -635,7 +671,7 @@ internal fun SkeuomorphShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .roundedTactileBevel(
                                 cornerRadius = pack.navIndicatorRadius.topStart,
@@ -1022,13 +1058,13 @@ internal fun CyberpunkShell(
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
                             Column(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1146,7 +1182,7 @@ internal fun CyberpunkShell(
                         ) {
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = 6.dp,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1184,6 +1220,7 @@ private fun CyberpunkRailTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
@@ -1217,7 +1254,8 @@ private fun CyberpunkRailTelemetryStrip(
     ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("shell_cyberpunk_rail_telemetry"),
+            .testTag("shell_cyberpunk_rail_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,

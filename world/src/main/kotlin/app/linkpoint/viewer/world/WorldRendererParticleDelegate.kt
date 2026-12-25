@@ -29,7 +29,7 @@ internal class WorldRendererParticleDelegate(
                 camX = eyeX,
                 camY = eyeY,
                 camZ = eyeZ,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
                 filter = renderDebugFilter,
                 isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
                 maxParticles = effectiveMaxParticles,
@@ -289,6 +289,14 @@ internal class WorldRendererParticleDelegate(
                     }
                     if (d.appliedAnisotropy[i] == textureId) {
                         d.appliedAnisotropy[i] = null
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
+                    if (d.appliedTransmission[i] == textureId || d.appliedThickness[i] == textureId) {
+                        if (d.appliedTransmission[i] == textureId) d.appliedTransmission[i] = null
+                        if (d.appliedThickness[i] == textureId) d.appliedThickness[i] = null
+                        d.appliedTransmissionThicknessChannelMask[i] = 0f
+                        d.appliedTransmissionThicknessPacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }

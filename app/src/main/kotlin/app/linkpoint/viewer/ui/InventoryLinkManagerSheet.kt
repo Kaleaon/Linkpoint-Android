@@ -38,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -400,6 +399,7 @@ internal fun InventoryLinkManagerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
@@ -996,7 +996,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (replacementDisabled) 0.42f else 1f),
+                    .themedEnabledState(!replacementDisabled),
             ) {
                 LinkManagerItemCard(
                     label = stringResource(R.string.link_manager_replacement_item),
@@ -1500,7 +1500,7 @@ private fun LinkManagerProgressBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = modifier
             .linkpointPoliteStatus()
             .testTag("link_manager_progress_banner"),
@@ -1576,7 +1576,7 @@ private fun LinkManagerResultBanner(
         } else {
             cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f)
         },
-        border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isError) cs.error else cs.primary),
         modifier = modifier.testTag("link_manager_result_banner"),
     ) {
         Column(
@@ -2107,6 +2107,7 @@ internal fun LinkManagerItemPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

@@ -2,14 +2,17 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,11 +23,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -117,6 +124,7 @@ data class FormFactorMatrixConfig(
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    val imeBottomDp: Float = 0f,
     val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
 )
 
@@ -146,6 +154,11 @@ object CatalogScreenRegistry {
     private val FIXTURE_INV_LANDMARKS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000006")
     private val FIXTURE_INV_NOTECARDS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000007")
     private val FIXTURE_INV_OBJECTS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000008")
+    private val FIXTURE_INV_LIBRARY_ROOT_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000009")
+    private val FIXTURE_INV_LIBRARY_CLOTHING_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000a")
+    private val FIXTURE_INV_INITIAL_OUTFITS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000b")
+    private val FIXTURE_INV_STARTER_CLASSIC_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000c")
+    private val FIXTURE_INV_STARTER_VAMP_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000d")
     private val FIXTURE_PICK_ID: UUID = UUID.fromString("88888888-1111-2222-3333-444444444444")
 
     private val FIXTURE_PROFILE = AvatarProfile(
@@ -336,6 +349,7 @@ object CatalogScreenRegistry {
             setup = { app ->
                 seedConnectedSessionBaseline(app)
                 seedInventoryAndOutfitsFixture(app)
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
             },
             content = { host -> OutfitsAppearanceScreen(host = host) },
         ),
@@ -566,6 +580,16 @@ object CatalogScreenRegistry {
             splitDestination = NavDestination.MORE,
             setup = { app -> seedConnectedSessionBaseline(app) },
             content = { host -> SoundScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "performance_deck",
+            displayName = "Performance Deck",
+            tier = "android_only",
+            composableName = "PerformanceDeckScreen",
+            primaryRootTag = "performance_deck_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> PerformanceDeckScreen(host = host) },
         ),
         CatalogScreenEntry(
             id = "asset_blacklist",
@@ -1028,6 +1052,46 @@ object CatalogScreenRegistry {
             version = 1,
             descendents = 1,
         )
+        val libraryRootFolder = InventoryFolder(
+            id = FIXTURE_INV_LIBRARY_ROOT_ID,
+            parentId = null,
+            name = "Library",
+            typeDefault = 8,
+            version = 1,
+            descendents = 1,
+        )
+        val libraryClothingFolder = InventoryFolder(
+            id = FIXTURE_INV_LIBRARY_CLOTHING_ID,
+            parentId = FIXTURE_INV_LIBRARY_ROOT_ID,
+            name = "Clothing",
+            typeDefault = 5,
+            version = 1,
+            descendents = 1,
+        )
+        val initialOutfitsFolder = InventoryFolder(
+            id = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            parentId = FIXTURE_INV_LIBRARY_CLOTHING_ID,
+            name = "Initial Outfits",
+            typeDefault = -1,
+            version = 1,
+            descendents = 2,
+        )
+        val starterClassicFolder = InventoryFolder(
+            id = FIXTURE_INV_STARTER_CLASSIC_ID,
+            parentId = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            name = "Classic Explorer",
+            typeDefault = -1,
+            version = 1,
+            descendents = 1,
+        )
+        val starterVampFolder = InventoryFolder(
+            id = FIXTURE_INV_STARTER_VAMP_ID,
+            parentId = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            name = "Modern Urban",
+            typeDefault = -1,
+            version = 1,
+            descendents = 1,
+        )
 
         val jacketItem = InventoryItem(
             id = UUID.fromString("77777777-1111-0000-0000-000000000001"),
@@ -1084,6 +1148,11 @@ object CatalogScreenRegistry {
             landmarksFolder,
             notecardsFolder,
             objectsFolder,
+            libraryRootFolder,
+            libraryClothingFolder,
+            initialOutfitsFolder,
+            starterClassicFolder,
+            starterVampFolder,
         ).associateBy { it.id }
 
         setSessionFlow(
@@ -1091,6 +1160,7 @@ object CatalogScreenRegistry {
             "_inventory",
             InventoryState(
                 rootId = FIXTURE_INV_ROOT_ID,
+                libraryRootId = FIXTURE_INV_LIBRARY_ROOT_ID,
                 folders = folders,
                 items = mapOf(
                     FIXTURE_INV_CURRENT_OUTFIT_ID to listOf(jacketItem),
@@ -1099,6 +1169,20 @@ object CatalogScreenRegistry {
                     FIXTURE_INV_LANDMARKS_ID to listOf(landmarkAhern, landmarkCordova),
                     FIXTURE_INV_NOTECARDS_ID to listOf(welcomeNote),
                     FIXTURE_INV_OBJECTS_ID to listOf(lanternObject),
+                    FIXTURE_INV_STARTER_CLASSIC_ID to listOf(
+                        jacketItem.copy(
+                            id = UUID.fromString("77777777-1111-0000-0000-000000000011"),
+                            parentId = FIXTURE_INV_STARTER_CLASSIC_ID,
+                            name = "Starter Explorer Jacket",
+                        ),
+                    ),
+                    FIXTURE_INV_STARTER_VAMP_ID to listOf(
+                        jacketItem.copy(
+                            id = UUID.fromString("77777777-1111-0000-0000-000000000012"),
+                            parentId = FIXTURE_INV_STARTER_VAMP_ID,
+                            name = "Starter Urban Coat",
+                        ),
+                    ),
                 ),
                 loaded = folders.keys,
             ),
@@ -1459,6 +1543,25 @@ object CatalogScreenRegistry {
             }
         }
 
+        val hostView = LocalView.current
+        val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
+        DisposableEffect(hostView, imeBottomPx) {
+            if (imeBottomPx > 0) {
+                val insets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+            }
+            onDispose {
+                if (imeBottomPx > 0) {
+                    val cleared = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                        .build()
+                    val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)
+                }
+            }
+        }
+
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
             LocalLayoutDirection provides config.layoutDirection,
@@ -1631,7 +1734,11 @@ object CatalogScreenRegistry {
                     if (wrapWithShellChrome) {
                         val layout = LocalLinkpointLayout.current
                         val look = LocalLinkpointLook.current
-                        val selectedDestination = splitDestination ?: NavDestination.WORLD
+                        val selectedDestination = splitDestination ?: if (isWorldEntry) {
+                            NavDestination.WORLD
+                        } else {
+                            NavDestination.MORE
+                        }
                         LinkpointNavChromeShell(
                             navChrome = resolveEffectiveNavChrome(
                                 requested = layout.navChrome,
@@ -1660,7 +1767,23 @@ object CatalogScreenRegistry {
                                 viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
-                            screenBody()
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            val layoutDirection = LocalLayoutDirection.current
+                            val isWorld = selectedDestination == NavDestination.WORLD
+                            if (isWorld) {
+                                screenBody()
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            start = overlayInsets.calculateStartPadding(layoutDirection),
+                                            top = overlayInsets.calculateTopPadding(),
+                                        ),
+                                ) {
+                                    screenBody()
+                                }
+                            }
                         }
                     } else {
                         screenBody()

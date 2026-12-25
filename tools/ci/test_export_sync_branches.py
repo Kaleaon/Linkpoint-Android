@@ -224,7 +224,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 23)  # 22 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 21)  # 20 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
         self.assertIn("app/src/main/design-tokens/canonical-tokens.json", tests_files)
@@ -238,8 +238,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/testFixtures/kotlin/FakeWorld.kt", tests_files)
         self.assertIn("viewer-data/src/test/kotlin/ViewerDataTest.kt", tests_files)
         self.assertIn("media-audio/src/test/kotlin/MediaAudioTest.kt", tests_files)
-        self.assertIn("wear/src/test/kotlin/WearTest.kt", tests_files)
-        self.assertIn("wear/src/androidTest/kotlin/WearAndroidTest.kt", tests_files)
+        self.assertNotIn("wear/src/test/kotlin/WearTest.kt", tests_files)
+        self.assertNotIn("wear/src/androidTest/kotlin/WearAndroidTest.kt", tests_files)
         self.assertIn("tools/opensim/live.py", tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", tests_files)
         self.assertTrue(os.access(tests_dir / "tools/j2k/make-fixtures.sh", os.X_OK))
@@ -252,8 +252,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 28)
-        self.assertEqual(manifest["tests_only_file_count"], 22)
-        self.assertEqual(manifest["tests_only_total_files"], 23)
+        self.assertEqual(manifest["tests_only_file_count"], 20)
+        self.assertEqual(manifest["tests_only_total_files"], 21)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
         self.assertIn("macrobenchmark/", manifest["included_prefixes"])
@@ -262,8 +262,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-data/src/test/", manifest["included_prefixes"])
         self.assertIn("media-audio/src/test/", manifest["included_prefixes"])
-        self.assertIn("wear/src/test/", manifest["included_prefixes"])
-        self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
+        self.assertNotIn("wear/src/test/", manifest["included_prefixes"])
+        self.assertNotIn("wear/src/androidTest/", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
 
@@ -299,7 +299,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 23)
+        self.assertEqual(len(remote_tests_files), 21)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
         self.assertIn("app/src/main/design-tokens/canonical-tokens.json", remote_tests_files)
@@ -357,6 +357,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertFalse(rel.startswith("wear/"), msg=f"unexpected wear file: {rel}")
             self.assertFalse(rel.startswith("app/src/benchmark/"), msg=f"unexpected benchmark file: {rel}")
             self.assertFalse(rel.startswith("app/src/main/design-tokens/"), msg=f"unexpected design-tokens file: {rel}")
+            self.assertFalse(rel.startswith("build-logic/src/test/"), msg=f"unexpected build-logic test file: {rel}")
             self.assertNotIn("/src/test/", rel)
             self.assertNotIn("/src/androidTest/", rel)
             self.assertNotIn("/src/benchmark/", rel)
@@ -374,6 +375,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(
             any(rel.startswith("materials/") and rel.endswith(".mat") for rel in result.import_build_files),
             msg="import-build export must include materials/*.mat shader sources",
+        )
+        self.assertIn(
+            "build-logic/build.gradle.kts",
+            result.import_build_files,
+            msg="import-build export must retain build-logic/build.gradle.kts",
+        )
+        self.assertTrue(
+            any(rel.startswith("build-logic/src/main/") for rel in result.import_build_files),
+            msg="import-build export must retain build-logic/src/main/ plugin sources",
         )
         self.assertIn(
             "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
@@ -418,9 +428,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
             result.tests_only_files,
             msg="tests-only export must retain app/src/benchmark/ network security config",
         )
-        self.assertTrue(
+        self.assertFalse(
             any(rel.startswith("wear/src/test/") for rel in result.tests_only_files),
-            msg="tests-only export must retain wear/src/test/ unit test files",
+            msg="tests-only export must exclude orphaned wear/src/test/ files",
+        )
+        self.assertFalse(
+            any(rel.startswith("wear/src/androidTest/") for rel in result.tests_only_files),
+            msg="tests-only export must exclude orphaned wear/src/androidTest/ files",
         )
         self.assertFalse(
             any(rel.startswith("wear/src/main/") for rel in result.tests_only_files),
@@ -433,6 +447,10 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertTrue(
             any(rel.startswith("app/src/main/design-tokens/") for rel in result.tests_only_files),
             msg="tests-only export must retain app/src/main/design-tokens/ files",
+        )
+        self.assertTrue(
+            any(rel.startswith("build-logic/src/test/") for rel in result.tests_only_files),
+            msg="tests-only export must retain build-logic/src/test/ files",
         )
         self.assertTrue(
             any(rel.startswith("viewer-data/src/benchmarkTest/") for rel in result.tests_only_files),
@@ -463,12 +481,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["tests_only_file_count"], result.tests_only_count)
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
+        self.assertIn("build-logic/src/test/", manifest["included_prefixes"])
         self.assertIn("macrobenchmark/", manifest["included_prefixes"])
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-data/src/benchmarkTest/", manifest["included_prefixes"])
         self.assertIn("media-audio/src/benchmarkTest/", manifest["included_prefixes"])
-        self.assertIn("wear/src/test/", manifest["included_prefixes"])
-        self.assertIn("wear/src/androidTest/", manifest["included_prefixes"])
+        self.assertNotIn("wear/src/test/", manifest["included_prefixes"])
+        self.assertNotIn("wear/src/androidTest/", manifest["included_prefixes"])
+        self.assertNotIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertIn("tools/opensim/", manifest["included_prefixes"])
         self.assertIn("tools/j2k/", manifest["included_prefixes"])
         self.assertIn(
@@ -649,7 +669,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 23)
+            self.assertEqual(len(ext_files), 21)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -1439,12 +1459,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("kotlin.daemon.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=768m\n", exported_props)
         self.assertIn("org.gradle.parallel=true\n", exported_props)
         self.assertIn("org.gradle.workers.max=2\n", exported_props)
+        self.assertIn("linkpoint.exportedImportBuild=true\n", exported_props)
 
         # Verify the real repository's gradle.properties contract as well.
         repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
         self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
         self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
+        self.assertNotRegex(repo_main_props, r"(?m)^linkpoint\.exportedImportBuild\s*=")
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
+        self.assertIn("linkpoint.exportedImportBuild=true\n", repo_tuned_props)
+        self.assertEqual(repo_tuned_props, export_sync_branches.tune_import_build_gradle_properties(repo_tuned_props))
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
         self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.workers\.max=2\b")
@@ -1960,7 +1984,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertEqual(root.tag, "resources")
             self.assertGreater(len(list(root)), 0)
 
-    def test_exports_ci_test_suites_and_baselines_into_tests_only_without_helpers(self) -> None:
+    def test_exports_ci_baselines_into_tests_only_without_orphaned_ci_tests_or_helpers(self) -> None:
         _, work, _ = self._create_synthetic_repo()
         (work / "tools/ci/test_sample_guardrail.py").write_text(
             "import unittest\n", encoding="utf-8"
@@ -1981,7 +2005,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ci-tests-staging"
         result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
 
-        self.assertIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
+        self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
@@ -1996,16 +2020,16 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
-        self.assertIn("tools/ci/test_", manifest["included_prefixes"])
+        self.assertNotIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertEqual(
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 11)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 12)
 
-        # Verify against the real repository: all tracked tools/ci/test_*.py suites, all 11
-        # exact baseline/allowlist files, and all raw_material_icons_allowlist shards export
-        # into tests-only, while non-test CI scripts do not.
+        # Verify against the real repository: all 12 exact baseline/allowlist files and all
+        # raw_material_icons_allowlist shards export into tests-only, while orphaned
+        # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
         tracked_source_files = export_sync_branches.list_source_files(REPO_ROOT)
         tracked_ci_tests = sorted(
@@ -2015,7 +2039,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         )
         self.assertGreaterEqual(len(tracked_ci_tests), 29)
         for rel in tracked_ci_tests:
-            self.assertIn(rel, repo_result.tests_only_files)
+            self.assertNotIn(rel, repo_result.tests_only_files)
             self.assertNotIn(rel, repo_result.import_build_files)
 
         tracked_icon_shards = sorted(
@@ -2040,6 +2064,93 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/filament_matc.sha256",
         ):
             self.assertNotIn(non_test_ci, repo_result.tests_only_files)
+
+    @staticmethod
+    def _find_orphaned_tests_only_exports(
+        prefixes: tuple[str, ...],
+        import_build_files: set[str],
+        tests_only_files: set[str],
+    ) -> list[str]:
+        combined = import_build_files | tests_only_files
+        orphans: list[str] = []
+
+        for prefix in prefixes:
+            if "/src/" in prefix:
+                module = prefix.split("/src/", 1)[0]
+                build_script = f"{module}/build.gradle.kts"
+                if build_script not in combined:
+                    orphans.append(
+                        f"TESTS_ONLY_DIR_PREFIXES entry {prefix!r} has no {build_script} "
+                        "in import-build or tests-only"
+                    )
+            if prefix.startswith("tools/ci/test_"):
+                orphans.append(
+                    f"TESTS_ONLY_DIR_PREFIXES entry {prefix!r} exports tools/ci tests "
+                    "without their target tools/ci scripts"
+                )
+
+        for rel in sorted(tests_only_files):
+            if "/src/" in rel:
+                module = rel.split("/src/", 1)[0]
+                build_script = f"{module}/build.gradle.kts"
+                if build_script not in combined:
+                    orphans.append(
+                        f"tests-only file {rel!r} has no {build_script} in import-build or tests-only"
+                    )
+            if rel.startswith("tools/ci/test_"):
+                stem = Path(rel).stem.removeprefix("test_")
+                target_candidates = (
+                    f"tools/ci/{stem}.py",
+                    f"tools/ci/{stem}.sh",
+                )
+                if not any(candidate in combined for candidate in target_candidates):
+                    orphans.append(
+                        f"tests-only file {rel!r} has no matching target script "
+                        f"({', '.join(target_candidates)}) in import-build or tests-only"
+                    )
+
+        return orphans
+
+    def test_tests_only_dir_prefixes_have_no_duplicates(self) -> None:
+        prefixes = export_sync_branches.TESTS_ONLY_DIR_PREFIXES
+        duplicates = sorted({p for p in prefixes if prefixes.count(p) > 1})
+        self.assertEqual(duplicates, [], msg=f"duplicate TESTS_ONLY_DIR_PREFIXES entries: {duplicates}")
+
+    def test_tests_only_exports_have_no_orphaned_module_or_ci_test_suites(self) -> None:
+        result = self._repo_export_result
+        import_set = set(result.import_build_files)
+        tests_set = set(result.tests_only_files)
+
+        self.assertEqual(
+            self._find_orphaned_tests_only_exports(
+                export_sync_branches.TESTS_ONLY_DIR_PREFIXES,
+                import_set,
+                tests_set,
+            ),
+            [],
+            msg="tests-only must not export module tests without build.gradle.kts or orphaned tools/ci/test_* files",
+        )
+
+        # Negative cases: verify the guardrail rejects orphaned module test prefixes and tools/ci/test_* exports.
+        wear_orphans = self._find_orphaned_tests_only_exports(
+            (*export_sync_branches.TESTS_ONLY_DIR_PREFIXES, "wear/src/test/"),
+            import_set,
+            tests_set | {"wear/src/test/kotlin/WearTest.kt"},
+        )
+        self.assertTrue(
+            any("wear/build.gradle.kts" in msg for msg in wear_orphans),
+            msg=f"expected guardrail to reject orphaned wear/src/test/ prefix, got: {wear_orphans}",
+        )
+
+        ci_orphans = self._find_orphaned_tests_only_exports(
+            (*export_sync_branches.TESTS_ONLY_DIR_PREFIXES, "tools/ci/test_"),
+            import_set,
+            tests_set | {"tools/ci/test_export_sync_branches.py"},
+        )
+        self.assertTrue(
+            any("tools/ci/test_" in msg for msg in ci_orphans),
+            msg=f"expected guardrail to reject orphaned tools/ci/test_ prefix/files, got: {ci_orphans}",
+        )
 
     def test_actual_repository_exports_all_benchmark_tests_and_ci_baselines(self) -> None:
         tracked_files = export_sync_branches.list_source_files(REPO_ROOT)

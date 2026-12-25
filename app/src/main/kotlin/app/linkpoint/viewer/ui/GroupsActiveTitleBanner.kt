@@ -162,7 +162,6 @@ internal fun GroupListCard(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onSelectGroup() }
             .testTag("group_row_${group.id}"),
     ) {
         Column(
@@ -172,7 +171,11 @@ internal fun GroupListCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .audioClickable(role = Role.Button) { onSelectGroup() }
+                    .testTag("group_name_${group.id}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
@@ -189,9 +192,7 @@ internal fun GroupListCard(
                         text = group.name.ifBlank { "—" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("group_name_${group.id}"),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
                     val noticesStatus = stringResource(

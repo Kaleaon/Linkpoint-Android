@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,7 +66,6 @@ private fun PoseStandStance.labelRes(): Int = when (this) {
  *   (no packets sent), and an optional non-blocking hint if a worn scripted HUD AO is
  *   actively animating the avatar.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PoseStandControlCard(
     host: ViewerHost,
@@ -124,7 +122,8 @@ fun PoseStandControlCard(
                             .testTag("${tagPrefix}_pose_stand_toggle"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            // guardrail-allow-literal-padding: PoseStand active status dot horizontal inset invariant across packs
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -133,7 +132,8 @@ fun PoseStandControlCard(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(cs.primary),
+                                        .background(cs.primary)
+                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
                                 )
                             }
                             Text(

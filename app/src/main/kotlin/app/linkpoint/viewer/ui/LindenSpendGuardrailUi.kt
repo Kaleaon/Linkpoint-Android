@@ -631,6 +631,7 @@ internal fun TransactionLedgerCard(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 ThemedButton(
                     onClick = onViewReceipt,
@@ -729,7 +730,7 @@ internal fun TransactionsInsightsSection(
                     text = stringResource(R.string.transactions_insights_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

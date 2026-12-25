@@ -129,6 +129,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                                     val targetId = hit.fullId ?: hit.obj.fullId
                                                     if (!hit.isAvatar) {
                                                         host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                                    } else if (targetId != null) {
+                                                        host.session.requestAgentName(targetId)
                                                     }
                                                     openPick(hit)
                                                 } else {
@@ -149,9 +151,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                         host.worldInput.setPointerCaptured(hasCapture)
                                     }
                                     renderer.attach(sv)
-                                    if (isActive && !anyOverlayOpen) {
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
@@ -162,9 +164,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
                                 if (sv.visibility != desiredVisibility) {
                                     sv.visibility = desiredVisibility
-                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
@@ -221,6 +223,11 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                         avatarLocalId = avatarLocalId,
                         fallbackDisplayName = avatarName,
                     )
+                },
+                onSelectPick = { nextHit -> selectedPick = nextHit },
+                onInspectPickedAttachment = { attachmentHit ->
+                    selectedPick = attachmentHit
+                    selectedPickPresentation = WorldPickPresentation.ACTION_SHEET
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),

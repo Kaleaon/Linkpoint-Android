@@ -142,22 +142,28 @@ class EffectiveFontScaleReflowTest {
         assertEquals(21f, (capsDefault1x.dockMaxWidth - capsLargeType1x.dockMaxWidth).value, 0.01f)
         assertEquals(30f, (capsDefault1x.dockMaxWidth - capsOs15x.dockMaxWidth).value, 0.01f)
 
-        // PipBoyInventoryTerminal shouldUseTwoRowPipBoyCommandBar (1.35f threshold on wide >= 480.dp)
-        assertFalse(
+        // PipBoyInventoryTerminal shouldUseTwoRowPipBoyCommandBar (1.35f threshold on wide >= 680.dp)
+        assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
                 maxWidth = 600.dp,
                 fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
             ),
         )
+        assertFalse(
+            shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = 680.dp,
+                fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
+            ),
+        )
         assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
-                maxWidth = 600.dp,
+                maxWidth = 680.dp,
                 fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = true),
             ),
         )
         assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
-                maxWidth = 600.dp,
+                maxWidth = 680.dp,
                 fontScale = effectiveFontScale(fontScale = 1.5f, largeTypeEnabled = false),
             ),
         )
@@ -520,6 +526,26 @@ class EffectiveFontScaleReflowTest {
         var osFontScale by mutableFloatStateOf(1.0f)
         var largeTypeEnabled by mutableStateOf(false)
         var minHudWidth = 0.dp
+        val viewportWidth = 840.dp
+        val viewportHeight = 480.dp
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+        val dockedTrailingClearance = HUD_DOCKED_SIDE_DRAWER_WIDTH + HUD_DOCKED_SIDE_DRAWER_MARGIN + HUD_SLOT_HORIZONTAL_GUTTER
+        val clusterWidth = 174.dp
+        val clusterHeight = 160.dp
+        val placement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = hudBottomClearance,
+            trailingDrawerClearance = dockedTrailingClearance,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = clusterHeight,
+            fallbackBottomEndClusterHeight = clusterHeight,
+            measuredBottomEndClusterWidth = clusterWidth,
+            fallbackBottomEndClusterWidth = clusterWidth,
+        )
+        val maxHudWidth = placement.maxPanelWidthDp
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -532,11 +558,12 @@ class EffectiveFontScaleReflowTest {
                     largeTypeEnabled = largeTypeEnabled,
                 ) {
                     minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {
                         DesktopCameraHud(
                             camMode = CameraMode.ORBIT,
                             onAction = {},
                             onClose = {},
+                            maxWidthDp = maxHudWidth,
                         )
                     }
                 }
@@ -565,8 +592,8 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) under Large Type at 1.0x, got $widthLargeType",
-            widthLargeType >= minHudWidth && widthLargeType > widthDefault,
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) and stay <= $maxHudWidth under Large Type at 1.0x, got $widthLargeType",
+            widthLargeType >= minHudWidth && widthLargeType > widthDefault && widthLargeType <= maxHudWidth + 1.dp,
         )
 
         composeRule.runOnIdle {
@@ -579,8 +606,51 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) at 1.5x OS scale, got $widthOs15x",
-            widthOs15x >= minHudWidth && widthOs15x > widthDefault,
+            "Expected DesktopCameraHud to expand beyond default width ($widthDefault) and stay <= $maxHudWidth at 1.5x OS scale, got $widthOs15x",
+            widthOs15x >= minHudWidth && widthOs15x > widthDefault && widthOs15x <= maxHudWidth + 1.dp,
+        )
+
+        composeRule.runOnIdle {
+            osFontScale = 2.0f
+            largeTypeEnabled = true
+        }
+        composeRule.waitForIdle()
+        val widthOs20xLargeType = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected DesktopCameraHud at 2.0x + Large Type ($widthOs20xLargeType) to stay capped at <= $maxHudWidth",
+            widthOs20xLargeType <= maxHudWidth + 1.dp,
+        )
+        val gridButtonTags = listOf(
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+        )
+        for (tag in gridButtonTags) {
+            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Expected $tag width >= 48dp at 2.0x + Large Type, got ${bounds.width}", bounds.width >= 47.5.dp)
+            assertTrue("Expected $tag height >= 48dp at 2.0x + Large Type, got ${bounds.height}", bounds.height >= 47.5.dp)
+        }
+        val panelRect = placement.panelBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            panelWidthDp = widthOs20xLargeType,
+        )
+        val clusterRight = (viewportWidth - dockedTrailingClearance).value
+        val clusterRect = HudRect(
+            left = clusterRight - clusterWidth.value,
+            top = (viewportHeight - hudBottomClearance - clusterHeight).value,
+            right = clusterRight,
+            bottom = (viewportHeight - hudBottomClearance).value,
+        )
+        assertFalse(
+            "Expected DesktopCameraHud at 2.0x + Large Type not to overlap bottom-end cluster: panel=$panelRect cluster=$clusterRect",
+            panelRect.overlaps(clusterRect),
         )
     }
 
@@ -701,8 +771,8 @@ class EffectiveFontScaleReflowTest {
             .getUnclippedBoundsInRoot()
             .height
         assertTrue(
-            "Expected compact floater caption button height (< $minTouchTarget) at 1.0x default, got $defaultCloseHeight",
-            defaultCloseHeight < minTouchTarget,
+            "Expected floater caption button height (>= $minTouchTarget) at 1.0x default, got $defaultCloseHeight",
+            defaultCloseHeight >= minTouchTarget,
         )
 
         composeRule.runOnIdle {
@@ -769,7 +839,7 @@ class EffectiveFontScaleReflowTest {
                         layout = LayoutPacks.PIP_BOY,
                         largeTypeEnabled = largeTypeEnabled,
                     ) {
-                        Box(modifier = Modifier.size(600.dp, 760.dp)) {
+                        Box(modifier = Modifier.size(680.dp, 760.dp)) {
                             InventoryScreen(host = host)
                         }
                     }
@@ -777,7 +847,7 @@ class EffectiveFontScaleReflowTest {
             }
             composeRule.waitForIdle()
 
-            // 1.0x default at 600.dp (>= 480.dp): single-row command bar omits the second-row actions container.
+            // 1.0x default at 680.dp (>= 680.dp): single-row command bar omits the second-row actions container.
             composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").assertIsDisplayed()
             composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertDoesNotExist()
 

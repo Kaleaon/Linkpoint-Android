@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -28,12 +27,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -98,6 +100,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
@@ -105,6 +110,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -688,7 +694,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            maxWidth = 760.dp,
+            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -715,6 +721,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -948,11 +955,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
 
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        modifier = Modifier.testTag("parcel_hero_actions_row"),
-                    ) {
+                    val parcelHeroActions: @Composable () -> Unit = {
                         ThemedButton(
                             onClick = {
                                 val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
@@ -1011,6 +1014,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .testTag("parcel_action_about_region"),
                         ) {
                             Text(stringResource(R.string.parcel_action_about_region))
+                        }
+                    }
+                    if (currentEffectiveFontScale() >= 1.5f) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_hero_actions_row"),
+                        ) {
+                            parcelHeroActions()
+                        }
+                    } else {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
+                            modifier = Modifier.testTag("parcel_hero_actions_row"),
+                        ) {
+                            parcelHeroActions()
                         }
                     }
 
@@ -3376,14 +3397,18 @@ internal fun ParcelBoundsSelectorSection(
                 )
 
                 // North indicator badge
+                val northBadgeStyle = resolveParcelNorthBadgeStyle(
+                    colorScheme = cs,
+                    look = LocalLinkpointLook.current,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    useDefaultBorder = false,
+                    useDefaultBorder = northBadgeStyle.useDefaultBorder,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(6.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    containerColor = cs.inverseSurface.copy(alpha = 0.82f),
+                    shape = northBadgeStyle.shape,
+                    containerColor = northBadgeStyle.containerColor,
                 ) {
                     Text(
                         text = stringResource(R.string.world_map_mini_north),
@@ -3696,7 +3721,7 @@ private fun ParcelBoundsAvatarMarkerOverlay(
 }
 
 @Composable
-private fun ParcelDirtyBackGuard(
+internal fun ParcelDirtyBackGuard(
     hasDirtyFields: Boolean,
     saving: Boolean,
     onDiscard: () -> Unit,
@@ -3705,7 +3730,7 @@ private fun ParcelDirtyBackGuard(
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var pendingBackAfterDiscard by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = hasDirtyFields && !saving) {
+    BackHandlerWithSoftKey(enabled = hasDirtyFields && !saving) {
         showDiscardConfirm = true
     }
 
@@ -4071,4 +4096,39 @@ private fun ParcelPrimBreakdownTile(
             )
         }
     }
+}
+
+internal const val PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA: Float = 0.82f
+
+/**
+ * Resolved visual tokens for the Parcel Admin map North indicator badge.
+ */
+@Immutable
+internal data class ParcelNorthBadgeStyle(
+    val containerColor: Color,
+    val shape: Shape,
+    val useDefaultBorder: Boolean,
+)
+
+/**
+ * Resolves the Parcel Admin North badge fill, shape, and border policy:
+ * opaque `1.0f` fill via [ColorScheme.hudOverlaySurface], sharp [ResolvedLook.chipShape], and
+ * default 1dp Brutalist border when [ResolvedLook.hudOverlaySurfaceAlpha] is opaque (`>= 1.0f`),
+ * while preserving the existing translucent badge styling for non-Brutalist packs.
+ */
+internal fun resolveParcelNorthBadgeStyle(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): ParcelNorthBadgeStyle {
+    val isOpaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val containerColor = if (isOpaqueOverlay) {
+        colorScheme.hudOverlaySurface(look, baseColor = colorScheme.inverseSurface)
+    } else {
+        colorScheme.inverseSurface.copy(alpha = PARCEL_NORTH_BADGE_TRANSLUCENT_ALPHA)
+    }
+    return ParcelNorthBadgeStyle(
+        containerColor = containerColor,
+        shape = look.chipShape,
+        useDefaultBorder = isOpaqueOverlay,
+    )
 }

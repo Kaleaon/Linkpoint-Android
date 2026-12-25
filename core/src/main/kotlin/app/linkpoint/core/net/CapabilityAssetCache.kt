@@ -90,14 +90,14 @@ internal class AssetTelemetryCounters(
     val diskHitCount: Long get() = diskHits.get()
     val rawRamHitCount: Long get() = rawRamHits.get()
     val rawDiskHitCount: Long get() = rawDiskHits.get()
-    val totalCacheHits: Long get() = ramHits.get() + diskHits.get()
+    val totalCacheHits: Long get() = ramHits.get() + diskHits.get() + rawRamHits.get() + rawDiskHits.get()
     val missCount: Long get() = misses.get()
     val coalescedJoinCount: Long get() = coalescedJoins.get()
     val httpBytesInCount: Long get() = httpBytesIn.get()
 
     val overallCacheHitRate: Float?
         get() {
-            val hits = ramHits.get() + diskHits.get()
+            val hits = totalCacheHits
             val total = hits + misses.get()
             return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
@@ -435,6 +435,9 @@ internal class CapabilityAssetCache<T>(
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()
         for ((id, deferred) in cache.entries) {
+            // The null UUID names no asset; never serve a poisoned
+            // entry for it in the bulk snapshot either.
+            if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) continue
             val value = deferred.completedValueOrNull()
             if (value != null) result[id] = value
         }

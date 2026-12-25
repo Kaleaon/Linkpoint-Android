@@ -71,6 +71,12 @@ data class RenderTierPolicy(
     val allowScreenSpaceRefraction: Boolean = true,
     /** Maximum cached refractive lit `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
     val maxLitRefractMaterialInstances: Int = if (allowScreenSpaceRefraction) STANDARD_MAX_LIT_REFRACT_INSTANCES else CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
+    /** Whether dedicated Filament subsurface avatar skin materials (`avatar_skin_sss` / `avatar_skin_sss_mask`) are permitted on this tier. */
+    val allowAvatarSkinSubsurface: Boolean = true,
+    /** Maximum cached opaque subsurface avatar skin `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
+    val maxAvatarSkinSssMaterialInstances: Int = if (allowAvatarSkinSubsurface) STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES else CONSTRAINED_MAX_AVATAR_SKIN_SSS_INSTANCES,
+    /** Maximum cached masked subsurface avatar skin `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
+    val maxAvatarSkinSssMaskMaterialInstances: Int = if (allowAvatarSkinSubsurface) STANDARD_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES else CONSTRAINED_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES,
     /** Square pixel dimension for Filament PBR terrain normal/MR `SAMPLER_2D_ARRAY` textures. */
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
@@ -320,11 +326,19 @@ data class RenderTierPolicy(
 
         MATERIAL_PRIM_LIT_EXT,
         MATERIAL_PRIM_LIT_EXT_MASK,
+        MATERIAL_PRIM_LIT_EXT_PROBE,
+        MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
         -> tier != DeviceTier.CONSTRAINED
 
-        MATERIAL_PRIM_LIT_EXT_BLEND -> allowLitBlend && tier != DeviceTier.CONSTRAINED
+        MATERIAL_PRIM_LIT_EXT_BLEND,
+        MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+        -> allowLitBlend && tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
+
+        MATERIAL_AVATAR_SKIN_SSS,
+        MATERIAL_AVATAR_SKIN_SSS_MASK,
+        -> allowAvatarSkinSubsurface
 
         else -> true
     }
@@ -390,6 +404,8 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 0
         const val CONSTRAINED_MAX_MIRROR_INSTANCES: Int = 0
         const val CONSTRAINED_MAX_LIT_REFRACT_INSTANCES: Int = 0
+        const val CONSTRAINED_MAX_AVATAR_SKIN_SSS_INSTANCES: Int = 0
+        const val CONSTRAINED_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES: Int = 0
 
         const val STANDARD_MAX_UNLIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_INSTANCES: Int = 512
@@ -397,6 +413,8 @@ data class RenderTierPolicy(
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
         const val STANDARD_MAX_MIRROR_INSTANCES: Int = 32
         const val STANDARD_MAX_LIT_REFRACT_INSTANCES: Int = 128
+        const val STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES: Int = 128
+        const val STANDARD_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES: Int = 64
 
         const val CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION: Int = 256
         const val STANDARD_TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
@@ -498,7 +516,12 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_LIT_EXT: String = "prim_lit_ext"
         const val MATERIAL_PRIM_LIT_EXT_MASK: String = "prim_lit_ext_mask"
         const val MATERIAL_PRIM_LIT_EXT_BLEND: String = "prim_lit_ext_blend"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE: String = "prim_lit_ext_probe"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_MASK: String = "prim_lit_ext_probe_mask"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_BLEND: String = "prim_lit_ext_probe_blend"
         const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
+        const val MATERIAL_AVATAR_SKIN_SSS: String = "avatar_skin_sss"
+        const val MATERIAL_AVATAR_SKIN_SSS_MASK: String = "avatar_skin_sss_mask"
 
         fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
 
@@ -529,6 +552,9 @@ data class RenderTierPolicy(
             allowTwoPassBlend = false,
             allowScreenSpaceRefraction = false,
             maxLitRefractMaterialInstances = CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
+            allowAvatarSkinSubsurface = false,
+            maxAvatarSkinSssMaterialInstances = CONSTRAINED_MAX_AVATAR_SKIN_SSS_INSTANCES,
+            maxAvatarSkinSssMaskMaterialInstances = CONSTRAINED_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -572,6 +598,9 @@ data class RenderTierPolicy(
             allowTwoPassBlend = true,
             allowScreenSpaceRefraction = true,
             maxLitRefractMaterialInstances = STANDARD_MAX_LIT_REFRACT_INSTANCES,
+            allowAvatarSkinSubsurface = true,
+            maxAvatarSkinSssMaterialInstances = STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES,
+            maxAvatarSkinSssMaskMaterialInstances = STANDARD_MAX_AVATAR_SKIN_SSS_MASK_INSTANCES,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,

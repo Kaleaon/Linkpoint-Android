@@ -1,7 +1,18 @@
 {
   "schemaVersion": 1,
   "environment": "physical-arm64-vulkan-gles",
-  "notes": "Physical ARM64 hardware-calibrated macrobenchmark baseline targeting 60 fps (16.6 ms frame budget) with tighter relative gates (15% soft / 35% hard median, 25% soft / 60% hard p95) across Filament (OpenGL ES & Vulkan) and legacy OpenGL ES workloads. Refresh empirical candidates via .github/workflows/physical-device-lab.yml.",
+  "notes": "Physical ARM64 hardware-calibrated macrobenchmark baseline aligned with the shared canonical workload contract in tools/ci/canonical_workloads.json, targeting 60 fps (16.6 ms frame budget) with tighter relative gates (15% soft / 35% hard median, 25% soft / 60% hard p95) across Filament (OpenGL ES & Vulkan) and legacy OpenGL ES workloads. Refresh empirical candidates via .github/workflows/physical-device-lab.yml.",
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "dd0d8ae1a45e4ca87fa8959c2aa9a26d45c43f7976ab90e4b5d3150d9ba5ebf9",
+    "tierFingerprints": {
+      "sparse-baseline": "942d9dde03630cae5f488a9e651e368a9dd63bc5731673108d8e0c1f221669dd",
+      "dense-pbr": "cd517908ff2b4306328dd60d5bb6c38527d2a663b543560797f04d0aea3631ae",
+      "crowded-avatars": "5d3cdcbebbaf7175e32ddfb3fe7818468ff53e3e6075e8209f7a42999c8cafb2",
+      "teleport-churn": "75a4c1f68d67d3fd883f7cb80629371b6ef64ac1422f52f2a904248153935895"
+    }
+  },
   "defaults": {
     "softThresholdPct": 15.0,
     "hardThresholdPct": 35.0,

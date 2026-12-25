@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
     <string name="action_cancel">Abbrechen</string>
+    <string name="action_close">Schließen</string>
     <string name="action_retry">Erneut versuchen</string>
+    <string name="action_undo">Rückgängig</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -350,6 +352,7 @@
     <string name="core_notice_no_copy_permission">%1$s kann nicht kopiert werden, da es nicht kopierbar ist.</string>
     <string name="core_notice_no_modify_object">Du hast keine Berechtigung, dieses Objekt zu ändern.</string>
     <string name="core_notice_no_modify_script">Du hast keine Berechtigung, dieses Skript zu ändern.</string>
+    <string name="core_notice_no_transfer_object_drop">%1$s kann keinem Objekt hinzugefügt werden, das dir nicht gehört, da es nicht übertragbar ist.</string>
     <string name="core_notice_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="core_notice_outfit_folder_load_failed">Outfit-Ordner konnte nicht geladen werden.</string>
     <string name="core_notice_outfit_op_in_progress">Ein anderer Outfit-Wechsel läuft bereits.</string>
@@ -422,6 +425,7 @@
     <string name="core_notice_save_shape_failed">Gestalt konnte nicht gespeichert werden.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Einige alte Outfit-Links konnten nicht entfernt werden.</string>
     <string name="core_notice_stand_up_before_flying">Stehe auf, bevor du fliegst</string>
+    <string name="core_notice_stand_up_before_moving">Stehe auf, bevor du dich bewegst</string>
     <string name="core_notice_system_folder_cannot_empty">Systemordner %1$s kann nicht geleert werden.</string>
     <string name="core_notice_system_folder_protected">Systemordner %1$s kann nicht geändert werden.</string>
     <string name="core_notice_teleport_failed">Teleport fehlgeschlagen</string>
@@ -466,10 +470,12 @@
     <string name="desktop_taskbar_cam_hud">KAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Schwebendes Kamera-Steuerungs-HUD umschalten</string>
     <string name="diagnostics_active_agents_label">Aktive Avatare</string>
+    <string name="diagnostics_active_objects_label">Aktive Objekte / IPS</string>
     <string name="diagnostics_active_scripts_label">Aktive Skripte</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
     <string name="diagnostics_copy_telemetry">Telemetrie-Snapshot kopieren</string>
     <string name="diagnostics_frame_time_label">Frame-Zeit</string>
+    <string name="diagnostics_http_asset_inbound_label">Eingehende HTTP-Assets</string>
     <string name="diagnostics_live_telemetry_title">Live-Simulatortelemetrie</string>
     <string name="diagnostics_network_panel_subtitle">UDP-Durchsatz &amp; Simulator-Host</string>
     <string name="diagnostics_network_panel_title">Netzwerk &amp; Protokollstapel</string>
@@ -490,6 +496,8 @@
     <string name="diagnostics_sim_fps_meter_cd">Sim-FPS: %1$s von %2$s</string>
     <string name="diagnostics_sim_fps_target">Ziel: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Simulator-Host</string>
+    <string name="diagnostics_sim_pps_label">Simulator-PPS</string>
+    <string name="diagnostics_spare_time_label">Reserve- / Ruhezeit</string>
     <string name="diagnostics_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
     <string name="diagnostics_telemetry_age_days">vor %1$d T.</string>
     <string name="diagnostics_telemetry_age_hours">vor %1$d Std.</string>
@@ -566,6 +574,28 @@
     <string name="enum_attachment_point_tail_base">Schwanzansatz</string>
     <string name="enum_attachment_point_tail_tip">Schwanzspitze</string>
     <string name="enum_attachment_point_tongue">Zunge</string>
+    <string name="enum_bom_channel_aux1">Zusatz 1</string>
+    <string name="enum_bom_channel_aux2">Zusatz 2</string>
+    <string name="enum_bom_channel_aux3">Zusatz 3</string>
+    <string name="enum_bom_channel_eyes">Augen</string>
+    <string name="enum_bom_channel_hair">Haare</string>
+    <string name="enum_bom_channel_head">Kopf</string>
+    <string name="enum_bom_channel_left_arm">Linker Arm</string>
+    <string name="enum_bom_channel_left_leg">Linkes Bein</string>
+    <string name="enum_bom_channel_lower_body">Unterkörper</string>
+    <string name="enum_bom_channel_short_aux1">Zus. 1</string>
+    <string name="enum_bom_channel_short_aux2">Zus. 2</string>
+    <string name="enum_bom_channel_short_aux3">Zus. 3</string>
+    <string name="enum_bom_channel_short_eyes">Augen</string>
+    <string name="enum_bom_channel_short_hair">Haare</string>
+    <string name="enum_bom_channel_short_head">Kopf</string>
+    <string name="enum_bom_channel_short_left_arm">L. Arm</string>
+    <string name="enum_bom_channel_short_left_leg">L. Bein</string>
+    <string name="enum_bom_channel_short_lower_body">Unten</string>
+    <string name="enum_bom_channel_short_skirt">Rock</string>
+    <string name="enum_bom_channel_short_upper_body">Oben</string>
+    <string name="enum_bom_channel_skirt">Rock</string>
+    <string name="enum_bom_channel_upper_body">Oberkörper</string>
     <string name="error_recovery_reconnecting">Netzwerk getrennt. Automatische Wiederverbindung…</string>
     <string name="error_recovery_reconnecting_attempt">Wiederverbindung (Versuch %1$d von %2$d)…</string>
     <string name="error_recovery_retrying">Wiederholen fehlgeschlagener Anfragen…</string>
@@ -852,13 +882,22 @@
     <string name="group_preferences_subtitle">Kontrollbenachrichtigungen und Profilliste für diese Gruppe</string>
     <string name="group_preferences_title">Präferenzen</string>
     <string name="group_role_abilities_clear">Leeren</string>
-    <string name="group_role_abilities_count">%1$d von %2$d aktiv</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d von %2$d aktiv</item>
+        <item quantity="other">%1$d von %2$d aktiv</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Nur aktive</string>
     <string name="group_role_abilities_heading">Berechtigungen</string>
     <string name="group_role_abilities_no_matches">Keine Berechtigungen entsprechen dem Filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d weitere</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d weitere</item>
+        <item quantity="other">+%1$d weitere</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Berechtigungssuche leeren</string>
-    <string name="group_role_abilities_search_placeholder">%1$d Berechtigungen durchsuchen…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">%1$d Berechtigung durchsuchen…</item>
+        <item quantity="other">%1$d Berechtigungen durchsuchen…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Alle auswählen</string>
     <string name="group_role_action_delete">Löschen</string>
     <string name="group_role_action_edit">Bearbeiten</string>
@@ -1069,8 +1108,10 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
+    <string name="inventory_bulk_past_linked">Verknüpft</string>
     <string name="inventory_bulk_past_moved">Bewegt</string>
     <string name="inventory_bulk_past_permissions">Aktualisiert</string>
     <string name="inventory_bulk_past_restored">Wiederhergestellt</string>
@@ -1145,8 +1186,10 @@
         <item quantity="one">Anteil %1$d-Position</item>
         <item quantity="other">Aktien %1$d-Positionen</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
+    <string name="inventory_bulk_verb_linking">Verknüpfen</string>
     <string name="inventory_bulk_verb_moving">Umzug</string>
     <string name="inventory_bulk_verb_permissions">Berechtigungen werden aktualisiert</string>
     <string name="inventory_bulk_verb_purging">Wird dauerhaft gelöscht</string>
@@ -1292,7 +1335,6 @@
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
-    <string name="inventory_new_window_short">Neues Fenster</string>
     <string name="inventory_open_folder_action">Ordner öffnen</string>
     <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
@@ -1445,6 +1487,7 @@
     <string name="inventory_undo_action_move">Verschieben</string>
     <string name="inventory_undo_action_rename">Umbenennen</string>
     <string name="inventory_undo_action_trash">In den Papierkorb verschieben</string>
+    <string name="inventory_undo_action_triage">Sortierung</string>
     <string name="inventory_undo_applied">%1$s rückgängig gemacht</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen).</item>
@@ -1717,7 +1760,7 @@
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>
     <string name="offline_grid_active_resident_label">Aktiver Bewohner: %1$s</string>
     <string name="offline_grid_asset_add_btn">HINZUFÜGEN</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Das Hochladen von %1$s (%2$s) zu Second Life kostet L$%3$d über NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Das Hochladen von %1$s (%2$s) zu Second Life kostet L$%3$d über den Inventar-Upload-Dienst.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Das Hochladen von %1$s (%2$s) zu Second Life ist in diesem Grid kostenlos (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Second-Life-Upload bestätigen</string>
     <string name="offline_grid_asset_quoting">Second-Life-Upload-Gebühr wird abgefragt…</string>
@@ -1732,7 +1775,7 @@
     <string name="offline_grid_asset_type_sound">Ton</string>
     <string name="offline_grid_asset_type_texture">Textur</string>
     <string name="offline_grid_asset_upload_btn">ZU SL HOCHLADEN</string>
-    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Upload-Funktion NewFileAgentInventory nicht an.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Inventar-Upload-Funktion nicht an.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Lokale Assets vormerken und in eine aktive Second-Life-Sitzung hochladen</string>
     <string name="offline_grid_asset_upload_center_title">Lokale Assets &amp; SL-Upload-Center</string>
     <string name="offline_grid_asset_upload_failed">Asset-Upload fehlgeschlagen: %1$s</string>
@@ -1795,6 +1838,12 @@
     <string name="offline_grid_status_online_pill">ONLINE</string>
     <string name="offline_grid_status_starting_pill">STARTET</string>
     <string name="offline_grid_stop_grid_btn">GRID STOPPEN</string>
+    <string name="offline_hub_field_notes_empty">Noch keine räumlichen Pins gespeichert. Setze einen 3D-Pin in der Welt oder importiere eine Pin-SLURL, um ihn hier zu sehen.</string>
+    <string name="offline_hub_field_notes_empty_search">Keine Feldnotizen entsprechen deiner Suche.</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d Pin</item>
+        <item quantity="other">%1$d Pins</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">Zwischengespeichert</string>
     <string name="offline_hub_inventory_badge_metadata_only">Nur Metadaten</string>
     <string name="offline_hub_inventory_clear_search_cd">Inventarsuche löschen</string>
@@ -1826,6 +1875,8 @@
     <string name="offline_hub_inventory_type_outfit">Kleidungssatz</string>
     <string name="offline_hub_inventory_type_script">Skript</string>
     <string name="offline_hub_inventory_type_texture">Textur</string>
+    <string name="offline_hub_journal_filter_field_notes">Feldnotizen</string>
+    <string name="offline_hub_journal_filter_snapshots">Schnappschüsse</string>
     <string name="offline_hub_notecard_close_cd">Notizkarte schließen</string>
     <string name="offline_hub_notecard_copy_slurl">SLURL kopieren</string>
     <string name="offline_hub_notecard_copy_text">Text kopieren</string>
@@ -1864,6 +1915,22 @@
     <string name="outfits_arc_unlimited">Unbegrenzt</string>
     <string name="outfits_arc_within_limit">Innerhalb des Limits von %1$s</string>
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
+    <string name="outfits_color_dominant_dots_cd">Dominierende Outfitfarben</string>
+    <string name="outfits_color_filter_empty">Keine gespeicherten Outfits entsprechen diesem Farbmuster.</string>
+    <string name="outfits_color_manual_picker_subtitle">Wählen Sie ein Farbmuster, um Outfits nach wahrgenommener Farbähnlichkeit zu filtern.</string>
+    <string name="outfits_color_manual_picker_title">Farbmuster auswählen</string>
+    <string name="outfits_color_manual_swatch_fallback">Farbmuster manuell auswählen</string>
+    <string name="outfits_color_match_button">Farbe abgleichen</string>
+    <string name="outfits_color_match_button_cd">Eine Farbe aus der realen Welt mit der Kamera erfassen, um Outfits abzugleichen</string>
+    <string name="outfits_color_match_percent">%1$d%% Übereinstimmung</string>
+    <string name="outfits_color_swatch_charcoal">Anthrazit</string>
+    <string name="outfits_color_swatch_clear_cd">Farbfilter löschen</string>
+    <string name="outfits_color_swatch_cobalt">Kobaltblau</string>
+    <string name="outfits_color_swatch_crimson">Karmesinrot</string>
+    <string name="outfits_color_swatch_emerald">Dunkles Smaragdgrün</string>
+    <string name="outfits_color_swatch_gold">Gold</string>
+    <string name="outfits_color_swatch_ivory">Elfenbein</string>
+    <string name="outfits_color_swatch_sampled">Erfasst: %1$s</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
     <string name="outfits_detach_all_confirm_body">Nimmt alle getragenen Körperanhänge in einem Schritt ab. HUDs und RLVa-gesperrte Anhänge bleiben angelegt.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Nimmt alle getragenen Körperanhänge und HUDs in einem Schritt ab. RLVa-gesperrte Anhänge bleiben angelegt.</string>
@@ -1876,6 +1943,70 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_hygiene_broken_links_row">Defekte Links (%1$d)</string>
+    <string name="outfits_hygiene_button">Aufräumen</string>
+    <string name="outfits_hygiene_button_cd">Outfit-Aufräumprüfung öffnen</string>
+    <string name="outfits_hygiene_cancel">Abbrechen</string>
+    <string name="outfits_hygiene_clean_badge">Alles in Ordnung</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">%1$d defekter Link wurde entfernt.</item>
+        <item quantity="other">%1$d defekte Links wurden entfernt.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">%1$d defekter Link entfernt</item>
+        <item quantity="other">%1$d defekte Links entfernt</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s und %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">%1$d leerer Outfit-Ordner wurde gelöscht.</item>
+        <item quantity="other">%1$d leere Outfit-Ordner wurden gelöscht.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">%1$d leerer Outfit-Ordner gelöscht</item>
+        <item quantity="other">%1$d leere Outfit-Ordner gelöscht</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Kleiderschrank wird aufgeräumt…</string>
+    <string name="outfits_hygiene_cleanup_failed">Einige Aufräumaktionen konnten nicht abgeschlossen werden.</string>
+    <string name="outfits_hygiene_close_cd">Outfit-Aufräumprüfung schließen</string>
+    <string name="outfits_hygiene_confirm_action">Jetzt aufräumen</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">%1$d defekten Link aus „Meine Outfits“ entfernen? Links des aktiven aktuellen Outfits und der Bibliothek werden nie geändert.</item>
+        <item quantity="other">%1$d defekte Links aus „Meine Outfits“ entfernen? Links des aktiven aktuellen Outfits und der Bibliothek werden nie geändert.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">%1$d defekten Link entfernen</item>
+        <item quantity="other">%1$d defekte Links entfernen</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s und %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">%1$d leeren Outfit-Ordner in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d leere Outfit-Ordner in den Papierkorb verschieben?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">%1$d leeren Outfit-Ordner in den Papierkorb verschieben</item>
+        <item quantity="other">%1$d leere Outfit-Ordner in den Papierkorb verschieben</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Aufräumen bestätigen</string>
+    <string name="outfits_hygiene_crawl_incomplete">Die Inventarsynchronisierung läuft noch. Die Prüfung auf defekte Links wartet auf das Laden aller Ordner, um Fehlalarme zu vermeiden.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Leere Ordner löschen</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d übereinstimmendes Element</item>
+        <item quantity="other">%1$d übereinstimmende Elemente</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplikate (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Keine Probleme in dieser Kategorie gefunden.</string>
+    <string name="outfits_hygiene_empty_folders_row">Leere Ordner (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d Problem</item>
+        <item quantity="other">%1$d Probleme</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Verbinde dich mit dem Grid, um defekte Links oder leere Ordner zu bereinigen.</string>
+    <string name="outfits_hygiene_remove_broken_links">Defekte Links entfernen</string>
+    <string name="outfits_hygiene_review_clean">Prüfen und aufräumen</string>
+    <string name="outfits_hygiene_title">Kleiderschrank aufräumen</string>
+    <string name="outfits_hygiene_unworn_days">Zuletzt getragen: vor %1$d Tg.</string>
+    <string name="outfits_hygiene_unworn_never">Nie getragen</string>
+    <string name="outfits_hygiene_unworn_row">Seit mindestens 90 Tagen nicht getragen (%1$d)</string>
     <string name="outfits_item_added">%1$s hinzugefügt</string>
     <string name="outfits_item_badge_in_trash">Im Papierkorb</string>
     <string name="outfits_item_detached">%1$s abgenommen</string>
@@ -2037,6 +2168,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Parzellen-Audio pausieren</string>
     <string name="pocket_mode_parcel_audio_play_cd">Parzellen-Audio abspielen</string>
     <string name="pocket_mode_parcel_audio_playing">Stream aktiv</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Stummgeschaltet</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Pausiert</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Wird abgespielt</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Ton ein</string>
     <string name="pocket_mode_parcel_audio_title">Parzellen-Audio</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Parzellen-Audio laut schalten</string>
     <string name="pocket_mode_ptt_transmitting">Sendet…</string>
@@ -2050,6 +2185,8 @@
     <string name="pocket_mode_topbar_pill_label">3D Aus</string>
     <string name="pocket_mode_topbar_state_active">3D-Rendering pausiert</string>
     <string name="pocket_mode_view_radar">Radar öffnen</string>
+    <string name="pocket_mode_voice_mic_state_muted">Mikrofon stummgeschaltet</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Mikrofon aktiv</string>
     <string name="pocket_mode_voice_ready">Sprache bereit</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Hörer</string>
@@ -2213,6 +2350,7 @@
     <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Gruppenmitteilungs-Übersicht</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline-Inventarschnappschüsse</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
@@ -2222,6 +2360,7 @@
     <string name="settings_local_region_entity_invite_code">Einladungscode</string>
     <string name="settings_local_region_entity_login_url">Login-URL</string>
     <string name="shell_more_back_cd">Zurück</string>
+    <string name="shortcut_fallback_favorite_landmark">Favoriten-Landmarke</string>
     <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
@@ -2340,6 +2479,54 @@
     <string name="sound_spoken_readout_tts_unavailable_notice">Keine Text-to-Speech-Engine auf dem Gerät verfügbar. Installiere oder aktiviere Sprachdienste in den Android-Einstellungen.</string>
     <string name="sound_spoken_readout_unmute_chip">Vorlesen aktivieren</string>
     <string name="sound_spoken_readout_volume_label">Sprachlautstärke</string>
+    <string name="spatial_pin_badge_cd">%1$s, %2$s-Pin, %3$s</string>
+    <string name="spatial_pin_cancel">Abbrechen</string>
+    <string name="spatial_pin_category_build">Bauen</string>
+    <string name="spatial_pin_category_explore">Erkunden</string>
+    <string name="spatial_pin_category_label">Kategorie</string>
+    <string name="spatial_pin_category_note">Notiz</string>
+    <string name="spatial_pin_category_photo">Foto</string>
+    <string name="spatial_pin_color_amber">Bernstein</string>
+    <string name="spatial_pin_color_coral">Koralle</string>
+    <string name="spatial_pin_color_cyan">Zyan</string>
+    <string name="spatial_pin_color_emerald">Smaragd</string>
+    <string name="spatial_pin_color_label">Pin-Farbe</string>
+    <string name="spatial_pin_color_violet">Violett</string>
+    <string name="spatial_pin_coords_format">%1$s · %2$d, %3$d, %4$d</string>
+    <string name="spatial_pin_create_title">Räumlichen 3D-Pin setzen</string>
+    <string name="spatial_pin_delete_action">Löschen</string>
+    <string name="spatial_pin_delete_cd">Pin löschen</string>
+    <string name="spatial_pin_delete_confirm_body">„%1$s“ aus deinen lokalen Feldnotizen entfernen?</string>
+    <string name="spatial_pin_delete_confirm_title">Räumlichen Pin löschen?</string>
+    <string name="spatial_pin_drop_chip">Pin</string>
+    <string name="spatial_pin_edit_cd">Pin bearbeiten</string>
+    <string name="spatial_pin_edit_title">Räumlichen Pin bearbeiten</string>
+    <string name="spatial_pin_export_pack">Region-Paket exportieren</string>
+    <string name="spatial_pin_import_cancel">Abbrechen</string>
+    <string name="spatial_pin_import_confirm">In Feldnotizen importieren</string>
+    <string name="spatial_pin_import_source">Von %1$s</string>
+    <plurals name="spatial_pin_import_success">
+        <item quantity="one">%1$d räumlicher Pin importiert</item>
+        <item quantity="other">%1$d räumliche Pins importiert</item>
+    </plurals>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">%1$d räumlichen Pin importieren</item>
+        <item quantity="other">%1$d räumliche Pins importieren</item>
+    </plurals>
+    <string name="spatial_pin_import_title_single">Räumlichen Pin importieren</string>
+    <string name="spatial_pin_minimap_drop_here">Pin hier setzen</string>
+    <string name="spatial_pin_minimap_teleport_here">Hierher teleportieren</string>
+    <string name="spatial_pin_no_note">Noch keine Feldnotiz hinzugefügt.</string>
+    <string name="spatial_pin_note_label">Feldnotiz</string>
+    <string name="spatial_pin_note_placeholder">Beleuchtung, Kamerawinkel oder Baunotizen…</string>
+    <string name="spatial_pin_pack_copied">SLURL des Region-Pin-Pakets kopiert</string>
+    <string name="spatial_pin_save">Pin speichern</string>
+    <string name="spatial_pin_set_waypoint">Wegpunkt setzen</string>
+    <string name="spatial_pin_share_pin">Pin teilen</string>
+    <string name="spatial_pin_slurl_copied">Pin-SLURL kopiert</string>
+    <string name="spatial_pin_title_label">Pin-Titel</string>
+    <string name="spatial_pin_title_placeholder">z. B. Fotopunkt — Sonnenuntergang am Pier</string>
+    <string name="spatial_pin_waypoint_set">Wegpunkt auf %1$s gesetzt</string>
     <string name="spoken_readout_dialog_choices_inline">Auswahlmöglichkeiten: %1$s.</string>
     <plurals name="spoken_readout_dialog_choices_overflow">
         <item quantity="one">%1$d Auswahlmöglichkeit, darunter %2$s.</item>
@@ -2453,10 +2640,12 @@
     <string name="transactions_session_outflow">Sitzungsausgänge</string>
     <string name="try_on_action_copy_and_try_on">Kopieren &amp; Anprobieren</string>
     <string name="try_on_action_keep">Behalten</string>
+    <string name="try_on_action_keep_and_file">Behalten &amp; ablegen</string>
     <string name="try_on_action_remove_item_cd">%1$s entfernen</string>
     <string name="try_on_action_restore_item_cd">%1$s wiederherstellen</string>
     <string name="try_on_action_revert">Rückgängig</string>
     <string name="try_on_action_reverting">Wird rückgängig gemacht…</string>
+    <string name="try_on_action_trash_demo_folders">Demo-Ordner in Papierkorb</string>
     <string name="try_on_action_try_on_folder">Anprobieren (umkehrbar)</string>
     <string name="try_on_action_try_on_folder_desc">In Sandbox mit Live-Diff &amp; Ein-Tipp-Rückgängig tragen</string>
     <string name="try_on_action_unpack_and_try_on">Auspacken &amp; Anprobieren</string>
@@ -2483,16 +2672,71 @@
     <string name="try_on_diff_wearable_reordered">%1$s verschoben Ebene %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s ersetzte %2$s</string>
     <string name="try_on_diff_wearables_section_title">Kleidung &amp; Alpha-Ebenen</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d Ordner in %2$s abgelegt.</item>
+        <item quantity="other">%1$d Ordner in %2$s abgelegt.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d Demo-Ordner in den Papierkorb verschoben.</item>
+        <item quantity="other">%1$d Demo-Ordner in den Papierkorb verschoben.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Anprobe-Ordner ablegen</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Der Ordner „Aktuelles Outfit“ konnte beim Rückgängigmachen der Anprobe nicht aktualisiert werden.</string>
     <string name="try_on_notice_revert_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um Anprobe-Änderungen rückgängig zu machen.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa blockierte das Rückgängigmachen für: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Fehlende Ausgangselemente konnten nicht wiederhergestellt werden: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">%1$d abgelehnten Demo-Ordner in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d abgelehnte Demo-Ordner in den Papierkorb verschieben?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s zurückgesetzt</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d Slot geändert</item>
         <item quantity="other">%1$d Slots geändert</item>
     </plurals>
+    <string name="unpack_triage_action_button">Sortieren &amp; ablegen</string>
+    <string name="unpack_triage_category_attachments">Anhänge</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo &amp; andere Größen</string>
+    <string name="unpack_triage_category_huds">HUD-Steuerungen</string>
+    <string name="unpack_triage_category_landmarks">Landmarken</string>
+    <string name="unpack_triage_category_notecards">Notizkarten</string>
+    <string name="unpack_triage_category_other">Weitere Objekte</string>
+    <string name="unpack_triage_category_scripts">Skripte</string>
+    <string name="unpack_triage_category_wearables">Kleidung &amp; Körperteile</string>
+    <string name="unpack_triage_choose_folder">Ordner wählen…</string>
+    <string name="unpack_triage_confirm_default">Anwenden</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Ablegen &amp; %1$d entfernen</item>
+        <item quantity="other">Ablegen &amp; %1$d entfernen</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Ordner ablegen</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">%1$d Element entfernen</item>
+        <item quantity="other">%1$d Elemente entfernen</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Garderoben-Ziel</string>
+    <string name="unpack_triage_done_filed">Ordner in der Garderobe abgelegt.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Ordner abgelegt und %1$d Element in den Papierkorb verschoben.</item>
+        <item quantity="other">Ordner abgelegt und %1$d Elemente in den Papierkorb verschoben.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d Element in den Papierkorb verschoben.</item>
+        <item quantity="other">%1$d Elemente in den Papierkorb verschoben.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Unerwünschte Elemente für den Papierkorb wählen</string>
+    <string name="unpack_triage_keep_current_folder">Im aktuellen Ordner belassen</string>
+    <string name="unpack_triage_no_copy_badge">Kein Kopieren</string>
+    <string name="unpack_triage_no_items">Keine Elemente in diesem Ordner gefunden.</string>
+    <string name="unpack_triage_picker_title">Garderoben-Ordner wählen</string>
+    <string name="unpack_triage_selected_destination">Ordner nach %1$s verschieben</string>
+    <string name="unpack_triage_sheet_title">Sortieren &amp; ablegen</string>
+    <string name="unpack_triage_spent_box_section">Entpackte Box</string>
+    <string name="unpack_triage_trash_spent_box_hint">Entpackte Box in den Papierkorb verschieben</string>
+    <string name="unpack_triage_undone">Sortierung rückgängig gemacht.</string>
     <string name="upload_encoding_on_device">%1$s wird auf dem Gerät kodiert…</string>
     <string name="upload_failed_detail">Asset-Upload fehlgeschlagen: %1$s</string>
     <string name="upload_failed_generic">Asset-Upload fehlgeschlagen</string>
@@ -2609,6 +2853,7 @@
     <string name="uri_label_remove_friend">Freund entfernen</string>
     <string name="uri_label_remove_friend_named">%1$s aus Freunden entfernen</string>
     <string name="uri_label_resident_profile">Einwohnerprofil</string>
+    <string name="uri_label_spatial_pin">Räumlicher Pin</string>
     <string name="uri_label_unblock_resident">Bewohner freigeben</string>
     <string name="uri_label_unblock_resident_named">%1$s freigeben</string>
     <string name="uri_object_im_group_owned">Gruppeneigentum</string>

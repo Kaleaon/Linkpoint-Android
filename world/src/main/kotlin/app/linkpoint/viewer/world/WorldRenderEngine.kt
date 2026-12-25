@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveFacialOverride
+import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -30,7 +31,6 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import com.google.android.filament.Engine
-import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,9 +85,9 @@ enum class FilamentBackendApi(
         OPENGL_ES -> Engine.Backend.OPENGL
     }
 
-    fun toMaterialTargetApi(): MaterialBuilder.TargetApi = when (this) {
-        VULKAN -> MaterialBuilder.TargetApi.VULKAN
-        OPENGL_ES -> MaterialBuilder.TargetApi.OPENGL
+    fun toMaterialTargetApi(): MaterialTargetApi = when (this) {
+        VULKAN -> MaterialTargetApi.VULKAN
+        OPENGL_ES -> MaterialTargetApi.OPENGL
     }
 }
 
@@ -95,7 +95,9 @@ enum class FilamentBackendApi(
  * Shared contract implemented by both Linkpoint's Filament renderer ([WorldRenderer])
  * and the Lumiya-inspired OpenGL ES 3.0/2.0 renderer (`GlesWorldRenderer`).
  */
-interface WorldRenderEngine : RenderMemoryTrimmable {
+interface WorldRenderEngine :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     val backend: RenderEngineBackend
     val cameraRig: CameraRig
     var yaw: Float
@@ -130,6 +132,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+    var avatarPhysicsDetail: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -148,6 +153,11 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = CinematicLookComparisonState.DEFAULT
         set(_) {}
     var avatarPoseState: AvatarPoseState
+
+    /** Local-only multi-avatar bone pose and spatial alignment overrides keyed by avatar UUID. */
+    var multiAvatarPoseState: MultiAvatarPoseState
+        get() = MultiAvatarPoseState.EMPTY
+        set(_) {}
 
     /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
     var selfLiveFaceOverrides: LiveFacialOverride
@@ -178,6 +188,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
     var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var buildModeSelectionActive: Boolean
+        get() = false
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}
@@ -240,6 +253,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         set(_) {}
     var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
         get() = emptyMap()
+        set(_) {}
+    var showSpatialPinLabels: Boolean
+        get() = true
+        set(_) {}
+    var spatialPins: List<app.linkpoint.core.scene.SpatialPin>
+        get() = emptyList()
         set(_) {}
     var showPropertyLines: Boolean
         get() = false
@@ -499,11 +518,6 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     override fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
-    fun invalidateGpuCaches(
-        flushTextures: Boolean = true,
-        flushGeometry: Boolean = true,
-        flushMedia: Boolean = false,
-    )
 
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit

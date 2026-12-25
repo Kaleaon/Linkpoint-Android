@@ -290,7 +290,7 @@ internal fun GroupsChat(
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
@@ -956,6 +956,7 @@ internal fun GroupsChat(
                                     onDismissRequest = { showRoster = false },
                                     paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
+                                    compactHeightScrollAdaptive = false,
                                     delegateHeaderFocus = true,
                                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                                 ) {

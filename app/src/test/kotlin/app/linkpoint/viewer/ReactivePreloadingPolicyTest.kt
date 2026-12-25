@@ -61,7 +61,7 @@ class ReactivePreloadingPolicyTest {
     }
 
     private fun configureStandardHardware(app: Application) {
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val am = app.getSystemService(ActivityManager::class.java)!!
         val shadowAm = Shadows.shadowOf(am)
         val memInfo = ActivityManager.MemoryInfo().apply {
             totalMem = 6L * 1024L * 1024L * 1024L

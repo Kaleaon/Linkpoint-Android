@@ -344,7 +344,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
                 startGroupSession(groupId)
             }
-            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
             for (chunk in chunks) {
@@ -483,7 +483,7 @@ internal class ViewerSessionMapLandmarkHandler(
             if (t.isEmpty()) return
             if (conferenceSessionId !in _conferenceSessions.value) return
             recordUserActivity()
-            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking)
+            val chunks = ChatOutboundPipeline.prepareOutbound(t, channel = 0, options = chatOutboundOptionsBacking.copy(wrapOutgoingOoc = false))
             if (chunks.isEmpty()) return
             val selfFullName = login!!.fullName
             for (chunk in chunks) {
@@ -1161,6 +1161,9 @@ internal class ViewerSessionMapLandmarkHandler(
                 }
             }
             _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer is PendingOffer.Lure) {
+                recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
+            }
             resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
         }
     }
@@ -1240,6 +1243,9 @@ internal class ViewerSessionMapLandmarkHandler(
                 }
             }
             _offers.update { list -> list.filterNot { it.id == offer.id } }
+            if (offer is PendingOffer.Lure) {
+                recordResolvedLure(offer, LureResponseStatus.DECLINED)
+            }
             resolveNotificationsByReference(offer.id.toString(), NotificationStatus.DISMISSED, "Declined")
         }
     }
@@ -1607,6 +1613,9 @@ internal class ViewerSessionMapLandmarkHandler(
      * Stream updated surface coordinates for an active touch grab (`ObjectGrabUpdate`, Low 118),
      * throttled to at most 20 updates/second ([TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS]) to avoid
      * flooding the simulator circuit during drag gestures.
+     *
+     * Re-checks RLVa touch reach on every update; if the avatar or grabbed object moves out of
+     * allowed reach, aborts the grab with [endTouchObject] and emits an RLVa reach notice.
      */
     fun updateTouchObject(
         localId: Long,
@@ -1620,6 +1629,22 @@ internal class ViewerSessionMapLandmarkHandler(
     ): Boolean {
         with(session) {
             val c = circuit ?: return false
+            val currentGrab = synchronized(touchGrabLock) {
+                activeTouchGrab?.takeIf { it.localId == localId }
+            } ?: return false
+            val reachCheckPos = if (faceIndex >= 0) position else Vec3.ZERO
+            if (!checkTouchAllowed(localId, reachCheckPos)) {
+                val _ = endTouchObject(
+                    localId = currentGrab.localId,
+                    faceIndex = currentGrab.faceIndex,
+                    position = currentGrab.position,
+                    uv = currentGrab.uv,
+                    st = currentGrab.st,
+                    normal = currentGrab.normal,
+                    binormal = currentGrab.binormal,
+                )
+                return false
+            }
             val updateInfo = synchronized(touchGrabLock) {
                 val current = activeTouchGrab ?: return false
                 if (current.localId != localId) return false
@@ -1651,6 +1676,34 @@ internal class ViewerSessionMapLandmarkHandler(
                 ),
             )
             return true
+        }
+    }
+
+    /**
+     * Release any active touch grab with `ObjectDeGrab` and clear local grab tracking.
+     * Invoked during session disconnect/teardown before closing the UDP circuit.
+     */
+    fun releaseActiveTouchGrab() {
+        with(session) {
+            val grab = synchronized(touchGrabLock) {
+                val current = activeTouchGrab
+                activeTouchGrab = null
+                current
+            } ?: return
+            val c = circuit ?: return
+            c.send(
+                Messages.objectDeGrab(
+                    agentId,
+                    sessionId,
+                    grab.localId,
+                    grab.faceIndex,
+                    grab.position,
+                    grab.uv,
+                    grab.st,
+                    grab.normal,
+                    grab.binormal,
+                ),
+            )
         }
     }
 
@@ -1783,6 +1836,7 @@ internal class ViewerSessionMapLandmarkHandler(
                             salePrice = item.salePrice,
                             touchName = item.touchName,
                             sitName = item.sitName,
+                            creationDate = if (item.creationDate != 0L) item.creationDate else existing.creationDate,
                         )
                     }
                 }!!

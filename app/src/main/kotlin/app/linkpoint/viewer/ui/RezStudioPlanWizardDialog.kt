@@ -405,8 +405,7 @@ internal fun RezStudioPlanWizardDialog(
                 )
             } catch (e: IOException) {
                 selectedProject = null
-                val detail = e.message?.takeIf { it.isNotBlank() }
-                    ?: resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                val detail = e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,
                     detail,
@@ -535,8 +534,8 @@ internal fun RezStudioPlanWizardDialog(
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: OfflineOutboxBuildStagingException) {
-                    val errMsg = when (e.reason) {
+                } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                    val errMsg = when (stagingFailure.reason) {
                         OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
                             resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
 
@@ -986,6 +985,13 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             R.string.world_build_rez_studio_plan_blocker_linkset_limit,
             blocker.primCount,
             blocker.maxPrims,
+        )
+
+    is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_linkset_distance,
+            blocker.maxDistanceMeters,
+            blocker.maxAllowedMeters,
         )
 }
 

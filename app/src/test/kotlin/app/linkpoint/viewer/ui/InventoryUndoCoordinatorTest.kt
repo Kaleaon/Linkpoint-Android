@@ -5,6 +5,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -225,6 +227,83 @@ class InventoryUndoCoordinatorTest {
             ),
         )
         assertFalse(coordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun equalCommandAtCapacityRetainsMostRecentIdentityForContextualUndo() = runTest {
+        val executor = FakeInventoryUndoExecutor(sampleInventory())
+        val coordinator = InventoryUndoCoordinator(maxCapacity = 1)
+        val original = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+        val replacement = original.copy()
+        coordinator.record(original)
+        coordinator.record(replacement)
+
+        assertEquals(listOf(replacement), coordinator.state.value.undoStack)
+        assertTrue(coordinator.state.value.peekUndo === replacement)
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, original))
+        assertTrue(executor.calls.isEmpty())
+        assertTrue(coordinator.undo(executor, replacement) is InventoryUndoOutcome.Applied)
+        assertEquals(listOf("renameItem:$item1Id:Old Jacket"), executor.calls)
+        assertFalse(coordinator.state.value.canUndo)
+    }
+
+    @Test
+    fun contextualUndoDoesNotReverseNewerOrEqualButUnrelatedCommand() = runTest {
+        val executor = FakeInventoryUndoExecutor(sampleInventory())
+        val coordinator = InventoryUndoCoordinator()
+        val handoff = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+        val unrelated = InventoryUndoCommand.Rename(item2Id, false, "Old Boots", "New Boots")
+        coordinator.record(handoff)
+        coordinator.record(unrelated)
+
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff))
+        assertTrue(executor.calls.isEmpty())
+        assertEquals(listOf(handoff, unrelated), coordinator.state.value.undoStack)
+        assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+        assertEquals(listOf("renameItem:$item2Id:Old Boots"), executor.calls)
+
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff.copy()))
+        assertEquals(1, executor.calls.size)
+        assertTrue(coordinator.undo(executor, handoff) is InventoryUndoOutcome.Applied)
+        assertEquals("renameItem:$item1Id:Old Jacket", executor.calls.last())
+
+        coordinator.clear()
+        coordinator.record(handoff.copy())
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff))
+        assertEquals(2, executor.calls.size)
+    }
+
+    @Test
+    fun suspendedContextualUndoDoesNotPolluteNewAccountOrDiscardNewerMutation() = runTest {
+        for (clearScope in listOf(true, false)) {
+            val executor = FakeInventoryUndoExecutor(sampleInventory())
+            val coordinator = InventoryUndoCoordinator()
+            val handoff = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun renameItem(itemId: UUID, newName: String) {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    executor.renameItem(itemId, newName)
+                }
+            }
+            coordinator.record(handoff)
+            val result = async { coordinator.undo(gated, handoff) }
+            entered.await()
+            if (clearScope) {
+                coordinator.clear()
+            }
+            val later = handoff.copy()
+            coordinator.record(later)
+            val _ = resume.complete(Unit)
+
+            assertTrue(result.await() is InventoryUndoOutcome.Applied)
+            assertEquals(listOf("renameItem:$item1Id:Old Jacket"), executor.calls)
+            assertEquals(1, coordinator.state.value.undoStack.size)
+            assertTrue(coordinator.state.value.peekUndo === later)
+            assertFalse(coordinator.state.value.canRedo)
+        }
     }
 
     @Test
@@ -889,6 +968,69 @@ class InventoryUndoCoordinatorTest {
         executor.failNextWith = IllegalArgumentException("Invalid redo state")
         val failedRedo = coordinator.redo(executor)
         assertTrue(failedRedo is InventoryUndoOutcome.Failed)
+        assertFalse(coordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun batchCommandUndoesInReverseOrderAndRedoesInForwardOrder() = runTest {
+        val invAfterTriage = sampleInventory(
+            item1Parent = trashId,
+            item2Parent = trashId,
+            subFolderParent = folderB,
+        )
+        val executor = FakeInventoryUndoExecutor(invAfterTriage)
+        val coordinator = InventoryUndoCoordinator()
+
+        val batch = InventoryUndoCommand.Batch(
+            commands = listOf(
+                InventoryUndoCommand.Trash(
+                    entries = listOf(
+                        InventoryUndoCommand.TrashedEntry(item1Id, false, "Jacket", subFolderId),
+                        InventoryUndoCommand.TrashedEntry(item2Id, false, "Boots", subFolderId),
+                    ),
+                ),
+                InventoryUndoCommand.Move(
+                    entries = listOf(
+                        InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                    ),
+                    destinationFolderId = folderB,
+                    destinationName = "Folder B",
+                ),
+            ),
+        )
+        coordinator.record(batch)
+        assertEquals(1, coordinator.state.value.undoStack.size)
+
+        // Undo reverses in reverse order: Move back to folderA first, then restore trashed items to subFolderId
+        val undoOutcome = coordinator.undo(executor)
+        assertTrue(undoOutcome is InventoryUndoOutcome.Applied)
+        assertEquals(
+            listOf(
+                "moveFolder:$subFolderId:$folderA",
+                "moveBulk:0:2:$subFolderId",
+            ),
+            executor.calls,
+        )
+        assertFalse(coordinator.state.value.canUndo)
+        assertTrue(coordinator.state.value.canRedo)
+
+        // Redo replays in forward order: Trash items first, then move folder to folderB
+        executor.calls.clear()
+        executor.inv = sampleInventory(
+            item1Parent = subFolderId,
+            item2Parent = subFolderId,
+            subFolderParent = folderA,
+        )
+        val redoOutcome = coordinator.redo(executor)
+        assertTrue(redoOutcome is InventoryUndoOutcome.Applied)
+        assertEquals(
+            listOf(
+                "trashBulk:0:2",
+                "moveFolder:$subFolderId:$folderB",
+            ),
+            executor.calls,
+        )
+        assertTrue(coordinator.state.value.canUndo)
         assertFalse(coordinator.state.value.canRedo)
     }
 }

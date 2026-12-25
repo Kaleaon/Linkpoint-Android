@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -120,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -143,6 +145,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -208,6 +211,9 @@ fun LoginScreen(host: ViewerHost) {
     var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
+    var saveProfileFeedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var saveProfileFeedbackIsError by rememberSaveable { mutableStateOf(false) }
+    var saveProfileFeedbackToken by rememberSaveable { mutableLongStateOf(0L) }
     val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
@@ -444,28 +450,16 @@ fun LoginScreen(host: ViewerHost) {
     )
     val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
     val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
-        left = if (startupOverlay == StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginOptionsSoftKeyLabel,
-                onInvoke = { showAppearance = true },
-            )
-        } else {
-            null
-        },
+        left = SoftKeyAction(
+            label = loginOptionsSoftKeyLabel,
+            onInvoke = { showAppearance = true },
+        ),
         center = SoftKeyAction(
             label = loginSelectSoftKeyLabel,
             legendOnly = true,
         ),
-        right = if (startupOverlay != StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginBackSoftKeyLabel,
-                onInvoke = navigateStartupOverlayBack,
-            )
-        } else {
-            null
-        },
+        right = null,
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
@@ -536,6 +530,7 @@ fun LoginScreen(host: ViewerHost) {
             selectedDest = null
             selectedFavoriteName = null
         }
+        saveProfileFeedbackMessage = null
         gridKey = selectedKey
         host.selectActiveGrid(selectedKey)
     }
@@ -552,7 +547,7 @@ fun LoginScreen(host: ViewerHost) {
         showDisconnectChatSheet = showDisconnectChatSheet, start = start,
         customStartMode = customStartMode, customStartInput = customStartInput, selectedDest = selectedDest,
         selectedFavoriteName = selectedFavoriteName, favoriteOptions = favoriteOptions,
-        recentOptions = recentOptions, startMenu = startMenu,
+        recentOptions = recentOptions, hostRecentTeleports = hostRecentTeleports, startMenu = startMenu,
         credentialManagerLoading = credentialManagerLoading,
         hasSavedPasswordForAccount = hasSavedPasswordForAccount, unlockedAccountKey = unlockedAccountKey,
         biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
@@ -560,6 +555,9 @@ fun LoginScreen(host: ViewerHost) {
         biometricUnlockFeedback = biometricUnlockFeedback,
         biometricUnlockToken = biometricUnlockToken,
         biometricUnlockAnnounce = BiometricUnlockFeedbackPolicy.shouldAnnounce(biometricUnlockToken, biometricUnlockRestoredToken),
+        saveProfileFeedbackMessage = saveProfileFeedbackMessage,
+        saveProfileFeedbackIsError = saveProfileFeedbackIsError,
+        saveProfileFeedbackToken = saveProfileFeedbackToken,
         passwordFocusRequester = passwordFocusRequester,
         hasOfflineData = hasOfflineData,
     )
@@ -575,6 +573,7 @@ fun LoginScreen(host: ViewerHost) {
                     host.clearRetainedChat()
                     showDisconnectChatSheet = false
                 }
+                saveProfileFeedbackMessage = null
                 gridKey = account.gridKey
                 host.selectActiveGrid(account.gridKey)
                 name = account.residentName
@@ -592,6 +591,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onSelectCustomProfile = {
             if (!working) {
+                saveProfileFeedbackMessage = null
                 name = ""
                 password = ""
                 passwordVisible = false
@@ -607,7 +607,10 @@ fun LoginScreen(host: ViewerHost) {
         onEditCustomGrid = { editKey -> editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) } },
         onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
         onRequestAddCustomGrid = { showAddGridDialog = true },
-        onNameChange = { name = it },
+        onNameChange = {
+            name = it
+            saveProfileFeedbackMessage = null
+        },
         onPasswordChange = {
             password = it
             passwordEditedManually = true
@@ -688,6 +691,31 @@ fun LoginScreen(host: ViewerHost) {
         onTosAcceptedChange = { checked ->
             tosAccepted = checked
             prefs.setTosAccepted(grid.key, checked)
+        },
+        onSaveProfile = {
+            if (!working) {
+                val saved = host.saveAccountProfile(
+                    grid = grid,
+                    residentName = name,
+                    startLocation = start,
+                )
+                if (saved != null) {
+                    name = saved.residentName
+                    saveProfileFeedbackMessage = context.getString(
+                        R.string.shell_login_save_profile_saved,
+                        saved.residentName,
+                        grid.label,
+                    )
+                    saveProfileFeedbackIsError = false
+                    saveProfileFeedbackToken += 1L
+                } else {
+                    saveProfileFeedbackMessage = context.getString(
+                        R.string.shell_login_save_profile_name_required,
+                    )
+                    saveProfileFeedbackIsError = true
+                    saveProfileFeedbackToken += 1L
+                }
+            }
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
         onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
@@ -1173,7 +1201,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     color = pillColors.content,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1189,7 +1217,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_expressive_viewer),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1206,7 +1234,7 @@ private fun ColumnScope.LoginBrandHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHighest)
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1242,7 +1270,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.primary)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_win95"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1262,7 +1290,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
                     .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("login_header_frutiger_aero"),
             ) {
                 Text(
@@ -1363,7 +1391,7 @@ private fun ColumnScope.LoginBrandHeader(
                     ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1383,7 +1411,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1403,7 +1431,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
@@ -1417,7 +1445,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -1450,7 +1478,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1536,7 +1564,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
     }
 
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
 }
 
 @Composable
@@ -1620,7 +1648,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
             contentColor = cs.primary,
-            borderColor = cs.primary.copy(alpha = 0.35f),
+            borderColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1628,7 +1656,7 @@ private fun ColumnScope.LoginStatusBanners(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1738,7 +1766,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            borderColor = cs.error.copy(alpha = 0.45f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
@@ -1757,7 +1785,7 @@ private fun ColumnScope.LoginStatusBanners(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(top = 4.dp),
+                            .padding(top = LocalLinkpointDensity.current.microSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -2307,7 +2335,7 @@ private fun ColumnScope.LoginStartLocationSection(
         StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
         else -> cs.onSurfaceVariant
     }
-    ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
+    ThemedExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
         ThemedTextField(
             value = startLabel,
             onValueChange = {},
@@ -2401,7 +2429,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_favorites"),
                 )
                 favoriteOptions.forEachIndexed { index, fav ->
@@ -2463,7 +2491,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("login_start_section_recent"),
                 )
                 recentOptions.forEachIndexed { index, recent ->
@@ -2866,12 +2894,21 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     submitBlocker: LoginSubmitBlocker?,
     hasOfflineData: Boolean,
     savePassword: Boolean,
+    savedAccounts: List<SavedAccountProfile>,
+    allCustomGrids: List<Grid>,
+    hostRecentTeleports: List<TeleportHistoryEntry>,
+    biometricAccountUnlockEnabled: Boolean,
+    saveProfileFeedbackMessage: String?,
+    saveProfileFeedbackIsError: Boolean,
+    saveProfileFeedbackToken: Long,
+    onSaveProfile: () -> Unit,
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
     onOpenOfflineBuildStudio: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     LoginHandoffBanner(host = host)
     val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
@@ -2893,6 +2930,55 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         }
 
         else -> Unit
+    }
+    ThemedButton(
+        onClick = onSaveProfile,
+        enabled = !working,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_save_profile_button"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.World.Bookmark,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+        val rawSaveProfileLabel = stringResource(R.string.shell_login_save_profile)
+        Text(if (layout.uppercaseHeaders) rawSaveProfileLabel.uppercase() else rawSaveProfileLabel)
+    }
+    saveProfileFeedbackMessage?.let { feedbackMessage ->
+        key(saveProfileFeedbackToken) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+                    .linkpointPoliteStatus(feedbackMessage, mergeDescendants = true)
+                    .testTag("login_save_profile_feedback"),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = if (saveProfileFeedbackIsError) {
+                        LinkpointIcons.Status.BadgeAlert
+                    } else {
+                        LinkpointIcons.Status.Confirm
+                    },
+                    contentDescription = null,
+                    tint = if (saveProfileFeedbackIsError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(16.dp),
+                )
+                Text(
+                    text = feedbackMessage,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (saveProfileFeedbackIsError) cs.error else cs.onSurfaceVariant,
+                )
+            }
+        }
     }
     if (working) {
         Row(
@@ -3049,6 +3135,56 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                     )
                 }
             }
+        }
+    }
+    if (ui !is LoginUi.Failed) {
+        val biometricCapability = BiometricGate.capability(context)
+        val biometricReadiness = LoginIdleFooterLogic.resolveBiometricReadiness(
+            enabled = biometricAccountUnlockEnabled,
+            capability = biometricCapability,
+        )
+        val biometricLabel = stringResource(biometricReadiness.labelRes)
+        val homeLabel = stringResource(R.string.shell_login_home)
+        val lastLocationLabel = stringResource(R.string.shell_login_last_location)
+        val lastSessionTemplate = stringResource(R.string.shell_login_idle_status_last_session)
+        val latestSession = remember(savedAccounts, allCustomGrids, hostRecentTeleports, homeLabel, lastLocationLabel) {
+            LoginIdleFooterLogic.resolveLatestSession(
+                savedAccounts = savedAccounts,
+                customGrids = allCustomGrids,
+                recentRegionForGrid = { targetGridKey ->
+                    host.prefs.loadRecentTeleportLocations(targetGridKey).firstOrNull()?.regionName
+                },
+                homeLabel = homeLabel,
+                lastLocationLabel = lastLocationLabel,
+            )
+        }
+        val idleFooterText = LoginIdleFooterLogic.formatIdleFooterLine(
+            session = latestSession,
+            biometricLabel = biometricLabel,
+            lastSessionTemplate = lastSessionTemplate,
+        )
+        ThemedHorizontalDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .testTag("login_idle_status_footer"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.AuthKey,
+                contentDescription = null,
+                tint = if (biometricReadiness == LoginBiometricReadiness.READY) cs.primary else cs.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = idleFooterText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     Text(
@@ -3485,30 +3621,64 @@ private fun LoginResponsiveLayout(
                         movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
                         // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .widthIn(max = compactContentMaxWidth)
                                 .fillMaxWidth()
                                 .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_sign_in),
-                                icon = LinkpointIcons.System.Login,
-                                selected = compactPane == CompactLoginPane.SIGN_IN,
-                                role = Role.Tab,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_signin"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_splash_destinations),
-                                icon = LinkpointIcons.World.Compass,
-                                selected = compactPane == CompactLoginPane.SPLASH,
-                                role = Role.Tab,
-                                accent = cs.secondary,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_splash"),
-                            )
+                            val wrapLoginTabs =
+                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
+                            val signInIcon = LinkpointIcons.System.Login
+                            val splashIcon = LinkpointIcons.World.Compass
+                            if (wrapLoginTabs) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 8.dp,
+                                    verticalSpacing = 8.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.testTag("login_pane_splash"),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
@@ -3864,6 +4034,7 @@ private data class LoginFormViewState(
     val selectedFavoriteName: String?,
     val favoriteOptions: List<LoginStartOption>,
     val recentOptions: List<LoginStartOption>,
+    val hostRecentTeleports: List<TeleportHistoryEntry>,
     val startMenu: Boolean,
     val credentialManagerLoading: Boolean,
     val hasSavedPasswordForAccount: Boolean,
@@ -3873,6 +4044,9 @@ private data class LoginFormViewState(
     val biometricUnlockFeedback: BiometricUnlockFeedback?,
     val biometricUnlockToken: Long,
     val biometricUnlockAnnounce: Boolean,
+    val saveProfileFeedbackMessage: String?,
+    val saveProfileFeedbackIsError: Boolean,
+    val saveProfileFeedbackToken: Long,
     val passwordFocusRequester: FocusRequester,
     val hasOfflineData: Boolean,
 )
@@ -3906,6 +4080,7 @@ private class LoginFormCallbacks(
     val onSavePasswordChange: (Boolean) -> Unit,
     val onClearSavedPassword: () -> Unit,
     val onTosAcceptedChange: (Boolean) -> Unit,
+    val onSaveProfile: () -> Unit,
     val onOpenOfflineHub: () -> Unit,
     val onOpenOfflineBuildStudio: () -> Unit,
 )
@@ -4129,6 +4304,14 @@ private fun LoginFormCard(
                 submitBlocker = submitBlocker,
                 hasOfflineData = state.hasOfflineData,
                 savePassword = state.savePassword,
+                savedAccounts = state.savedAccounts,
+                allCustomGrids = state.allCustomGrids,
+                hostRecentTeleports = state.hostRecentTeleports,
+                biometricAccountUnlockEnabled = state.biometricAccountUnlockEnabled,
+                saveProfileFeedbackMessage = state.saveProfileFeedbackMessage,
+                saveProfileFeedbackIsError = state.saveProfileFeedbackIsError,
+                saveProfileFeedbackToken = state.saveProfileFeedbackToken,
+                onSaveProfile = callbacks.onSaveProfile,
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
                 onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
@@ -4165,6 +4348,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
@@ -4175,6 +4359,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            spatialPinRevision,
             inventorySnapshotRevision,
         ),
     ) {
@@ -4187,6 +4372,7 @@ private fun rememberHasOfflineCompanionData(
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
                 offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
+                spatialPinStore = host.spatialPinStore,
             )
         }
     }
@@ -4392,7 +4578,7 @@ private fun LoginHandoffBanner(
         shape = LocalLinkpointLook.current.cardShape,
         containerColor = handoffColors.container,
         contentColor = handoffColors.content,
-        borderColor = cs.primary.copy(alpha = 0.4f),
+        borderColor = cs.primary,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
@@ -4428,9 +4614,18 @@ internal fun LoginCardShell(
 ) {
     val cs = MaterialTheme.colorScheme
     if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = look.cardShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = layout,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            modifier = modifier.macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
+                cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+            ),
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,
@@ -4447,7 +4642,8 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4508,11 +4704,19 @@ internal fun LoginCardShell(
                 shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
                 applySurfaceTreatment = false,
             ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                    content = formContent,
-                )
+                FrostedBackdropScope(
+                    active = glassEnabled,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = look.cardContentColor,
+                    glassAlpha = 0.84f,
+                    refractionStrength = 1.0f,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                        content = formContent,
+                    )
+                }
             }
         }
 
@@ -4590,7 +4794,7 @@ internal fun LoginCardShell(
                         .fillMaxWidth()
                         .padding(
                             start = 0.dp,
-                            top = 4.dp,
+                            top = look.densityTokens.microSpacing,
                             end = 0.dp,
                             bottom = look.densityTokens.cardContentPadding.calculateBottomPadding(),
                         ),
@@ -4627,7 +4831,7 @@ internal fun LoginCardShell(
                         accentColor = cs.primary,
                         containerColor = look.cardSurface,
                         colorScheme = cs,
-                        cutSize = layout.cornerLarge,
+                        cutSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 
