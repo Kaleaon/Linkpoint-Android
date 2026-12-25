@@ -2504,6 +2504,7 @@ private fun OfflineBuildViewportFallbackCard(
     ) {
         Column(
             modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .verticalScroll(rememberScrollState())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {
