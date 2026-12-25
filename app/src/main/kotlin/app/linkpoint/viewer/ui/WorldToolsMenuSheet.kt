@@ -265,6 +265,7 @@ internal fun WorldModalToolSheet(
             accentColor = accentColor,
             playTransitionSound = playTransitionSound,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,

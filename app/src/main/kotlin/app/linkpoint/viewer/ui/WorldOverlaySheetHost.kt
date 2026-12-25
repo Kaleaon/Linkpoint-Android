@@ -1491,7 +1491,7 @@ internal fun WorldDockedViewportHostFrame(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(bottom = 4.dp),
+                            modifier = Modifier.padding(bottom = LocalLinkpointDensity.current.microSpacing),
                         ) {
                             for (detent in DockedViewportDetent.entries) {
                                 Box(

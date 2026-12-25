@@ -336,6 +336,7 @@ internal fun EstateCovenantNotecardPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("estate_covenant_notecard_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
