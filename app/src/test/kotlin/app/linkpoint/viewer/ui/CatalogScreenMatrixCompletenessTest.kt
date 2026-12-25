@@ -287,8 +287,8 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         assertEquals(
-            "Expected ALL_ENTRIES to equal 23 canonical + 21 extended = 44 screens",
-            44,
+            "Expected ALL_ENTRIES to equal 23 canonical + 22 extended = 45 screens",
+            45,
             CatalogScreenRegistry.ALL_ENTRIES.size,
         )
 

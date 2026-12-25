@@ -1674,6 +1674,7 @@
     <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
     <string name="world_build_edit_kind_object_sale">Параметры продажи</string>
+    <string name="world_build_edit_kind_pbr_material">PBR-материал</string>
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>

@@ -1497,6 +1497,7 @@
     <string name="world_build_edit_kind_legacy_material">マテリアル</string>
     <string name="world_build_edit_kind_object_flags">オブジェクトフラグ</string>
     <string name="world_build_edit_kind_object_sale">販売設定</string>
+    <string name="world_build_edit_kind_pbr_material">PBRマテリアル</string>
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>

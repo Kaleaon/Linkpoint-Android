@@ -1497,6 +1497,7 @@
     <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
     <string name="world_build_edit_kind_object_sale">판매 설정</string>
+    <string name="world_build_edit_kind_pbr_material">PBR 재질</string>
     <string name="world_build_edit_kind_shape">모양</string>
     <string name="world_build_edit_kind_texture">텍스처</string>
     <string name="world_build_edit_kind_transform">변환</string>

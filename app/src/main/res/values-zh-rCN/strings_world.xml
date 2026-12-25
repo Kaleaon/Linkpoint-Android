@@ -1497,6 +1497,7 @@
     <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
     <string name="world_build_edit_kind_object_sale">出售设置</string>
+    <string name="world_build_edit_kind_pbr_material">PBR材质</string>
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>

@@ -1792,6 +1792,7 @@
     <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
     <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
+    <string name="world_build_edit_kind_pbr_material">مادة PBR</string>
     <string name="world_build_edit_kind_shape">الشكل</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
