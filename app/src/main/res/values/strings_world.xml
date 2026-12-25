@@ -912,6 +912,9 @@
     <string name="unpack_banner_working_label">Unpacking box…</string>
     <string name="unpack_banner_working_title">Unpacking %1$s</string>
     <string name="unpack_box_did_not_rez">Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.</string>
+    <string name="unpack_copied_and_moved_into_folder">Copied %1$s and moved %2$s into \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">Copied %1$s and moved %2$s into \"%3$s\", and returned the box to Inventory.</string>
+    <string name="unpack_copied_and_moved_wearing">Copied %1$s and moved %2$s to \"%3$s\" and wearing %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="one">Copied %1$d item into \"%2$s\" and returned the box to Inventory.</item>
         <item quantity="other">Copied %1$d items into \"%2$s\" and returned the box to Inventory.</item>
@@ -944,6 +947,15 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="one">Moved %1$d item into \"%2$s\" and returned the box to Inventory.</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\" and returned the box to Inventory.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">Moved %1$s to \"%2$s\" and wearing %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="one">Moved %1$d item into \"%2$s\".</item>
+        <item quantity="other">Moved %1$d items into \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try touching it in-world).</string>
     <string name="unpack_no_copyable_returned">No copyable items were found inside \"%1$s\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.</string>
     <plurals name="unpack_no_items_arrived">
@@ -960,6 +972,11 @@
     <string name="unpack_reading_named_box_contents">Reading contents inside \"%1$s\"…</string>
     <string name="unpack_returning_box">Returning box to Inventory…</string>
     <string name="unpack_rezzing_box">Rezzing box in front of avatar…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="one">%1$d item skipped</item>
+        <item quantity="other">%1$d items skipped</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">Timed out reading contents of \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">Timed out reading contents of \"%1$s\". Box returned to Inventory.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1722,8 +1739,10 @@
     <string name="world_build_section_target_face">Target Face</string>
     <string name="world_build_studio_add_item">Add Item</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
+    <string name="world_build_studio_add_item_empty_transferable">No loaded transferable inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">Only transferable items can be added to objects you do not own.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Aligned planar faces on %1$d object</item>
         <item quantity="other">Aligned planar faces on %1$d objects</item>
@@ -1804,10 +1823,12 @@
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
+    <string name="world_build_studio_copying_and_moving_items">Copying %1$s and moving %2$s to Inventory…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="one">Copying %1$d item to Inventory…</item>
         <item quantity="other">Copying %1$d items to Inventory…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">Copying %1$s, moving %2$s &amp; wearing…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="one">Copying &amp; wearing %1$d item…</item>
         <item quantity="other">Copying &amp; wearing %1$d items…</item>
@@ -2056,6 +2077,14 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" is no-copy. Moving it into this object will remove it from your Inventory.</string>
     <string name="world_build_studio_move_no_copy_confirm">Move to Object</string>
     <string name="world_build_studio_move_no_copy_title">Move no-copy item?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="one">Moving %1$d item to Inventory…</item>
+        <item quantity="other">Moving %1$d items to Inventory…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="one">Moving &amp; wearing %1$d item…</item>
+        <item quantity="other">Moving &amp; wearing %1$d items…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">New Script</string>
@@ -3757,6 +3786,8 @@
     <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>
     <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_sim_objects" translatable="false">Objects: %1$s (%2$s act) · Spare %3$s · Sleep %4$s</string>
+    <string name="world_perf_overlay_network_sim_rates" translatable="false">Scripts: %1$s IPS · Sim PPS: ↓%2$s ↑%3$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
     <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · Loss %3$s · R:%4$s L:%5$s</string>
     <string name="world_perf_overlay_section_asset_pipeline">Asset Pipeline</string>
@@ -4778,7 +4809,7 @@
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatars: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Draw: %1$s calls · %2$s KTris</string>
-    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">GPU: %1$s · Sim: %2$s (TD %3$s) · Net: %4$s / %5$s · EQ: %6$s · J2K: %7$s (%8$s)</string>
+    <string name="world_world_performance_gpu_sim_net_j2k" translatable="false">Sim: %1$s (TD %2$s) · Net: %3$s / %4$s · EQ: %5$s · J2K: %6$s (%7$s)</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>

@@ -1433,6 +1433,58 @@ internal class ViewerSessionBuildStudioHandler(
                 "This item type cannot be added to objects."
             }
             requireCanModifyTaskObject(localId)
+            val targetObject = scene.get(localId)
+            val targetProperties = targetObject?.fullId?.let {
+                objectPropertiesBacking[it] ?: _objectProperties.value[it]
+            }
+            val dropTarget = ObjectPermissionsLogic.classifyTaskDropTarget(
+                objectProperties = targetProperties,
+                objectOwnerId = targetObject?.ownerId,
+                agentId = selfId,
+            )
+            when (
+                ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
+                    target = dropTarget,
+                    canOwnerTransfer = item.canOwnerTransfer,
+                    rlvaAllowsRez = rlva.canRez(),
+                    rlvaAllowsShare = rlva.canShare(dropTarget.recipientOwnerId),
+                )
+            ) {
+                ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE -> Unit
+
+                ObjectPermissionsLogic.TaskDropEligibility.RLVA_REZ_RESTRICTED -> {
+                    val msg = "Rezzing objects is blocked by RLVa restrictions."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.RlvaRezRestricted,
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+
+                ObjectPermissionsLogic.TaskDropEligibility.RLVA_SHARE_RESTRICTED -> {
+                    val msg = "Sharing inventory is blocked by RLVa restrictions."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.RlvaShareRestricted,
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+
+                ObjectPermissionsLogic.TaskDropEligibility.NO_TRANSFER_PERMISSION -> {
+                    val msg = "Cannot add ${item.name} to an object you do not own because it is no-transfer."
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.NoTransferPermissionForObjectDrop(item.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+            }
             val expectedCircuit = circuit!!
             val reqAgentId = agentId
             val reqSessionId = sessionId

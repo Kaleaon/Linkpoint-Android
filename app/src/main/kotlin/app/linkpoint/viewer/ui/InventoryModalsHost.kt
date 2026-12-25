@@ -556,6 +556,7 @@ private fun InventoryOrganizeDialogsHost(
 
         // Rename Folder or Item Dialog
         renamingTarget?.let { target ->
+            val itemActionController = rememberInventoryItemActionController(host)
             val isFolder = target is InventoryTarget.Folder
             ThemedDialog(
                 title = stringResource(
@@ -569,6 +570,10 @@ private fun InventoryOrganizeDialogsHost(
                 confirmButton = {
                     ThemedButton(
                         onClick = {
+                            if (target is InventoryTarget.Item && !itemActionController.evaluate(target.item, isBusy = mutationBusy).isRenameEligible) {
+                                renamingTarget = null
+                                return@ThemedButton
+                            }
                             val updatedName = renameText
                             val previousName = target.name
                             renamingTarget = null

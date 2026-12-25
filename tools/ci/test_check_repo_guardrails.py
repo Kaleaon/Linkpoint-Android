@@ -3962,6 +3962,86 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_agents_md_or_pre_commit_omits_roborazzi_only_with_record_task(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                (),
+                "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                "./gradlew :app:recordRoborazziDebug",
+                "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true",
+            ),
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                "./gradlew :app:recordRoborazziDebug",
+                ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for rel_path, writable_dirs, old_snippet, new_snippet, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(old_snippet, content)
+                target_path.write_text(
+                    content.replace(old_snippet, new_snippet),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_bare_roborazzi_record_command_sits_beside_flagged_one(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                (),
+                "\n`./gradlew :app:recordRoborazziDebug`\n",
+                "AGENTS.md: :app:recordRoborazziDebug command must include -Plinkpoint.roborazziOnly=true",
+            ),
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '\necho "./gradlew :app:recordRoborazziDebug"\n',
+                ".githooks/pre-commit: :app:recordRoborazziDebug hint must include -Plinkpoint.roborazziOnly=true",
+            ),
+        )
+        for rel_path, writable_dirs, appended, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                # The flagged command stays; only a bare duplicate is added.
+                self.assertIn(
+                    "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true",
+                    content,
+                )
+                target_path.write_text(content + appended, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_auto_publish_md_references_stale_setup_gradle_v5(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        self.assertIn("gradle/actions/setup-gradle@v6.5.0", content)
+        doc_path.write_text(
+            content.replace("gradle/actions/setup-gradle@v6.5.0", "gradle/actions/setup-gradle@v5", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'docs/AUTO-PUBLISH.md: must not reference stale "setup-gradle@v5"',
+            result.stderr,
+        )
+
     def test_fails_when_pre_commit_or_agents_md_omits_wear_local_tasks(self) -> None:
         wear_tasks = (
             ":wear:testDebugUnitTest",
@@ -6231,6 +6311,97 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
+
+    def test_rejects_non_allowlisted_checkout_omitting_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/publish.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "      - name: Check out verified commit\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          persist-credentials: false\n"
+        )
+        replacement = (
+            "      - name: Check out verified commit\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            '.github/workflows/publish.yml (job build, "Check out verified commit"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+
+    def test_rejects_composite_action_checkout_omitting_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_dir = fixture / ".github/actions/synthetic-checkout-test"
+        action_dir.mkdir(parents=True, exist_ok=True)
+        (action_dir / "action.yml").write_text(
+            "name: Synthetic checkout test\n"
+            "description: Test composite action checkout guardrail\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            "    - name: Check out in composite\n"
+            "      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            '.github/actions/synthetic-checkout-test/action.yml (composite, "Check out in composite"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+
+    def test_rejects_stale_persisted_checkout_allowlist_entry(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        guardrails = fixture / "tools/ci/check_repo_guardrails.sh"
+        original = guardrails.read_text(encoding="utf-8")
+        needle = '  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],\n'
+        replacement = (
+            needle
+            + '  [".github/workflows/nonexistent.yml", "phantom-job", "Check out phantom"],\n'
+        )
+        self.assertIn(needle, original)
+        guardrails.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stale allowlist entry", result.stderr)
+        self.assertIn(".github/workflows/nonexistent.yml", result.stderr)
+
+    def test_rejects_allowlisted_checkout_that_sets_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/branch-hygiene.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          fetch-depth: 0\n"
+        )
+        replacement = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          persist-credentials: false\n"
+            "          fetch-depth: 0\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("remove stale entry", result.stderr)
+        self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
 
 
 def load_tests(
