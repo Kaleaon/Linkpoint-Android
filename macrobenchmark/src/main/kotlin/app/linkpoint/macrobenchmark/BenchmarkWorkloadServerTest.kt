@@ -52,6 +52,52 @@ import java.util.UUID
 class BenchmarkWorkloadServerTest {
 
     @Test
+    fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.DENSE_PBR).start().use { server ->
+            val textureId = server.regions.first().primTextureIds.first()
+            val missingId = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
+            val unknownPath = "/private-path-marker"
+            val requests = listOf(
+                "/tex?texture_id=$missingId",
+                "/tex?texture_id=$missingId",
+                "/tex",
+                "/tex?texture_id=invalid-value-marker",
+                "/mesh?mesh_id=$textureId",
+                "/asset?material_id=$missingId",
+                "/asset?texture_id=${FaceAppearance.NULL_ID}",
+                "/asset?mesh_id=$missingId",
+                "/asset?sound_id=$missingId",
+                "$unknownPath?token=private-query-marker",
+            )
+            requests.forEach { path -> assertEquals(404, httpGet(server.baseUrl + path).first) }
+            assertEquals(requests.size, server.notFoundResponseCount)
+            assertEquals(
+                mapOf(
+                    "tex:outside-fixture" to 2,
+                    "tex:missing-id" to 1,
+                    "tex:invalid-id" to 1,
+                    "mesh:fixture-texture" to 1,
+                    "asset-material:outside-fixture" to 1,
+                    "asset-texture:zero-id" to 1,
+                    "asset-mesh:outside-fixture" to 1,
+                    "asset-unrecognized:missing-id" to 1,
+                    "unhandled-route:not-applicable" to 1,
+                ),
+                server.httpNotFoundDiagnostics(),
+            )
+            val summary = server.diagnosticSummary()
+            assertTrue(summary.contains("http404Categories="))
+            listOf(
+                missingId.toString(),
+                textureId.toString(),
+                unknownPath,
+                "invalid-value-marker",
+                "private-query-marker",
+            ).forEach { raw -> assertFalse("Diagnostic must not contain request data", summary.contains(raw)) }
+        }
+    }
+
+    @Test
     fun densePbrCrowdedAvatarsAndTeleportChurnServeViewerAssetAndRenderMaterials() {
         for (workload in listOf(BenchmarkWorkload.DENSE_PBR, BenchmarkWorkload.CROWDED_AVATARS, BenchmarkWorkload.TELEPORT_CHURN)) {
             BenchmarkWorkloadServer(workload = workload).start().use { server ->
