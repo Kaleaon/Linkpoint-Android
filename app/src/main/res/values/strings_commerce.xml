@@ -76,6 +76,12 @@
     <string name="commerce_grid_search_creator_profile">Creator Profile</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Destination coordinates unavailable for %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s min</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">By Date</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">Upcoming</string>
+    <string name="commerce_grid_search_event_date_slt" translatable="false">%1$s (SLT)</string>
+    <string name="commerce_grid_search_event_day_next">Next day</string>
+    <string name="commerce_grid_search_event_day_previous">Previous day</string>
+    <string name="commerce_grid_search_event_day_today">Today</string>
     <string name="commerce_grid_search_event_details_unavailable">Event details unavailable for %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Classified</string>
     <string name="commerce_grid_search_fallback_event">Event #%1$s</string>
@@ -259,7 +265,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">Confirm Upload (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">Current Balance</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">Custom L$ Amount</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">Enter positive L$ integer</string>
     <string name="commerce_linden_payment_modal_exact_amount">Exact Amount</string>
     <string name="commerce_linden_payment_modal_note">Note</string>
     <string name="commerce_linden_payment_modal_object">Object</string>
@@ -461,7 +466,6 @@
     <string name="commerce_upload_mesh_tab_lod">LOD</string>
     <string name="commerce_upload_mesh_tab_options">Options</string>
     <string name="commerce_upload_mesh_tab_physics">Physics</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Notecard Pre-Flight</string>
     <string name="commerce_upload_notice_cancelled">Upload cancelled — no L$ was charged.</string>
     <string name="commerce_upload_notice_collada_converted">Converted Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) in %3$d ms.</string>
@@ -470,7 +474,6 @@
     <string name="commerce_upload_notice_copied_uuid">Copied UUID %1$s to clipboard.</string>
     <string name="commerce_upload_notice_encoded_bvh">Encoded BVH → SL .anim v1.0 (%1$s, priority %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encoded to JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">Staged asset was cleared to free memory. Re-select the file to continue.</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis audio ready (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Packaged Multi-LOD LLMesh (%1$d high tri, %2$d hull verts).</item>
@@ -509,15 +512,10 @@
     <string name="commerce_upload_stat_geometry">Geometry</string>
     <string name="commerce_upload_stat_gltf_binary">glTF 2.0 Binary (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">Grid LLMesh Payload</string>
-    <string name="commerce_upload_stat_high_lod">High LOD</string>
     <string name="commerce_upload_stat_lines_characters">Lines / Characters</string>
-    <string name="commerce_upload_stat_low_lod">Low LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">Lowest LOD</string>
-    <string name="commerce_upload_stat_medium_lod">Medium LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">Metallic / Roughness</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Ogg Vorbis Output</string>
     <string name="commerce_upload_stat_payload_size">Payload Size</string>
-    <string name="commerce_upload_stat_physics_hull">Physics Hull</string>
     <string name="commerce_upload_stat_priority">Priority</string>
     <string name="commerce_upload_stat_skeleton_joints">Skeleton Joints</string>
     <string name="commerce_upload_stat_source_axis_unit">Source Axis / Unit</string>

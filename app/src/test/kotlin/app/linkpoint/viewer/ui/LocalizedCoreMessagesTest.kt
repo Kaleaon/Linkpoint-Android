@@ -72,6 +72,52 @@ class LocalizedCoreMessagesTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun countableUiMessagesUseSingularAndPluralIndependently() {
+        val enContext = context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val resources = enContext.resources
+        assertEquals(
+            "Search 1 ability…",
+            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 1, 1),
+        )
+        assertEquals(
+            "Search 2 abilities…",
+            resources.getQuantityString(R.plurals.group_role_abilities_search_placeholder, 2, 2),
+        )
+        assertEquals(
+            "1 match. Top match: Cube",
+            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 1, 1, "Cube"),
+        )
+        assertEquals(
+            "2 matches. Top match: Cube",
+            resources.getQuantityString(R.plurals.world_command_palette_matches_announcement, 2, 2, "Cube"),
+        )
+        assertEquals(
+            "1 asset failed to download; 2 content items failed to download.",
+            enContext.getString(
+                R.string.world_oxp_backup_failed_downloads_detail,
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_assets, 1, 1),
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_contents, 2, 2),
+            ),
+        )
+        assertEquals(
+            "0 assets failed to download; 1 content item failed to download.",
+            enContext.getString(
+                R.string.world_oxp_backup_failed_downloads_detail,
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_assets, 0, 0),
+                resources.getQuantityString(R.plurals.world_oxp_backup_failed_downloads_contents, 1, 1),
+            ),
+        )
+        val textureId = UUID.fromString("12345678-1111-4222-8333-444444444444")
+        val materialId = UUID.fromString("12345678-1111-4222-8333-444444444445")
+        val single = StudioPlanRezFailureReason.MissingBundledAssetPayload(listOf(textureId), emptyList())
+        val multiple = StudioPlanRezFailureReason.MissingBundledAssetPayload(listOf(textureId), listOf(materialId))
+        assertTrue(single.formatLocalized(enContext).contains("1 referenced bundled asset payload is missing"))
+        assertTrue(multiple.formatLocalized(enContext).contains("2 referenced bundled asset payloads are missing"))
+    }
+
+    @Test
     fun allLoginFailureReasonsFormatWithoutMissingPlaceholders() {
         val cases = listOf(
             LoginFailureReason.MfaChallenge(null),
@@ -208,6 +254,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RegionRestartCancelled(null))
             add(SessionNoticeReason.RegionRestartCancelled("Ahern"))
             add(SessionNoticeReason.StandUpBeforeFlying)
+            add(SessionNoticeReason.StandUpBeforeMoving)
             add(SessionNoticeReason.UnableToSitOnObject)
             add(SessionNoticeReason.ResidentNotInRegion)
             add(SessionNoticeReason.ResidentNotNearbyToFollow)

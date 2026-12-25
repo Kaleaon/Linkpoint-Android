@@ -1713,6 +1713,9 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
     const val SHADER_PATH_PRIM_LIT_EXT_BLEND = "prim_lit_ext_blend"
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1794,6 +1797,9 @@ object WorldRenderOptimization {
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -1803,23 +1809,29 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Resolve the effective lit shader label, routing to the dedicated 9-sampler extended PBR
-     * variant only when an extension texture is present and its deferred bundle is loaded.
+     * Resolve the effective lit shader label, routing to the 9-sampler probe-capable extended PBR
+     * variant (`prim_lit_ext_probe*`) when an extension texture is present without an anisotropy
+     * texture and its deferred bundle is loaded, or to `prim_lit_ext*` when an anisotropy texture
+     * is bound (or as fallback while `prim_lit_ext_probe*` is not yet ready).
      */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
         extMaterialReady: Boolean,
+        hasAnisotropyTexture: Boolean = false,
+        extProbeMaterialReady: Boolean = false,
     ): String {
-        if (!hasExtendedTexture || !extMaterialReady) return baseShaderPath
+        if (!hasExtendedTexture) return baseShaderPath
+        val useProbeVariant = !hasAnisotropyTexture && extProbeMaterialReady
+        if (!useProbeVariant && !extMaterialReady) return baseShaderPath
         return when (baseShaderPath) {
-            "prim_lit" -> SHADER_PATH_PRIM_LIT_EXT
+            "prim_lit" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE else SHADER_PATH_PRIM_LIT_EXT
 
-            "prim_lit_mask" -> SHADER_PATH_PRIM_LIT_EXT_MASK
+            "prim_lit_mask" -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK else SHADER_PATH_PRIM_LIT_EXT_MASK
 
             SHADER_PATH_PRIM_LIT_BLEND,
             SHADER_PATH_PRIM_LIT_BLEND_2PASS,
-            -> SHADER_PATH_PRIM_LIT_EXT_BLEND
+            -> if (useProbeVariant) SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND else SHADER_PATH_PRIM_LIT_EXT_BLEND
 
             else -> baseShaderPath
         }
@@ -1827,14 +1839,15 @@ object WorldRenderOptimization {
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
-     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`),
-     * and the unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
+     * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend`,
+     * `prim_lit_ext_probe_blend`), and the unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
      */
     fun isBlendShaderPath(path: String): Boolean = path == SHADER_PATH_PRIM_BLEND ||
         path == SHADER_PATH_PRIM_LIT_BLEND ||
         path == SHADER_PATH_PRIM_BLEND_2PASS ||
         path == SHADER_PATH_PRIM_LIT_BLEND_2PASS ||
         path == SHADER_PATH_PRIM_LIT_EXT_BLEND ||
+        path == SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND ||
         path == SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
     /**

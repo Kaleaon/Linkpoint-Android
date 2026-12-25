@@ -32,6 +32,10 @@ data class PickHit(
     val screenX: Float? = null,
     /** Viewport tap Y coordinate in pixels, or null when not triggered by a pointer tap. */
     val screenY: Float? = null,
+    /** Original picked attachment hit when an unscripted non-self attachment was promoted to its wearing avatar. */
+    val sourceAttachmentHit: PickHit? = null,
+    /** Wearing avatar object when an interactive non-self attachment kept raw object targeting. */
+    val wearingAvatar: SimObject? = null,
 )
 
 /**
@@ -216,6 +220,7 @@ object WorldPicker {
         ignoreAvatars: Boolean = false,
         mouselookSelfVisibility: MouselookSelfVisibilitySnapshot = MouselookSelfVisibilitySnapshot.INACTIVE,
         candidateFilter: ((SimObject) -> Boolean)? = null,
+        ignoreClickActionIgnore: Boolean = false,
     ): PickHit? {
         val candidates = ArrayList<ObbCandidate>()
         val hideAllSelfInMouselook =
@@ -251,6 +256,12 @@ object WorldPicker {
                 mouselookSelfVisibility.isMouselook &&
                 mouselookSelfVisibility.isSelfAttachmentRoot(attachRoot, scene) &&
                 mouselookSelfVisibility.shouldHideSelfAttachment(attachRoot.attachmentPoint, attachRoot.localId)
+            ) {
+                continue
+            }
+            if (ignoreClickActionIgnore &&
+                !obj.isAvatar &&
+                ClickAction.resolveEffective(obj, scene) == ClickAction.IGNORE
             ) {
                 continue
             }

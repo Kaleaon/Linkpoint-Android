@@ -28,6 +28,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
+import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -57,13 +60,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -82,6 +89,7 @@ fun AltMonitorBottomSheet(
     host: ViewerHost,
     onManageAlts: () -> Unit,
     onPromoteAlt: (SavedAccountProfile) -> Unit,
+    onReconnectAlt: (SavedAccountProfile, (CompanionStartResult) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val alts by host.companionAlts.collectAsStateWithLifecycle()
@@ -108,15 +116,16 @@ fun AltMonitorBottomSheet(
             onPromoteTo3d = onPromoteAlt,
             onDisconnect = host::disconnectCompanionAccount,
             onAcceptOffer = { scopeKey, offerId ->
-                val _ = host.acceptCompanionInventoryOffer(scopeKey, offerId)
+                host.acceptCompanionInventoryOffer(scopeKey, offerId)
             },
             onDeclineOffer = { scopeKey, offerId ->
-                val _ = host.declineCompanionInventoryOffer(scopeKey, offerId)
+                host.declineCompanionInventoryOffer(scopeKey, offerId)
             },
             onSelectReplyPeer = host::selectCompanionReplyTarget,
             onSendReply = { scopeKey, peerId, text, peerName ->
                 host.sendCompanionInstantMessage(scopeKey, peerId, text, peerName)
             },
+            onReconnect = onReconnectAlt,
         )
     }
 }
@@ -134,18 +143,30 @@ fun AltMonitorSheetContent(
     onClose: () -> Unit,
     onPromoteTo3d: (SavedAccountProfile) -> Unit,
     onDisconnect: (String) -> Unit,
-    onAcceptOffer: (accountScope: String, offerId: UUID) -> Unit,
-    onDeclineOffer: (accountScope: String, offerId: UUID) -> Unit,
+    onAcceptOffer: (accountScope: String, offerId: UUID) -> Boolean,
+    onDeclineOffer: (accountScope: String, offerId: UUID) -> Boolean,
     onSelectReplyPeer: (accountScope: String, peerId: UUID, peerName: String) -> Unit,
     onSendReply: (accountScope: String, peerId: UUID, text: String, peerName: String?) -> Boolean,
     modifier: Modifier = Modifier,
+    onReconnect: (profile: SavedAccountProfile, onResult: (CompanionStartResult) -> Unit) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val density = look.densityTokens
     val selectedAlt = alts.firstOrNull { it.accountScope == selectedAccountScope } ?: alts.firstOrNull()
+    val currentSelectedScope by rememberUpdatedState(selectedAlt?.accountScope)
     var composerText by rememberSaveable(selectedAlt?.accountScope) { mutableStateOf("") }
+    var actionErrorMessage by rememberSaveable(selectedAlt?.accountScope) { mutableStateOf<String?>(null) }
+    var pendingDisconnectAlt by remember(selectedAlt?.accountScope) { mutableStateOf<CompanionAltState?>(null) }
+
+    val offerAcceptFailedError = stringResource(R.string.alt_monitor_offer_accept_failed)
+    val offerDeclineFailedError = stringResource(R.string.alt_monitor_offer_decline_failed)
+    val replyFailedError = stringResource(R.string.alt_monitor_reply_failed)
+    val reconnectMissingPasswordError = stringResource(R.string.alt_monitor_reconnect_missing_password)
+    val reconnectTosError = stringResource(R.string.social_alt_monitor_tos_required)
+    val reconnectMatchesPrimaryError = stringResource(R.string.alt_monitor_reconnect_matches_primary)
+    val reconnectFailedError = stringResource(R.string.alt_monitor_reconnect_failed)
 
     Column(
         modifier = modifier
@@ -314,12 +335,11 @@ fun AltMonitorSheetContent(
                 .padding(bottom = density.listSpacing)
                 .testTag("alt_monitor_action_bar"),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = "${selectedAlt.profile.residentName} · ${selectedAlt.gridLabel}",
@@ -328,51 +348,118 @@ fun AltMonitorSheetContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .testTag("alt_monitor_selected_label"),
                 )
-                ThemedButton(
-                    onClick = { onPromoteTo3d(selectedAlt.profile) },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_promote_button"),
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_promote_to_3d),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
-                }
-                ThemedButton(
-                    onClick = { onDisconnect(selectedAlt.accountScope) },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("alt_monitor_disconnect_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.alt_monitor_disconnect),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
+                    ThemedButton(
+                        onClick = { onPromoteTo3d(selectedAlt.profile) },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_promote_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_promote_to_3d),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = { pendingDisconnectAlt = selectedAlt },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_disconnect_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alt_monitor_disconnect),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
 
         // Connection error banner if login failed
         selectedAlt.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = err,
+                tone = StatusBadgeTone.ERROR,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = density.screenPadding)
                     .padding(bottom = density.compactSpacing)
                     .testTag("alt_monitor_error_banner"),
+                bottomAction = if (selectedAlt.connectionState == ConnectionState.DISCONNECTED) {
+                    {
+                        ThemedButton(
+                            onClick = {
+                                val targetScope = selectedAlt.accountScope
+                                onReconnect(selectedAlt.profile) { result ->
+                                    if (currentSelectedScope == targetScope) {
+                                        actionErrorMessage = when (result) {
+                                            is CompanionStartResult.Started,
+                                            is CompanionStartResult.AlreadyActive,
+                                            -> null
+
+                                            CompanionStartResult.MissingSavedPassword -> reconnectMissingPasswordError
+
+                                            CompanionStartResult.TermsNotAccepted -> reconnectTosError
+
+                                            CompanionStartResult.MatchesPrimaryAccount -> reconnectMatchesPrimaryError
+
+                                            CompanionStartResult.LimitReached -> reconnectFailedError
+                                        }
+                                    }
+                                }
+                            },
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("alt_monitor_retry_button"),
+                        ) {
+                            Text(stringResource(R.string.alt_monitor_retry_connect))
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
+        // Inline action error banner for failed offers, IMs, or reconnect attempts
+        actionErrorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+            ThemedInlineStatusBanner(
+                message = err,
+                tone = StatusBadgeTone.ERROR,
+                modifier = Modifier
+                    .padding(horizontal = density.screenPadding)
+                    .padding(bottom = density.compactSpacing)
+                    .testTag("alt_monitor_action_error_banner"),
+                trailingAction = {
+                    ThemedIconButton(
+                        onClick = { actionErrorMessage = null },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("alt_monitor_action_error_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
+                            tint = cs.error,
+                        )
+                    }
+                },
             )
         }
 
@@ -387,7 +474,7 @@ fun AltMonitorSheetContent(
                 horizontal = density.screenPadding,
                 vertical = density.compactSpacing,
             ),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (selectedAlt.items.isEmpty()) {
                 item(key = "alt_monitor_empty_inbox") {
@@ -414,8 +501,20 @@ fun AltMonitorSheetContent(
 
                         is CompanionInboxItem.InventoryOffer -> InventoryOfferInboxCard(
                             item = item,
-                            onAccept = { onAcceptOffer(selectedAlt.accountScope, item.offer.id) },
-                            onDecline = { onDeclineOffer(selectedAlt.accountScope, item.offer.id) },
+                            onAccept = {
+                                if (onAcceptOffer(selectedAlt.accountScope, item.offer.id)) {
+                                    actionErrorMessage = null
+                                } else {
+                                    actionErrorMessage = offerAcceptFailedError
+                                }
+                            },
+                            onDecline = {
+                                if (onDeclineOffer(selectedAlt.accountScope, item.offer.id)) {
+                                    actionErrorMessage = null
+                                } else {
+                                    actionErrorMessage = offerDeclineFailedError
+                                }
+                            },
                         )
 
                         is CompanionInboxItem.GroupNoticeItem -> GroupNoticeInboxCard(item)
@@ -447,6 +546,9 @@ fun AltMonitorSheetContent(
             if (selectedAlt.connectionState == ConnectionState.CONNECTED && replyPeerId != null && trimmed.isNotEmpty()) {
                 if (onSendReply(selectedAlt.accountScope, replyPeerId, trimmed, replyPeerName)) {
                     composerText = ""
+                    actionErrorMessage = null
+                } else {
+                    actionErrorMessage = replyFailedError
                 }
             }
         }
@@ -477,7 +579,10 @@ fun AltMonitorSheetContent(
             ) {
                 ThemedTextField(
                     value = composerText,
-                    onValueChange = { composerText = it },
+                    onValueChange = {
+                        composerText = it
+                        actionErrorMessage = null
+                    },
                     enabled = canReply,
                     singleLine = true,
                     placeholder = {
@@ -495,6 +600,17 @@ fun AltMonitorSheetContent(
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    accessibilityLabel = if (replyPeerId != null) {
+                        stringResource(
+                            R.string.alt_monitor_reply_placeholder,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.alt_monitor_reply_no_thread,
+                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
                         )
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -530,6 +646,24 @@ fun AltMonitorSheetContent(
                 }
             }
         }
+    }
+
+    pendingDisconnectAlt?.let { targetAlt ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.alt_monitor_disconnect_confirm_title),
+            message = stringResource(
+                R.string.alt_monitor_disconnect_confirm_body,
+                LocaleFormatters.isolateBidi(targetAlt.profile.residentName),
+            ),
+            confirmLabel = stringResource(R.string.alt_monitor_disconnect),
+            onConfirm = {
+                pendingDisconnectAlt = null
+                onDisconnect(targetAlt.accountScope)
+            },
+            onDismiss = { pendingDisconnectAlt = null },
+            confirmTestTag = "alt_monitor_disconnect_confirm",
+            dismissTestTag = "alt_monitor_disconnect_cancel",
+        )
     }
 }
 
@@ -680,9 +814,9 @@ private fun InventoryOfferInboxCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
                     ThemedButton(
                         onClick = onAccept,

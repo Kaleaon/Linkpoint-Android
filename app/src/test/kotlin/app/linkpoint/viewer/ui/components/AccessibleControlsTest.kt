@@ -3418,11 +3418,14 @@ class AccessibleControlsTest {
         )
         assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
 
+        // SnapshotPreviewSheet migrated from the Dialog-based AccessibleModalOverlayHost to
+        // ThemedBottomSheet. Pane title, delegated header focus, and Escape/canDismiss gating are
+        // verified behaviorally in OverlayPaneSemanticsAndEscapeComposeRobolectricTest.
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", snapshotFn.contains("ThemedBottomSheet("))
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", snapshotFn.contains("canDismiss = canDismiss"))
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }

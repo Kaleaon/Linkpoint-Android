@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
@@ -122,7 +121,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -3860,35 +3858,6 @@ internal fun MiniMapView(
         }
         LinkpointSnackbarHost(snack)
     }
-}
-
-@Composable
-internal fun MiniMapCoordsPanel(
-    title: String,
-    agentPositionFlow: StateFlow<Vec3?>,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
-    val roundedCoords by remember(agentPosState) {
-        derivedStateOf {
-            val pos = agentPosState.value
-            Triple(
-                (pos?.x ?: 128f).roundToInt().coerceIn(0, 255),
-                (pos?.y ?: 128f).roundToInt().coerceIn(0, 255),
-                (pos?.z ?: 30f).roundToInt(),
-            )
-        }
-    }
-    val (posX, posY, posZ) = roundedCoords
-    ThemedToolPanel(
-        title = title,
-        subtitle = stringResource(R.string.world_map_mini_coords, posX, posY, posZ),
-        accentColor = accentColor,
-        modifier = modifier,
-        content = content,
-    )
 }
 
 @Composable

@@ -416,8 +416,7 @@ internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
  * sentinels (`IMG_USE_BAKED_*`, which name no thumbnail texture -- see `parseLlsdThumbnailId`)
  * all mean "no thumbnail". Blank/invisible stay real thumbnail textures.
  */
-internal fun normalizeThumbnailTextureId(textureId: UUID?): UUID? =
-    textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
+internal fun normalizeThumbnailTextureId(textureId: UUID?): UUID? = textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
 
 /**
  * Reusable thumbnail preview composable backed by [ViewerHost.textures] (`<= 256x320` px) with a
@@ -1160,7 +1159,9 @@ private fun ChangeThumbnailPreviewHeader(
             style = MaterialTheme.typography.bodySmall,
             color = if (aisSupported) cs.onSurfaceVariant else cs.error,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("change_thumbnail_sync_caption"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("change_thumbnail_sync_caption"),
         )
     }
 }

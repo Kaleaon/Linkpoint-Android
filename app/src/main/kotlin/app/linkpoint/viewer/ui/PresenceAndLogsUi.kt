@@ -794,7 +794,7 @@ fun ChatLogHistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
-    var displayLimit by remember { mutableStateOf(initialDisplayLimit) }
+    var displayLimit by remember { mutableIntStateOf(initialDisplayLimit) }
     var window by remember {
         mutableStateOf(
             ChatLogWindow(
@@ -1635,7 +1635,7 @@ private fun SavedAccountRow(
         containerColor = when {
             isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-            else -> cs.surfaceContainerHigh.copy(alpha = 0.7f)
+            else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(
             color = when {

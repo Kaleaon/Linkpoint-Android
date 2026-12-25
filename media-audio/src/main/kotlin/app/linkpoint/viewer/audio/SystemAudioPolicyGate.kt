@@ -461,6 +461,7 @@ class SystemAudioPolicyGate constructor(
                 observing = false
                 val _ = runCatching { observerHandle.unregister() }
                 _isObservingState.value = false
+                clearCachedState()
             }
         }
 
@@ -469,6 +470,14 @@ class SystemAudioPolicyGate constructor(
         }
 
         override fun invalidateCachedState() {
+            clearCachedState()
+            if (isObserving) {
+                triggerBackgroundRefresh()
+            }
+        }
+
+        private fun clearCachedState() {
+            refreshPending.set(false)
             val _ = cacheGeneration.incrementAndGet()
             latestObservedAudioMode.set(UNSET_AUDIO_MODE)
             cachedState.set(null)

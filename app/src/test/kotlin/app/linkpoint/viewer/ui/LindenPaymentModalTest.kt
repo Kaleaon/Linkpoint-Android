@@ -236,8 +236,8 @@ class LindenPaymentModalTest {
         assertFalse("WorldActionSheet must not send unconfirmed single-tap payObject", worldSheetSrc.contains("session.payObject("))
         assertTrue("WorldActionSheet must open confirmed LindenPaymentModal", worldSheetSrc.contains("host.openPaymentModal("))
 
-        val infoSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt").readText()
-        assertTrue("ProfileDialog must offer Pay L$ action", infoSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
+        val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
+        assertTrue("ProfileScreen must offer Pay L$ action", profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
 
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
         assertEquals(
@@ -259,8 +259,8 @@ class LindenPaymentModalTest {
         )
         val rootShellsSrc = rootSrc.substringAfter("private fun PolishedGlassShell(")
         assertEquals(
-            "All 8 Root Layout Pack shells (9 header call sites including LcarsSplitFrameShell wide + compact branches) must render ShellHeaderRow or HeaderActionIcons(state)",
-            9,
+            "All 8 Root Layout Pack shells (12 header call sites: PolishedGlass 2, Terminal 1, LcarsSplitFrame 3, Metro 2, RuleAndRail 1, PressEditorial 1, Orbital 1, CompactDock 1) must render ShellHeaderRow or HeaderActionIcons(state)",
+            12,
             Regex("""(ShellHeaderRow\(\s*state\s*=\s*state|HeaderActionIcons\(\s*state\s*\))""").findAll(rootShellsSrc).count(),
         )
     }
