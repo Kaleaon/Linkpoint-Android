@@ -1832,6 +1832,16 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
+        link_manager = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", link_manager)
+        self.assertIn("LocalAdaptiveSheetSpec.current", link_manager)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
         pose_dialog = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt"
         ).read_text(encoding="utf-8")
