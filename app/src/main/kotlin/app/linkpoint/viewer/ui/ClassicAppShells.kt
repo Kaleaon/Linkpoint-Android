@@ -226,7 +226,7 @@ internal fun WinampClassicShell(
                         indicatorShape = navShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .shellChatDropTarget(state, dest, navShape),
                     )
                 }
@@ -621,7 +621,7 @@ internal fun Win95ClassicShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.surfaceContainerHigh else cs.surface)
                             .bevel3DFrame(sunken = active)
@@ -897,7 +897,7 @@ internal fun Win95ClassicShell(
                                     .testTag("nav_tab_${dest.testTagKey}")
                                 if (state.isWide) {
                                     Row(
-                                        modifier = tabModifier,
+                                        modifier = tabModifier.railTabFullLabelSemantics(destination = dest),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
@@ -1439,7 +1439,7 @@ internal fun FrutigerAeroShell(
                         val active = state.isDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .then(
                                 if (active) {
@@ -1795,7 +1795,7 @@ internal fun PspXmbShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -2209,7 +2209,7 @@ internal fun MacAquaShell(
                         val active = state.isDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .then(
                                 if (active) {
