@@ -1599,6 +1599,16 @@
     <string name="settings_graphics_status_preset">Профиль: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Пользовательское (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Эко</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Сырые счётчики: дальность прорисовки, объекты, VRAM и пинг в мс.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Расширенный (Технический)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">Дальн. %1$d м · 1 420 объ. · 412 МБ VRAM · 48 мс</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Предпросмотр показаний мира</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Гелиотроп (центр)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Дальность обзора %1$d м · Плавно (34 кадр/с)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Понятные подписи, такие как Дальность обзора, Частота кадров и Плавно.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Простой (Понятный)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Выберите понятные подписи или исходную телеметрию протокола для наложений мира.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Подробность телеметрии</string>
     <string name="settings_graphics_tier_budget">Бюджетный</string>
     <string name="settings_graphics_tier_high_end">Высокий</string>
     <string name="settings_graphics_tier_low_ram">Мало ОЗУ</string>
@@ -1731,6 +1741,17 @@
     <string name="settings_lovense_enable_title">Включить Lovense Standard API</string>
     <string name="settings_lovense_endpoint_host_invalid">Хост должен быть 127.0.0.1, localhost или частным LAN IP / хостом .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Конечная точка сохранена: %1$s</string>
+    <string name="settings_lovense_error_api_code">Ошибка API Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Ошибка API Lovense (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Команда Lovense не выполнена.</string>
+    <string name="settings_lovense_error_command_failed_detail">Команда Lovense не выполнена: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Не удалось связаться с приложением-компаньоном Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Не удалось связаться с приложением-компаньоном Lovense: %1$s</string>
+    <string name="settings_lovense_error_disabled">Интеграция Lovense отключена.</string>
+    <string name="settings_lovense_error_http_status">Приложение-компаньон Lovense вернуло HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Ошибка: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Тестовый импульс не выполнен.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Тестовый импульс не выполнен: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Найдена %1$d игрушка: %2$s</item>
         <item quantity="few">Найдены %1$d игрушки: %2$s</item>
@@ -1812,6 +1833,13 @@
     <string name="settings_maturity_desc_adult">Регионы и результаты поиска с рейтингами Общий, Умеренный и Для взрослых.</string>
     <string name="settings_maturity_desc_general">Только регионы, участки и результаты поиска с рейтингом Общий.</string>
     <string name="settings_maturity_desc_moderate">Регионы, события и результаты поиска с рейтингами Общий и Умеренный.</string>
+    <string name="settings_maturity_error_disconnected">Подключитесь к сетке перед изменением возрастного рейтинга аккаунта.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">Запрошенный рейтинг (%1$s) превышает допустимый для аккаунта (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Обновление рейтинга отклонено (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Эта сетка не сообщает ограничение возрастного рейтинга аккаунта.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Эта сетка не поддерживает обновление настроек возрастного рейтинга.</string>
+    <string name="settings_maturity_error_update_failed">Не удалось обновить возрастной рейтинг аккаунта.</string>
+    <string name="settings_maturity_error_update_failed_detail">Не удалось обновить возрастной рейтинг аккаунта: %1$s</string>
     <string name="settings_maturity_ineligible">Недоступно для этого аккаунта (доступно до %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Подключитесь к гриду, чтобы просматривать или изменять синхронизированный с сервером рейтинг аккаунта.</string>
     <string name="settings_maturity_notice_unsupported">Этот грид не поддерживает управление возрастным рейтингом. Изменение рейтинга здесь недоступно.</string>
@@ -2934,4 +2962,8 @@
     <string name="theme_studio_unsaved_message">Сохраните изменения пользовательской темы перед закрытием или отмените их, чтобы восстановить последнюю сохранённую тему.</string>
     <string name="theme_studio_unsaved_save">Сохранить</string>
     <string name="theme_studio_unsaved_title">Несохранённые изменения темы</string>
+    <string name="theme_studio_void_override_badge">Заменено: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s применяет поверхности OLED Void. Сохранённые цвета поверхностей сохраняются для других макетов.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s применяет поверхности OLED Void и переопределения текста для светлых палитр. Сохранённые цвета сохраняются для других макетов.</string>
+    <string name="theme_studio_void_override_layout_fallback">Этот макет</string>
 </resources>

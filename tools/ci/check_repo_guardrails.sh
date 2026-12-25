@@ -707,19 +707,18 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
   --check-suites-root "$REPO_ROOT"
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/opensim_workload_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
 EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
 PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
 PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
+PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"
 THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
+PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
+OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 
 baseline_has_calibrated_metadata() {
     python3 - "$1" "$2" <<'PY'
@@ -745,6 +744,14 @@ if kind == "macrobenchmark":
     )
     sys.exit(0 if (has_provenance or has_renderer) else 1)
 
+if kind == "commit_provenance":
+    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+    has_provenance = any(
+        bool(str(commit.get(k) or "").strip())
+        for k in ("workflow", "runId")
+    )
+    sys.exit(0 if has_provenance else 1)
+
 provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
 has_provenance = any(
     bool(str(provenance.get(k) or "").strip())
@@ -753,6 +760,17 @@ has_provenance = any(
 sys.exit(0 if has_provenance else 1)
 PY
 }
+
+OPENSIM_WORKLOAD_ARGS=()
+if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
+    OPENSIM_WORKLOAD_ARGS+=(--require-run-provenance)
+fi
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/opensim_workload_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
+  "${OPENSIM_WORKLOAD_ARGS[@]}"
 
 EMULATOR_MACRO_ARGS=()
 if [ "$EMULATOR_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline.json macrobenchmark; then
@@ -793,9 +811,37 @@ python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
   "${THERMAL_ARGS[@]}"
+
+if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+    PHYSICAL_PSS_SOAK_ARGS=()
+    if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline_physical.json provenance; then
+        PHYSICAL_PSS_SOAK_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/report_pss_soak.py \
+      --validate-baseline tools/ci/pss_soak_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_PSS_SOAK_ARGS[@]}"
+fi
+
+if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+    PHYSICAL_THERMAL_ARGS=()
+    if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline_physical.json provenance; then
+        PHYSICAL_THERMAL_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/verify_thermal_stability_report.py \
+      --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_THERMAL_ARGS[@]}"
+fi
+
+OPENSIM_LIVE_LATENCY_ARGS=()
+if [ "$OPENSIM_LIVE_LATENCY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_live_latency_baseline.json commit_provenance; then
+    OPENSIM_LIVE_LATENCY_ARGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
-  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
+  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
+  "${OPENSIM_LIVE_LATENCY_ARGS[@]}"
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -934,7 +980,7 @@ print(
 ' "$REPO_ROOT"
 fi
 
-ruby -ryaml -rjson -e '
+ruby -ryaml -rjson - "$REPO_ROOT" "$RULESET_ONLY" <<'CHECK_REPO_GUARDRAILS_RUBY_EOF'
 repo_root = ARGV[0]
 ruleset_only = ARGV[1] == "true"
 errors = []
@@ -1020,8 +1066,7 @@ if updates.is_a?(Array)
       "org.jetbrains.kotlin.jvm" => "kotlin-plugins",
       "org.jetbrains.kotlin.plugin.compose" => "kotlin-plugins",
       "org.jetbrains.kotlin.plugin.serialization" => "kotlin-plugins",
-      "com.google.android.filament:filament-android" => "filament-runtime",
-      "com.google.android.filament:filamat-android" => "filament-runtime"
+      "com.google.android.filament:filament-android" => "filament-runtime"
     }
     expected_lockstep.each do |dep, expected_group|
       matched = matching_groups.call(dep)
@@ -1972,6 +2017,7 @@ else
     app-compile-debug
     app-checks
     app-unit-tests
+    app-roborazzi
     app-lint-debug
     wear-test-and-lint
     app-lint-release
@@ -2028,8 +2074,8 @@ else
       errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\", \"repo-guardrails\"] (got #{app_compile_needs.inspect})"
     end
     app_compile_if = app_compile_debug_job["if"].to_s
-    unless app_compile_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{app_compile_if.inspect})"
+    unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
     end
     app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
     app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
@@ -2073,6 +2119,15 @@ else
     if app_unit_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
       errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
     end
+    app_unit_strategy = app_unit_tests_job["strategy"]
+    app_unit_matrix = app_unit_strategy.is_a?(Hash) ? app_unit_strategy["matrix"] : nil
+    app_unit_shards = app_unit_matrix.is_a?(Hash) ? app_unit_matrix["shard_index"] : nil
+    unless app_unit_strategy.is_a?(Hash) && app_unit_strategy["fail-fast"] == false
+      errors << "reusable-verify.yml (job app-unit-tests): strategy.fail-fast must be false so all unit test shards report failures"
+    end
+    if app_unit_shards != [0, 1, 2]
+      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{app_unit_shards.inspect})"
+    end
     app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
     app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
     if app_unit_step.nil?
@@ -2082,12 +2137,62 @@ else
       unless app_unit_run.match?(/(?:^|\s):app:testDebugUnitTest(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must run :app:testDebugUnitTest"
       end
-      unless app_unit_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must run :app:verifyRoborazziDebug"
+      if app_unit_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must not run :app:verifyRoborazziDebug (isolated in app-roborazzi)"
+      end
+      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=3")
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=3"
+      end
+      unless app_unit_run.include?("-Plinkpoint.excludeRoborazzi=true")
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true"
       end
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
+    end
+  end
+
+  app_roborazzi_job = reusable_jobs["app-roborazzi"]
+  if !app_roborazzi_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a dedicated parallel app-roborazzi job"
+  else
+    roborazzi_needs = Array(app_roborazzi_job["needs"])
+    if roborazzi_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
+    end
+    roborazzi_if = app_roborazzi_job["if"].to_s
+    unless roborazzi_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-roborazzi): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{roborazzi_if.inspect})"
+    end
+    roborazzi_steps = app_roborazzi_job["steps"].is_a?(Array) ? app_roborazzi_job["steps"] : []
+    roborazzi_step = roborazzi_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-roborazzi" }
+    if roborazzi_step.nil?
+      errors << "reusable-verify.yml (job app-roborazzi): must define an app-roborazzi step"
+    else
+      roborazzi_run = roborazzi_step["run"].to_s
+      unless roborazzi_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-roborazzi, step app-roborazzi): must run :app:verifyRoborazziDebug"
+      end
+      unless roborazzi_run.include?("-Plinkpoint.roborazziOnly=true")
+        errors << "reusable-verify.yml (job app-roborazzi, step app-roborazzi): must pass -Plinkpoint.roborazziOnly=true"
+      end
+      unless roborazzi_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-roborazzi, step app-roborazzi): must pass --continue"
+      end
+    end
+    roborazzi_upload_steps = roborazzi_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_roborazzi_diff_upload = roborazzi_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("app/build/outputs/roborazzi/**") &&
+        upload_path.include?("app/build/reports/roborazzi/**") &&
+        upload_if.include?("failure()")
+    end
+    unless has_roborazzi_diff_upload
+      errors << "reusable-verify.yml (job app-roborazzi): must upload app/build/outputs/roborazzi/** and app/build/reports/roborazzi/** on failure()"
     end
   end
 
@@ -2104,8 +2209,8 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
-    unless lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
+    unless lint_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
     lint_gradle_step = lint_steps.find do |step|
@@ -2535,8 +2640,8 @@ release_upload_names = []
   end
 
   job_if = job["if"].to_s.strip
-  unless job_if == "github.ref == '\''refs/heads/main'\''"
-    errors << "publish.yml (job #{job_id}): must guard with if: github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+  unless job_if == "github.ref == 'refs/heads/main'"
+    errors << "publish.yml (job #{job_id}): must guard with if: github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
   end
 
   raw_env = job["environment"]
@@ -2747,7 +2852,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -3383,8 +3488,8 @@ else
         next unless job.is_a?(Hash)
 
         job_if = job["if"].to_s.strip
-        unless job_if.include?("github.ref == '\''refs/heads/main'\''")
-          errors << "ruleset-sync.yml (job #{job_id}): must restrict execution to refs/heads/main via github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+        unless job_if.include?("github.ref == 'refs/heads/main'")
+          errors << "ruleset-sync.yml (job #{job_id}): must restrict execution to refs/heads/main via github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
         end
 
         job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
@@ -3565,9 +3670,9 @@ unless ruleset_only
             end
 
             job_if = job["if"].to_s.strip
-            unless job_if.include?("github.repository == '\''Kaleaon/Linkpoint-Android'\''") &&
-                   job_if.include?("github.ref == '\''refs/heads/main'\''")
-              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == '\''Kaleaon/Linkpoint-Android'\'' and github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+            unless job_if.include?("github.repository == 'Kaleaon/Linkpoint-Android'") &&
+                   job_if.include?("github.ref == 'refs/heads/main'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == 'Kaleaon/Linkpoint-Android' and github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
             end
             if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
@@ -3586,8 +3691,8 @@ unless ruleset_only
               end
             end
 
-            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''")
-              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''"
+            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'"
             end
 
             has_pinned_download = false
@@ -3728,7 +3833,7 @@ if ruleset_only
 else
   puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
 end
-' "$REPO_ROOT" "$RULESET_ONLY"
+CHECK_REPO_GUARDRAILS_RUBY_EOF
 
 if [ "$RULESET_ONLY" = true ]; then
     exit 0
