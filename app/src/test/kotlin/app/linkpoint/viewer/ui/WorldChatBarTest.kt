@@ -5,6 +5,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -1452,7 +1454,26 @@ class WorldChatBarTest {
                         glassEnabled,
                         toastPolicy.useShaderBackdrop,
                     )
-                    assertEquals("$tag toast tier $ageFromNewest border", pillBorder, toastPolicy.surfaceBorder)
+                    val suppliedBorder = requireNotNull(pillBorder)
+                    val contrastToken = look.borderStroke(
+                        color = (suppliedBorder.brush as SolidColor).value,
+                        width = suppliedBorder.width,
+                        containerColor = pillContainerColor,
+                        clampOpaque = true,
+                    )
+                    val displayedBackground = pillContainerColor.compositeOver(cs.surface)
+                    val expectedBorder = look.borderStroke(
+                        color = (contrastToken.brush as SolidColor).value,
+                        width = contrastToken.width,
+                        containerColor = displayedBackground,
+                        clampOpaque = true,
+                    )
+                    assertEquals("$tag toast tier $ageFromNewest border", expectedBorder, toastPolicy.surfaceBorder)
+                    val renderedColor = (requireNotNull(toastPolicy.surfaceBorder).brush as SolidColor).value
+                    assertTrue(
+                        "$tag toast tier $ageFromNewest rendered border must meet 3.0:1 contrast",
+                        ColorContrast.compositedContrastRatio(renderedColor, displayedBackground) >= ColorContrast.WCAG_AA_CHROME,
+                    )
                 }
 
                 // WCAG 2.2 AA contrast verification against both base and peak-glossed panelSurface.
@@ -1600,19 +1621,36 @@ class WorldChatBarTest {
                     borderAlpha = 0.55f,
                 ),
             )
-            assertNotNull(
-                "Non-Stargate nearby chat toast must retain its border",
-                resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.DEFAULT,
-                    look = stargateLook,
-                    borderAlpha = 0.55f,
-                ),
+            for (borderedPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.SKEUOMORPH)) {
+                val borderedScheme = buildLinkpointColorScheme(palette, borderedPack)
+                val borderedLook = LookResolver.resolve(
+                    borderedPack,
+                    borderedScheme,
+                    buildLinkpointExtraColors(palette, borderedPack),
+                )
+                assertNotNull(
+                    "${borderedPack.key} nearby chat toast must retain its border",
+                    resolveNearbyChatToastBorder(
+                        pack = borderedPack,
+                        look = borderedLook,
+                        borderAlpha = 0.55f,
+                    ),
+                )
+            }
+            // DEFAULT is now M3 Expressive, with an intentional borderless tonal treatment.
+            val defaultPack = LayoutPacks.DEFAULT
+            val defaultScheme = buildLinkpointColorScheme(palette, defaultPack)
+            val defaultLook = LookResolver.resolve(
+                defaultPack,
+                defaultScheme,
+                buildLinkpointExtraColors(palette, defaultPack),
             )
-            assertNotNull(
-                "Skeuomorph nearby chat toast must retain its border",
+            assertEquals(NavChrome.M3_EXPRESSIVE, defaultPack.navChrome)
+            assertNull(
+                "M3 Expressive nearby chat toast must remain borderless",
                 resolveNearbyChatToastBorder(
-                    pack = LayoutPacks.SKEUOMORPH,
-                    look = stargateLook,
+                    pack = defaultPack,
+                    look = defaultLook,
                     borderAlpha = 0.55f,
                 ),
             )
