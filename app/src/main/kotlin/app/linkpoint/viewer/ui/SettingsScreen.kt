@@ -873,6 +873,7 @@ internal fun SettingsScreen(
 
                             SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
                                 val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+                                val shareLanguageWithObjects by host.shareLanguageWithObjects.collectAsStateWithLifecycle()
                                 var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
                                 val context = LocalContext.current
                                 val configuration = LocalConfiguration.current
@@ -913,6 +914,14 @@ internal fun SettingsScreen(
                                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.settings_language_change_action))
                                     }
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_language_share_with_objects_title),
+                                        summary = stringResource(R.string.settings_language_share_with_objects_summary),
+                                        checked = shareLanguageWithObjects,
+                                        onCheckedChange = { host.setShareLanguageWithObjects(it) },
+                                        modifier = Modifier.testTag("settings_language_share_with_objects_toggle"),
+                                    )
                                 }
                                 if (showLanguagePicker) {
                                     LanguagePickerSheet(host = host, onDismiss = { showLanguagePicker = false })

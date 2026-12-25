@@ -1361,28 +1361,6 @@ class VoiceController(
         }
     }
 
-    /** Enable or disable listen-only mode (suppresses local microphone transmission while keeping remote voice audible). */
-    fun setListenOnly(enabled: Boolean) {
-        if (_listenOnly.value == enabled) return
-        _listenOnly.value = enabled
-        val currentSession = session
-        if (enabled) {
-            _pttActive.value = false
-            _microphoneMuted.value = true
-            currentSession?.setMicrophoneEnabled(false)
-        } else {
-            val effectiveMuted = when {
-                _moderatorMuted.value -> true
-                _audioFocusSuspended.value -> true
-                currentSession != null && !_hasMicrophoneCapture.value -> true
-                _pttEnabled.value -> !_pttActive.value
-                else -> openMicMuted
-            }
-            _microphoneMuted.value = effectiveMuted
-            currentSession?.setMicrophoneEnabled(!effectiveMuted)
-        }
-    }
-
     /** Enable or disable Push-to-Talk mode (`setUsePTT` in official viewer `llvoiceclient.cpp`). */
     fun setPttEnabled(enabled: Boolean) {
         _pttEnabled.value = enabled
