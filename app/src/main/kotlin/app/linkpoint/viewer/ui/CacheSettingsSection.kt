@@ -302,7 +302,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
             ) {
                 Row(
                     modifier = Modifier
@@ -336,7 +336,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.error.copy(alpha = 0.6f),
+                borderColor = cs.error,
             ) {
                 Row(
                     modifier = Modifier
@@ -689,6 +689,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
         stringResource(R.string.settings_cache_shared_video_clip_temp_label)
+
+    AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE ->
+        stringResource(R.string.settings_cache_shared_collada_export_stage_label)
 
     else ->
         contributorId

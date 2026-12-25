@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.IarReadLimits
 import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
@@ -63,6 +64,7 @@ data class DeviceTierDefaults(
     val maxTextureDimension: Int = DEFAULT_MAX_TEXTURE_DIMENSION,
     val lodFactor: Float,
     val maxAvatarComplexity: Int,
+    val avatarPhysicsDetail: Float = 0.75f,
     val antiAliasingModeKey: String = ANTI_ALIASING_FXAA_KEY,
     val shadowResolutionScale: Float,
     val frameRateCapKey: String,
@@ -185,6 +187,7 @@ data class DeviceTierDefaults(
     val oxpReadLimits: OxpReadLimits = STANDARD_OXP_READ_LIMITS,
     val oxpExportMaxBytes: Long = STANDARD_OXP_EXPORT_MAX_BYTES,
     val oarReadLimits: OarReadLimits = STANDARD_OAR_READ_LIMITS,
+    val iarReadLimits: IarReadLimits = STANDARD_IAR_READ_LIMITS,
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
@@ -526,23 +529,50 @@ data class DeviceTierDefaults(
             maxTotalDecompressedBytes = 64L * 1024L * 1024L,
             maxPrims = 4_096,
         )
+        val CONSTRAINED_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 2_048,
+            maxEntryBytes = 4L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 16L * 1024L * 1024L,
+            maxFolders = 512,
+            maxItems = 2_048,
+        )
+        val STANDARD_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 5_000,
+            maxEntryBytes = 8L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 32L * 1024L * 1024L,
+            maxFolders = 1_024,
+            maxItems = 4_096,
+        )
+        val HIGH_END_IAR_READ_LIMITS: IarReadLimits = IarReadLimits(
+            maxEntries = 10_000,
+            maxEntryBytes = 16L * 1024L * 1024L,
+            maxTotalDecompressedBytes = 64L * 1024L * 1024L,
+            maxFolders = 2_048,
+            maxItems = 8_192,
+        )
         val CONSTRAINED_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 4,
             maxHttpQueueCapacity = 8,
             maxHttpBodyBytes = 256 * 1024,
             udpSocketBufferBytes = 256 * 1024,
+            maxImportedAssetBytes = 16L * 1024L * 1024L,
+            maxImportedAssetCount = CONSTRAINED_IAR_READ_LIMITS.maxEntries,
         )
         val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 8,
             maxHttpQueueCapacity = 16,
             maxHttpBodyBytes = 512 * 1024,
             udpSocketBufferBytes = 512 * 1024,
+            maxImportedAssetBytes = 32L * 1024L * 1024L,
+            maxImportedAssetCount = STANDARD_IAR_READ_LIMITS.maxEntries,
         )
         val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 16,
             maxHttpQueueCapacity = 32,
             maxHttpBodyBytes = 1 * 1024 * 1024,
             udpSocketBufferBytes = 1 * 1024 * 1024,
+            maxImportedAssetBytes = 64L * 1024L * 1024L,
+            maxImportedAssetCount = HIGH_END_IAR_READ_LIMITS.maxEntries,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
@@ -557,6 +587,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             lodFactor = 0.75f,
             maxAvatarComplexity = 35_000,
+            avatarPhysicsDetail = 0.0f,
             antiAliasingModeKey = ANTI_ALIASING_NONE_KEY,
             shadowResolutionScale = 0.5f,
             frameRateCapKey = FRAME_RATE_CAP_30_KEY,
@@ -679,6 +710,7 @@ data class DeviceTierDefaults(
             oxpReadLimits = CONSTRAINED_OXP_READ_LIMITS,
             oxpExportMaxBytes = CONSTRAINED_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = CONSTRAINED_OAR_READ_LIMITS,
+            iarReadLimits = CONSTRAINED_IAR_READ_LIMITS,
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
@@ -704,6 +736,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 0.5f,
             shadowResolutionScale = 0.75f,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -823,6 +856,7 @@ data class DeviceTierDefaults(
             oxpReadLimits = STANDARD_OXP_READ_LIMITS,
             oxpExportMaxBytes = STANDARD_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = STANDARD_OAR_READ_LIMITS,
+            iarReadLimits = STANDARD_IAR_READ_LIMITS,
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
@@ -848,6 +882,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            avatarPhysicsDetail = 1.0f,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
@@ -967,6 +1002,7 @@ data class DeviceTierDefaults(
             oxpReadLimits = HIGH_END_OXP_READ_LIMITS,
             oxpExportMaxBytes = HIGH_END_OXP_EXPORT_MAX_BYTES,
             oarReadLimits = HIGH_END_OAR_READ_LIMITS,
+            iarReadLimits = HIGH_END_IAR_READ_LIMITS,
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,

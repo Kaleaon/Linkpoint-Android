@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Estilos, accesorios y forma</string>
     <string name="more_parcel_label">Administración de terrenos y parcelas</string>
     <string name="more_parcel_subtitle">Información de parcela, medios y herramientas de acceso</string>
+    <string name="more_performance_deck_label">Consola de actuación</string>
+    <string name="more_performance_deck_subtitle">Anunciador DJ, bote de propinas, avisos y stream del local</string>
     <string name="more_report_abuse_label">Denuncia de abusos</string>
     <string name="more_report_abuse_subtitle">Informar acoso, sabotaje e infracciones de los términos de servicio</string>
     <string name="more_section_social_and_grid">Social y Grid</string>
@@ -475,6 +477,7 @@
     <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Comprobando límites de caras de prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">No hay suficiente espacio libre para exportar COLLADA (se necesitan al menos %1$s libres, %2$s disponibles). Libera espacio en el dispositivo o borra la caché de la app e inténtalo de nuevo.</string>
     <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
     <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
     <string name="offline_build_collada_policy_split">Dividir mallas</string>
@@ -593,6 +596,8 @@
     <string name="offline_grid_iar_limit_entries">El archivo supera el límite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Una entrada supera el límite de tamaño (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">El archivo supera el límite de carpetas (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidad del almacén local de recursos alcanzada (%1$s); se conservan los recursos existentes</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Límite de recursos locales alcanzado (%1$s); se conservan los recursos existentes</string>
     <string name="offline_grid_iar_limit_items">El archivo supera el límite de objetos (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
@@ -1649,6 +1654,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">demasiados intentos. Espera un momento o introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">la solicitud caducó. Inténtalo de nuevo o introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_not_found">No se encontró una contraseña guardada para esta cuenta. Introduce tu contraseña manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Desbloqueo biométrico sin registrar</string>
+    <string name="shell_login_biometric_readiness_off">Desbloqueo biométrico desactivado</string>
+    <string name="shell_login_biometric_readiness_ready">Desbloqueo biométrico listo</string>
+    <string name="shell_login_biometric_readiness_security_update">Se requiere actualización de seguridad biométrica</string>
+    <string name="shell_login_biometric_readiness_unavailable">Desbloqueo biométrico no disponible</string>
     <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>
     <string name="shell_login_biometric_unavailable">El desbloqueo biométrico no está disponible. Introduce tu contraseña manualmente.</string>
@@ -1694,6 +1704,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_home">Inicio</string>
+    <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última ubicación</string>
@@ -1742,6 +1753,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Eliminar</string>
     <string name="shell_login_reset_password">Reiniciar contraseña</string>
     <string name="shell_login_save_password_encrypted">Guardar contraseña (cifrada)</string>
+    <string name="shell_login_save_profile">Guardar perfil</string>
+    <string name="shell_login_save_profile_name_required">Introduce un nombre de residente antes de guardar un perfil.</string>
+    <string name="shell_login_save_profile_saved">Perfil guardado para %1$s en %2$s.</string>
     <string name="shell_login_saved_accounts">Cuentas ahorradas</string>
     <string name="shell_login_send_bug_report_cd">Enviar informe de error a GitHub o ver informes de fallos guardados</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1855,6 +1869,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nombre de usuario, id o dirección</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mando visual y asignación de teclas (predeterminados de SL)</string>
     <string name="shell_more_where_region_slurl">Donde (región / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s cerca</item>
+        <item quantity="many">%1$s cerca</item>
+        <item quantity="other">%1$s cerca</item>
+    </plurals>
     <string name="shell_notification_badge_new">NUEVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
@@ -2052,6 +2071,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANUN</string>
+    <string name="shell_subview_search_destinations_short">GUÍA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">GENTE</string>
     <string name="shell_subview_search_places_short">LUG</string>

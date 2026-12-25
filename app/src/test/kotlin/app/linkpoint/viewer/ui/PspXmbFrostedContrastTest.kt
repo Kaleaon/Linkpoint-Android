@@ -314,6 +314,34 @@ class PspXmbFrostedContrastTest {
                 )
             }
 
+            val railEnvelope = pspXmbFrostedChromeEnvelope(
+                look = look,
+                baseSurface = scheme.surfaceContainerLow,
+                extra = extra,
+            )
+            assertEquals(4, railEnvelope.size)
+            railEnvelope.forEachIndexed { idx, bg ->
+                val prefix = "${palette.key} PSP_XMB frosted railEnvelope[$idx] (surfaceContainerLow)"
+                assertMinContrast(
+                    "$prefix primaryForeground (merged rail overflow icon)",
+                    frostedColors.primaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$prefix secondaryForeground",
+                    frostedColors.secondaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$prefix accentForeground",
+                    frostedColors.accentForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
             val opaqueColors = resolvePspXmbChromeColors(
                 look = look,
                 colorScheme = scheme,

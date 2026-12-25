@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -209,12 +210,17 @@ internal fun OfflineBuildStudioViewport(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
+    val isRegisteredWithHost by rememberUpdatedState(registerAsActiveEngine != null)
     LaunchedEffect(trimEventFlow) {
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             handleBuildStudioTrimEvent(
                 tier = event.tier,
-                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onNormalTrim = { tier ->
+                    if (!isRegisteredWithHost) {
+                        currentRenderer?.trimMemory(tier)
+                    }
+                },
                 onAggressiveTrim = {
                     currentRenderer?.destroy()
                     trimmedToFallback = true
@@ -405,11 +411,13 @@ internal fun OfflineBuildStudioViewport(
                     }
                     .testTag("offline_build_studio_3d_surface"),
             ) {
-                AndroidView(
-                    factory = { ctx -> SurfaceView(ctx) },
-                    update = { view -> activeRenderer.attach(view) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(activeRenderer) {
+                    AndroidView(
+                        factory = { ctx -> SurfaceView(ctx) },
+                        update = { view -> activeRenderer.attach(view) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             ViewportGizmoOverlay(

@@ -265,7 +265,11 @@ class NotificationAndReceiverIpcOffloadExtendedRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
 
             override fun postSummary(snapshot: UnreadSummarySnapshot) {
                 val _ = callerThreads.add(Thread.currentThread())

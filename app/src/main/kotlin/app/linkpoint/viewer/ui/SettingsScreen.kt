@@ -36,6 +36,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.tools.LovenseConfig
+import app.linkpoint.core.tools.LovenseError
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
@@ -189,7 +192,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONNECTION_PANEL_KEY,
         titleRes = R.string.settings_connection_panel_title,
         keywordsRes = R.string.settings_search_keywords_connection,
-        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "alarm", "alarms", "exact", "reminders"),
+        keywords = listOf("connection", "connectivity", "reconnect", "wifi", "network", "bandwidth", "throttle", "cache", "alarm", "alarms", "exact", "reminders"),
         category = SettingsPanelCategory.CONNECTIONS_INTEGRATIONS,
         defaultExpanded = false,
     ),
@@ -234,7 +237,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = R.string.settings_controls_panel_title,
         keywordsRes = R.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "typing", "animation", "indicator", "compact", "density"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),
@@ -527,6 +530,7 @@ internal fun SettingsScreen(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -550,6 +554,7 @@ internal fun SettingsScreen(
     val worldHapticsQuietMode by host.worldHapticsQuietMode.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
@@ -582,6 +587,7 @@ internal fun SettingsScreen(
             vramBudgetMb,
             maxTextureDimension,
             maxArc,
+            avatarPhysicsDetail,
             antiAliasingMode,
             ssaoQuality,
             ssrEnabled,
@@ -600,6 +606,7 @@ internal fun SettingsScreen(
                 gpuSkinningEnabled = gpuSkinning,
                 vramBudgetMb = vramBudgetMb,
                 maxAvatarComplexity = maxArc,
+                avatarPhysicsDetail = avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
@@ -757,11 +764,12 @@ internal fun SettingsScreen(
         host.openSettingsTargetKey.value = null
     }
 
+    val rootBackground = if (activeLayout.navChrome == NavChrome.PSP_XMB) Color.Transparent else cs.background
     ResponsiveScreenContainer(
         modifier =
         Modifier
             .fillMaxSize()
-            .background(cs.background)
+            .background(rootBackground)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets
@@ -870,6 +878,7 @@ internal fun SettingsScreen(
 
                             SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
                                 val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
+                                val shareLanguageWithObjects by host.shareLanguageWithObjects.collectAsStateWithLifecycle()
                                 var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
                                 val context = LocalContext.current
                                 val configuration = LocalConfiguration.current
@@ -910,6 +919,14 @@ internal fun SettingsScreen(
                                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.settings_language_change_action))
                                     }
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_language_share_with_objects_title),
+                                        summary = stringResource(R.string.settings_language_share_with_objects_summary),
+                                        checked = shareLanguageWithObjects,
+                                        onCheckedChange = { host.setShareLanguageWithObjects(it) },
+                                        modifier = Modifier.testTag("settings_language_share_with_objects_toggle"),
+                                    )
                                 }
                                 if (showLanguagePicker) {
                                     LanguagePickerSheet(host = host, onDismiss = { showLanguagePicker = false })
@@ -989,6 +1006,9 @@ internal fun SettingsScreen(
                                 ConnectionSettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
+                                    onOpenCacheManager = {
+                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
+                                    },
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
@@ -1102,6 +1122,20 @@ internal fun SettingsScreen(
                                         gamepadRumbleEnabled = gamepadRumbleEnabled,
                                         worldHapticsIntensity = worldHapticsIntensity,
                                         worldHapticsQuietMode = worldHapticsQuietMode,
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_compact_density_title),
+                                        summary =
+                                        stringResource(
+                                            if (compactDensityEnabled) {
+                                                R.string.settings_compact_density_summary_on
+                                            } else {
+                                                R.string.settings_compact_density_summary_off
+                                            },
+                                        ),
+                                        checked = compactDensityEnabled,
+                                        onCheckedChange = { enabled -> host.setCompactDensityEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_compact_density_toggle"),
                                     )
                                     ThemedSwitchRow(
                                         title = stringResource(R.string.settings_large_type_title),
@@ -1371,7 +1405,9 @@ internal fun SettingsScreen(
                                                                     )
                                                                 }
                                                             } else {
-                                                                ctx.getString(R.string.settings_lovense_discovery_failed, res.message)
+                                                                val reason = (res.error ?: LovenseError.CompanionUnreachable())
+                                                                    .formatLocalized(ctx)
+                                                                ctx.getString(R.string.settings_lovense_discovery_failed, reason)
                                                             }
                                                         } catch (e: CancellationException) {
                                                             throw e
@@ -1400,7 +1436,7 @@ internal fun SettingsScreen(
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
-                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.message)
+                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.error)
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
@@ -1421,12 +1457,14 @@ internal fun SettingsScreen(
                                                 Text(stringResource(R.string.settings_lovense_test_pulse))
                                             }
                                         }
-                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastErrorReason?.let { err ->
+                                            stringResource(R.string.settings_lovense_error_status, err.formatLocalized())
+                                        }
                                         if (!statusLine.isNullOrBlank()) {
                                             Text(
                                                 text = statusLine,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                                color = if (lovenseStatus.lastErrorReason != null) cs.error else cs.onSurfaceVariant,
                                                 modifier = Modifier.linkpointPoliteStatus(),
                                             )
                                         }
@@ -1930,9 +1968,10 @@ private fun formatLovenseError(
 private fun formatLovensePulseFeedback(
     ctx: android.content.Context,
     ok: Boolean,
-    message: String,
+    error: LovenseError?,
 ): String = if (ok) {
     ctx.getString(R.string.settings_lovense_test_pulse_sent)
 } else {
-    ctx.getString(R.string.settings_lovense_test_pulse_failed, message)
+    val reason = (error ?: LovenseError.TestPulseFailed()).formatLocalized(ctx)
+    ctx.getString(R.string.settings_lovense_test_pulse_failed, reason)
 }

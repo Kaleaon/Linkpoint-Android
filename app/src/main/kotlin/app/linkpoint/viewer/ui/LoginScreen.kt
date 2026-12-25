@@ -109,6 +109,7 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -144,6 +145,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -209,6 +211,9 @@ fun LoginScreen(host: ViewerHost) {
     var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
+    var saveProfileFeedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var saveProfileFeedbackIsError by rememberSaveable { mutableStateOf(false) }
+    var saveProfileFeedbackToken by rememberSaveable { mutableLongStateOf(0L) }
     val passwordFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
@@ -537,6 +542,7 @@ fun LoginScreen(host: ViewerHost) {
             selectedDest = null
             selectedFavoriteName = null
         }
+        saveProfileFeedbackMessage = null
         gridKey = selectedKey
         host.selectActiveGrid(selectedKey)
     }
@@ -553,7 +559,7 @@ fun LoginScreen(host: ViewerHost) {
         showDisconnectChatSheet = showDisconnectChatSheet, start = start,
         customStartMode = customStartMode, customStartInput = customStartInput, selectedDest = selectedDest,
         selectedFavoriteName = selectedFavoriteName, favoriteOptions = favoriteOptions,
-        recentOptions = recentOptions, startMenu = startMenu,
+        recentOptions = recentOptions, hostRecentTeleports = hostRecentTeleports, startMenu = startMenu,
         credentialManagerLoading = credentialManagerLoading,
         hasSavedPasswordForAccount = hasSavedPasswordForAccount, unlockedAccountKey = unlockedAccountKey,
         biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
@@ -561,6 +567,9 @@ fun LoginScreen(host: ViewerHost) {
         biometricUnlockFeedback = biometricUnlockFeedback,
         biometricUnlockToken = biometricUnlockToken,
         biometricUnlockAnnounce = BiometricUnlockFeedbackPolicy.shouldAnnounce(biometricUnlockToken, biometricUnlockRestoredToken),
+        saveProfileFeedbackMessage = saveProfileFeedbackMessage,
+        saveProfileFeedbackIsError = saveProfileFeedbackIsError,
+        saveProfileFeedbackToken = saveProfileFeedbackToken,
         passwordFocusRequester = passwordFocusRequester,
         hasOfflineData = hasOfflineData,
     )
@@ -576,6 +585,7 @@ fun LoginScreen(host: ViewerHost) {
                     host.clearRetainedChat()
                     showDisconnectChatSheet = false
                 }
+                saveProfileFeedbackMessage = null
                 gridKey = account.gridKey
                 host.selectActiveGrid(account.gridKey)
                 name = account.residentName
@@ -593,6 +603,7 @@ fun LoginScreen(host: ViewerHost) {
         },
         onSelectCustomProfile = {
             if (!working) {
+                saveProfileFeedbackMessage = null
                 name = ""
                 password = ""
                 passwordVisible = false
@@ -608,7 +619,10 @@ fun LoginScreen(host: ViewerHost) {
         onEditCustomGrid = { editKey -> editingCustomGrid = customGrids.firstOrNull { it.key.equals(editKey, ignoreCase = true) } },
         onDeleteCustomGrid = { deletedKey -> pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) } },
         onRequestAddCustomGrid = { showAddGridDialog = true },
-        onNameChange = { name = it },
+        onNameChange = {
+            name = it
+            saveProfileFeedbackMessage = null
+        },
         onPasswordChange = {
             password = it
             passwordEditedManually = true
@@ -689,6 +703,31 @@ fun LoginScreen(host: ViewerHost) {
         onTosAcceptedChange = { checked ->
             tosAccepted = checked
             prefs.setTosAccepted(grid.key, checked)
+        },
+        onSaveProfile = {
+            if (!working) {
+                val saved = host.saveAccountProfile(
+                    grid = grid,
+                    residentName = name,
+                    startLocation = start,
+                )
+                if (saved != null) {
+                    name = saved.residentName
+                    saveProfileFeedbackMessage = context.getString(
+                        R.string.shell_login_save_profile_saved,
+                        saved.residentName,
+                        grid.label,
+                    )
+                    saveProfileFeedbackIsError = false
+                    saveProfileFeedbackToken += 1L
+                } else {
+                    saveProfileFeedbackMessage = context.getString(
+                        R.string.shell_login_save_profile_name_required,
+                    )
+                    saveProfileFeedbackIsError = true
+                    saveProfileFeedbackToken += 1L
+                }
+            }
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
         onOpenOfflineBuildStudio = { startupOverlay = StartupOverlay.OFFLINE_BUILD_STUDIO },
@@ -1621,7 +1660,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
             contentColor = cs.primary,
-            borderColor = cs.primary.copy(alpha = 0.35f),
+            borderColor = cs.primary,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_pending_inbound_banner"),
@@ -1739,7 +1778,7 @@ private fun ColumnScope.LoginStatusBanners(
             role = ThemedSurfaceRole.CARD,
             containerColor = disconnectColors.container,
             contentColor = disconnectColors.content,
-            borderColor = cs.error.copy(alpha = 0.45f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
@@ -2867,12 +2906,21 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
     submitBlocker: LoginSubmitBlocker?,
     hasOfflineData: Boolean,
     savePassword: Boolean,
+    savedAccounts: List<SavedAccountProfile>,
+    allCustomGrids: List<Grid>,
+    hostRecentTeleports: List<TeleportHistoryEntry>,
+    biometricAccountUnlockEnabled: Boolean,
+    saveProfileFeedbackMessage: String?,
+    saveProfileFeedbackIsError: Boolean,
+    saveProfileFeedbackToken: Long,
+    onSaveProfile: () -> Unit,
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
     onOpenOfflineBuildStudio: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     LoginHandoffBanner(host = host)
     val registerUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) }
@@ -2894,6 +2942,55 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         }
 
         else -> Unit
+    }
+    ThemedButton(
+        onClick = onSaveProfile,
+        enabled = !working,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_save_profile_button"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.World.Bookmark,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+        val rawSaveProfileLabel = stringResource(R.string.shell_login_save_profile)
+        Text(if (layout.uppercaseHeaders) rawSaveProfileLabel.uppercase() else rawSaveProfileLabel)
+    }
+    saveProfileFeedbackMessage?.let { feedbackMessage ->
+        key(saveProfileFeedbackToken) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp)
+                    .linkpointPoliteStatus(feedbackMessage, mergeDescendants = true)
+                    .testTag("login_save_profile_feedback"),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = if (saveProfileFeedbackIsError) {
+                        LinkpointIcons.Status.BadgeAlert
+                    } else {
+                        LinkpointIcons.Status.Confirm
+                    },
+                    contentDescription = null,
+                    tint = if (saveProfileFeedbackIsError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(16.dp),
+                )
+                Text(
+                    text = feedbackMessage,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (saveProfileFeedbackIsError) cs.error else cs.onSurfaceVariant,
+                )
+            }
+        }
     }
     if (working) {
         Row(
@@ -3050,6 +3147,55 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                     )
                 }
             }
+        }
+    }
+    if (ui !is LoginUi.Failed) {
+        val biometricCapability = BiometricGate.capability(context)
+        val biometricReadiness = LoginIdleFooterLogic.resolveBiometricReadiness(
+            enabled = biometricAccountUnlockEnabled,
+            capability = biometricCapability,
+        )
+        val biometricLabel = stringResource(biometricReadiness.labelRes)
+        val homeLabel = stringResource(R.string.shell_login_home)
+        val lastLocationLabel = stringResource(R.string.shell_login_last_location)
+        val lastSessionTemplate = stringResource(R.string.shell_login_idle_status_last_session)
+        val latestSession = remember(savedAccounts, allCustomGrids, hostRecentTeleports, homeLabel, lastLocationLabel) {
+            LoginIdleFooterLogic.resolveLatestSession(
+                savedAccounts = savedAccounts,
+                customGrids = allCustomGrids,
+                recentRegionForGrid = { targetGridKey ->
+                    host.prefs.loadRecentTeleportLocations(targetGridKey).firstOrNull()?.regionName
+                },
+                homeLabel = homeLabel,
+                lastLocationLabel = lastLocationLabel,
+            )
+        }
+        val idleFooterText = LoginIdleFooterLogic.formatIdleFooterLine(
+            session = latestSession,
+            biometricLabel = biometricLabel,
+            lastSessionTemplate = lastSessionTemplate,
+        )
+        ThemedHorizontalDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_idle_status_footer"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.Fingerprint,
+                contentDescription = null,
+                tint = if (biometricReadiness == LoginBiometricReadiness.READY) cs.primary else cs.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = idleFooterText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     Text(
@@ -3899,6 +4045,7 @@ private data class LoginFormViewState(
     val selectedFavoriteName: String?,
     val favoriteOptions: List<LoginStartOption>,
     val recentOptions: List<LoginStartOption>,
+    val hostRecentTeleports: List<TeleportHistoryEntry>,
     val startMenu: Boolean,
     val credentialManagerLoading: Boolean,
     val hasSavedPasswordForAccount: Boolean,
@@ -3908,6 +4055,9 @@ private data class LoginFormViewState(
     val biometricUnlockFeedback: BiometricUnlockFeedback?,
     val biometricUnlockToken: Long,
     val biometricUnlockAnnounce: Boolean,
+    val saveProfileFeedbackMessage: String?,
+    val saveProfileFeedbackIsError: Boolean,
+    val saveProfileFeedbackToken: Long,
     val passwordFocusRequester: FocusRequester,
     val hasOfflineData: Boolean,
 )
@@ -3941,6 +4091,7 @@ private class LoginFormCallbacks(
     val onSavePasswordChange: (Boolean) -> Unit,
     val onClearSavedPassword: () -> Unit,
     val onTosAcceptedChange: (Boolean) -> Unit,
+    val onSaveProfile: () -> Unit,
     val onOpenOfflineHub: () -> Unit,
     val onOpenOfflineBuildStudio: () -> Unit,
 )
@@ -4164,6 +4315,14 @@ private fun LoginFormCard(
                 submitBlocker = submitBlocker,
                 hasOfflineData = state.hasOfflineData,
                 savePassword = state.savePassword,
+                savedAccounts = state.savedAccounts,
+                allCustomGrids = state.allCustomGrids,
+                hostRecentTeleports = state.hostRecentTeleports,
+                biometricAccountUnlockEnabled = state.biometricAccountUnlockEnabled,
+                saveProfileFeedbackMessage = state.saveProfileFeedbackMessage,
+                saveProfileFeedbackIsError = state.saveProfileFeedbackIsError,
+                saveProfileFeedbackToken = state.saveProfileFeedbackToken,
+                onSaveProfile = callbacks.onSaveProfile,
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
                 onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
@@ -4427,7 +4586,7 @@ private fun LoginHandoffBanner(
         shape = LocalLinkpointLook.current.cardShape,
         containerColor = handoffColors.container,
         contentColor = handoffColors.content,
-        borderColor = cs.primary.copy(alpha = 0.4f),
+        borderColor = cs.primary,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("login_handoff_banner"),
@@ -4463,9 +4622,18 @@ internal fun LoginCardShell(
 ) {
     val cs = MaterialTheme.colorScheme
     if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = look.cardShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = layout,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            modifier = modifier.macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
+                cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+            ),
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,
@@ -4543,11 +4711,19 @@ internal fun LoginCardShell(
                 shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
                 applySurfaceTreatment = false,
             ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                    content = formContent,
-                )
+                FrostedBackdropScope(
+                    active = glassEnabled,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = look.cardContentColor,
+                    glassAlpha = 0.84f,
+                    refractionStrength = 1.0f,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                        content = formContent,
+                    )
+                }
             }
         }
 
@@ -4662,7 +4838,7 @@ internal fun LoginCardShell(
                         accentColor = cs.primary,
                         containerColor = look.cardSurface,
                         colorScheme = cs,
-                        cutSize = layout.cornerLarge,
+                        cutSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 
