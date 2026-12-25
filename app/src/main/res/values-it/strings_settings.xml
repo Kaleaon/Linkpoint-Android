@@ -1567,6 +1567,16 @@
     <string name="settings_graphics_status_preset">Preimpostazione: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personalizzata (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Risparmio</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Contatori grezzi come distanza di disegno, oggetti, VRAM e ping in ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avanzato (Tecnico)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">DD %1$dm · 1.420 ogg · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Anteprima lettura mondo</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centro)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distanza visiva %1$d m · Fluido (34 f/s)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Etichette chiare come Distanza visiva, Fotogrammi e Fluido.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Semplice (Intuitivo)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Scegli etichette chiare o telemetria tecnica del protocollo per gli overlay del mondo.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Livello di dettaglio telemetria</string>
     <string name="settings_graphics_tier_budget">Economico</string>
     <string name="settings_graphics_tier_high_end">Fascia alta</string>
     <string name="settings_graphics_tier_low_ram">RAM ridotta</string>

@@ -1503,6 +1503,16 @@
     <string name="settings_graphics_status_preset">프리셋: %1$s</string>
     <string name="settings_graphics_subtitle_custom">사용자 지정 (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 절전</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">그리기 거리, 오브젝트 수, VRAM, 핑(ms) 같은 원시 카운터.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">고급 (기술)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">거리 %1$dm · 1,420 오브젝트 · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">월드 표시 미리보기</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">헬리오트로프 (중앙)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">시야 거리 %1$d m · 원활 (34 프레임/초)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">시야 거리, 프레임 속도, 원활 같은 알기 쉬운 레이블.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">간편 (친숙함)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">월드 오버레이에 쉬운 설명 레이블을 사용할지 원시 프로토콜 텔레메트리를 사용할지 선택합니다.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">텔레메트리 표시 수준</string>
     <string name="settings_graphics_tier_budget">보급형</string>
     <string name="settings_graphics_tier_high_end">고급형</string>
     <string name="settings_graphics_tier_low_ram">저용량 RAM</string>

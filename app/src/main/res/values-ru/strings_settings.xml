@@ -1599,6 +1599,16 @@
     <string name="settings_graphics_status_preset">Профиль: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Пользовательское (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Эко</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Сырые счётчики: дальность прорисовки, объекты, VRAM и пинг в мс.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Расширенный (Технический)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">Дальн. %1$d м · 1 420 объ. · 412 МБ VRAM · 48 мс</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Предпросмотр показаний мира</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Гелиотроп (центр)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Дальность обзора %1$d м · Плавно (34 кадр/с)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Понятные подписи, такие как Дальность обзора, Частота кадров и Плавно.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Простой (Понятный)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Выберите понятные подписи или исходную телеметрию протокола для наложений мира.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Подробность телеметрии</string>
     <string name="settings_graphics_tier_budget">Бюджетный</string>
     <string name="settings_graphics_tier_high_end">Высокий</string>
     <string name="settings_graphics_tier_low_ram">Мало ОЗУ</string>

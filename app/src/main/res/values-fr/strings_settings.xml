@@ -1567,6 +1567,16 @@
     <string name="settings_graphics_status_preset">Préréglage : %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personnalisé (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Éco</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Compteurs bruts tels que distance d\'affichage, objets, VRAM et latence en ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avancé (Technique)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">DA %1$dm · 1 420 obj · 412 Mo VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Aperçu de l\'affichage monde</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centre)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distance de vue %1$d m · Fluide (34 ips)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Libellés clairs comme Distance de vue, Fréquence d\'images et Fluide.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Accessible)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Choisissez des libellés simples ou la télémétrie brute du protocole pour les incrustations du monde.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Niveau de détail de la télémétrie</string>
     <string name="settings_graphics_tier_budget">Entrée de gamme</string>
     <string name="settings_graphics_tier_high_end">Haut de gamme</string>
     <string name="settings_graphics_tier_low_ram">Faible RAM</string>
