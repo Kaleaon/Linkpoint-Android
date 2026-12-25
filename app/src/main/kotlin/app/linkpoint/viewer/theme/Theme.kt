@@ -1729,6 +1729,9 @@ internal fun configureDialogWindowSystemBars(
     isLightUi: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
+    // Still required on API 29-34 dialog windows to disable the platform status bar scrim;
+    // deprecated in Android 17 (API 37) where edge-to-edge is enforced by default.
+    @Suppress("DEPRECATION")
     window.isStatusBarContrastEnforced = false
     window.isNavigationBarContrastEnforced = false
     window.attributes = WindowManager.LayoutParams().apply {
