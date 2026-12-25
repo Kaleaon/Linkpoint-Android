@@ -1663,6 +1663,16 @@
     <string name="settings_graphics_status_preset">ملف جاهز: %1$s</string>
     <string name="settings_graphics_subtitle_custom">مخصص (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS اقتصادي</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">عدادات خام مثل مسافة الرسم والكائنات وذاكرة VRAM وزمن الاستجابة بالملي ثانية.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">متقدم (تقني)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">مدى %1$d م · 1,420 كائن · 412 م.ب VRAM · 48 م.ث</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">معاينة قراءة العالم</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">هليوتروب (المركز)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">مسافة الرؤية %1$d م · سلس (34 إطار/ث)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">تسميات واضحة مثل مسافة الرؤية ومعدل الإطارات وسلس.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">بسيط (ودود)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">اختر تسميات بلغة بسيطة أو قياسات بروتوكول خام لتراكبات العالم.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">تفصيل بيانات القياس عن بُعد</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>
     <string name="settings_graphics_tier_high_end">عالٍ</string>
     <string name="settings_graphics_tier_low_ram">ذاكرة محدودة</string>
