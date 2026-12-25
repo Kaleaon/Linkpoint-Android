@@ -88,6 +88,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -2024,12 +2025,30 @@ fun AssetUploadScreen(
                 },
                 onClose = onClose,
                 applyReadingMeasure = !isWide,
+                compactHeightScrollAdaptive = true,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
                         balanceLinden = balanceLinden,
                         onRefresh = { host.session.refreshBalance() },
                     )
+                },
+                footer = if (!isBulkMode) {
+                    {
+                        ServerFeeQuoteTray(
+                            quoteState = quoteState,
+                            balanceLinden = balanceLinden,
+                            payloadReadyForQuote = payloadReadyForQuote,
+                            canConfirmUpload = canConfirmUpload,
+                            hasUploadCap = hasUploadCap,
+                            uploading = uploading,
+                            onRequestQuote = requestFeeQuote,
+                            onConfirmUpload = confirmAndUpload,
+                            onRefreshBalance = { host.session.refreshBalance() },
+                        )
+                    }
+                } else {
+                    null
                 },
                 modifier = Modifier
                     .widthIn(
@@ -2042,8 +2061,9 @@ fun AssetUploadScreen(
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
+                val unifiedScroll = LocalCompactChromeUnifiedScroll.current
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     promotingLocalTextureName?.let { localName ->
@@ -2118,27 +2138,14 @@ fun AssetUploadScreen(
                             onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
                             onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
                             onRefreshBalance = { host.session.refreshBalance() },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {
                         UploadStudioResponsivePanes(
                             isWide = isWide,
                             sourcePane = sourceAndConversionPane,
                             metadataPane = metadataAndUploadPane,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-
-                        // Pinned sticky bottom Server Fee Quote tray
-                        ServerFeeQuoteTray(
-                            quoteState = quoteState,
-                            balanceLinden = balanceLinden,
-                            payloadReadyForQuote = payloadReadyForQuote,
-                            canConfirmUpload = canConfirmUpload,
-                            hasUploadCap = hasUploadCap,
-                            uploading = uploading,
-                            onRequestQuote = requestFeeQuote,
-                            onConfirmUpload = confirmAndUpload,
-                            onRefreshBalance = { host.session.refreshBalance() },
+                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
                 }
@@ -2822,19 +2829,18 @@ private fun UploadStudioResponsivePanes(
     metadataPane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     Box(modifier = modifier) {
         if (isWide) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                     .testTag("upload_studio_two_pane_layout"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1.15f)
-                        .verticalScroll(rememberScrollState())
+                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .shellOverlayBottomPadding(),
                 ) {
                     sourcePane()
@@ -2842,7 +2848,7 @@ private fun UploadStudioResponsivePanes(
                 Box(
                     modifier = Modifier
                         .weight(0.85f)
-                        .verticalScroll(rememberScrollState())
+                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .shellOverlayBottomPadding(),
                 ) {
                     metadataPane()
@@ -2850,9 +2856,8 @@ private fun UploadStudioResponsivePanes(
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                    .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .shellOverlayBottomPadding()
                     .testTag("upload_studio_single_column_layout"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),

@@ -1358,6 +1358,68 @@ class DesktopCameraHudComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun desktopCameraHud_zeroesSurfaceShadowElevationForNonBevelThemesAndPreservesBevelFallback() {
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                capturedLook = LocalLinkpointLook.current
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val polishedLook = requireNotNull(capturedLook)
+        val polishedChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = polishedLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.POLISHED),
+            flatOverlayChrome = polishedLook.flatOverlayChrome,
+            isChamfer = polishedLook.look.card == CardStyle.CHAMFER,
+        )
+        assertTrue(
+            "POLISHED Camera HUD must preserve positive shadowElevation token for contract compatibility",
+            polishedChrome.shadowElevation > 0.dp,
+        )
+        assertTrue(
+            "POLISHED Camera HUD must have enabled desktopShadow spec",
+            polishedChrome.shadow.enabled && polishedChrome.shadow.blurRadius > 0.dp,
+        )
+
+        val polishedModifiers = composeRule
+            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val polishedElevations = extractModifierShadowElevations(polishedModifiers)
+        assertTrue(
+            "Non-bevel DesktopCameraHud must pass shadowElevationOverride = 0.dp so desktopShadow is not doubled, got $polishedElevations",
+            polishedElevations.none { it > 0f },
+        )
+
+        // Sharp-bevel themes (WIN95) pass shadowElevationOverride = null to retain ThemedHudSurface bevel fallback
+        composeRule.runOnIdle { activePack = LayoutPacks.WIN95 }
+        composeRule.waitForIdle()
+
+        val win95Modifiers = composeRule
+            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        val win95Elevations = extractModifierShadowElevations(win95Modifiers)
+        assertTrue(
+            "Sharp-bevel DesktopCameraHud (WIN95) must keep positive ThemedHudSurface fallback shadowElevation, got $win95Elevations",
+            win95Elevations.any { it > 0f },
+        )
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopCameraHudAndTaskbarToggleConsumePointerAndScrollEventsWithoutBlockingControlsOrViewport() {
@@ -1587,5 +1649,18 @@ class DesktopCameraHudComposeRobolectricTest {
             "Expected 1.40x DesktopCameraHudTaskbarToggle width (${toggleBounds140.width}) to grow above 1.0x (${toggleBounds100.width})",
             toggleBounds140.width > toggleBounds100.width + 1.dp,
         )
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 }

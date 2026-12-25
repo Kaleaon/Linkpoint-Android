@@ -4,6 +4,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.FilePermissions
 import org.gradle.api.file.FileTreeElement
 import org.gradle.api.file.RelativePath
+import org.gradle.api.tasks.util.PatternSet
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +17,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import org.gradle.api.tasks.testing.Test as GradleTestTask
 
 class TestShardPartitionTest {
 
@@ -168,12 +170,14 @@ class TestShardPartitionTest {
         val unsetProject = projectWithGradleProperties(emptyMap())
         assertNull(resolveConfiguredTestShard(unsetProject.providers))
         assertFalse(resolveConfiguredRoborazziOnly(unsetProject.providers))
+        assertFalse(resolveConfiguredExcludeRoborazzi(unsetProject.providers))
 
         val validProject = projectWithGradleProperties(
             mapOf(
                 TEST_SHARD_INDEX_PROPERTY to "1",
                 TEST_SHARD_COUNT_PROPERTY to "3",
                 ROBORAZZI_ONLY_PROPERTY to "true",
+                EXCLUDE_ROBORAZZI_PROPERTY to "true",
             ),
         )
         assertEquals(
@@ -181,6 +185,35 @@ class TestShardPartitionTest {
             resolveConfiguredTestShard(validProject.providers),
         )
         assertTrue(resolveConfiguredRoborazziOnly(validProject.providers))
+        assertTrue(resolveConfiguredExcludeRoborazzi(validProject.providers))
+
+        val falseProject = projectWithGradleProperties(
+            mapOf(
+                ROBORAZZI_ONLY_PROPERTY to " false ",
+                EXCLUDE_ROBORAZZI_PROPERTY to "FALSE",
+            ),
+        )
+        assertFalse(resolveConfiguredRoborazziOnly(falseProject.providers))
+        assertFalse(resolveConfiguredExcludeRoborazzi(falseProject.providers))
+
+        val invalidBooleanProject = projectWithGradleProperties(
+            mapOf(
+                ROBORAZZI_ONLY_PROPERTY to "yes",
+                EXCLUDE_ROBORAZZI_PROPERTY to "1",
+            ),
+        )
+        try {
+            val _ = resolveConfiguredRoborazziOnly(invalidBooleanProject.providers)
+            fail("Expected GradleException for invalid $ROBORAZZI_ONLY_PROPERTY value")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains("Invalid boolean value"))
+        }
+        try {
+            val _ = resolveConfiguredExcludeRoborazzi(invalidBooleanProject.providers)
+            fail("Expected GradleException for invalid $EXCLUDE_ROBORAZZI_PROPERTY value")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains("Invalid boolean value"))
+        }
 
         val partialProject = projectWithGradleProperties(
             mapOf(TEST_SHARD_INDEX_PROPERTY to "0"),
@@ -204,5 +237,94 @@ class TestShardPartitionTest {
         } catch (expected: GradleException) {
             assertTrue(expected.message.orEmpty().contains("must be in 0 until 3"))
         }
+    }
+
+    @Test
+    fun configureRoborazziFilteringRejectsMutuallyExclusiveFlags() {
+        val project = projectWithGradleProperties(emptyMap())
+        val task = project.tasks.register("mutuallyExclusiveTest", GradleTestTask::class.java).get()
+
+        try {
+            configureRoborazziOnlyFiltering(
+                test = task,
+                roborazziOnly = true,
+                excludeRoborazzi = true,
+            )
+            fail("Expected GradleException when both $ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY are true")
+        } catch (expected: GradleException) {
+            assertTrue(expected.message.orEmpty().contains(ROBORAZZI_ONLY_PROPERTY))
+            assertTrue(expected.message.orEmpty().contains(EXCLUDE_ROBORAZZI_PROPERTY))
+        }
+    }
+
+    @Test
+    fun configureRoborazziFilteringPartitionsAppTestsAsExactComplement() {
+        val project = projectWithGradleProperties(emptyMap())
+        val defaultTask = project.tasks.register("defaultTest", GradleTestTask::class.java).get()
+        val roborazziOnlyTask = project.tasks.register("roborazziOnlyTest", GradleTestTask::class.java).get()
+        val excludeRoborazziTask = project.tasks.register("excludeRoborazziTest", GradleTestTask::class.java).get()
+
+        configureRoborazziOnlyFiltering(defaultTask, roborazziOnly = false, excludeRoborazzi = false)
+        configureRoborazziOnlyFiltering(roborazziOnlyTask, roborazziOnly = true, excludeRoborazzi = false)
+        configureRoborazziOnlyFiltering(excludeRoborazziTask, roborazziOnly = false, excludeRoborazzi = true)
+
+        assertEquals(false, defaultTask.inputs.properties[ROBORAZZI_ONLY_PROPERTY])
+        assertEquals(false, defaultTask.inputs.properties[EXCLUDE_ROBORAZZI_PROPERTY])
+        assertTrue(defaultTask.includes.isEmpty())
+        assertTrue(defaultTask.excludes.isEmpty())
+
+        assertEquals(true, roborazziOnlyTask.inputs.properties[ROBORAZZI_ONLY_PROPERTY])
+        assertEquals(false, roborazziOnlyTask.inputs.properties[EXCLUDE_ROBORAZZI_PROPERTY])
+        assertEquals(ROBORAZZI_TEST_CLASS_PATTERNS.toSet(), roborazziOnlyTask.includes)
+        assertTrue(roborazziOnlyTask.excludes.isEmpty())
+
+        assertEquals(false, excludeRoborazziTask.inputs.properties[ROBORAZZI_ONLY_PROPERTY])
+        assertEquals(true, excludeRoborazziTask.inputs.properties[EXCLUDE_ROBORAZZI_PROPERTY])
+        assertTrue(excludeRoborazziTask.includes.isEmpty())
+        assertEquals(ROBORAZZI_TEST_CLASS_PATTERNS.toSet(), excludeRoborazziTask.excludes)
+
+        val appTestDir = resolveAppTestKotlinDir()
+        val discoveredClassPaths = appTestDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file ->
+                val base = file.relativeTo(appTestDir).path.replace(File.separatorChar, '/').removeSuffix(".kt")
+                sequenceOf("$base.class", "$base\$Nested.class")
+            }
+            .sorted()
+            .toList()
+
+        val roborazziOnlySpec = PatternSet().include(roborazziOnlyTask.includes).asSpec
+        val excludeRoborazziSpec = PatternSet().exclude(excludeRoborazziTask.excludes).asSpec
+
+        val roborazziSelected = discoveredClassPaths.filter { path ->
+            roborazziOnlySpec.isSatisfiedBy(fakeFileTreeElement(path))
+        }
+        val nonRoborazziSelected = discoveredClassPaths.filter { path ->
+            excludeRoborazziSpec.isSatisfiedBy(fakeFileTreeElement(path))
+        }
+
+        assertTrue(
+            "Expected Roborazzi filter to select snapshot test classes",
+            roborazziSelected.size >= 38,
+        )
+        assertTrue(
+            "Expected non-Roborazzi filter to select regular unit test classes",
+            nonRoborazziSelected.isNotEmpty(),
+        )
+        assertTrue(
+            "Expected disjoint partition between roborazziOnly and excludeRoborazzi",
+            roborazziSelected.intersect(nonRoborazziSelected.toSet()).isEmpty(),
+        )
+        assertEquals(
+            "Expected union of roborazziOnly and excludeRoborazzi to equal all discovered test classes",
+            discoveredClassPaths,
+            (roborazziSelected + nonRoborazziSelected).sorted(),
+        )
+        assertTrue(
+            roborazziSelected.any { it.endsWith("/CatalogVisualSnapshotCompletenessTest.class") },
+        )
+        assertTrue(
+            roborazziSelected.any { it.endsWith("/CatalogVisualSnapshotCompletenessTest\$Nested.class") },
+        )
     }
 }

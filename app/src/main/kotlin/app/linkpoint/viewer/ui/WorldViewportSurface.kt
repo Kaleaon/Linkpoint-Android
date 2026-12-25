@@ -151,9 +151,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                         host.worldInput.setPointerCaptured(hasCapture)
                                     }
                                     renderer.attach(sv)
-                                    if (isActive && !anyOverlayOpen) {
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
@@ -164,9 +164,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
                                 if (sv.visibility != desiredVisibility) {
                                     sv.visibility = desiredVisibility
-                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                         sv.post {
-                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !anyOverlayOpen && !composeHudFocused && !desktopFloaterFocused && !host.worldInput.textInputFocused) {
                                                 sv.requestFocus()
                                             }
                                         }
