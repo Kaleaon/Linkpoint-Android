@@ -463,6 +463,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     suspend fun logout() {
         with(session) {
             lovense.onSafetyStop("Logout")
+            releaseActiveTouchGrab()
             flushPendingObjectMetadata()
             if (_state.value == ConnectionState.DISCONNECTED) {
                 clearVoiceContinuity()
@@ -603,6 +604,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 drainedCircuitJobs.forEach { it.cancel() }
                 movementDone?.cancel()
                 movementDone = null
+                releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
                 circuit = null
                 closeChildren()

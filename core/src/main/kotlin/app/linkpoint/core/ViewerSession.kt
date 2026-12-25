@@ -5169,6 +5169,12 @@ class ViewerSession(
     internal val touchGrabLock = Any()
     internal var activeTouchGrab: ActiveTouchGrab? = null
 
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
+
+    internal fun releaseActiveTouchGrab() = mapLandmarkHandler.releaseActiveTouchGrab()
+
     fun queryRlvaTouchReach(
         localId: Long,
         position: Vec3 = Vec3.ZERO,
