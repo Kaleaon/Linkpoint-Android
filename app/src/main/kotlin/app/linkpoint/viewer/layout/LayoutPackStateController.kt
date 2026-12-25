@@ -80,12 +80,13 @@ class LayoutPackStateController(
         val current = _layoutState.value
         val updated = transform(current)
         if (updated != current) {
-            _layoutState.value = updated
             if (persist) {
+                // Preserve the existing state if storage fails; only publish saved updates.
                 persistLocked(updated)
             } else {
                 hasUnpersistedChanges = true
             }
+            _layoutState.value = updated
         } else if (persist && hasUnpersistedChanges) {
             persistLocked(current)
         }
