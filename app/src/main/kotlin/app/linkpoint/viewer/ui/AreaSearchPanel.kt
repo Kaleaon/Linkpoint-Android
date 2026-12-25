@@ -2783,6 +2783,21 @@ private fun AreaSearchInlineInspectContent(
             )
         }
 
+        val unnamedObjectLabel = stringResource(R.string.world_unnamed_object)
+        val inspectLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = inspectHit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val inspectLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
         ObjectDetailsSummary(
             hit = inspectHit,
             props = props,
@@ -2796,6 +2811,9 @@ private fun AreaSearchInlineInspectContent(
             primCount = primCount,
             scriptCount = scripts?.size,
             groupName = groupName,
+            linksetParts = inspectLinksetParts,
+            onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onRequestLinksetPartProperties = inspectLinksetPropsLoader,
         )
     }
 

@@ -5629,7 +5629,7 @@ object Messages {
                     val creatorId = r.uuid().takeIf { it != NULL_UUID }
                     val ownerId = r.uuid().takeIf { it != NULL_UUID }
                     val groupId = r.uuid().takeIf { it != NULL_UUID }
-                    r.u64() // CreationDate
+                    val creationDate = r.u64() // CreationDate
                     val baseMask = r.u32()
                     val ownerMask = r.u32()
                     val groupMask = r.u32()
@@ -5670,6 +5670,7 @@ object Messages {
                             description = description,
                             touchName = touchName,
                             sitName = sitName,
+                            creationDate = creationDate,
                         )
                     }
                 }

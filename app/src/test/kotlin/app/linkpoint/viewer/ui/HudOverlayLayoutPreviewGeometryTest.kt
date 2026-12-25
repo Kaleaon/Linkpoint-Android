@@ -36,7 +36,7 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
         )
 
-        assertEquals(6, blocks.size)
+        assertEquals(Hud2dClusterId.entries.size, blocks.size)
         assertEquals(Hud2dClusterId.entries.toSet(), blocks.map { it.clusterId }.toSet())
         assertTrue(blocks.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }.isCircular)
         assertFalse(blocks.first { it.clusterId == Hud2dClusterId.ACTION_CLUSTER }.isCircular)
@@ -94,6 +94,9 @@ class HudOverlayLayoutPreviewGeometryTest {
                 Hud2dClusterId.MOVEMENT_PAD,
                 Hud2dClusterId.ACTION_CLUSTER,
                 Hud2dClusterId.CHAT_BAR,
+                Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                Hud2dClusterId.MACRO_STRIP,
+                Hud2dClusterId.HOP_ITINERARY,
             ),
             defaultIds,
         )
@@ -103,6 +106,10 @@ class HudOverlayLayoutPreviewGeometryTest {
             showBottomChatBar = false,
             showMiniMap = true,
             performanceMonitorEnabled = true,
+            showDesktopCameraHud = false,
+            showMacroStrip = false,
+            showHopItinerary = false,
+            showVoiceCaptions = true,
         )
         val customBlocks = computeHudOverlayPreviewBlocks(
             settings = HudOverlayLayoutSettings.DEFAULT,
@@ -119,6 +126,7 @@ class HudOverlayLayoutPreviewGeometryTest {
                 Hud2dClusterId.ACTION_CLUSTER,
                 Hud2dClusterId.MINIMAP,
                 Hud2dClusterId.PERF_LAG,
+                Hud2dClusterId.VOICE_CAPTIONS,
             ),
             customBlocks.map { it.clusterId }.toSet(),
         )
@@ -242,6 +250,10 @@ class HudOverlayLayoutPreviewGeometryTest {
             chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
             minimapScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
             perfOverlayScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            desktopCameraHudScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            macroStripScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            voiceCaptionsScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            hopItineraryScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
             clusterPositions = mapOf(
                 Hud2dClusterId.TOP_ESSENTIALS to Hud2dClusterPosition(0f, 0f),
                 Hud2dClusterId.PERF_LAG to Hud2dClusterPosition(1f, 0f),
@@ -249,6 +261,10 @@ class HudOverlayLayoutPreviewGeometryTest {
                 Hud2dClusterId.CHAT_BAR to Hud2dClusterPosition(0.5f, 1f),
                 Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0f, 1f),
                 Hud2dClusterId.ACTION_CLUSTER to Hud2dClusterPosition(1f, 0.5f),
+                Hud2dClusterId.DESKTOP_CAMERA_HUD to Hud2dClusterPosition(0f, 0.5f),
+                Hud2dClusterId.MACRO_STRIP to Hud2dClusterPosition(0.5f, 0f),
+                Hud2dClusterId.VOICE_CAPTIONS to Hud2dClusterPosition(0.5f, 0.5f),
+                Hud2dClusterId.HOP_ITINERARY to Hud2dClusterPosition(1f, 0.25f),
             ),
         ).normalized()
 
@@ -270,7 +286,7 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
         )
 
-        assertEquals(6, blocks.size)
+        assertEquals(Hud2dClusterId.entries.size, blocks.size)
         for (block in blocks) {
             assertTrue("${block.clusterId} left ${block.left} must be >= $padLeft", block.left >= padLeft - 1e-3f)
             assertTrue("${block.clusterId} top ${block.top} must be >= $padTop", block.top >= padTop - 1e-3f)
