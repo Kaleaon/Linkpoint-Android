@@ -2055,7 +2055,6 @@
     <string name="split_detail_empty_transactions">选择一笔交易以查看其收据和操作。</string>
     <string name="split_detail_inventory_rename_failed">无法重命名“%1$s”</string>
     <string name="split_detail_inventory_renamed_notice">已重命名为“%1$s”</string>
-    <string name="split_detail_inventory_restore_failed">无法恢复“%1$s”</string>
     <string name="split_detail_inventory_restored_notice">已恢复“%1$s”</string>
     <string name="split_detail_inventory_rez_failed">无法放置“%1$s”</string>
     <string name="split_detail_inventory_rezzed_notice">已放置“%1$s”</string>

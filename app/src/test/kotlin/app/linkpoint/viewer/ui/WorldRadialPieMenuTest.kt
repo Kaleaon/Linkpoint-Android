@@ -385,6 +385,73 @@ class WorldRadialPieMenuTest {
     }
 
     @Test
+    fun resolveRadialPieSliceColorsRaisesFrostedFloorsInHighContrast() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected all 4 frosted layout packs", frostedPacks.size >= 4)
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = true,
+                )
+
+                val baseTint = if (look.paletteOverlayEnabled) {
+                    ColorContrast.applyLiquidGlassOverlayTint(
+                        tint = cs.surfaceContainerHigh,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    cs.surfaceContainerHigh
+                }
+                val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseTint,
+                    alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                    minTextContrast = 7.0,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = backdropTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                for ((idx, bg) in envelope.withIndex()) {
+                    val rimRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                    if (rimRatio < 4.5 - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] rim=${"%.2f".format(rimRatio)}:1 < 4.5:1"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                    if (textRatio < 7.0 - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 7.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "High-contrast frosted radial pie contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun resolveRadialPieSliceColorsMeetsWcagContrastAcrossAllFivePipBoyPalettes() {
         val pipBoyPaletteKeys = listOf(
             "pipboy_green",
