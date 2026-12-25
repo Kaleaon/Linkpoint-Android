@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -1709,10 +1710,21 @@ fun pipBoyTelemetryColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val isLight = ColorContrast.relativeLuminance(bg) > 0.35
+    val segmentEmptySeed = ColorContrast.blend(
+        a = bg,
+        b = contrastedAccent,
+        fraction = if (isLight) 0.68f else 0.45f,
+    )
+    val contrastedEmpty = ColorContrast.ensureMinContrast(
+        fg = segmentEmptySeed,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return PipBoyTelemetryColors(
         border = contrastedAccent,
         segmentFilled = contrastedAccent,
-        segmentEmpty = contrastedAccent.copy(alpha = 0.20f),
+        segmentEmpty = contrastedEmpty,
     )
 }
 
@@ -1744,8 +1756,9 @@ fun resolvePipBoyFpsGaugeSegments(
 
 /**
  * Shared Pip-Boy CRT segmented phosphor gauge primitive modeled on `PipBoyLinkGaugeCell` and
- * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so filled segments meet
- * WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor palettes.
+ * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so both filled and empty
+ * segments meet WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor
+ * palettes, rendering empty slots as hollow `1.dp` outlines to stay distinct from filled slots.
  */
 @Composable
 fun PipBoySegmentedPhosphorGauge(
@@ -1775,7 +1788,13 @@ fun PipBoySegmentedPhosphorGauge(
             val segModifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(if (filled) colors.segmentFilled else colors.segmentEmpty)
+                .then(
+                    if (filled) {
+                        Modifier.background(colors.segmentFilled)
+                    } else {
+                        Modifier.border(width = 1.dp, color = colors.segmentEmpty)
+                    },
+                )
                 .let { base ->
                     if (segmentTestTagPrefix != null) {
                         base.testTag(
