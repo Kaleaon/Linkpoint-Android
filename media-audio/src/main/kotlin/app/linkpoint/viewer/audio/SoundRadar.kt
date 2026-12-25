@@ -42,6 +42,8 @@ data class SoundRadarBlip(
     val captionText: String? = null,
     val captionTimestampMs: Long = 0L,
     val captionIsLive: Boolean = false,
+    val mixerSourceKey: UUID? = null,
+    val looping: Boolean = false,
 )
 
 /**
@@ -108,6 +110,8 @@ internal class SoundRadarTracker(
                 intensity = intensity,
                 label = info.label,
                 sourceId = info.objectId ?: info.ownerId,
+                mixerSourceKey = info.sourceKey,
+                looping = info.looping,
             )
             val decay = if (info.looping) loopDecayMs else oneShotDecayMs
             tracked[key] = TrackedEntry(

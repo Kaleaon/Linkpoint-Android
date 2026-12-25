@@ -33,6 +33,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -63,6 +64,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     hasCustom2dHudPositions: Boolean,
     onReset2dHudLayout: () -> Unit,
     onExitHud2dEditLayoutMode: () -> Unit,
+    active2dOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
     onCancelDiagnosticPick: () -> Unit,
     mcpStatus: McpRuntimeStatus,
     mcpKillSwitchEngaged: Boolean,
@@ -195,6 +197,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             hasCustomPositions = hasCustom2dHudPositions,
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
+                            orientation = active2dOrientation,
                         )
                     }
 
