@@ -1367,67 +1367,67 @@ private fun AoSelectedSlotPane(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                         ) {
-                        ThemedIconButton(
-                            onClick = { onTogglePreviewAnimation(anim.assetId, anim.name) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_preview_anim_${anim.assetId}"),
-                        ) {
-                            Icon(
-                                imageVector = if (isPreviewing) {
-                                    LinkpointIcons.Action.VisibilityOff
-                                } else {
-                                    LinkpointIcons.Action.VisibilityOn
-                                },
-                                contentDescription = if (isPreviewing) {
-                                    stringResource(R.string.world_ao_stop_preview_anim_cd, anim.name)
-                                } else {
-                                    stringResource(R.string.world_ao_preview_anim_cd, anim.name)
-                                },
-                                tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
-                            )
-                        }
-                        if (slotAnims.size > 1) {
                             ThemedIconButton(
-                                onClick = { onMoveAnimation(index, index - 1) },
-                                enabled = index > 0,
+                                onClick = { onTogglePreviewAnimation(anim.assetId, anim.name) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_move_up_anim_${anim.assetId}"),
+                                    .testTag("ao_preview_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronUp,
-                                    contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
+                                    imageVector = if (isPreviewing) {
+                                        LinkpointIcons.Action.VisibilityOff
+                                    } else {
+                                        LinkpointIcons.Action.VisibilityOn
+                                    },
+                                    contentDescription = if (isPreviewing) {
+                                        stringResource(R.string.world_ao_stop_preview_anim_cd, anim.name)
+                                    } else {
+                                        stringResource(R.string.world_ao_preview_anim_cd, anim.name)
+                                    },
+                                    tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
                                 )
+                            }
+                            if (slotAnims.size > 1) {
+                                ThemedIconButton(
+                                    onClick = { onMoveAnimation(index, index - 1) },
+                                    enabled = index > 0,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("ao_move_up_anim_${anim.assetId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronUp,
+                                        contentDescription = stringResource(R.string.world_ao_move_up_cd, anim.name),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onMoveAnimation(index, index + 1) },
+                                    enabled = index < slotAnims.lastIndex,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("ao_move_down_anim_${anim.assetId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ChevronDown,
+                                        contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
+                                    )
+                                }
                             }
                             ThemedIconButton(
-                                onClick = { onMoveAnimation(index, index + 1) },
-                                enabled = index < slotAnims.lastIndex,
+                                onClick = { onRemoveAnimation(anim.assetId) },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_move_down_anim_${anim.assetId}"),
+                                    .testTag("ao_remove_anim_${anim.assetId}"),
                             ) {
                                 Icon(
-                                    imageVector = LinkpointIcons.Nav.ChevronDown,
-                                    contentDescription = stringResource(R.string.world_ao_move_down_cd, anim.name),
+                                    LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(
+                                        R.string.world_ao_remove_from_slot_cd,
+                                        anim.name,
+                                        stringResource(selectedSlot.labelRes()),
+                                    ),
                                 )
                             }
-                        }
-                        ThemedIconButton(
-                            onClick = { onRemoveAnimation(anim.assetId) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_remove_anim_${anim.assetId}"),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(
-                                    R.string.world_ao_remove_from_slot_cd,
-                                    anim.name,
-                                    stringResource(selectedSlot.labelRes()),
-                                ),
-                            )
-                        }
                         }
                     }
                 }

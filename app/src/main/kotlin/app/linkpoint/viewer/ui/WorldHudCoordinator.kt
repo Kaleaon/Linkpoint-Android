@@ -787,25 +787,65 @@ internal fun computeActionClusterFallbackWidthDp(
     hasWornHud: Boolean,
     hudAdjustActive: Boolean = false,
     postureExpanded: Boolean = false,
+    actionClusterScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): Dp {
     val showSitChip = !isGroundSitting && !isFlying && (isSeated || postureExpanded)
+    val showPostureButton = !isSeated && !isFlying
+    val iconButtonSize = computeScaledTouchTargetDp(scale = actionClusterScale)
+    val iconButtonDelta = iconButtonSize - HUD_MIN_TOUCH_TARGET
+    val spacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionClusterScale)
+    val spacingDelta = spacing - 6.dp
+    val panClusterRowWidth = iconButtonSize * 3 + spacing * 2
     return if (compactActionRows) {
-        when {
-            hasWornHud && hudAdjustActive -> 166.dp
-            !isSeated && !isFlying -> 166.dp
-            !isSeated -> 158.dp
-            hasWornHud -> 162.dp
+        val baseRowWidth = when {
+            hasWornHud && hudAdjustActive -> {
+                if (showPostureButton) {
+                    166.dp + iconButtonDelta + spacingDelta * 2
+                } else {
+                    166.dp + spacingDelta
+                }
+            }
+
+            showPostureButton -> 166.dp + iconButtonDelta + spacingDelta * 2
+
+            !isSeated -> 158.dp + spacingDelta
+
+            hasWornHud -> 162.dp + if (showSitChip) spacingDelta else 0.dp
+
             else -> 156.dp
         }
+        val activeWidth = if (hasWornHud && hudAdjustActive) {
+            maxOf(baseRowWidth, panClusterRowWidth)
+        } else {
+            baseRowWidth
+        }
+        activeWidth.coerceAtLeast(HUD_MIN_TOUCH_TARGET * 2 + spacing)
     } else {
-        when {
-            !isSeated && showSitChip && hasWornHud -> 312.dp
-            !isSeated && !isFlying && hasWornHud -> 244.dp
-            (!isSeated && showSitChip) || (showSitChip && hasWornHud) -> 228.dp
-            !isSeated && !isFlying -> 174.dp
-            !isSeated || showSitChip || hasWornHud -> 160.dp
+        val baseRowWidth = when {
+            !isSeated && showSitChip && hasWornHud -> 312.dp + iconButtonDelta + spacingDelta * 4
+
+            !isSeated && !isFlying && hasWornHud -> 244.dp + iconButtonDelta + spacingDelta * 3
+
+            (!isSeated && showSitChip) || (showSitChip && hasWornHud) -> {
+                if (showPostureButton) {
+                    228.dp + iconButtonDelta + spacingDelta * 3
+                } else {
+                    228.dp + spacingDelta * 2
+                }
+            }
+
+            !isSeated && !isFlying -> 174.dp + iconButtonDelta + spacingDelta * 2
+
+            !isSeated || showSitChip || hasWornHud -> 160.dp + spacingDelta
+
             else -> 96.dp
         }
+        val activeWidth = if (hasWornHud && hudAdjustActive) {
+            maxOf(baseRowWidth, panClusterRowWidth)
+        } else {
+            baseRowWidth
+        }
+        activeWidth.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     }
 }
 
@@ -1711,6 +1751,7 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
         isFlying = isFlying,
         hasWornHud = hasWornHud,
         hudAdjustActive = hudAdjustActive,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
     )
     val estimatedMinClusterHeight = if (isOneHandedActive) {
         val effectivePadHeight = if (movementPadAtBottom) {
@@ -2444,7 +2485,7 @@ object WorldHudSlotLayout {
         val actionScale = normalizedLayout.actionClusterScale
         val actionRowHeight = computeScaledTouchTargetDp(scale = actionScale).value
         val actionRowSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionScale).value
-        val baseActionWidth = computeActionClusterFallbackWidthDp(
+        val scaledActionWidth = computeActionClusterFallbackWidthDp(
             compactActionRows = compactActionRows,
             isSeated = isSeated,
             isGroundSitting = isGroundSitting,
@@ -2452,9 +2493,10 @@ object WorldHudSlotLayout {
             hasWornHud = hasWornHud,
             hudAdjustActive = hudAdjustActive,
             postureExpanded = postureExpanded,
+            actionClusterScale = actionScale,
         ).value
         val rawActionSize = if (compactActionRows) {
-            // Narrow phone (< 430dp): max 2-3 compact controls per row (<= 166dp wide) and worn-HUD scale/pan collapsed behind Adjust HUD
+            // Narrow phone (< 430dp): max 2-3 compact controls per row (<= 166dp wide at 1.0x) and worn-HUD scale/pan collapsed behind Adjust HUD
             var rows = 1 // [Cam, Fly, Posture] when standing, [Cam, Fly] when flying, or [Cam] when seated
             if (showSitChip || hasWornHud) rows++ // [Sit, HUD]
             if (showVerticalRow) rows++ // [Jump/Up, Crouch/Down]
@@ -2464,15 +2506,13 @@ object WorldHudSlotLayout {
                     rows += 2 // compact 2x2 scale/pan/reset rows
                 }
             }
-            val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f + actionRowSpacing)
-            scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
+            scaledActionWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
         } else {
             // Wide viewport (>= 430dp): single row of Cam/Fly/Posture (+ optional Sit/HUD)
             var rows = 1
             if (showVerticalRow) rows++
             if (hasWornHud) rows++
-            val scaledWidth = (baseActionWidth * actionScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
-            scaledWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
+            scaledActionWidth to (rows * actionRowHeight + (rows - 1).coerceAtLeast(0) * actionRowSpacing)
         }
 
         // Clamp combined movement-pad + action-cluster widths against availableHorizontalSpan so they never overlap.
@@ -2734,16 +2774,15 @@ object WorldHudSlotLayout {
             actionRows++ // Adjust HUD + lower-HUD offset toggle
             if (hudAdjustActive) actionRows += 2
         }
-        val rawActionWidth = (
-            computeActionClusterFallbackWidthDp(
-                compactActionRows = compactActionRows,
-                isSeated = isSeated,
-                isGroundSitting = isGroundSitting,
-                isFlying = isFlying,
-                hasWornHud = hasWornHud,
-                hudAdjustActive = hudAdjustActive,
-            ).value * actionScale
-            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f + actionRowSpacing)
+        val rawActionWidth = computeActionClusterFallbackWidthDp(
+            compactActionRows = compactActionRows,
+            isSeated = isSeated,
+            isGroundSitting = isGroundSitting,
+            isFlying = isFlying,
+            hasWornHud = hasWornHud,
+            hudAdjustActive = hudAdjustActive,
+            actionClusterScale = actionScale,
+        ).value
         val rawActionHeight = actionRows * actionRowHeight + (actionRows - 1).coerceAtLeast(0) * actionRowSpacing
 
         val maxOuterWidth = (availableHorizontalSpan - HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value - HUD_SLOT_HORIZONTAL_GUTTER.value)
