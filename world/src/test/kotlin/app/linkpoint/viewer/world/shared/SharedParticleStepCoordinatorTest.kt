@@ -477,6 +477,48 @@ class SharedParticleStepCoordinatorTest {
     }
 
     @Test
+    fun `recycled local id does not preserve another object's particles or elapsed age`() {
+        val scene = SceneStore()
+        val params = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f)
+        var factoryCalls = 0
+        val coordinator = SharedParticleStepCoordinator {
+            factoryCalls++
+            ParticleEmitter(it, seed = 1L)
+        }
+
+        fun step() = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+        )
+
+        scene.putForTest(testPrim(localId = 32L, position = Vec3(0f, 5f, 0f), particles = params))
+        assertEquals(2, step().totalSprites)
+        assertEquals(4, step().totalSprites)
+        assertEquals(1, factoryCalls)
+
+        // A different simulator object can occupy the same local ID before the next render frame.
+        scene.putForTest(
+            testPrim(
+                localId = 32L,
+                fullId = UUID(1L, 32L),
+                position = Vec3(0f, 5f, 0f),
+                particles = params.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f)),
+            ),
+        )
+        assertEquals(2, step().totalSprites)
+        assertEquals(2, factoryCalls)
+    }
+
+    @Test
     fun `reuses cached emitter across startAge updates and respects finite expiry`() {
         val scene = SceneStore()
         val infiniteParams = testParams(burstRate = 0.25f, burstPartCount = 2, partMaxAge = 5f).copy(
