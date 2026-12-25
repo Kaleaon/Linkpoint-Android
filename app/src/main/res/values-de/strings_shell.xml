@@ -463,6 +463,7 @@
     <string name="offline_build_collada_format_single_dae">Einzelne .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Prim-Flächenlimits werden geprüft…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Nicht genügend freier Speicherplatz für den COLLADA-Export (mindestens %1$s frei erforderlich, %2$s verfügbar). Geben Sie Speicherplatz frei oder leeren Sie den App-Cache und versuchen Sie es erneut.</string>
     <string name="offline_build_collada_policy_fail">Abbrechen (&gt;8 Flächen)</string>
     <string name="offline_build_collada_policy_remap">Überschuss neu zuordnen</string>
     <string name="offline_build_collada_policy_split">Meshes teilen</string>
