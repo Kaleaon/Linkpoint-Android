@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">hace %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d propina</item>
+        <item quantity="many">%1$d propinas</item>
         <item quantity="other">%1$d propinas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicia un set para registrar aquí las propinas entrantes.</string>
