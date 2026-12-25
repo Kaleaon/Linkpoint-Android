@@ -745,6 +745,7 @@ string:world_action_sheet_hit_face_uv_st
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
 string:world_build_studio_face_indexed
+string:world_build_studio_hollow_shape_triangle
 string:world_build_studio_media_controls_mini
 string:world_build_studio_media_controls_standard
 string:world_build_studio_pbr_alpha_opaque
@@ -869,6 +870,7 @@ string:cmd_palette_slot_teleport_to_slurl_destination_label
 string:cmd_palette_slot_voice_media_control_action_label
 string:cmd_palette_slot_wear_or_detach_inventory_action_label
 plurals:social_chat_landmark_avatars
+string:world_build_studio_hollow_shape_triangle
 [values-de]
 string:world_build_studio_filter_limit_distance_on_chip
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -998,6 +1000,7 @@ string:offline_grid_oar_preview_prims
 string:offline_grid_oar_preview_region
 string:offline_grid_status_offline_pill
 string:offline_grid_status_online_pill
+string:outfits_color_swatch_gold
 string:parcel_audio_bar_badge_live
 string:parcel_audio_bar_badge_live
 string:parcel_audio_bar_badge_live
@@ -1176,6 +1179,7 @@ string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rotation
 string:world_build_studio_rotation
 string:world_build_studio_rotation
+string:world_build_studio_sculpt_stitching_torus
 string:world_gesture_editor_add_animation
 string:world_gesture_editor_add_animation
 string:world_gesture_editor_add_animation
@@ -1286,6 +1290,8 @@ string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip
 string:world_build_edit_kind_legacy_material
+string:outfits_color_swatch_gold
+string:world_build_studio_sculpt_stitching_torus
 [values-it]
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -1639,6 +1645,8 @@ string:world_world_performance_pacing_percentiles_jank
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_cleaned_combined
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
@@ -1648,6 +1656,7 @@ string:world_chat_channel_label
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im

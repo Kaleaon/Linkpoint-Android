@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
@@ -151,6 +152,8 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.isClassicAvatarSkinFace
+import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
@@ -251,6 +254,8 @@ class GlesWorldRenderer(
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
+    private val isDebuggableApp: Boolean =
+        ((context.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     private val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
@@ -307,7 +312,7 @@ class GlesWorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private val legacyBumpCache = GlesLegacyBumpCache()
+    private val legacyBumpCache = GlesLegacyBumpCache(stagingPool = sharedPool.textureStagingPool)
     private val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
     private val splitSpecularGpuCache = GlesSplitSpecularCache(
@@ -1180,6 +1185,7 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                     allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                    strictPerTextureGlErrorCheck = isDebuggableApp,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1427,6 +1433,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1710,6 +1717,11 @@ class GlesWorldRenderer(
         val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
         val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
         legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
+        splitSpecularGpuCache.configureContext(
+            maxTextureSize = glContext.maxTextureSize,
+            isEs3 = es3Pipeline,
+            maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+        )
         val texCache =
             GlesTextureCache(
                 fetcher = textureFetcher,
@@ -1721,6 +1733,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
@@ -1735,11 +1748,7 @@ class GlesWorldRenderer(
             preferEs3 = es3Pipeline,
             deviceTier = deviceTier,
             shadowDetail = effectiveShadowDetail,
-            useEs3TerrainShader = shouldUseGlesEs3TerrainShader(
-                isEs3 = es3Pipeline,
-                allowTerrainPbrArrays = caps.allowTerrainPbrArrays,
-                deviceTier = deviceTier,
-            ),
+            allowTerrainPbrArrays = !caps.isSoftwareRenderer,
         ).also {
             if (caps.allowEagerCoreShaderCompile) {
                 it.compileCore()
@@ -1755,7 +1764,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
                 maxTerrainArrayDimension = caps.maxTerrainArrayDimension,
-                allowTerrainPbrArrays = caps.allowTerrainPbrArrays,
+                allowTerrainPbrArrays = !caps.isSoftwareRenderer,
             ).also {
                 it.initGpuResources()
             }
@@ -2704,7 +2713,7 @@ class GlesWorldRenderer(
         if (region != null) {
             val es3Pipeline = useEs3Pipeline
             val minTerrainStep =
-                if (es3Pipeline && softwareRendererCaps.allowTerrainPbrArrays) {
+                if (envPasses?.useTerrainPbrArrays == true) {
                     TerrainLodPolicy.STEP_FULL
                 } else {
                     TerrainLodPolicy.STEP_MEDIUM
@@ -2907,6 +2916,8 @@ class GlesWorldRenderer(
                 mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
                 avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
                 maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             )
             gizmoController.updateFrame(
                 pose = pose,
@@ -3039,6 +3050,7 @@ class GlesWorldRenderer(
         )
         val _ = tex.setAnisotropy(targetAnisotropy)
         val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
+        val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
     }
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -6802,6 +6814,7 @@ class GlesWorldRenderer(
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
                     distSq = distSq,
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
+                    avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
                     textureFlipY = glesTex?.isTopDown == true,
                     textureIsSrgb = glesTex?.isSrgb == true,
                     worldBoundingRadius = shadowRadius,
@@ -7696,6 +7709,18 @@ class GlesWorldRenderer(
                         sheenColorG = resolvedFaceMat.sheenColorG,
                         sheenColorB = resolvedFaceMat.sheenColorB,
                         sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
+                        avatarSkinSubsurface =
+                        !isJelly &&
+                            !isTransparent &&
+                            isNonPbrBomSkinFace(
+                                isBom = isBom,
+                                bomSlot = resolvedBase.bomSlot,
+                                pbr = pbr,
+                                legacyMaterial = legacyMat,
+                                hud = false,
+                                fullbright = fullbright,
+                                shininess = faceShininess,
+                            ),
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -8206,6 +8231,26 @@ class GlesWorldRenderer(
                     GLES20.glUniform4f(loc, r, g, b, roughness)
                 },
             )
+            val allowAvatarSkinSubsurface = isGlesAvatarSkinSubsurfaceAllowed(
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = currentBudget.tier,
+                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            )
+            uploadGlesAvatarSkinSubsurfaceUniforms(
+                drawShadowState = drawShadowState,
+                subsurfaceParamsLoc = prog.uSubsurfaceParamsLoc,
+                subsurfaceColorLoc = prog.uSubsurfaceColorLoc,
+                avatarSkinSubsurface = item.avatarSkinSubsurface,
+                isTransparent = item.isTransparent,
+                allowAvatarSkinSubsurface = allowAvatarSkinSubsurface,
+                uploadSubsurfaceParams = { loc, thickness, power ->
+                    GLES20.glUniform2f(loc, thickness, power)
+                },
+                uploadSubsurfaceColor = { loc, r, g, b ->
+                    GLES20.glUniform3f(loc, r, g, b)
+                },
+            )
             uploadKhrUniform(
                 GlesDrawShadowState.KHR_SLOT_BASE,
                 prog.uKhrBaseXformLoc,
@@ -8294,7 +8339,7 @@ class GlesWorldRenderer(
                 }
             }
         }
-        val itemUsesEs3Shader = isEs3 && prog.glslVersionLabel == "gles30"
+        val itemUsesEs3Shader = isEs3 && prog.isEs3Shader
         val emissiveLoc = prog.uEmissiveFactorLoc
         if (emissiveLoc >= 0) {
             GlesPbrColorSpace.resolveEmissiveUniform(item, itemUsesEs3Shader, emissiveUniformBuf)
@@ -9066,57 +9111,8 @@ class GlesWorldRenderer(
     internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
-        val previousEffectiveArc = effectiveMaxAvatarComplexity()
-        deviceTier = nextTier
-        envPasses?.releaseParticleBuffers()
-        envPasses?.releaseWeatherBuffers()
-        envPasses?.updateDeviceTier(nextTier)
-        shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
-        textures?.updateDeviceTier(nextTier)
-        skyIblManager?.updateDeviceTier(nextTier)
-        val tierResult = framePacing.updateDeviceTier(nextTier)
-        var effectiveArcChanged = false
-        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
-            previousEffectiveCeiling = previousEffectiveArc,
-            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-            avatarComplexityScale = currentBudget.avatarComplexityScale,
-            deviceTier = nextTier,
-        ) {
-            effectiveArcChanged = true
-        }
-        if (!currentBudget.predictivePreloadsAllowed) {
-            predictivePreloadCoordinator.clearAll()
-        }
-        val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
-        applyResolvedBudgetOnGlThread(tierBudget)
-        val _ = runGlesConstrainedTierOffscreenRelease(
+        val _ = runGlesDeviceTierSwitch(
             nextTier = nextTier,
-            glInitialized = glInitialized,
-            hasAllocatedTargets = hasAllocatedOffscreenPostTargets(),
-            makeCurrentStatus = {
-                if (glContext.hasWindowSurface) {
-                    glContext.makeCurrentWindowStatus()
-                } else {
-                    glContext.makeCurrentOffscreenStatus()
-                }
-            },
-            releaseOffscreenTargets = {
-                postBloomPass?.releaseTargets()
-                waterReflectionPass?.releaseTargets()
-                localProbeCapturePass?.releaseTargets()
-                planarMirrorPass?.releaseTargets()
-            },
-            resetLocalProbeBinding = ::resetLocalProbeBindingState,
-            refreshGpuMemoryStats = {
-                refreshGpuMemoryStatsAfterTrim()
-                refreshStatsAfterTrim()
-            },
-            onContextLost = ::handleContextLost,
-        )
-        val currentShaders = shaders
-        val _ = runGlesShaderProfileSwitch(
-            nextTier = nextTier,
-            currentProfile = currentShaders?.shaderProfile,
             glInitialized = glInitialized,
             makeCurrentStatus = {
                 if (glContext.hasWindowSurface) {
@@ -9125,34 +9121,85 @@ class GlesWorldRenderer(
                     glContext.makeCurrentOffscreenStatus()
                 }
             },
-            switchProfile = { tier ->
-                if (currentShaders?.updateShaderProfile(tier) == true) {
+            applyNonGlState = { tier ->
+                val previousEffectiveArc = effectiveMaxAvatarComplexity()
+                deviceTier = tier
+                if (glInitialized) {
+                    softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
+                        isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
+                        maxTextureSize = glContext.maxTextureSize,
+                        deviceTier = tier,
+                    )
+                }
+                val tierResult = framePacing.updateDeviceTier(tier)
+                var effectiveArcChanged = false
+                lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+                    previousEffectiveCeiling = previousEffectiveArc,
+                    userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+                    avatarComplexityScale = currentBudget.avatarComplexityScale,
+                    deviceTier = tier,
+                ) {
+                    effectiveArcChanged = true
+                }
+                if (!currentBudget.predictivePreloadsAllowed) {
+                    predictivePreloadCoordinator.clearAll()
+                }
+                lastResolvedBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, tier)
+                vsyncDirty = true
+                if (tierResult.renderScaleDirty) {
+                    renderScaleDirty = true
+                }
+                if ((surfaceScaleState.nativeWidth <= 0 || surfaceScaleState.nativeHeight <= 0) &&
+                    viewportWidth > 0 &&
+                    viewportHeight > 0
+                ) {
+                    surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
+                }
+                applySurfaceScaleIfNeeded(attachedSurface?.holder)
+                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
+                    forceSync = true
+                }
+                retainedDrawCache.invalidate()
+            },
+            applyGlCleanup = { tier ->
+                val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
+                envPasses?.updateDeviceTier(tier)
+                shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
+                textures?.updateDeviceTier(tier)
+                skyIblManager?.updateDeviceTier(tier)
+                applyResolvedBudgetOnGlThread(lastResolvedBudget)
+                if (tier == DeviceTier.CONSTRAINED) {
+                    resetLocalProbeBindingState()
+                    if (hadAllocatedConstrainedTargets || hasAllocatedOffscreenPostTargets()) {
+                        postBloomPass?.releaseTargets()
+                        waterReflectionPass?.releaseTargets()
+                        localProbeCapturePass?.releaseTargets()
+                        planarMirrorPass?.releaseTargets()
+                        envPasses?.releaseShadowTargets()
+                        envPasses?.releaseTerrainPbrArrays()
+                        refreshGpuMemoryStatsAfterTrim()
+                        refreshStatsAfterTrim()
+                    }
+                }
+                if (shaders?.updateShaderProfile(tier) == true) {
                     drawShadowState.reset()
                 }
             },
             onContextLost = ::handleContextLost,
+            requeueTier = { tier ->
+                if (!pendingDeviceTier.isPending) {
+                    pendingDeviceTier.request(tier)
+                }
+            },
         )
-        vsyncDirty = true
-        if (tierResult.renderScaleDirty) {
-            renderScaleDirty = true
-        }
-        if ((surfaceScaleState.nativeWidth <= 0 || surfaceScaleState.nativeHeight <= 0) &&
-            viewportWidth > 0 &&
-            viewportHeight > 0
-        ) {
-            surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
-        }
-        applySurfaceScaleIfNeeded(attachedSurface?.holder)
-        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
-            forceSync = true
-        }
-        retainedDrawCache.invalidate()
     }
 
     private fun hasAllocatedOffscreenPostTargets(): Boolean = postBloomPass?.hasAllocatedTargets == true ||
         waterReflectionPass?.hasAllocatedTargets == true ||
         localProbeCapturePass?.hasAllocatedTargets == true ||
-        planarMirrorPass?.hasAllocatedTargets == true
+        planarMirrorPass?.hasAllocatedTargets == true ||
+        envPasses?.hasAllocatedShadowTargets == true ||
+        envPasses?.hasAllocatedTerrainPbrArrays == true
 
     private fun releaseOffscreenPostTargets() {
         postBloomPass?.releaseTargets()
@@ -10427,6 +10474,68 @@ internal fun handleGlesPlanarMirrorDisabled(
     } else {
         markSkippedThisFrame()
         false
+    }
+}
+
+/**
+ * Outcome of [runGlesDeviceTierSwitch] coordinating EGL context acquisition around runtime
+ * [DeviceTier] transitions in [GlesWorldRenderer.drainPendingDeviceTier].
+ */
+internal enum class GlesDeviceTierSwitchResult {
+    /** GL was not yet initialized; only non-GL tier state was updated. */
+    APPLIED_NON_GL_ONLY,
+
+    /** EGL context was made current and both non-GL and GL cleanup completed. */
+    APPLIED_WITH_GL,
+
+    /** EGL reported `CONTEXT_LOST`; non-GL tier state was updated and [onContextLost] ran without GL deletes. */
+    CONTEXT_LOST,
+
+    /** EGL reported `NOT_READY` or `SURFACE_ERROR`; tier change was re-queued for the next ready frame. */
+    DEFERRED,
+}
+
+/**
+ * Pure-Kotlin coordinator that guards all GPU deletes and evictions during
+ * [GlesWorldRenderer.drainPendingDeviceTier] behind a single EGL `makeCurrent` check.
+ *
+ * - When [glInitialized] is `false`, updates only non-GL state without touching EGL.
+ * - On [GlesEglStatus.OK], updates non-GL state and runs [applyGlCleanup] under the current context.
+ * - On [GlesEglStatus.CONTEXT_LOST], updates non-GL state so recovery `initGl` picks up the new tier
+ *   and delegates to [onContextLost] without issuing GL deletes.
+ * - On [GlesEglStatus.NOT_READY] or [GlesEglStatus.SURFACE_ERROR], re-queues [nextTier] via
+ *   [requeueTier] without committing tier state or issuing GL deletes so the next ready frame completes.
+ */
+internal fun runGlesDeviceTierSwitch(
+    nextTier: DeviceTier,
+    glInitialized: Boolean,
+    makeCurrentStatus: () -> GlesEglStatus,
+    applyNonGlState: (DeviceTier) -> Unit,
+    applyGlCleanup: (DeviceTier) -> Unit,
+    onContextLost: () -> Unit,
+    requeueTier: (DeviceTier) -> Unit,
+): GlesDeviceTierSwitchResult {
+    if (!glInitialized) {
+        applyNonGlState(nextTier)
+        return GlesDeviceTierSwitchResult.APPLIED_NON_GL_ONLY
+    }
+    return when (makeCurrentStatus()) {
+        GlesEglStatus.OK -> {
+            applyNonGlState(nextTier)
+            applyGlCleanup(nextTier)
+            GlesDeviceTierSwitchResult.APPLIED_WITH_GL
+        }
+
+        GlesEglStatus.CONTEXT_LOST -> {
+            applyNonGlState(nextTier)
+            onContextLost()
+            GlesDeviceTierSwitchResult.CONTEXT_LOST
+        }
+
+        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            requeueTier(nextTier)
+            GlesDeviceTierSwitchResult.DEFERRED
+        }
     }
 }
 

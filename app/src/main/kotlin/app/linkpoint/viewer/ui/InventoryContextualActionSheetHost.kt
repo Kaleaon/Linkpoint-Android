@@ -254,6 +254,10 @@ internal fun InventoryContextualActionSheetHost(
                         editingScript = created
                     }
                 },
+                onNewGesture = { folderId ->
+                    activeSheetTarget = null
+                    creatingGestureFolderId = folderId
+                },
                 onNewClothes = { folderId ->
                     activeSheetTarget = null
                     createMenuStateHolder.value = InventoryCreateMenuState(
@@ -266,6 +270,13 @@ internal fun InventoryContextualActionSheetHost(
                     createMenuStateHolder.value = InventoryCreateMenuState(
                         folderId = folderId,
                         initialPage = InventoryCreateMenuPage.BODY_PARTS,
+                    )
+                },
+                onNewSettings = { folderId ->
+                    activeSheetTarget = null
+                    createMenuStateHolder.value = InventoryCreateMenuState(
+                        folderId = folderId,
+                        initialPage = InventoryCreateMenuPage.SETTINGS,
                     )
                 },
                 onWearFolderOutfit = { folder, replace ->

@@ -37,7 +37,7 @@ class WorldGesturesSourceTest {
         )
         assertTrue(
             "Overlay host must render WorldGesturesSheet for the GESTURES tool",
-            overlayHost.contains("ActiveWorldTool.GESTURES -> WorldGesturesSheet("),
+            "ActiveWorldTool.GESTURES -> WorldGesturesSheet(" in overlayHost,
         )
         assertTrue(
             "Sheet must link through to the canonical MoreScreen GESTURES destination",

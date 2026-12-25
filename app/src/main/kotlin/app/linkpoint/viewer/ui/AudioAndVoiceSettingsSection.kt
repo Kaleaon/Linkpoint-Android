@@ -215,13 +215,12 @@ internal fun AudioAndVoiceSettingsPanel(
         }
         ThemedHorizontalDivider()
         ThemedSectionTitle(stringResource(R.string.settings_audio_voice_voice_section))
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_audio_voice_listen_only_title),
-            summary = stringResource(R.string.settings_audio_voice_listen_only_summary),
-            checked = listenOnly,
-            onCheckedChange = { enabled -> voice.setListenOnly(enabled) },
-            modifier = Modifier.testTag("settings_audio_voice_listen_only_switch"),
-        )
+        if (listenOnly) {
+            Text(
+                text = stringResource(R.string.voice_status_listen_only),
+                modifier = Modifier.testTag("settings_audio_voice_listen_only_status"),
+            )
+        }
         ThemedSwitchRow(
             title = stringResource(R.string.social_voice_ptt_label),
             summary = stringResource(R.string.settings_audio_voice_ptt_summary),

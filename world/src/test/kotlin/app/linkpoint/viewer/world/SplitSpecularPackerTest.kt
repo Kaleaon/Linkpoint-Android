@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
+import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
@@ -9,9 +11,12 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
@@ -33,6 +38,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -1058,5 +1064,361 @@ class SplitSpecularPackerTest {
         assertEquals(0, packCache.size)
         assertEquals(0, filamentCache.size)
         assertEquals(0, glesCache.size)
+    }
+
+    private data class RecordedSpecularTexImage2D(
+        val glId: Int,
+        val level: Int,
+        val internalFormat: Int,
+        val width: Int,
+        val height: Int,
+        val format: Int,
+        val type: Int,
+        val byteCount: Int,
+    )
+
+    private class FakeSpecularGlOps(
+        private var nextHandle: Int = 500,
+        preExistingErrors: List<Int> = emptyList(),
+        private val errorOnTexImage2D: Int = GLES20.GL_NO_ERROR,
+    ) : GlesTextureGlOps {
+        private val pendingErrors = ArrayDeque(preExistingErrors)
+        var boundTextureId: Int = 0
+        var totalGlCalls: Int = 0
+        val deletedIds = ArrayList<Int>()
+        val intParams = ArrayList<Triple<Int, Int, Int>>()
+        val floatParams = ArrayList<Triple<Int, Int, Float>>()
+        val pixelStoreParams = ArrayList<Pair<Int, Int>>()
+        val uploads = ArrayList<RecordedSpecularTexImage2D>()
+
+        override fun glGenTexture(): Int {
+            totalGlCalls++
+            return nextHandle++
+        }
+
+        override fun glDeleteTexture(glId: Int) {
+            totalGlCalls++
+            val _ = deletedIds.add(glId)
+        }
+
+        override fun glActiveTexture(texture: Int) {
+            totalGlCalls++
+        }
+
+        override fun glBindTexture(target: Int, texture: Int) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                boundTextureId = texture
+            }
+        }
+
+        override fun glTexParameteri(target: Int, pname: Int, param: Int) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                val _ = intParams.add(Triple(boundTextureId, pname, param))
+            }
+        }
+
+        override fun glTexParameterf(target: Int, pname: Int, param: Float) {
+            totalGlCalls++
+            if (target == GLES20.GL_TEXTURE_2D) {
+                val _ = floatParams.add(Triple(boundTextureId, pname, param))
+            }
+        }
+
+        override fun glPixelStorei(pname: Int, param: Int) {
+            totalGlCalls++
+            val _ = pixelStoreParams.add(pname to param)
+        }
+
+        override fun glTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: ByteBuffer,
+        ) {
+            totalGlCalls++
+            val _ = uploads.add(
+                RecordedSpecularTexImage2D(
+                    glId = boundTextureId,
+                    level = level,
+                    internalFormat = internalFormat,
+                    width = width,
+                    height = height,
+                    format = format,
+                    type = type,
+                    byteCount = pixels.remaining(),
+                ),
+            )
+            if (errorOnTexImage2D != GLES20.GL_NO_ERROR) {
+                pendingErrors.addLast(errorOnTexImage2D)
+            }
+        }
+
+        override fun glCompressedTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            imageSize: Int,
+            data: ByteBuffer,
+        ) {
+            totalGlCalls++
+        }
+
+        override fun glGenerateMipmap(target: Int) {
+            totalGlCalls++
+        }
+
+        override fun glGetError(): Int {
+            totalGlCalls++
+            return if (pendingErrors.isEmpty()) GLES20.GL_NO_ERROR else pendingErrors.removeFirst()
+        }
+    }
+
+    private fun packedWithMipLevels(
+        width: Int,
+        height: Int,
+        levels: List<ByteArray>,
+    ): PackedSpecularResult = PackedSpecularResult(
+        data = TextureData(
+            width = width,
+            height = height,
+            levels = levels,
+            hasAlpha = true,
+            isTopDown = false,
+            pixelFormat = TexturePixelFormat.RGBA8,
+        ),
+        outputTransform = TextureTransform(),
+        bakedTransforms = false,
+        estimatedBytes = levels.sumOf { it.size.toLong() },
+    )
+
+    private fun mipChainBytes(width: Int, height: Int, count: Int): List<ByteArray> {
+        val levels = ArrayList<ByteArray>(count)
+        var w = width
+        var h = height
+        for (i in 0 until count) {
+            val _ = levels.add(ByteArray(w * h * 4) { (i + 1).toByte() })
+            w = (w / 2).coerceAtLeast(1)
+            h = (h / 2).coerceAtLeast(1)
+        }
+        return levels
+    }
+
+    @Test
+    fun glesSplitSpecularCacheEs3PartialMipChainSetsMaxLevelAndAllowsNpotMipmaps() {
+        val glOps = FakeSpecularGlOps(nextHandle = 600)
+        val cache = GlesSplitSpecularCache(glOps = glOps)
+        cache.configureContext(maxTextureSize = 2048, isEs3 = true, maxHardwareAnisotropy = 8.0f)
+
+        // Partial POT chain (16x16 with 3 of 5 levels): ES 3.0 uploads all 3 and sets GL_TEXTURE_MAX_LEVEL = 2.
+        val partialPot = packedWithMipLevels(16, 16, mipChainBytes(16, 16, count = 3))
+        val keyPartial = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 16)
+        val partialEntry = checkNotNull(cache.getOrUpload(keyPartial, partialPot, useSrgbInternalFormat = true))
+        assertEquals(600, partialEntry.glId)
+        assertTrue(partialEntry.isSrgb)
+        assertEquals((16 * 16 + 8 * 8 + 4 * 4) * 4L, partialEntry.gpuBytes)
+        assertEquals(0, glOps.boundTextureId)
+
+        val partialUploads = glOps.uploads.filter { it.glId == partialEntry.glId }
+        assertEquals(listOf(16, 8, 4), partialUploads.map { it.width })
+        assertTrue(partialUploads.all { it.internalFormat == GLES30.GL_SRGB8_ALPHA8 })
+        val partialParams = glOps.intParams.filter { it.first == partialEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR_MIPMAP_LINEAR, partialParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_REPEAT, partialParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertEquals(GLES20.GL_REPEAT, partialParams[GLES20.GL_TEXTURE_WRAP_T])
+        assertEquals(2, partialParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+        assertTrue(glOps.pixelStoreParams.contains(GLES20.GL_UNPACK_ALIGNMENT to 1))
+
+        // Full NPOT chain (12x12 -> 12, 6, 3, 1) on ES 3.0 enables NPOT mipmaps with GL_REPEAT.
+        val fullNpot = packedWithMipLevels(12, 12, mipChainBytes(12, 12, count = 4))
+        val keyNpot = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 12)
+        val npotEntry = checkNotNull(cache.getOrUpload(keyNpot, fullNpot, useSrgbInternalFormat = true))
+        val npotUploads = glOps.uploads.filter { it.glId == npotEntry.glId }
+        assertEquals(listOf(12, 6, 3, 1), npotUploads.map { it.width })
+        val npotParams = glOps.intParams.filter { it.first == npotEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR_MIPMAP_LINEAR, npotParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_REPEAT, npotParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertNull(npotParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+
+        // Truncated mip level 1 falls back to single-level GL_LINEAR so texture stays complete.
+        val truncatedMip = packedWithMipLevels(8, 8, listOf(ByteArray(8 * 8 * 4), ByteArray(10)))
+        val keyTrunc = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val truncEntry = checkNotNull(cache.getOrUpload(keyTrunc, truncatedMip, useSrgbInternalFormat = false))
+        assertFalse(truncEntry.isSrgb)
+        assertEquals(8 * 8 * 4L, truncEntry.gpuBytes)
+        assertEquals(1, glOps.uploads.count { it.glId == truncEntry.glId })
+        val truncParams = glOps.intParams.filter { it.first == truncEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, truncParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertNull(truncParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+    }
+
+    @Test
+    fun glesSplitSpecularCacheEs2EnforcesPotMipmapsClampsNpotAndAvoidsEs3Enums() {
+        val glOps = FakeSpecularGlOps(nextHandle = 700)
+        val cache = GlesSplitSpecularCache(glOps = glOps)
+        cache.configureContext(maxTextureSize = 2048, isEs3 = false, maxHardwareAnisotropy = 4.0f)
+
+        // Partial POT chain on ES 2.0 falls back to level 0 with GL_LINEAR, GL_RGBA, and no GL_TEXTURE_MAX_LEVEL.
+        val partialPot = packedWithMipLevels(16, 16, mipChainBytes(16, 16, count = 3))
+        val keyPartial = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 16)
+        val partialEntry = checkNotNull(cache.getOrUpload(keyPartial, partialPot, useSrgbInternalFormat = true))
+        assertFalse("ES 2.0 must not claim hardware sRGB", partialEntry.isSrgb)
+        assertEquals(1, glOps.uploads.count { it.glId == partialEntry.glId })
+        assertEquals(GLES20.GL_RGBA, glOps.uploads.first { it.glId == partialEntry.glId }.internalFormat)
+        val partialParams = glOps.intParams.filter { it.first == partialEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, partialParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_REPEAT, partialParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertNull(partialParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+
+        // NPOT multi-level on ES 2.0 forces level 0 with GL_LINEAR and GL_CLAMP_TO_EDGE.
+        val npot = packedWithMipLevels(12, 12, mipChainBytes(12, 12, count = 4))
+        val keyNpot = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 12)
+        val npotEntry = checkNotNull(cache.getOrUpload(keyNpot, npot, useSrgbInternalFormat = true))
+        assertEquals(1, glOps.uploads.count { it.glId == npotEntry.glId })
+        val npotParams = glOps.intParams.filter { it.first == npotEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, npotParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_CLAMP_TO_EDGE, npotParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertEquals(GLES20.GL_CLAMP_TO_EDGE, npotParams[GLES20.GL_TEXTURE_WRAP_T])
+        assertNull(npotParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+
+        // Complete POT chain on ES 2.0 uploads all levels with GL_LINEAR_MIPMAP_LINEAR and no ES 3.0 enums.
+        val completePot = packedWithMipLevels(8, 8, mipChainBytes(8, 8, count = 4))
+        val keyComplete = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val completeEntry = checkNotNull(cache.getOrUpload(keyComplete, completePot, useSrgbInternalFormat = true))
+        assertEquals(listOf(8, 4, 2, 1), glOps.uploads.filter { it.glId == completeEntry.glId }.map { it.width })
+        val completeParams = glOps.intParams.filter { it.first == completeEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR_MIPMAP_LINEAR, completeParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertEquals(GLES20.GL_REPEAT, completeParams[GLES20.GL_TEXTURE_WRAP_S])
+        assertNull(completeParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+        assertTrue(
+            "ES 2.0 must never pass GL_SRGB8_ALPHA8",
+            glOps.uploads.none { it.internalFormat == GLES30.GL_SRGB8_ALPHA8 },
+        )
+        assertTrue(
+            "ES 2.0 must never pass GL_TEXTURE_MAX_LEVEL",
+            glOps.intParams.none { it.second == GLES30.GL_TEXTURE_MAX_LEVEL },
+        )
+    }
+
+    @Test
+    fun glesSplitSpecularCacheClampsOversizedTexturesByDroppingTopMipsOrDownsampling() {
+        val glOps = FakeSpecularGlOps(nextHandle = 800)
+        val cache = GlesSplitSpecularCache(glOps = glOps)
+        cache.configureContext(maxTextureSize = 16, isEs3 = true, maxHardwareAnisotropy = 8.0f)
+
+        // Multi-level 64x64 drops oversized 64x64 and 32x32 mips and uploads 16..1 chain.
+        val oversizedMipped = packedWithMipLevels(64, 64, mipChainBytes(64, 64, count = 7))
+        val keyMipped = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 64)
+        val mippedEntry = checkNotNull(cache.getOrUpload(keyMipped, oversizedMipped, useSrgbInternalFormat = true))
+        val mippedUploads = glOps.uploads.filter { it.glId == mippedEntry.glId }
+        assertEquals(listOf(16, 8, 4, 2, 1), mippedUploads.map { it.width })
+        assertEquals(listOf(0, 1, 2, 3, 4), mippedUploads.map { it.level })
+        assertEquals((16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1) * 4L, mippedEntry.gpuBytes)
+        val mippedParams = glOps.intParams.filter { it.first == mippedEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR_MIPMAP_LINEAR, mippedParams[GLES20.GL_TEXTURE_MIN_FILTER])
+
+        // Single-level 64x64 falls back to clampTextureForUpload downsampling to 16x16 level 0 with GL_LINEAR.
+        val oversizedSingle = packedWithMipLevels(64, 64, listOf(ByteArray(64 * 64 * 4) { 99 }))
+        val keySingle = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 64)
+        val singleEntry = checkNotNull(cache.getOrUpload(keySingle, oversizedSingle, useSrgbInternalFormat = true))
+        val singleUploads = glOps.uploads.filter { it.glId == singleEntry.glId }
+        assertEquals(1, singleUploads.size)
+        assertEquals(0, singleUploads[0].level)
+        assertEquals(16, singleUploads[0].width)
+        assertEquals(16, singleUploads[0].height)
+        assertEquals(16 * 16 * 4L, singleEntry.gpuBytes)
+        val singleParams = glOps.intParams.filter { it.first == singleEntry.glId }.associate { it.second to it.third }
+        assertEquals(GLES20.GL_LINEAR, singleParams[GLES20.GL_TEXTURE_MIN_FILTER])
+        assertNull(singleParams[GLES30.GL_TEXTURE_MAX_LEVEL])
+    }
+
+    @Test
+    fun glesSplitSpecularCacheRollsBackOnGlErrorAndDrainsStaleErrors() {
+        // Stale pre-existing error is drained and does not cause a false rollback.
+        val staleOps = FakeSpecularGlOps(
+            nextHandle = 900,
+            preExistingErrors = listOf(GLES20.GL_INVALID_OPERATION),
+        )
+        val staleCache = GlesSplitSpecularCache(glOps = staleOps)
+        staleCache.configureContext(maxTextureSize = 2048, isEs3 = true, maxHardwareAnisotropy = 4.0f)
+        val packed = packedWithMipLevels(8, 8, mipChainBytes(8, 8, count = 4))
+        val key1 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val okEntry = checkNotNull(staleCache.getOrUpload(key1, packed, useSrgbInternalFormat = true))
+        assertEquals(900, okEntry.glId)
+        assertTrue(staleOps.deletedIds.isEmpty())
+        assertEquals(1, staleCache.size)
+
+        // GL_OUT_OF_MEMORY during glTexImage2D deletes the handle and leaves zero cached entries/bytes.
+        val oomOps = FakeSpecularGlOps(
+            nextHandle = 950,
+            errorOnTexImage2D = GLES20.GL_OUT_OF_MEMORY,
+        )
+        val oomCache = GlesSplitSpecularCache(glOps = oomOps)
+        oomCache.configureContext(maxTextureSize = 2048, isEs3 = true, maxHardwareAnisotropy = 8.0f)
+        val _ = oomCache.setAnisotropy(8.0f)
+        assertNull(oomCache.getOrUpload(key1, packed, useSrgbInternalFormat = true))
+        assertEquals(listOf(950), oomOps.deletedIds)
+        assertEquals(0, oomOps.boundTextureId)
+        assertEquals(0, oomCache.size)
+        assertEquals(0L, oomCache.estimatedGpuBytes)
+        assertNull(oomCache.peek(key1))
+
+        // Failed handle must not be tracked for live anisotropy updates.
+        val floatCountBefore = oomOps.floatParams.size
+        assertTrue(oomCache.setAnisotropy(4.0f))
+        assertEquals(floatCountBefore, oomOps.floatParams.size)
+    }
+
+    @Test
+    fun glesSplitSpecularCacheUpdatesAnisotropyAndScrubsEvictedAndResetHandles() {
+        val glOps = FakeSpecularGlOps(nextHandle = 1000)
+        val cache = GlesSplitSpecularCache(maxEntries = 2, maxBytes = 64 * 1024L, glOps = glOps)
+        cache.configureContext(maxTextureSize = 2048, isEs3 = true, maxHardwareAnisotropy = 8.0f)
+        assertTrue(cache.supportsAnisotropy)
+        assertTrue(cache.setAnisotropy(16.0f))
+        assertEquals(8.0f, cache.currentAnisotropy, 1e-6f)
+
+        val mipped = packedWithMipLevels(8, 8, mipChainBytes(8, 8, count = 4))
+        val key1 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val key2 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val key3 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+
+        val e1 = checkNotNull(cache.getOrUpload(key1, mipped, useSrgbInternalFormat = true))
+        val e2 = checkNotNull(cache.getOrUpload(key2, mipped, useSrgbInternalFormat = true))
+        assertEquals(1000, e1.glId)
+        assertEquals(1001, e2.glId)
+
+        val beforeLiveUpdate = glOps.floatParams.size
+        assertTrue(cache.setAnisotropy(4.0f))
+        val liveUpdated = glOps.floatParams.subList(beforeLiveUpdate, glOps.floatParams.size)
+        assertEquals(setOf(e1.glId, e2.glId), liveUpdated.map { it.first }.toSet())
+        assertTrue(liveUpdated.all { it.second == GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT && it.third == 4.0f })
+
+        // Inserting key3 evicts e1 (LRU) and scrubs it from anisotropy tracking.
+        val e3 = checkNotNull(cache.getOrUpload(key3, mipped, useSrgbInternalFormat = true))
+        assertEquals(listOf(e1.glId), glOps.deletedIds)
+
+        val beforePostEvictUpdate = glOps.floatParams.size
+        assertTrue(cache.setAnisotropy(2.0f))
+        val postEvictUpdated = glOps.floatParams.subList(beforePostEvictUpdate, glOps.floatParams.size)
+        assertEquals(setOf(e2.glId, e3.glId), postEvictUpdated.map { it.first }.toSet())
+        assertTrue(postEvictUpdated.none { it.first == e1.glId })
+
+        // resetAfterContextLoss clears tracked IDs and resets anisotropy without GL calls.
+        val glCallsBeforeReset = glOps.totalGlCalls
+        cache.resetAfterContextLoss()
+        assertEquals(glCallsBeforeReset, glOps.totalGlCalls)
+        assertFalse(cache.supportsAnisotropy)
+        assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.maxTextureAnisotropy, 1e-6f)
+        assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.currentAnisotropy, 1e-6f)
     }
 }
