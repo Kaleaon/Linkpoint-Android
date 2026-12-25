@@ -1277,4 +1277,83 @@ class WorldQuickTouchSitTest {
             resolveEffectiveClickAction(scene.get(212L)!!, scene),
         )
     }
+
+    @Test
+    fun quickTouchRayPassThroughHitsVendorBehindIgnorePrimWhileDisabledStillBlocks() {
+        val frontIgnore = SimObject(
+            localId = 310L,
+            fullId = UUID(0x9300, 1L),
+            position = Vec3(0f, 5f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            clickAction = ClickAction.IGNORE,
+        )
+        val rearVendor = SimObject(
+            localId = 311L,
+            fullId = UUID(0x9300, 2L),
+            position = Vec3(0f, 8f, 10f),
+            scale = Vec3(2f, 0.5f, 2f),
+            clickAction = ClickAction.TOUCH,
+        )
+        val ignoreScene = SceneStore().apply {
+            putForTest(frontIgnore)
+            putForTest(rearVendor)
+        }
+        val ray = app.linkpoint.core.scene.Ray3(origin = Vec3(0f, 0f, 10f), dir = Vec3(0f, 1f, 0f))
+
+        val pickedThroughIgnore = WorldPicker.pick(ray, ignoreScene, ignoreClickActionIgnore = true)
+        assertNotNull(pickedThroughIgnore)
+        assertEquals(311L, pickedThroughIgnore!!.obj.localId)
+
+        var vendorTouched = false
+        val vendorOutcome = dispatchQuickTouch(
+            hit = pickedThroughIgnore,
+            liveObj = pickedThroughIgnore.obj,
+            scene = ignoreScene,
+            label = "Vendor",
+            rlvaEnabled = false,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = {
+                vendorTouched = true
+                true
+            },
+        )
+        assertTrue("Vendor behind IGNORE prim must be touched", vendorTouched)
+        assertTrue(vendorOutcome.performHaptic)
+
+        val frontDisabled = frontIgnore.copy(
+            localId = 312L,
+            fullId = UUID(0x9300, 3L),
+            clickAction = ClickAction.DISABLED,
+        )
+        val disabledScene = SceneStore().apply {
+            putForTest(frontDisabled)
+            putForTest(rearVendor)
+        }
+        val pickedDisabled = WorldPicker.pick(ray, disabledScene, ignoreClickActionIgnore = true)
+        assertNotNull(pickedDisabled)
+        assertEquals(312L, pickedDisabled!!.obj.localId)
+
+        var disabledTouchCalled = false
+        val disabledOutcome = dispatchQuickTouch(
+            hit = pickedDisabled,
+            liveObj = pickedDisabled.obj,
+            scene = disabledScene,
+            label = "Disabled Barrier",
+            rlvaEnabled = false,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = {
+                disabledTouchCalled = true
+                true
+            },
+        )
+        assertFalse("Front DISABLED prim must block touch as a silent no-op", disabledTouchCalled)
+        assertFalse(disabledOutcome.performHaptic)
+        assertNull(disabledOutcome.bannerMessage)
+    }
 }

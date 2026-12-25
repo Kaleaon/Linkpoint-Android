@@ -22,10 +22,13 @@ import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -211,6 +214,10 @@ internal fun resolveDesktopFloaterRect(
     return LayoutPackStateController.enforceFloaterRect(raw, viewport)
 }
 
+private class OpenPanelIdsHolder(
+    var ids: Set<String> = emptySet(),
+)
+
 /**
  * Multi-window desktop workspace host for flat `>= 1440dp` viewports (`SplitCockpitMode.DESKTOP_FLOATERS`).
  *
@@ -240,6 +247,34 @@ internal fun DesktopFloatersHost(
         rlvaEnabled && !host.session.rlva.canOpenInventory()
     }
     val performUiAudio = rememberUiAudioPerformer()
+    val panelSaveableStateHolder = rememberSaveableStateHolder()
+    val lastOpenPanelIds = remember { OpenPanelIdsHolder() }
+    val openPanelIds = remember(layoutState.panels) {
+        buildSet {
+            for (panelDef in LpLayoutModel.REGISTRY) {
+                if (panelDef.id == "world_3d") continue
+                if (layoutState.panels[panelDef.id]?.open == true) {
+                    add(panelDef.id)
+                }
+            }
+            for ((id, panelState) in layoutState.panels) {
+                if (LpLayoutModel.isSecondaryInventoryPanelId(id) &&
+                    panelState.open &&
+                    LpLayoutModel.def(id) != null
+                ) {
+                    add(id)
+                }
+            }
+        }
+    }
+    SideEffect {
+        for (closedPanelId in lastOpenPanelIds.ids) {
+            if (closedPanelId !in openPanelIds) {
+                panelSaveableStateHolder.removeState(closedPanelId)
+            }
+        }
+        lastOpenPanelIds.ids = openPanelIds
+    }
     val layoutDirection = LocalLayoutDirection.current
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val shellOverlayWindowInsets = WindowInsets(
@@ -250,6 +285,12 @@ internal fun DesktopFloatersHost(
     )
     val safeAreaInsets = safeAreaChromeInsets()
     val remainingSafeAreaInsets = safeAreaInsets.exclude(shellOverlayWindowInsets)
+
+    DisposableEffect(host) {
+        onDispose {
+            host.commitLayoutState()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -382,20 +423,26 @@ internal fun DesktopFloatersHost(
                                     },
                                     onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
                                     onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
+                                    onTransientRectChange = { updatedRect ->
+                                        host.floatLayoutPanel(panelId, updatedRect, persist = false)
+                                    },
+                                    onRectCommit = { host.commitLayoutState() },
                                     onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                                     onMinimise = { host.minimiseLayoutPanel(panelId) },
                                     onClose = { host.closeLayoutPanel(panelId) },
                                     titleBarExtraAction = titleBarExtraAction,
                                 ) {
-                                    if (panelContentOverride != null) {
-                                        panelContentOverride(panelId)
-                                    } else {
-                                        DesktopFloaterPanelContent(
-                                            host = host,
-                                            panelId = panelId,
-                                            canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
-                                            hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
-                                        )
+                                    panelSaveableStateHolder.SaveableStateProvider(panelId) {
+                                        if (panelContentOverride != null) {
+                                            panelContentOverride(panelId)
+                                        } else {
+                                            DesktopFloaterPanelContent(
+                                                host = host,
+                                                panelId = panelId,
+                                                canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
+                                                hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                            )
+                                        }
                                     }
                                 }
                             }

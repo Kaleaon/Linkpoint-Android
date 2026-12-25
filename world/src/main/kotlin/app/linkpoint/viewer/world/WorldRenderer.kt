@@ -49,6 +49,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedInWorldTouchGrabCoordinator
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
@@ -539,6 +540,9 @@ class WorldRenderer(
         /** [Materials.coreLitMaterialGeneration] active when face material instances were last applied. */
         val appliedCoreLitGeneration = IntArray(faces.size) { Int.MIN_VALUE }
 
+        /** Active local box reflection probe bucket (`0L` = none) last applied to this object. */
+        var appliedLocalProbeId: Long = 0L
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
@@ -923,6 +927,8 @@ class WorldRenderer(
         gpuMipmapsSupported = gpuMipmapGenerationSupported,
     )
     internal var enclosingLocalProbeObj: SimObject? = null
+    internal var activeLocalProbes: List<SimObject> = emptyList()
+    internal var activeLocalProbeIds: LongArray = LongArray(0)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
     internal var planarMirrorTargetValid: Boolean = false
@@ -1304,6 +1310,9 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
+
+    /** True while Build Studio selection is active (Quick-Touch off), keeping ClickAction.IGNORE prims selectable. */
+    @Volatile override var buildModeSelectionActive: Boolean = false
 
     /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
     @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
@@ -2147,6 +2156,14 @@ class WorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        isBuildModeSelectionActive = { buildModeSelectionActive },
+    )
+    internal val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
+        session = session,
+        viewportPicker = viewportPicker,
+        isDestroyed = { destroyed },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        isHapticsEnabled = { hapticsEnabled },
     )
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
@@ -3556,6 +3573,10 @@ class WorldRenderer(
             onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
             onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
             onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
+            onWorldGrabHold = worldTouchGrab::onWorldGrabHold,
+            onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
+            onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
+            onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },

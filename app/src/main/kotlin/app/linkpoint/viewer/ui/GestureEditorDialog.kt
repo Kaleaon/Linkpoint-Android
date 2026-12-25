@@ -1688,7 +1688,6 @@ private fun GestureStepRow(
     )
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.6f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
@@ -2277,7 +2276,7 @@ private fun InventoryAssetPickerList(
                         val selected = item.assetId == selectedAssetId
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.5f),
+                            containerColor = if (selected) cs.primaryContainer else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

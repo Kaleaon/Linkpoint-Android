@@ -556,10 +556,10 @@
     <string name="offline_grid_iar_limit_entries">归档超出条目数量上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">归档条目超出大小上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">归档超出文件夹数量上限 (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">本地资产存储已达到容量上限（%1$s），现有资产已保留</string>
     <string name="offline_grid_iar_limit_imported_asset_count">本地资产数量已达到上限（%1$s），现有资产已保留</string>
+    <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
@@ -1542,6 +1542,11 @@
     <string name="shell_login_biometric_failed_lockout">尝试次数过多。请稍等片刻，或手动输入密码。</string>
     <string name="shell_login_biometric_failed_timeout">提示已超时。请重试，或手动输入密码。</string>
     <string name="shell_login_biometric_not_found">未找到此账号的已保存密码。请手动输入密码。</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">未注册生物识别解锁</string>
+    <string name="shell_login_biometric_readiness_off">生物识别解锁已关闭</string>
+    <string name="shell_login_biometric_readiness_ready">生物识别解锁就绪</string>
+    <string name="shell_login_biometric_readiness_security_update">需要生物识别安全更新</string>
+    <string name="shell_login_biometric_readiness_unavailable">生物识别解锁不可用</string>
     <string name="shell_login_biometric_subtitle">验证您的身份以填充 %1$s 的已保存密码</string>
     <string name="shell_login_biometric_title">解锁已保存的账号</string>
     <string name="shell_login_biometric_unavailable">生物识别解锁不可用。请手动输入密码。</string>
@@ -1585,6 +1590,7 @@
     <string name="shell_login_handoff_banner_tab">正在继续接力（%1$s 标签页）。</string>
     <string name="shell_login_hide_password_cd">隐藏密码</string>
     <string name="shell_login_home">内容</string>
+    <string name="shell_login_idle_status_last_session">上次：%1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">请输入有效的 http:// 或 https:// 登录 URI</string>
     <string name="shell_login_language_cd">语言：%1$s</string>
     <string name="shell_login_last_location">最后一个位置</string>
@@ -1633,6 +1639,9 @@
     <string name="shell_login_remove_profile">移除</string>
     <string name="shell_login_reset_password">重置密码</string>
     <string name="shell_login_save_password_encrypted">保存密码（加密）</string>
+    <string name="shell_login_save_profile">保存配置文件</string>
+    <string name="shell_login_save_profile_name_required">保存配置文件前请输入居民名称。</string>
+    <string name="shell_login_save_profile_saved">已保存 %2$s 上的 %1$s 配置文件。</string>
     <string name="shell_login_saved_accounts">已保存的账户</string>
     <string name="shell_login_send_bug_report_cd">向 GitHub 发送错误报告或查看已保存的崩溃报告</string>
     <plurals name="shell_login_send_bug_report_saved">
