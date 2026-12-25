@@ -402,7 +402,7 @@ internal fun WinampClassicShell(
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
-                                vertical = 2.dp,
+                                vertical = 1.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 4.dp)),

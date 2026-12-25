@@ -159,7 +159,7 @@ class CardStyleQuietEditorialComposeRobolectricTest {
 
         assertEquals(0f, (formBounds.left - shellBounds.left).value, 0.5f)
         assertEquals(0f, (shellBounds.right - formBounds.right).value, 0.5f)
-        assertEquals(4f, (formBounds.top - shellBounds.top).value, 0.5f)
+        assertEquals(look.densityTokens.microSpacing.value, (formBounds.top - shellBounds.top).value, 0.5f)
         assertEquals(
             look.densityTokens.cardContentPadding.calculateBottomPadding().value,
             (shellBounds.bottom - formBounds.bottom).value,
