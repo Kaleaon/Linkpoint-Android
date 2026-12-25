@@ -452,6 +452,8 @@
     <string name="more_outfits_subtitle">يبدو، شكل ملحقات</string>
     <string name="more_parcel_label">صالون الأرض</string>
     <string name="more_parcel_subtitle">معلومات موجزة، أدوات الوصول إلى وسائط الإعلام</string>
+    <string name="more_performance_deck_label">لوحة الأداء</string>
+    <string name="more_performance_deck_subtitle">مذيع الأغاني، صندوق الإكراميات، إشارات المضيف وبث المكان</string>
     <string name="more_report_abuse_label">الإساءات</string>
     <string name="more_report_abuse_subtitle">الإبلاغ عن المضايقة والحزن</string>
     <string name="more_section_social_and_grid">التواصل الاجتماعي والشبكة</string>
