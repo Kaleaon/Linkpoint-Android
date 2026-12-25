@@ -6,7 +6,7 @@ Ingests candidate artifacts produced by the read-only refresh workflows:
 - Emulator multi-teleport PSS soak (`pss-soak-baseline-refresh.yml`)
 - Emulator thermal stability (`thermal-stability-baseline-refresh.yml`)
 - ART baseline & startup profiles (`baseline-profile-refresh.yml` / `physical-device-lab.yml`)
-- Physical ARM64 macrobenchmark (`physical-device-lab.yml`)
+- Physical ARM64 macrobenchmark, PSS soak & thermal stability (`physical-device-lab.yml`)
 
 Validates every required candidate in the requested scope BEFORE writing any
 files (fail-closed, atomic validation), stages updated baselines/profiles into
@@ -53,7 +53,11 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "baseline_profile",
         "startup_profile",
     ),
-    "physical": ("physical_macrobenchmark",),
+    "physical": (
+        "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
+    ),
     "all": (
         "macrobenchmark",
         "pss_soak",
@@ -61,6 +65,8 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "baseline_profile",
         "startup_profile",
         "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
     ),
 }
 
@@ -71,6 +77,8 @@ DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
     "baseline_profile": "baseline-prof.txt",
     "startup_profile": "startup-prof.txt",
     "physical_macrobenchmark": "macrobenchmark_baseline_physical_candidate.json",
+    "physical_pss_soak": "pss_soak_baseline_physical_candidate.json",
+    "physical_thermal_stability": "thermal_stability_baseline_physical_candidate.json",
 }
 
 TARGET_REL_PATHS: dict[str, str] = {
@@ -80,6 +88,8 @@ TARGET_REL_PATHS: dict[str, str] = {
     "baseline_profile": "app/src/main/baseline-prof.txt",
     "startup_profile": "app/src/main/startup-prof.txt",
     "physical_macrobenchmark": "tools/ci/macrobenchmark_baseline_physical.json",
+    "physical_pss_soak": "tools/ci/pss_soak_baseline_physical.json",
+    "physical_thermal_stability": "tools/ci/thermal_stability_baseline_physical.json",
 }
 
 REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
@@ -87,6 +97,8 @@ REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
     "pss_soak": ".github/workflows/pss-soak-baseline-refresh.yml",
     "thermal_stability": ".github/workflows/thermal-stability-baseline-refresh.yml",
     "physical_macrobenchmark": ".github/workflows/physical-device-lab.yml",
+    "physical_pss_soak": ".github/workflows/physical-device-lab.yml",
+    "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
 }
 
 _ART_RULE_RE = re.compile(r"^[HSP]*L")
@@ -215,6 +227,7 @@ def validate_pss_soak_candidate(
     candidate_path: Path,
     *,
     repo_root: Path,
+    artifact_key: str = "pss_soak",
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
@@ -223,7 +236,7 @@ def validate_pss_soak_candidate(
             source=str(candidate_path),
             require_run_provenance=True,
         )
-        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["pss_soak"]
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             report_pss_soak.validate_baseline_workflow_alignment(
                 validated,
@@ -232,15 +245,15 @@ def validate_pss_soak_candidate(
             )
     except (OSError, ValueError) as exc:
         raise PromotionValidationError(
-            f"PSS soak candidate failed validation: {exc}"
+            f"PSS soak candidate ({artifact_key}) failed validation: {exc}"
         ) from exc
 
     provenance = validated["provenance"]
     backends = sorted(validated["backends"].keys())
     return ValidatedArtifact(
-        artifact_key="pss_soak",
+        artifact_key=artifact_key,
         source_path=candidate_path,
-        target_rel_path=TARGET_REL_PATHS["pss_soak"],
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
         rendered_text=_format_json_document(validated),
         workflow=str(provenance["workflow"]),
         run_id=str(provenance["runId"]),
@@ -253,6 +266,7 @@ def validate_thermal_stability_candidate(
     candidate_path: Path,
     *,
     repo_root: Path,
+    artifact_key: str = "thermal_stability",
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
@@ -261,7 +275,7 @@ def validate_thermal_stability_candidate(
             source=str(candidate_path),
             require_run_provenance=True,
         )
-        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["thermal_stability"]
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             verify_thermal_stability_report.validate_baseline_workflow_alignment(
                 validated,
@@ -270,15 +284,15 @@ def validate_thermal_stability_candidate(
             )
     except (OSError, ValueError) as exc:
         raise PromotionValidationError(
-            f"Thermal stability candidate failed validation: {exc}"
+            f"Thermal stability candidate ({artifact_key}) failed validation: {exc}"
         ) from exc
 
     provenance = validated["provenance"]
     backends = sorted(validated["backends"].keys())
     return ValidatedArtifact(
-        artifact_key="thermal_stability",
+        artifact_key=artifact_key,
         source_path=candidate_path,
-        target_rel_path=TARGET_REL_PATHS["thermal_stability"],
+        target_rel_path=TARGET_REL_PATHS[artifact_key],
         rendered_text=_format_json_document(validated),
         workflow=str(provenance["workflow"]),
         run_id=str(provenance["runId"]),
@@ -425,6 +439,22 @@ def apply_ci_ratchets(
         ):
             activated.append("physical-device-lab.yml: PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
 
+    if "physical_pss_soak" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PHYSICAL_PSS_SOAK_STRICT="\$\{PHYSICAL_PSS_SOAK_STRICT:-0\}"$',
+            'PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1")
+
+    if "physical_thermal_stability" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^PHYSICAL_THERMAL_STABILITY_STRICT="\$\{PHYSICAL_THERMAL_STABILITY_STRICT:-0\}"$',
+            'PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: PHYSICAL_THERMAL_STABILITY_STRICT=1")
+
     return activated
 
 
@@ -487,14 +517,16 @@ def promote_baselines(
                     candidate_path, repo_root=repo_root, artifact_key=key
                 )
             )
-        elif key == "pss_soak":
+        elif key in ("pss_soak", "physical_pss_soak"):
             validated.append(
-                validate_pss_soak_candidate(candidate_path, repo_root=repo_root)
+                validate_pss_soak_candidate(
+                    candidate_path, repo_root=repo_root, artifact_key=key
+                )
             )
-        elif key == "thermal_stability":
+        elif key in ("thermal_stability", "physical_thermal_stability"):
             validated.append(
                 validate_thermal_stability_candidate(
-                    candidate_path, repo_root=repo_root
+                    candidate_path, repo_root=repo_root, artifact_key=key
                 )
             )
         elif key == "baseline_profile":
@@ -598,6 +630,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Explicit path to macrobenchmark_baseline_physical_candidate.json.",
     )
     parser.add_argument(
+        "--physical-pss-soak-candidate",
+        default=None,
+        help="Explicit path to pss_soak_baseline_physical_candidate.json.",
+    )
+    parser.add_argument(
+        "--physical-thermal-stability-candidate",
+        default=None,
+        help="Explicit path to thermal_stability_baseline_physical_candidate.json.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate all candidates and emit summary without modifying repository files.",
@@ -625,6 +667,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("baseline_profile", args.baseline_profile_candidate),
         ("startup_profile", args.startup_profile_candidate),
         ("physical_macrobenchmark", args.physical_macrobenchmark_candidate),
+        ("physical_pss_soak", args.physical_pss_soak_candidate),
+        ("physical_thermal_stability", args.physical_thermal_stability_candidate),
     )
     for key, raw_path in flag_map:
         if raw_path:

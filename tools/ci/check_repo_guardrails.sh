@@ -718,7 +718,9 @@ python3 ./tools/ci/report_benchmarks.py \
 EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"
 PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"
 PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"
+PHYSICAL_PSS_SOAK_STRICT="${PHYSICAL_PSS_SOAK_STRICT:-0}"
 THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
+PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 
 baseline_has_calibrated_metadata() {
@@ -793,6 +795,28 @@ python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
   "${THERMAL_ARGS[@]}"
+
+if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+    PHYSICAL_PSS_SOAK_ARGS=()
+    if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline_physical.json provenance; then
+        PHYSICAL_PSS_SOAK_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/report_pss_soak.py \
+      --validate-baseline tools/ci/pss_soak_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_PSS_SOAK_ARGS[@]}"
+fi
+
+if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+    PHYSICAL_THERMAL_ARGS=()
+    if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline_physical.json provenance; then
+        PHYSICAL_THERMAL_ARGS+=(--require-run-provenance)
+    fi
+    python3 ./tools/ci/verify_thermal_stability_report.py \
+      --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
+      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+      "${PHYSICAL_THERMAL_ARGS[@]}"
+fi
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml

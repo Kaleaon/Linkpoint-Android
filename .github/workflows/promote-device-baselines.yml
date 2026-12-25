@@ -191,7 +191,11 @@ jobs:
               "pss-soak": ["pss_soak_baseline_candidate.json"],
               "thermal-stability": ["thermal_stability_baseline_candidate.json"],
               "baseline-profile": ["baseline-prof.txt", "startup-prof.txt"],
-              "physical": ["macrobenchmark_baseline_physical_candidate.json"],
+              "physical-macrobenchmark": ["macrobenchmark_baseline_physical_candidate.json"],
+              "physical-instrumentation": [
+                  "pss_soak_baseline_physical_candidate.json",
+                  "thermal_stability_baseline_physical_candidate.json",
+              ],
           }[suite]
           dest = Path(dest)
           dest.mkdir(parents=True, exist_ok=True)
@@ -209,7 +213,7 @@ jobs:
                   content = bundle.read(info)
                   if name.endswith(".json"):
                       document = json.loads(content)
-                      macro = suite in {"macrobenchmark", "physical"}
+                      macro = suite in {"macrobenchmark", "physical-macrobenchmark"}
                       provenance = document["commit" if macro else "provenance"]
                       if (str(provenance.get("runId")) != run_id
                               or provenance.get("sha" if macro else "commitSha") != sha
@@ -234,7 +238,19 @@ jobs:
           fi
 
           if [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]; then
-            download_latest_artifact "physical-device-lab.yml" "${PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical"
+            RESOLVED_PHYSICAL_LAB_RUN_ID="${PHYSICAL_LAB_RUN_ID}"
+            if [ -z "${RESOLVED_PHYSICAL_LAB_RUN_ID}" ]; then
+              RESOLVED_PHYSICAL_LAB_RUN_ID="$(gh run list \
+                --repo "${REPO}" \
+                --workflow "physical-device-lab.yml" \
+                --branch main \
+                --status success \
+                --limit 1 \
+                --json databaseId \
+                --jq '.[0].databaseId // ""')"
+            fi
+            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"
+            download_latest_artifact "physical-device-lab.yml" "${RESOLVED_PHYSICAL_LAB_RUN_ID}" "physical-lab-instrumentation-reports-" "physical-instrumentation"
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)
@@ -325,6 +341,12 @@ jobs:
             app/src/main/baseline-prof.txt
           if [ -f app/src/main/startup-prof.txt ]; then
             git add app/src/main/startup-prof.txt
+          fi
+          if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
+            git add tools/ci/pss_soak_baseline_physical.json
+          fi
+          if [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
+            git add tools/ci/thermal_stability_baseline_physical.json
           fi
 
           git commit -m "chore(ci): promote calibrated device baselines (${SCOPE})"
