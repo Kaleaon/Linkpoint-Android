@@ -121,6 +121,7 @@ internal fun WearableTextureThumbnail(
     loadingTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val validId =
         textureId?.takeUnless {
             AvatarTextureSlots.isUnsetTexture(it) || it == Messages.NULL_UUID ||
@@ -176,7 +177,7 @@ internal fun WearableTextureThumbnail(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(cs.hudOverlaySurface(LocalLinkpointLook.current))
+                    .background(cs.hudOverlaySurface(look))
                     .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
             ) {
                 CrystalLoader(

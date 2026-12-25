@@ -293,7 +293,7 @@ fun RoutinesAndRulesDialog(
             bannerState = bannerState,
             initialTab = initialTab,
             onBack = onDismiss,
-            onRunRoutine = host::startQuickRoutine,
+            onRunRoutine = { host.startQuickRoutine(it) },
             onStopRoutine = host::stopQuickRoutine,
             onSaveRoutine = host::saveCustomRoutine,
             onDeleteRoutine = host::deleteCustomRoutine,
