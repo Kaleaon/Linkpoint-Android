@@ -13785,7 +13785,7 @@
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
         <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объекта в инвентарь…</item>
+        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
         <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
         <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
     </plurals>
