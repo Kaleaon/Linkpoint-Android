@@ -79,9 +79,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s دقيقة</string>
     <string name="commerce_grid_search_event_date_mode_by_date">حسب التاريخ</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">القادمة</string>
+    <string name="commerce_grid_search_event_day_next">اليوم التالي</string>
+    <string name="commerce_grid_search_event_day_previous">اليوم السابق</string>
     <string name="commerce_grid_search_event_day_today">اليوم</string>
-    <string name="commerce_grid_search_event_day_tomorrow">غدًا</string>
-    <string name="commerce_grid_search_event_day_yesterday">أمس</string>
     <string name="commerce_grid_search_event_details_unavailable">تفاصيل الفعالية غير متوفرة لـ %1$s</string>
     <string name="commerce_grid_search_fallback_classified">إعلان مبوّب</string>
     <string name="commerce_grid_search_fallback_event">الفعالية #%1$s</string>

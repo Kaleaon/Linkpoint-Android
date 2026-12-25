@@ -60,7 +60,6 @@ class BlockKeypadHardwareModeComposeRobolectricTest {
                     BlockKeypadDialog(
                         title = "Buy L$",
                         subtitle = "Custom amount",
-                        systemCode = "FIN-01-BUY",
                         unit = "L$",
                         unitPosition = BlockKeypadUnitPosition.PREFIX,
                         minValue = 1,
