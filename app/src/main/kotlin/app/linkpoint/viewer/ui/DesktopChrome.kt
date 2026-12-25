@@ -1213,7 +1213,7 @@ internal fun DesktopTaskbar(
                         glassEnabled = glassEnabled,
                         rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
-                        size = 32.dp,
+                        size = DESKTOP_MIN_TARGET_SIZE,
                     )
                 } else if (isWin95Classic) {
                     val startSelected = if (state.isWide) {

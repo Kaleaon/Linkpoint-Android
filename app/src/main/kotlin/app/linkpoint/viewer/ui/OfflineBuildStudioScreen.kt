@@ -141,6 +141,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -751,10 +752,10 @@ internal fun OfflineBuildStudioScreen(
     }
 
     LaunchedEffect(stagedExportPath, host) {
-        val activePath = stagedExportPath?.takeIf { it.isNotBlank() }
-        if (activePath != null) {
-            OfflineColladaExportHelper.registerActiveStagedFile(activePath)
-            host?.activeColladaStagedExportPath = activePath
+        val staged = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, stagedExportPath)
+        if (staged != null) {
+            OfflineColladaExportHelper.registerActiveStagedFile(staged)
+            host?.activeColladaStagedExportPath = staged.absolutePath
         }
     }
 
@@ -777,7 +778,7 @@ internal fun OfflineBuildStudioScreen(
         if (deleteFile && !pathToDelete.isNullOrBlank()) {
             releaseActiveStagedExportProtection(pathToDelete)
             val _ = scope.launch(Dispatchers.IO) {
-                val _ = File(pathToDelete).delete()
+                OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, pathToDelete)
             }
         }
     }
@@ -798,7 +799,7 @@ internal fun OfflineBuildStudioScreen(
         val _ = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val stagedFile = path?.takeIf { it.isNotBlank() }?.let(::File)
+                    val stagedFile = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, path)
                     if (stagedFile == null || !stagedFile.isFile || !stagedFile.canRead()) {
                         try {
                             val _ = DocumentsContract.deleteDocument(ctx.contentResolver, uri)
@@ -824,8 +825,8 @@ internal fun OfflineBuildStudioScreen(
                                 summary
                             }
                         } finally {
+                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
                             releaseActiveStagedExportProtection(path)
-                            val _ = stagedFile.delete()
                         }
                     }
                 }
@@ -844,6 +845,11 @@ internal fun OfflineBuildStudioScreen(
                     },
                 )
             } finally {
+                // Also retire the stage if cancellation occurred before the IO block started.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
+                    releaseActiveStagedExportProtection(path)
+                }
                 isExportingCollada = false
             }
         }
@@ -1098,6 +1104,7 @@ internal fun OfflineBuildStudioScreen(
                 val _ = scope.launch {
                     val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
                         ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
+                    var producedStage: OfflineStagedColladaExport? = null
                     val stagedResult = try {
                         val staged = withContext(Dispatchers.IO) {
                             OfflineColladaExportHelper.stageExportToCacheFile(
@@ -1108,12 +1115,14 @@ internal fun OfflineBuildStudioScreen(
                                 localTextureExists = effectiveLocalAssetStore::hasPng,
                                 localTexturePngStreamer = effectiveLocalAssetStore::streamPngTo,
                                 availableSpaceBytesProvider = spaceProvider,
-                            )
+                            ).also { producedStage = it }
                         }
-                        OfflineColladaExportHelper.registerActiveStagedFile(staged.file)
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
                         Result.success(staged)
                     } catch (ce: CancellationException) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, producedStage?.file?.absolutePath)
+                        }
                         throw ce
                     } catch (t: Throwable) {
                         Result.failure(t)

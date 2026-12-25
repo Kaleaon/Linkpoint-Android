@@ -92,22 +92,42 @@ class OutboundChatQueueIntegrationTest {
             option = RegexOption.DOT_MATCHES_ALL,
         ).find(hostSrc)?.value
         assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
-        val gridSwitchOrderingRegex = Regex(
-            pattern = listOf(
-                "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
-                "\n        outboundChatQueue.clear()",
-                "\n        clearSessionNotifications()",
-                "\n        withStreamingCacheResetLocked(",
-            ).joinToString(separator = """[\s\S]*?""") { Regex.escape(it) },
-        )
-        assertNotNull(
+        assertTrue(
             "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
-            gridSwitchOrderingRegex.find(switchBody!!),
+            gridSwitchOrderingIsValid(switchBody!!),
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",
             hostSrc.contains("sessionScopeProvider = ::activeDirectReplySessionScope"),
         )
+    }
+
+    private val gridSwitchOrderTokens = listOf(
+        "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
+        "\n        outboundChatQueue.clear()",
+        "\n        clearSessionNotifications()",
+        "\n        withStreamingCacheResetLocked(",
+    )
+
+    private fun gridSwitchOrderingIsValid(body: String): Boolean {
+        // Compare the earliest occurrence of each step. An existential ordered
+        // match can ignore an earlier destructive action and match a duplicate.
+        val positions = gridSwitchOrderTokens.map { token ->
+            Regex(Regex.escape(token)).find(body)?.range?.first ?: -1
+        }
+        return positions.all { it >= 0 } && positions.zipWithNext().all { (first, second) -> first < second }
+    }
+
+    @Test
+    fun gridSwitchOrderingRejectsEarlyDestructiveActionsEvenWhenLaterDuplicatesRemain() {
+        val validBody = gridSwitchOrderTokens.joinToString("\n")
+        assertTrue(gridSwitchOrderingIsValid(validBody))
+        for (prematureAction in gridSwitchOrderTokens.drop(1)) {
+            assertFalse(
+                "An early $prematureAction must fail even with a later duplicate",
+                gridSwitchOrderingIsValid("$prematureAction\n$validBody"),
+            )
+        }
     }
 
     @Test
