@@ -1662,16 +1662,29 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals(410f, imeSecondaryBounds.top.value, 1f)
         assertEquals(460f, imeSecondaryBounds.bottom.value, 1f)
 
-        // Extreme IME shrinkage (< leading + hingeGap) clamps leading so the container never overflows,
-        // while keeping structural LocalFoldableLeadingPaneSpanDp stable.
+        // IME intersecting the hinge must clip the spacer, not pull it above the physical fold.
+        composeRule.runOnIdle { containerHeightPx = 400f }
+        composeRule.waitForIdle()
+        val partialSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val partialPrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
+        assertEquals(390f, partialPrimaryBounds.bottom.value, 1f)
+        assertEquals(390f, partialSpacer.top.value, 1f)
+        assertEquals(400f, partialSpacer.bottom.value, 1f)
+
+        // When the keyboard covers the entire hinge, all visible space belongs to the
+        // primary pane. Keep structural classification and restore the spacer on close.
         composeRule.runOnIdle { containerHeightPx = 300f }
         composeRule.waitForIdle()
-        val extremeSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val extremePrimaryBounds = composeRule.onNodeWithTag("narrow_tabletop_primary").getUnclippedBoundsInRoot()
-        assertEquals(280f, extremePrimaryBounds.bottom.value, 1f)
-        assertEquals(280f, extremeSpacer.top.value, 1f)
-        assertEquals(300f, extremeSpacer.bottom.value, 1f)
+        assertEquals(300f, extremePrimaryBounds.bottom.value, 1f)
+        assertTrue(composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty())
         assertEquals(390f, requireNotNull(observedLeadingSpanDp).value, 1f)
+
+        composeRule.runOnIdle { containerHeightPx = 720f }
+        composeRule.waitForIdle()
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
     }
 
     @Test
