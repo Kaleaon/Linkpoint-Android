@@ -388,7 +388,7 @@ internal fun HudPrecisionLoupeOverlay(
 
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     containerColor = cs.hudOverlaySurface(look),
                     shape = look.badgeShape,
                     borderColor = cs.hudOverlayBorderColor(look),
@@ -409,7 +409,7 @@ internal fun HudPrecisionLoupeOverlay(
             // Slim translucent pill attached directly below the circular loupe.
             val densityTokens = look.densityTokens
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 containerColor = cs.hudOverlaySurface(look),
                 shape = look.chipShape,
                 borderColor = cs.hudOverlayBorderColor(look),

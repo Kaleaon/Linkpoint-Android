@@ -82,6 +82,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,6 +169,25 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
 import java.util.Locale
+
+/**
+ * Propagates the paired semantic `on*Container` contrast color from a colored [ThemedSurface]
+ * (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, or `errorContainer`) to
+ * descendant [ThemedButton] controls with [ThemedButtonVariant.OUTLINED]. Standard surfaces reset
+ * this local to `null` so nested cards restore default surface calibration.
+ */
+internal val LocalThemedContainerContrastColor = compositionLocalOf<Color?> { null }
+
+internal fun resolveThemedContainerContrastColor(
+    containerColor: Color,
+    colorScheme: ColorScheme,
+): Color? = when (containerColor) {
+    colorScheme.primaryContainer -> colorScheme.onPrimaryContainer
+    colorScheme.secondaryContainer -> colorScheme.onSecondaryContainer
+    colorScheme.tertiaryContainer -> colorScheme.onTertiaryContainer
+    colorScheme.errorContainer -> colorScheme.onErrorContainer
+    else -> null
+}
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -293,10 +313,18 @@ fun ThemedButton(
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val containerContrastColor = LocalThemedContainerContrastColor.current
     val resolvedColors = if (colors != null) {
         calibrateThemedButtonColors(
             colors = colors,
             variant = variant,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else if (variant == ThemedButtonVariant.OUTLINED && containerContrastColor != null) {
+        themedContainerOutlinedButtonColors(
+            contentColor = containerContrastColor,
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
@@ -316,6 +344,21 @@ fun ThemedButton(
         false
     }
     val highlightColor = ColorContrast.specularHighlightFor(cs, lp)
+    val effectiveCallerBorder = if (
+        variant == ThemedButtonVariant.OUTLINED &&
+        border == null &&
+        containerContrastColor != null
+    ) {
+        themedContainerOutlinedButtonBorder(
+            borderColor = containerContrastColor,
+            enabled = enabled,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        border
+    }
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
             enabled = enabled,
@@ -323,7 +366,7 @@ fun ThemedButton(
             look = look,
             stateTokens = stateTokens,
             glassEnabled = glassEnabled,
-            callerBorder = border,
+            callerBorder = effectiveCallerBorder,
         )
     } else {
         null
@@ -2908,6 +2951,7 @@ enum class ThemedSurfaceRole {
     TILE,
     BADGE,
     PANEL,
+    VIEWPORT_OVERLAY,
 }
 
 @Immutable
@@ -2970,13 +3014,14 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD -> look.cardShape
         ThemedSurfaceRole.TILE -> look.tileShape
         ThemedSurfaceRole.BADGE -> look.badgeShape
-        ThemedSurfaceRole.PANEL -> look.panelShape
+        ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
     }
     val resolvedContainer = containerColor ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardSurface
         ThemedSurfaceRole.TILE -> look.tileSurface
         ThemedSurfaceRole.BADGE -> look.sectionSurface
         ThemedSurfaceRole.PANEL -> look.panelSurface
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
     }
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
@@ -3008,6 +3053,7 @@ internal fun resolveThemedSurfaceStyle(
     }
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
@@ -3047,7 +3093,7 @@ internal fun resolveThemedSurfaceStyle(
         0.dp
     } else {
         tonalElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardTonalElevation
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardTonalElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
@@ -3066,7 +3112,7 @@ internal fun resolveThemedSurfaceStyle(
         0.dp
     } else {
         shadowElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardShadowElevation
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardShadowElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
@@ -3390,7 +3436,7 @@ internal fun resolveThemedSurfaceCornerGeometry(
     val defaultCornerRadius = when {
         shape == RectangleShape -> 0.dp
         role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
+        role == ThemedSurfaceRole.PANEL || role == ThemedSurfaceRole.VIEWPORT_OVERLAY -> layout.cornerLarge
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
@@ -3546,6 +3592,10 @@ fun ThemedSurface(
         contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
     )
+    val containerContrastColor = resolveThemedContainerContrastColor(
+        containerColor = style.containerColor,
+        colorScheme = cs,
+    )
 
     Surface(
         modifier = modifier,
@@ -3592,11 +3642,16 @@ fun ThemedSurface(
                     CompositionLocalProvider(
                         LocalFrostedBackdropHost provides true,
                         LocalContentColor provides resolvedSurfaceColors.contentColor,
+                        LocalThemedContainerContrastColor provides containerContrastColor,
                     ) {
                         content()
                     }
                 } else {
-                    content()
+                    CompositionLocalProvider(
+                        LocalThemedContainerContrastColor provides containerContrastColor,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -3715,7 +3770,7 @@ internal fun resolveThemedBorderShape(
     ThemedSurfaceRole.CARD -> look.cardShape
     ThemedSurfaceRole.TILE -> look.tileShape
     ThemedSurfaceRole.BADGE -> look.badgeShape
-    ThemedSurfaceRole.PANEL -> look.panelShape
+    ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
 }
 
 internal fun resolveThemedBorderSpec(

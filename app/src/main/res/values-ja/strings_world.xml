@@ -897,6 +897,9 @@
     <string name="unpack_banner_working_label">ボックスを開封中…</string>
     <string name="unpack_banner_working_title">%1$sを開封中</string>
     <string name="unpack_box_did_not_rez">ここでボックスをレズできませんでした。この区画で建築・レズが許可されているか確認するか、サンドボックスへ移動してください。</string>
+    <string name="unpack_copied_and_moved_into_folder">「%3$s」に%1$sをコピーし、%2$sを移動しました。</string>
+    <string name="unpack_copied_and_moved_returned">「%3$s」に%1$sをコピーし、%2$sを移動して、ボックスをインベントリに戻しました。</string>
+    <string name="unpack_copied_and_moved_wearing">「%3$s」に%1$sをコピーし、%2$sを移動して、%4$sを装着しています。</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">「%2$s」に%1$d件のアイテムをコピーし、ボックスをインベントリへ戻しました。</item>
     </plurals>
@@ -923,6 +926,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">「%2$s」に%1$d件のアイテムを移動し、ボックスをインベントリに戻しました。</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">「%2$s」に%1$sを移動し、%3$sを装着しています。</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">「%2$s」に%1$d件のアイテムを移動しました。</item>
+    </plurals>
     <string name="unpack_no_copyable">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。ワールド内でタッチしてみてください）。</string>
     <string name="unpack_no_copyable_returned">「%1$s」内にコピー可能なアイテムが見つかりませんでした（タッチ開封スクリプトの可能性があります。装着するかワールド内でタッチしてみてください）。ボックスをインベントリへ戻しました。</string>
     <plurals name="unpack_no_items_arrived">
@@ -937,6 +947,10 @@
     <string name="unpack_reading_named_box_contents">「%1$s」の内容物を読み込んでいます…</string>
     <string name="unpack_returning_box">ボックスをインベントリへ戻しています…</string>
     <string name="unpack_rezzing_box">アバターの前にボックスをレズしています…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">%1$d件をスキップ</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s（%2$s）</string>
     <string name="unpack_timeout_reading">「%1$s」の内容読み込みがタイムアウトしました。</string>
     <string name="unpack_timeout_reading_returned">「%1$s」の内容読み込みがタイムアウトしました。ボックスをインベントリへ戻しました。</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1618,8 +1632,10 @@
     <string name="world_build_section_target_face">対象面</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
     <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
+    <string name="world_build_studio_add_item_empty_transferable">一致する読み込み済みの譲渡可能アイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
     <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">自分が所有していないオブジェクトには、譲渡可能なアイテムのみ追加できます。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>
     </plurals>
@@ -1698,9 +1714,11 @@
     <string name="world_build_studio_copy_rotation_cd">回転をコピー</string>
     <string name="world_build_studio_copy_size_cd">サイズをコピー</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s を持ち物にコピーできませんでした。</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$sをコピーし、%2$sをインベントリへ移動しています…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">%1$d件のアイテムをインベントリへコピーしています…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$sをコピーし、%2$sを移動して装着しています…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">%1$d件のアイテムをコピーして装着しています…</item>
     </plurals>
@@ -1947,6 +1965,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
     <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
     <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">%1$d件のアイテムをインベントリへ移動しています…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">%1$d件のアイテムを移動して装着しています…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_name">お名前 (必須)</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>

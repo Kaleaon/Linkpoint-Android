@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
     <string name="core_notice_no_modify_object">No tienes permiso para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">No tienes permiso para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">No se puede añadir %1$s a un objeto que no es tuyo porque no es transferible.</string>
     <string name="core_notice_not_connected">No estás conectado a un simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">No se pudo cargar la carpeta del atuendo.</string>
     <string name="core_notice_outfit_op_in_progress">Ya hay otro cambio de atuendo en curso.</string>
@@ -484,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CÁM HUD</string>
     <string name="desktop_taskbar_cam_hud_cd">Alternar HUD flotante de controles de cámara</string>
     <string name="diagnostics_active_agents_label">Agentes activos</string>
+    <string name="diagnostics_active_objects_label">Objetos activos / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts activos</string>
     <string name="diagnostics_copy_system_info">Copiar información del sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantánea de telemetría</string>
@@ -509,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS del sim: %1$s de %2$s</string>
     <string name="diagnostics_sim_fps_target">Objetivo: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Host del simulador</string>
+    <string name="diagnostics_sim_pps_label">PPS del simulador</string>
+    <string name="diagnostics_spare_time_label">Tiempo libre / reposo</string>
     <string name="diagnostics_system_info_copied">Información del sistema copiada al portapapeles.</string>
     <string name="diagnostics_telemetry_age_days">hace %1$d d</string>
     <string name="diagnostics_telemetry_age_hours">hace %1$d h</string>
@@ -2427,6 +2431,7 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Resumen de avisos de grupo</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantáneas de inventario sin conexión</string>
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_title">Resolución máxima de texturas</string>

@@ -937,6 +937,9 @@
     <string name="unpack_banner_working_label">جارٍ تفريغ الصندوق…</string>
     <string name="unpack_banner_working_title">جارٍ تفريغ %1$s</string>
     <string name="unpack_box_did_not_rez">لم يظهر الصندوق هنا. تأكد من أن هذه القطعة تسمح بالبناء أو الإظهار، أو انتقل إلى منطقة تجارب.</string>
+    <string name="unpack_copied_and_moved_into_folder">تم نسخ %1$s ونقل %2$s إلى \"%3$s\".</string>
+    <string name="unpack_copied_and_moved_returned">تم نسخ %1$s ونقل %2$s إلى \"%3$s\" وإعادة الصندوق إلى المخزون.</string>
+    <string name="unpack_copied_and_moved_wearing">تم نسخ %1$s ونقل %2$s إلى \"%3$s\" وجارٍ ارتداء %4$s.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="zero">تم نسخ %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
         <item quantity="one">تم نسخ عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
@@ -993,6 +996,23 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="two">تم نقل عنصرين (%1$d) إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="few">تم نقل %1$d عناصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="many">تم نقل %1$d عنصرًا إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+        <item quantity="other">تم نقل %1$d عنصر إلى \"%2$s\" وإعادة الصندوق إلى المخزون.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">تم نقل %1$s إلى \"%2$s\" وجارٍ ارتداء %3$s.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="zero">تم نقل %1$d عنصر إلى \"%2$s\".</item>
+        <item quantity="one">تم نقل عنصر واحد (%1$d) إلى \"%2$s\".</item>
+        <item quantity="two">تم نقل عنصرين (%1$d) إلى \"%2$s\".</item>
+        <item quantity="few">تم نقل %1$d عناصر إلى \"%2$s\".</item>
+        <item quantity="many">تم نقل %1$d عنصرًا إلى \"%2$s\".</item>
+        <item quantity="other">تم نقل %1$d عنصر إلى \"%2$s\".</item>
+    </plurals>
     <string name="unpack_no_copyable">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب لمسه في العالم).</string>
     <string name="unpack_no_copyable_returned">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب ارتداءه أو لمسه في العالم). تمت إعادة الصندوق إلى المخزون.</string>
     <plurals name="unpack_no_items_arrived">
@@ -1017,6 +1037,15 @@
     <string name="unpack_reading_named_box_contents">جارٍ قراءة محتويات \"%1$s\"…</string>
     <string name="unpack_returning_box">جارٍ إعادة الصندوق إلى المخزون…</string>
     <string name="unpack_rezzing_box">جارٍ إظهار الصندوق أمام الأفاتار…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="zero">تم تخطي %1$d عنصر</item>
+        <item quantity="one">تم تخطي عنصر واحد (%1$d)</item>
+        <item quantity="two">تم تخطي عنصرين (%1$d)</item>
+        <item quantity="few">تم تخطي %1$d عناصر</item>
+        <item quantity="many">تم تخطي %1$d عنصرًا</item>
+        <item quantity="other">تم تخطي %1$d عنصر</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">انتهت مهلة قراءة محتويات \"%1$s\".</string>
     <string name="unpack_timeout_reading_returned">انتهت مهلة قراءة محتويات \"%1$s\". تمت إعادة الصندوق إلى المخزون.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -2008,8 +2037,10 @@
     <string name="world_build_section_target_face">الوجه المستهدف</string>
     <string name="world_build_studio_add_item">البند</string>
     <string name="world_build_studio_add_item_empty">لا يوجد تطابق مع أصناف المخزون المحملة، فتح الملفات في المخزون لتحميل المواد.</string>
+    <string name="world_build_studio_add_item_empty_transferable">لا توجد عناصر مخزون محملة وقابلة للتحويل مطابقة. افتح المجلدات في المخزون لتحميل العناصر.</string>
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
     <string name="world_build_studio_add_item_title">يضاف بند الجرد إلى الاعتراض</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">يمكن إضافة العناصر القابلة للتحويل فقط إلى الكائنات التي لا تملكها.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
         <item quantity="one">تمت محاذاة الأوجه المستوية على كائن واحد (%1$d)</item>
@@ -2098,6 +2129,7 @@
     <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
     <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_copy_to_inventory_failed">تعذر نسخ %1$s إلى المخزون.</string>
+    <string name="world_build_studio_copying_and_moving_items">جارٍ نسخ %1$s ونقل %2$s إلى المخزون…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="zero">جارٍ نسخ %1$d عنصر إلى المخزون…</item>
         <item quantity="one">جارٍ نسخ عنصر واحد (%1$d) إلى المخزون…</item>
@@ -2106,6 +2138,7 @@
         <item quantity="many">جارٍ نسخ %1$d عنصرًا إلى المخزون…</item>
         <item quantity="other">جارٍ نسخ %1$d عنصر إلى المخزون…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">جارٍ نسخ %1$s ونقل %2$s والارتداء…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="zero">جارٍ نسخ وارتداء %1$d عنصر…</item>
         <item quantity="one">جارٍ نسخ وارتداء عنصر واحد (%1$d)…</item>
@@ -2362,6 +2395,22 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" غير قابل للنسخ. سيؤدي نقله إلى هذا الكائن إلى إزالته من مخزونك.</string>
     <string name="world_build_studio_move_no_copy_confirm">نقل إلى الكائن</string>
     <string name="world_build_studio_move_no_copy_title">نقل عنصر غير قابل للنسخ؟</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="zero">جارٍ نقل %1$d عنصر إلى المخزون…</item>
+        <item quantity="one">جارٍ نقل عنصر واحد (%1$d) إلى المخزون…</item>
+        <item quantity="two">جارٍ نقل عنصرين (%1$d) إلى المخزون…</item>
+        <item quantity="few">جارٍ نقل %1$d عناصر إلى المخزون…</item>
+        <item quantity="many">جارٍ نقل %1$d عنصرًا إلى المخزون…</item>
+        <item quantity="other">جارٍ نقل %1$d عنصر إلى المخزون…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="zero">جارٍ نقل وارتداء %1$d عنصر…</item>
+        <item quantity="one">جارٍ نقل وارتداء عنصر واحد (%1$d)…</item>
+        <item quantity="two">جارٍ نقل وارتداء عنصرين (%1$d)…</item>
+        <item quantity="few">جارٍ نقل وارتداء %1$d عناصر…</item>
+        <item quantity="many">جارٍ نقل وارتداء %1$d عنصرًا…</item>
+        <item quantity="other">جارٍ نقل وارتداء %1$d عنصر…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">الانتقاء المتعدد</string>
     <string name="world_build_studio_name">الاسم</string>
     <string name="world_build_studio_new_script">شريحة جديدة</string>

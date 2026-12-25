@@ -1872,6 +1872,13 @@ internal class ViewerSessionMediaVoiceHandler(
                 scriptsTimeMs = stats[SimStatId.SCRIPTS_TIME] ?: prev.scriptsTimeMs,
                 agentTimeMs = stats[SimStatId.AGENT_TIME] ?: prev.agentTimeMs,
                 imageTimeMs = stats[SimStatId.IMAGE_TIME] ?: prev.imageTimeMs,
+                simObjects = stats[SimStatId.SIM_OBJECTS]?.toInt() ?: prev.simObjects,
+                activeObjects = stats[SimStatId.SIM_ACTIVE_OBJECTS]?.toInt() ?: prev.activeObjects,
+                spareTimeMs = stats[SimStatId.SIM_SPARE_MS] ?: prev.spareTimeMs,
+                sleepTimeMs = stats[SimStatId.SIM_SLEEP_MS] ?: prev.sleepTimeMs,
+                scriptIps = stats[SimStatId.SIM_SCRIPT_IPS] ?: prev.scriptIps,
+                inPps = stats[SimStatId.SIM_IN_PPS] ?: prev.inPps,
+                outPps = stats[SimStatId.SIM_OUT_PPS] ?: prev.outPps,
             )
             return true
         }

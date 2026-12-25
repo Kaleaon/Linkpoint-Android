@@ -897,6 +897,9 @@
     <string name="unpack_banner_working_label">상자 언팩 중…</string>
     <string name="unpack_banner_working_title">%1$s 언팩 중</string>
     <string name="unpack_box_did_not_rez">여기에 상자를 레즈하지 못했습니다. 이 토지에서 건축/레즈가 허용되는지 확인하거나 샌드박스로 이동하세요.</string>
+    <string name="unpack_copied_and_moved_into_folder">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했습니다.</string>
+    <string name="unpack_copied_and_moved_returned">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했으며 상자를 인벤토리로 반환했습니다.</string>
+    <string name="unpack_copied_and_moved_wearing">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했으며 %4$s을(를) 착용했습니다.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 복사하고 상자를 인벤토리로 반환했습니다.</item>
     </plurals>
@@ -923,6 +926,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동하고 상자를 인벤토리로 반환했습니다.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">\"%2$s\"에 %1$s을(를) 이동하고 %3$s을(를) 착용했습니다.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동했습니다.</item>
+    </plurals>
     <string name="unpack_no_copyable">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 월드에서 터치해 보세요).</string>
     <string name="unpack_no_copyable_returned">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 착용하거나 월드에서 터치해 보세요). 상자를 인벤토리로 반환했습니다.</string>
     <plurals name="unpack_no_items_arrived">
@@ -937,6 +947,10 @@
     <string name="unpack_reading_named_box_contents">\"%1$s\" 내용물을 읽는 중…</string>
     <string name="unpack_returning_box">상자를 인벤토리로 반환하는 중…</string>
     <string name="unpack_rezzing_box">아바타 앞에 상자를 레즈하는 중…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">항목 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">\"%1$s\" 내용물을 읽는 중 시간이 초과되었습니다.</string>
     <string name="unpack_timeout_reading_returned">\"%1$s\" 내용물을 읽는 중 시간이 초과되었습니다. 상자를 인벤토리로 반환했습니다.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1618,8 +1632,10 @@
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
     <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
     <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d개 오브젝트의 평면 면을 정렬했습니다</item>
     </plurals>
@@ -1698,9 +1714,11 @@
     <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
     <string name="world_build_studio_copy_size_cd">크기 복사</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s 항목을 인벤토리로 복사할 수 없습니다.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s 복사 및 %2$s 인벤토리로 이동 중…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">항목 %1$d개를 인벤토리로 복사하는 중…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s 복사, %2$s 이동 및 착용 중…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">항목 %1$d개를 복사하여 착용하는 중…</item>
     </plurals>
@@ -1947,6 +1965,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 이 오브젝트로 이동하면 인벤토리에서 제거됩니다.</string>
     <string name="world_build_studio_move_no_copy_confirm">오브젝트로 이동</string>
     <string name="world_build_studio_move_no_copy_title">복사 불가 항목을 이동하시겠습니까?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">항목 %1$d개를 인벤토리로 이동하는 중…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">항목 %1$d개를 이동하고 착용하는 중…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">멀티 선택</string>
     <string name="world_build_studio_name">이름 *</string>
     <string name="world_build_studio_new_script">새로운 스크립트</string>

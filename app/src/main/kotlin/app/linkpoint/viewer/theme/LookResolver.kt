@@ -255,6 +255,25 @@ enum class SurfaceCornerFrame {
     STARGATE_TACTICAL_FRAME,
     CYBERPUNK_CORNER_TICKS,
     ART_DECO_STEPPED_FRAME,
+    ;
+
+    /**
+     * Whether this corner frame owns the outer perimeter stroke for shared chrome surfaces
+     * (`ThemedHudSurface`, `ThemedToolPanel`, `ThemedDialog`, `ThemedBottomSheet`, and
+     * `DecoratedChromeSurface`), so default flat `Surface` borders are suppressed to avoid
+     * double-border collisions.
+     */
+    val ownsOuterBorder: Boolean
+        get() = when (this) {
+            STARGATE_TACTICAL_FRAME,
+            ART_DECO_STEPPED_FRAME,
+            -> true
+
+            NONE,
+            PIP_BOY_BRACKETS,
+            CYBERPUNK_CORNER_TICKS,
+            -> false
+        }
 }
 
 /**
@@ -416,7 +435,14 @@ data class ToolPanelChromeTokens(
     val leadingBadge: ToolPanelLeadingBadge,
     val topStripHeight: Dp,
     val surfaceCornerFrame: SurfaceCornerFrame,
-)
+) {
+    /**
+     * Whether [surfaceCornerFrame] owns the outer perimeter stroke for shared chrome surfaces,
+     * suppressing default flat `Surface` borders so the decorative frame renders without collision.
+     */
+    val frameOwnsOuterBorder: Boolean
+        get() = surfaceCornerFrame.ownsOuterBorder
+}
 
 /**
  * Exhaustive semantic inactive foreground/background color pairing for `ThemedHudChip`,
@@ -1042,9 +1068,9 @@ data class ResolvedLook(
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
-     * `CardStyle.BOX` packs and sharp zero-elevation `CardStyle.RULE` packs (e.g. `TERMINAL`,
-     * `BRUTALIST`, `SWISS`, `RULE_RAIL`) suppress overlay tonal/drop-shadow elevation to
-     * [ShadowPolicy.NONE].
+     * `CardStyle.BOX` / `CardStyle.FLAT` packs and sharp zero-elevation Swiss `CardStyle.RULE`
+     * packs (e.g. `TERMINAL`, `BRUTALIST`, `METRO`, `SWISS`) suppress overlay tonal/drop-shadow
+     * elevation to [ShadowPolicy.NONE].
      */
     val overlayShadowPolicy: ShadowPolicy
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
@@ -3165,11 +3191,17 @@ object LookResolver {
     /**
      * Returns true when [layout] suppresses overlay tonal elevation and drop shadows while
      * preserving hairline/wireframe borders: flat `CardStyle.BOX` / `CardStyle.FLAT` packs
-     * (`TERMINAL`, `BRUTALIST`, `METRO`) and sharp zero-elevation `CardStyle.RULE` packs
-     * (`SWISS`, `RULE_RAIL`).
+     * (`TERMINAL`, `BRUTALIST`, `METRO`) and sharp zero-elevation Swiss `CardStyle.RULE` packs
+     * (`SWISS`). Art Deco (`RULE_RAIL`) keeps inline `CardStyle.RULE` cards at `0.dp` while
+     * preserving [ShadowPolicy.ELEVATED] for floating windows and modal overlays.
      */
     fun isFlatOverlayChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout) ||
-        (layout.look.card == CardStyle.RULE && layout.cornerProfile == CornerProfile.SHARP && cardShadowElevationFor(layout) == 0.dp)
+        (
+            isSwissGridLayout(layout) &&
+                layout.look.card == CardStyle.RULE &&
+                layout.cornerProfile == CornerProfile.SHARP &&
+                cardShadowElevationFor(layout) == 0.dp
+            )
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to

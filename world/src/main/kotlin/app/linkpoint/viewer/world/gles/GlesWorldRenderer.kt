@@ -850,6 +850,18 @@ class GlesWorldRenderer(
             projectedLabels.voiceCaptionInputs = value
         }
 
+    override var showSpatialPinLabels: Boolean
+        get() = projectedLabels.showSpatialPinLabels
+        set(value) {
+            projectedLabels.showSpatialPinLabels = value
+        }
+
+    override var spatialPins: List<app.linkpoint.core.scene.SpatialPin>
+        get() = projectedLabels.spatialPins
+        set(value) {
+            projectedLabels.spatialPins = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false
