@@ -1444,4 +1444,97 @@ class MeshAndSceneTest {
             )
         }
     }
+
+    @Test fun startAgeActsAsElapsedAgeForInfiniteAndFiniteEmitters() {
+        val base = coneParticleParams(
+            pattern = ParticleParams.PATTERN_DROP,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstPartCount = 2,
+        ).copy(
+            burstRate = 0.25f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            partMaxAge = 5f,
+        )
+
+        // 1. Infinite emitter (maxAge == 0) with large non-zero startAge emits immediately.
+        val infiniteEmitter = ParticleEmitter(base.copy(maxAge = 0f, startAge = 120f), seed = 11L)
+        infiniteEmitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(2, infiniteEmitter.count)
+
+        // 2. Finite emitter with partial startAge emits for (maxAge - startAge), then stops while
+        // existing particles continue aging out naturally.
+        val partialFinite = ParticleEmitter(base.copy(maxAge = 2f, startAge = 1.5f), seed = 12L)
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(2, partialFinite.count)
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, partialFinite.count)
+        // Elapsed 0.75s + startAge 1.5s = 2.25s > maxAge 2.0s -> no new particles emitted.
+        partialFinite.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, partialFinite.count)
+        // Existing live particles still age out after partMaxAge (5s).
+        partialFinite.step(5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, partialFinite.count)
+
+        // 3. Finite emitter with startAge >= maxAge emits zero particles on the first step.
+        val exactExpired = ParticleEmitter(base.copy(maxAge = 2f, startAge = 2f), seed = 13L)
+        exactExpired.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, exactExpired.count)
+
+        val pastExpired = ParticleEmitter(base.copy(maxAge = 2f, startAge = 5f), seed = 14L)
+        pastExpired.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(0, pastExpired.count)
+
+        // 4. Negative startAge is clamped to 0f and does not extend finite emitter lifetime.
+        val negativeStart = ParticleEmitter(base.copy(maxAge = 0.5f, startAge = -5f), seed = 15L)
+        negativeStart.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, negativeStart.count)
+        negativeStart.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, negativeStart.count)
+    }
+
+    @Test fun updateParamsPreservesLiveParticlesAndOnlyResetsFiniteAgeWhenBoundsChange() {
+        val base = coneParticleParams(
+            pattern = ParticleParams.PATTERN_DROP,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstPartCount = 2,
+        ).copy(
+            maxAge = 1f,
+            startAge = 0f,
+            burstRate = 0.25f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            partMaxAge = 5f,
+            dataFlags = ParticleParams.FLAG_INTERP_COLOR,
+            startColor = floatArrayOf(1f, 0f, 0f, 1f),
+            endColor = floatArrayOf(0f, 0f, 1f, 0f),
+        )
+        val emitter = ParticleEmitter(base, seed = 21L)
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(4, emitter.count)
+
+        // Updating non-age parameters keeps live particles and does not reset finite systemAge.
+        val recolored = base.copy(startColor = floatArrayOf(0f, 1f, 0f, 1f))
+        emitter.updateParams(recolored)
+        assertEquals(recolored, emitter.params)
+        emitter.step(0.5f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(8, emitter.count)
+        // Next step exceeds maxAge = 1f -> stops emitting, proving systemAge was not reset.
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(8, emitter.count)
+
+        // Updating startAge on a finite emitter re-anchors local elapsed systemAge to 0f without
+        // discarding existing live particles.
+        val reanchored = recolored.copy(startAge = 0.5f)
+        emitter.updateParams(reanchored)
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(10, emitter.count)
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(12, emitter.count)
+        // Now 0.5f + 0.75f > 1f -> expired again.
+        emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
+        assertEquals(12, emitter.count)
+    }
 }

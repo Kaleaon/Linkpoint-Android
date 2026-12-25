@@ -774,6 +774,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", save_if)
                     self.assertIn("github.ref == 'refs/heads/main'", save_if)
                     self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_if)
+                    if job_id == "opensim-workload-benchmarks":
+                        self.assertIn("matrix.profile == 'sparse-baseline'", save_if)
                 else:
                     self.assertEqual(len(dist_saves), 0)
 
@@ -2254,7 +2256,7 @@ fi
             "app-instrumentation": ("app-instrumentation", "app-instrumentation-tests", None),
             "app-macrobenchmark": ("app-macrobenchmark", "app-macrobenchmark-tests", None),
             "import-build-compile": (
-                "app-instrumentation",
+                "import-build-compile",
                 None,
                 "${{ runner.temp }}/import-build-verify/import-build",
             ),
@@ -2287,10 +2289,16 @@ fi
                 self.assertEqual(restore_step.get("id"), "restore-ccache")
                 self.assertEqual(restore_step["with"]["key"], expected_key)
                 self.assertEqual(save_step["with"]["key"], expected_key)
+                restore_keys_text = str(restore_step["with"].get("restore_keys") or "")
                 self.assertIn(
                     f"ccache-v2-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
-                    str(restore_step["with"].get("restore_keys") or ""),
+                    restore_keys_text,
                 )
+                if job_id == "import-build-compile":
+                    self.assertIn(
+                        "ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-",
+                        restore_keys_text,
+                    )
                 if expected_base_dir is not None:
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
@@ -2312,43 +2320,46 @@ fi
                     if isinstance(s, dict) and s.get("id")
                 }
                 ccache_guard_conditions = [(save_idx, save_if)]
-                if job_id in {"app-instrumentation", "app-macrobenchmark"}:
-                    self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
-                    if job_id == "app-macrobenchmark":
-                        self.assertNotIn(
-                            "steps.app-macrobenchmark-check.outcome == 'success'",
-                            save_if,
-                        )
-                    check_ccache_steps = [
-                        (idx, s)
-                        for idx, s in enumerate(steps)
-                        if isinstance(s, dict) and s.get("id") == "check-ccache"
-                    ]
-                    self.assertEqual(len(check_ccache_steps), 1)
-                    check_ccache_idx, check_ccache_step = check_ccache_steps[0]
-                    self.assertLess(check_ccache_idx, save_idx)
-                    check_ccache_if = str(check_ccache_step.get("if") or "")
-                    ccache_guard_conditions.append((check_ccache_idx, check_ccache_if))
-                    self.assertIn("always()", check_ccache_if)
-                    self.assertIn("!cancelled()", check_ccache_if)
-                    self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
-                    self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
-                    self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
-                    if job_id == "app-instrumentation":
-                        self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
-                    else:
-                        self.assertIn(
-                            "(steps.app-macrobenchmark-check.outcome != 'skipped' || steps.app-macrobenchmark-tests.outcome != 'skipped')",
-                            check_ccache_if,
-                        )
-                        self.assertNotIn(
-                            "steps.app-macrobenchmark-check.outcome == 'success'",
-                            check_ccache_if,
-                        )
-                    check_ccache_run = str(check_ccache_step.get("run") or "")
-                    self.assertIn(".cache/ccache", check_ccache_run)
-                    self.assertIn("has_entries=true", check_ccache_run)
-                    self.assertIn("has_entries=false", check_ccache_run)
+                self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                if job_id == "app-macrobenchmark":
+                    self.assertNotIn(
+                        "steps.app-macrobenchmark-check.outcome == 'success'",
+                        save_if,
+                    )
+                check_ccache_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and s.get("id") == "check-ccache"
+                ]
+                self.assertEqual(len(check_ccache_steps), 1)
+                check_ccache_idx, check_ccache_step = check_ccache_steps[0]
+                self.assertLess(check_ccache_idx, save_idx)
+                check_ccache_if = str(check_ccache_step.get("if") or "")
+                ccache_guard_conditions.append((check_ccache_idx, check_ccache_if))
+                self.assertIn("always()", check_ccache_if)
+                self.assertIn("!cancelled()", check_ccache_if)
+                self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+                self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
+                self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
+                if job_id == "app-build":
+                    self.assertIn("steps.app-build-gradle.outcome != 'skipped'", check_ccache_if)
+                elif job_id == "app-instrumentation":
+                    self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                elif job_id == "import-build-compile":
+                    self.assertIn("steps.import-build-gradle.outcome != 'skipped'", check_ccache_if)
+                else:
+                    self.assertIn(
+                        "(steps.app-macrobenchmark-check.outcome != 'skipped' || steps.app-macrobenchmark-tests.outcome != 'skipped')",
+                        check_ccache_if,
+                    )
+                    self.assertNotIn(
+                        "steps.app-macrobenchmark-check.outcome == 'success'",
+                        check_ccache_if,
+                    )
+                check_ccache_run = str(check_ccache_step.get("run") or "")
+                self.assertIn(".cache/ccache", check_ccache_run)
+                self.assertIn("has_entries=true", check_ccache_run)
+                self.assertIn("has_entries=false", check_ccache_run)
 
                 gradle_steps = [
                     (idx, s)
