@@ -100,12 +100,11 @@ class BuildManifestIntegrityTest {
             assertTrue("$module/build.gradle.kts missing", File(dir, "build.gradle.kts").isFile)
         }
         if (":wear" in included) {
-            val wearDir = File(root, "wear")
             Assume.assumeTrue(
                 "Full repository checkout required for optional :wear module verification",
-                wearDir.isDirectory,
+                !isExplicitSlimExport(root),
             )
-            assertTrue(":wear/build.gradle.kts missing", File(wearDir, "build.gradle.kts").isFile)
+            assertTrue(":wear/build.gradle.kts missing", File(root, "wear/build.gradle.kts").isFile)
         }
     }
 
@@ -147,7 +146,7 @@ class BuildManifestIntegrityTest {
         )
         Assume.assumeTrue(
             "Full repository checkout required for unused catalog alias check (wear/build.gradle.kts excluded from import-build)",
-            File(root, "wear/build.gradle.kts").isFile,
+            !isExplicitSlimExport(root),
         )
         assertEquals(
             "defined-but-unused catalog aliases",
@@ -426,7 +425,7 @@ class BuildManifestIntegrityTest {
         val loopJsonFile = File(root, ".stitch/loop.json")
         Assume.assumeTrue(
             "Full repository checkout required for publish.yml, wear/build.gradle.kts, README.md, and .stitch/loop.json checks",
-            publishFile.isFile && wearBuildFile.isFile && readmeFile.isFile && loopJsonFile.isFile,
+            !isExplicitSlimExport(root),
         )
 
         // Canonical source: the publish workflow's run-number formula.
@@ -551,7 +550,7 @@ class BuildManifestIntegrityTest {
 
         Assume.assumeTrue(
             "Full repository checkout required for .githooks verification",
-            File(root, ".githooks").isDirectory,
+            !isExplicitSlimExport(root),
         )
         for (rel in listOf(
             ".githooks/pre-commit",
@@ -879,7 +878,7 @@ class BuildManifestIntegrityTest {
 
         Assume.assumeTrue(
             "Full repository checkout required for .github/actions no-R8 scan",
-            File(root, ".github/actions").isDirectory,
+            !isExplicitSlimExport(root),
         )
         val allCompositeActions = findCompositeActionNoR8YamlFiles(root, skipDirs)
         assertTrue(
@@ -1422,7 +1421,7 @@ class BuildManifestIntegrityTest {
         val wearBuildFile = File(root, wearModulePath)
         Assume.assumeTrue(
             "Full repository checkout required for wear/build.gradle.kts signing verification",
-            wearBuildFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val wearScript = stripGradleComments(Files.readString(wearBuildFile.toPath()))
         assertNoRepoLocalDebugKeystore(wearModulePath, wearScript)
@@ -1460,7 +1459,7 @@ class BuildManifestIntegrityTest {
         val reusableVerifyFile = File(root, ".github/workflows/reusable-verify.yml")
         Assume.assumeTrue(
             "Full repository checkout required for .github/workflows/reusable-verify.yml verification",
-            reusableVerifyFile.isFile,
+            !isExplicitSlimExport(root),
         )
         val reusableVerify = Files.readString(reusableVerifyFile.toPath())
         assertTrue(
@@ -1540,7 +1539,7 @@ class BuildManifestIntegrityTest {
         val exportScriptFile = File(root, "tools/ci/export_sync_branches.py")
         Assume.assumeTrue(
             "Full repository checkout required for main >= 5120 MB heap and export_sync_branches.py verification",
-            exportScriptFile.isFile,
+            !isExplicitSlimExport(root),
         )
         assertTrue(
             "main Gradle daemon -Xmx ($gradleMb MB) must be >= 5120 MB so Android Lint does not OOM in CI",
@@ -1576,6 +1575,23 @@ class BuildManifestIntegrityTest {
                     Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(appBuild) != null
                 ) &&
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
+        )
+    }
+
+    @Test
+    fun coreUnitTestTimeoutDefaultsToFifteenMinutesAndSupportsGradlePropertyOverride() {
+        val root = repoRoot()
+        val coreBuild = stripGradleComments(Files.readString(File(root, "core/build.gradle.kts").toPath()))
+        val testConfigHelpers = buildLogicSource(root, "TestConfigHelpers.kt")
+        assertTrue(
+            "core/build.gradle.kts must support -Plinkpoint.unitTestTimeoutMinutes override via build-logic",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(""").find(coreBuild) != null &&
+                Regex("""providers\.gradleProperty\("linkpoint\.unitTestTimeoutMinutes"\)""").find(testConfigHelpers) != null,
+        )
+        assertTrue(
+            "core/build.gradle.kts must default unit test timeout to 15 minutes",
+            Regex("""resolveConfiguredUnitTestTimeoutMinutes\(\s*providers\s*,\s*defaultMinutes\s*=\s*15L\s*\)""").find(coreBuild) != null &&
+                Regex("""timeout\.set\(Duration\.ofMinutes\(coreUnitTestTimeoutMinutes\)\)""").find(coreBuild) != null,
         )
     }
 

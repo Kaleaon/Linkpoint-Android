@@ -41,6 +41,19 @@ enum class MaturityRating(
     }
 }
 
+/** Typed failure reason for server-synced account maturity updates (pure JVM, localized in `:app`). */
+sealed interface AccountMaturityError {
+    data object Disconnected : AccountMaturityError
+    data object MissingGridLimit : AccountMaturityError
+    data class ExceedsEligibility(
+        val requested: MaturityRating,
+        val maxAllowed: MaturityRating,
+    ) : AccountMaturityError
+    data object UnsupportedCapabilities : AccountMaturityError
+    data class HttpRejected(val statusCode: Int) : AccountMaturityError
+    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+}
+
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
 data class AccountMaturityState(
     val current: MaturityRating? = null,
@@ -48,7 +61,9 @@ data class AccountMaturityState(
     val serverBacked: Boolean = false,
     val canUpdate: Boolean = false,
     val updating: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: AccountMaturityError? = null,
     val lastConfirmedAtMs: Long = 0L,
 ) {
     val canRaise: Boolean
@@ -600,6 +615,7 @@ sealed interface SessionNoticeReason {
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
     data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object StandUpBeforeMoving : SessionNoticeReason
     data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
@@ -2421,9 +2437,25 @@ internal class InventoryFolderIndex private constructor(
     }
 }
 
+/** Normalized category buckets for starter avatars projected from the grid Library. */
+enum class StarterAvatarCategory {
+    MESH,
+    CLASSIC,
+    FANTASY,
+    OTHER,
+}
+
+/** A read-only Library starter outfit folder projected from `Library/Clothing/Initial Outfits`. */
+data class StarterOutfitEntry(
+    val folder: InventoryFolder,
+    val category: StarterAvatarCategory,
+    val categoryLabel: String,
+)
+
 /**
  * Scoped inventory projection for the Outfits screen, updated only when the Current Outfit Folder,
- * My Outfits folder, active base outfit link, or saved outfit folders/contents change.
+ * My Outfits folder, active base outfit link, saved outfit folders/contents, or Library starter
+ * outfit folders/contents change.
  */
 data class OutfitsInventorySnapshot(
     val cofId: UUID? = null,
@@ -2437,6 +2469,10 @@ data class OutfitsInventorySnapshot(
     val myOutfitsLoaded: Boolean = false,
     val loadedOutfitFolderIds: Set<UUID> = emptySet(),
     val linkTargetRevision: Long = 0L,
+    val starterOutfitsRootId: UUID? = null,
+    val starterOutfitFolders: List<StarterOutfitEntry> = emptyList(),
+    val starterOutfitFolderItems: Map<UUID, List<InventoryItem>> = emptyMap(),
+    val loadedStarterFolderIds: Set<UUID> = emptySet(),
 ) {
     val loadedFolderIds: Set<UUID>
         get() = buildSet {
@@ -2723,6 +2759,103 @@ data class InventoryState(
             folders[childId]?.let { result.add(it) }
         }
         return result
+    }
+
+    /**
+     * Locates the read-only `Library/Clothing/Initial Outfits` root folder (with fallback to a
+     * direct `Library/Initial Outfits` child for grids with flatter Library trees).
+     */
+    fun resolveStarterOutfitsRootId(): UUID? {
+        val libRoot = libraryRootId ?: return null
+        val libChildren = children(libRoot)
+        for (child in libChildren) {
+            if (!isLibraryFolder(child.id)) continue
+            if (child.name.trim().equals("Clothing", ignoreCase = true) || child.typeDefault == 5) {
+                val initialOutfits = children(child.id).firstOrNull { sub ->
+                    isLibraryFolder(sub.id) && sub.name.trim().equals("Initial Outfits", ignoreCase = true)
+                }
+                if (initialOutfits != null) return initialOutfits.id
+            }
+        }
+        return libChildren.firstOrNull { child ->
+            isLibraryFolder(child.id) && child.name.trim().equals("Initial Outfits", ignoreCase = true)
+        }?.id
+    }
+
+    /**
+     * Collects read-only starter avatar outfit folders under `Library/Clothing/Initial Outfits`,
+     * deriving each entry's [StarterAvatarCategory] from nested Library category subfolders.
+     */
+    fun collectStarterOutfitEntries(): Pair<UUID?, List<StarterOutfitEntry>> {
+        val starterRootId = resolveStarterOutfitsRootId() ?: return null to emptyList()
+        if (!isLibraryFolder(starterRootId)) return null to emptyList()
+        val entries = ArrayList<StarterOutfitEntry>()
+        val visited = HashSet<UUID>()
+        val _ = visited.add(starterRootId)
+
+        fun walk(parentId: UUID, inheritedCategoryName: String?, depth: Int) {
+            if (depth > 4) return
+            for (child in children(parentId)) {
+                if (!visited.add(child.id) || !isLibraryFolder(child.id)) continue
+                val subFolders = children(child.id).filter { isLibraryFolder(it.id) }
+                if (subFolders.isNotEmpty() && child.typeDefault != 47) {
+                    val nextCategoryName = inheritedCategoryName ?: child.name.trim().takeIf { it.isNotEmpty() }
+                    walk(child.id, nextCategoryName, depth + 1)
+                } else {
+                    val category = classifyStarterAvatarCategory(inheritedCategoryName, child.name)
+                    val label = when (category) {
+                        StarterAvatarCategory.MESH -> "Mesh"
+                        StarterAvatarCategory.CLASSIC -> "Classic"
+                        StarterAvatarCategory.FANTASY -> "Fantasy"
+                        StarterAvatarCategory.OTHER -> inheritedCategoryName?.takeIf { it.isNotBlank() } ?: "Other"
+                    }
+                    val _ = entries.add(
+                        StarterOutfitEntry(
+                            folder = child,
+                            category = category,
+                            categoryLabel = label,
+                        ),
+                    )
+                }
+            }
+        }
+
+        walk(starterRootId, inheritedCategoryName = null, depth = 0)
+        entries.sortBy { it.folder.name.lowercase(java.util.Locale.US) }
+        return starterRootId to entries
+    }
+
+    private fun classifyStarterAvatarCategory(
+        categoryFolderName: String?,
+        outfitName: String,
+    ): StarterAvatarCategory {
+        fun matchHint(raw: String): StarterAvatarCategory? {
+            val lower = raw.trim().lowercase(java.util.Locale.US)
+            if (lower.isEmpty()) return null
+            return when {
+                "mesh" in lower -> StarterAvatarCategory.MESH
+
+                "classic" in lower -> StarterAvatarCategory.CLASSIC
+
+                "fantasy" in lower ||
+                    "vampire" in lower ||
+                    "sci-fi" in lower ||
+                    "scifi" in lower ||
+                    "anime" in lower ||
+                    "animal" in lower ||
+                    "furry" in lower ||
+                    "monster" in lower ||
+                    "myth" in lower ||
+                    "robot" in lower ||
+                    "steampunk" in lower -> StarterAvatarCategory.FANTASY
+
+                else -> null
+            }
+        }
+        if (!categoryFolderName.isNullOrBlank()) {
+            return matchHint(categoryFolderName) ?: StarterAvatarCategory.OTHER
+        }
+        return matchHint(outfitName) ?: StarterAvatarCategory.OTHER
     }
 
     /** Find an item anywhere in the currently loaded folders by its [itemId]. */
@@ -4951,6 +5084,22 @@ data class LandStatReportState(
     val isLoading: Boolean = false,
     val hasReceivedReply: Boolean = false,
 )
+
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
 
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {

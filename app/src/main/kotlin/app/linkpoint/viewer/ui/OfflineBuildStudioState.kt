@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
@@ -21,9 +22,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
-import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
@@ -275,6 +276,8 @@ internal class OfflineBuildStudioState(
         if (clearHistory) {
             sceneHistory.clear()
             historyRevision++
+            editLinkedEnabled = false
+            multiSelectEnabled = false
         }
         sceneGeometryVersion++
         if (notifyMutation) {
@@ -311,6 +314,12 @@ internal class OfflineBuildStudioState(
         private set
 
     var selectedLocalIds: List<Long> by mutableStateOf(emptyList())
+        private set
+
+    var editLinkedEnabled: Boolean by mutableStateOf(false)
+        private set
+
+    var multiSelectEnabled: Boolean by mutableStateOf(false)
         private set
 
     var gridSettings: BuildGridSettings by mutableStateOf(BuildGridSettings())
@@ -766,22 +775,143 @@ internal class OfflineBuildStudioState(
         selectedLocalIds = emptyList()
     }
 
+    /**
+     * Toggles Edit Linked mode. Mutually exclusive with [multiSelectEnabled] because
+     * multi-select operates on linkset roots. Disabling Edit Linked promotes any selected
+     * child prim back to its linkset root to match live Build Studio.
+     */
+    fun toggleEditLinked(enabled: Boolean) {
+        editLinkedEnabled = enabled
+        if (enabled) {
+            multiSelectEnabled = false
+            if (selectedLocalIds.size > 1) {
+                primarySelectedId?.let { primaryId ->
+                    selectedLocalIds = listOf(primaryId)
+                    selectedFaceIndex = ALL_FACES_INDEX
+                }
+            }
+        } else {
+            promoteSelectedChildrenToRoots()
+        }
+    }
+
+    /**
+     * Toggles Multi-Select mode. Mutually exclusive with [editLinkedEnabled]. Enabling
+     * Multi-Select promotes any selected child prims to their linkset roots.
+     */
+    fun toggleMultiSelect(enabled: Boolean) {
+        multiSelectEnabled = enabled
+        if (enabled) {
+            editLinkedEnabled = false
+            promoteSelectedChildrenToRoots()
+        }
+    }
+
+    /**
+     * Handles a 3D viewport ray-pick hit according to [editLinkedEnabled] and [multiSelectEnabled]:
+     * - When [editLinkedEnabled] is off (or [multiSelectEnabled] is on), child prim picks promote
+     *   to their linkset root.
+     * - When [multiSelectEnabled] is on, tapping toggles root membership in [selectedLocalIds].
+     * - Otherwise tapping replaces [selectedLocalIds] with the resolved target.
+     */
+    fun handleViewportPick(localId: Long) {
+        val picked = scene.get(localId) ?: return
+        val target = if (editLinkedEnabled && !multiSelectEnabled) {
+            picked
+        } else {
+            scene.linksetRoot(picked) ?: picked
+        }
+        if (multiSelectEnabled) {
+            toggleSelectPrim(target.localId)
+        } else {
+            selectPrim(target.localId)
+        }
+    }
+
+    /**
+     * Returns whether [localId] or its linkset root is locked via [ObjectPermissionsLogic.isObjectLocked].
+     */
+    fun isPrimLocked(localId: Long): Boolean {
+        val _ = revision
+        val obj = scene.get(localId) ?: return false
+        val ownInfo = inspectInfoFor(obj.localId)
+        if (ObjectPermissionsLogic.isObjectLocked(ownInfo?.ownerMask ?: 0L)) {
+            return true
+        }
+        if (obj.parentId != 0L) {
+            val root = scene.linksetRoot(obj)
+            if (root != null && root.localId != obj.localId) {
+                val rootInfo = inspectInfoFor(root.localId)
+                if (ObjectPermissionsLogic.isObjectLocked(rootInfo?.ownerMask ?: 0L)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Resolves the distinct prim IDs targeted by the 3D gizmo for the current selection and modes,
+     * mirroring `ViewportGizmoController.resolveBuildTargetObjectsLocked`.
+     */
+    fun resolveGizmoTargetLocalIds(
+        editLinked: Boolean = editLinkedEnabled,
+        multiSelect: Boolean = multiSelectEnabled,
+    ): List<Long> {
+        val _ = revision
+        if (selectedLocalIds.isEmpty()) return emptyList()
+        val resolved = LinkedHashSet<Long>(selectedLocalIds.size)
+        for (id in selectedLocalIds) {
+            val obj = scene.get(id) ?: continue
+            if (obj.isAvatar) continue
+            val target = if (editLinked && !multiSelect) {
+                obj
+            } else {
+                scene.linksetRoot(obj) ?: obj
+            }
+            val _ = resolved.add(target.localId)
+        }
+        return resolved.toList()
+    }
+
+    /**
+     * Returns `true` when any resolved 3D gizmo target (or its linkset root) is locked.
+     */
+    fun isSelectionLockedForGizmo(
+        editLinked: Boolean = editLinkedEnabled,
+        multiSelect: Boolean = multiSelectEnabled,
+    ): Boolean {
+        val _ = revision
+        val targetIds = resolveGizmoTargetLocalIds(editLinked = editLinked, multiSelect = multiSelect)
+        return targetIds.any { isPrimLocked(it) }
+    }
+
+    private fun promoteSelectedChildrenToRoots() {
+        if (selectedLocalIds.isEmpty()) return
+        val promoted = LinkedHashSet<Long>(selectedLocalIds.size)
+        for (id in selectedLocalIds) {
+            val obj = scene.get(id) ?: continue
+            val root = scene.linksetRoot(obj) ?: obj
+            val _ = promoted.add(root.localId)
+        }
+        val nextIds = promoted.toList()
+        if (nextIds != selectedLocalIds) {
+            selectedLocalIds = nextIds
+            selectedFaceIndex = ALL_FACES_INDEX
+        }
+    }
+
     fun deleteSelectedPrims(): Int {
         if (selectedLocalIds.isEmpty()) return 0
         val beforeSelected = selectedLocalIds
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
-        val toDeleteSet = LinkedHashSet<Long>(selectedLocalIds)
-        var addedChild: Boolean
-        do {
-            addedChild = false
-            for (obj in beforeSnapshot.values) {
-                if (obj.parentId != 0L && obj.parentId in toDeleteSet && toDeleteSet.add(obj.localId)) {
-                    addedChild = true
-                }
-            }
-        } while (addedChild)
+        val toDeleteSet = LinksetRules.collectTransitiveDescendants(
+            seedIds = selectedLocalIds,
+            objects = beforeSnapshot.values,
+            includeSeeds = true,
+        )
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
@@ -891,7 +1021,7 @@ internal class OfflineBuildStudioState(
         val safeY = sanitizeCoordinate(position.y, prim.position.y)
         val safeZ = sanitizeCoordinate(position.z, prim.position.z)
         return if (prim.parentId != 0L) {
-            val maxOffset = OXP_MAX_LINK_DISTANCE_METERS
+            val maxOffset = LinksetRules.MAX_LINK_DISTANCE_METERS
             Vec3(
                 x = safeX.coerceIn(-maxOffset, maxOffset),
                 y = safeY.coerceIn(-maxOffset, maxOffset),
@@ -1168,9 +1298,11 @@ internal class OfflineBuildStudioState(
         val afterMap = LinkedHashMap<Long, SimObject>(updates.size)
         var rotationChanged = false
         var scaleChanged = false
+        var appliedAny = false
 
         for (update in updates) {
             val existing = scene.get(update.localId) ?: continue
+            if (isPrimLocked(existing.localId)) continue
             val baseline = committedSnapshots[update.localId]
                 ?: beforePositions[update.localId]?.let { existing.copy(position = it) }
                 ?: existing
@@ -1186,6 +1318,7 @@ internal class OfflineBuildStudioState(
                     scale = nextScale,
                 )
             }
+            appliedAny = true
             val updated = scene.get(update.localId) ?: continue
             if (isFinal) {
                 beforeMap[update.localId] = baseline
@@ -1198,6 +1331,8 @@ internal class OfflineBuildStudioState(
                 }
             }
         }
+
+        if (!appliedAny) return
 
         if (isFinal && beforeMap != afterMap) {
             for ((id, obj) in afterMap) {
