@@ -872,10 +872,13 @@ internal class WorldRendererFrameLoopDelegate(
                     conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
                     hasSceneDepthTexture = true,
                 )
+            // Reserve no duplicate depth pass when refraction can redraw. If its optional
+            // budget is deferred, the main-view binding below rejects incompatible cached depth.
             val refractionSuppliesParticleDepth = runRefraction &&
                 (
-                    (hasValidRefractionTarget && refractionPass.depthTexture != null) ||
-                        (waterRefractionEligible && !refractionPass.isReady)
+                    (hasValidRefractionTarget && refractionPass.depthTexture != null &&
+                        FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose)) ||
+                        waterRefractionEligible
                     )
             val runSceneDepth = particleSoftDepthAllowed && !refractionSuppliesParticleDepth
             val hasValidSceneDepthTarget =
@@ -1331,14 +1334,16 @@ internal class WorldRendererFrameLoopDelegate(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                         conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady,
+                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose),
                         hasRefractionDepthTexture = refractionPass.depthTexture != null,
                         sceneDepthPassHasViewportSize = postProcessingSupported && sceneDepthPass.hasViewportSize,
                         sceneDepthPassReady = sceneDepthPass.isReady,
                         redrawSceneDepthThisFrame = prepared.redrawSceneDepth,
                         hasValidSceneDepthTexture = sceneDepthTargetValid &&
                             sceneDepthPass.isReady &&
-                            sceneDepthPass.depthTexture != null,
+                            sceneDepthPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()

@@ -1609,6 +1609,12 @@ object FilamentRenderPolicy {
         if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null) {
             return true
         }
+        // A projection or roll change changes screen-space depth even when eye/forward are stationary.
+        if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+            sceneDepthUpDirectionDelta(previousPose, currentPose) >= SCENE_DEPTH_CAMERA_DIR_EPSILON
+        ) {
+            return true
+        }
         val dx = currentPose.eye.x - previousPose.eye.x
         val dy = currentPose.eye.y - previousPose.eye.y
         val dz = currentPose.eye.z - previousPose.eye.z
@@ -1651,6 +1657,30 @@ object FilamentRenderPolicy {
             SCENE_DEPTH_STEADY_CADENCE_FRAMES
         }
         return framesSinceLastRedraw >= cadence
+    }
+
+    /**
+     * A cached depth sample cannot be used after a camera snap, changed FOV, or meaningful
+     * roll even if the optional pass is deferred by the offscreen budget. Ordinary small
+     * camera motion still uses the existing cadence rather than requiring every-frame redraw.
+     */
+    fun isParticleDepthPoseCompatible(previousPose: CameraPose?, currentPose: CameraPose): Boolean = !shouldRedrawSceneDepthPass(
+        hasValidTarget = true,
+        wasActivePreviousFrame = true,
+        framesSinceLastRedraw = 0,
+        previousPose = previousPose,
+        currentPose = currentPose,
+        moderateLoad = false,
+    )
+
+    private fun sceneDepthUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
+        val a = previousPose.up
+        val b = currentPose.up
+        val aLenSq = a.x * a.x + a.y * a.y + a.z * a.z
+        val bLenSq = b.x * b.x + b.y * b.y + b.z * b.z
+        if (aLenSq <= 0f || bLenSq <= 0f) return 1f
+        val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt(aLenSq * bLenSq)
+        return 1f - dot.coerceIn(-1f, 1f)
     }
 
     /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */

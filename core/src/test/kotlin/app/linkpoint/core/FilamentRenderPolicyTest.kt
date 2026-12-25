@@ -1575,6 +1575,39 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
+        val base = CameraPose(
+            eye = Vec3(0f, 0f, 0f),
+            center = Vec3(1f, 0f, 0f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val incompatible = listOf(
+            base.copy(fovYDegrees = 45f),
+            base.copy(up = Vec3(0f, 1f, 0f)),
+            base.copy(eye = Vec3(3f, 0f, 0f), center = Vec3(4f, 0f, 0f)),
+            base.copy(center = Vec3(0f, 1f, 0f)),
+        )
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, base))
+        assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(null, base))
+        for (pose in incompatible) {
+            assertFalse(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, pose))
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = base,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        val smallMotion = base.copy(eye = Vec3(0.1f, 0f, 0f), center = Vec3(1.1f, 0f, 0f))
+        assertTrue(FilamentRenderPolicy.isParticleDepthPoseCompatible(base, smallMotion))
+    }
+
+    @Test
     fun shouldRedrawSceneDepthPassThrottlesSteadyMotionModerateLoadAndStationaryFramesAndSnapsImmediately() {
         val basePose = CameraPose(
             eye = Vec3(128f, 128f, 25f),
