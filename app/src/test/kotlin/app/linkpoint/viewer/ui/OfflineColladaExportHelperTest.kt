@@ -472,7 +472,7 @@ class OfflineColladaExportHelperTest {
                     stagedZip.file.parentFile?.canonicalFile,
                 )
             } finally {
-                val _ = stagedZip.file.delete()
+                OfflineColladaExportHelper.discardStagedFile(cacheDir, stagedZip.file.absolutePath)
             }
         } finally {
             val _ = cacheDir.deleteRecursively()

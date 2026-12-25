@@ -488,8 +488,6 @@
     <string name="settings_audio_voice_3d_ambient_title">3D-Umgebungsgeräusche</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Festes Stereo-Raumklangprofil ohne Kopfverfolgung</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
-    <string name="settings_audio_voice_listen_only_summary">Sprachkanäle anhören, ohne das eigene Mikrofon zu übertragen</string>
-    <string name="settings_audio_voice_listen_only_title">Nur-Hören-Modus</string>
     <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
     <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
     <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
