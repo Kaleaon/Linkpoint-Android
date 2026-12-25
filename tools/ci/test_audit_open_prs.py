@@ -6838,11 +6838,23 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 if method == "GET":
                     return {
                         "workflow_runs": [
-                            {"id": 101, "event": "pull_request", "status": "in_progress"},
-                            {"id": 102, "event": "pull_request", "status": "queued"},
-                            {"id": 103, "event": "pull_request", "status": "completed"},
-                            {"id": 104, "event": "push", "status": "in_progress"},
-                            {"id": 105, "event": "pull_request", "status": "waiting"},
+                            {"id": 101, "event": "pull_request", "status": "in_progress", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 102, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 103, "event": "pull_request", "status": "completed", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 104, "event": "push", "status": "in_progress", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 105, "event": "pull_request", "status": "waiting", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 106, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3971, "head": {"sha": "abc123"}}]},
+                            {"id": 107, "event": "pull_request", "status": "queued", "head_sha": "different",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "different"}}]},
+                            {"id": 108, "event": "pull_request", "status": "queued", "head_sha": "abc123", "pull_requests": []},
+                            {"id": 109, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}, {"number": 3971, "head": {"sha": "abc123"}}]},
                         ]
                     }
                 if url.endswith("/105/cancel"):
@@ -6858,6 +6870,20 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(any(url.endswith("/101/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/102/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/105/cancel") for url in post_urls))
+
+    def test_fork_replacement_title_cannot_supersede_unrelated_pr(self) -> None:
+        target = make_pr(number=3970, title="Fix inventory sync", changed_files=("app/A.kt",))
+        fork = make_pr(
+            number=3990, title="Unrelated feature (Supersedes #3970)",
+            changed_files=("app/B.kt",), is_cross_repository=True,
+        )
+        candidate = audit.DuplicatePrCandidate(
+            number=fork.number, title=fork.title, base_ref_name=fork.base_ref_name,
+            is_draft=False, in_merge_queue=False, changed_files=fork.changed_files,
+            files_complete=True, mergeable="MERGEABLE", is_cross_repository=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
+        self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
 
     def test_dry_run_flags_duplicates_and_superseded_closure_without_mutating(self) -> None:
         pr_3845 = make_pr(number=3845, node_id="PR_3845", title="Refactor voice controls")
