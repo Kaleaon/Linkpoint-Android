@@ -1223,6 +1223,9 @@ class DesktopFloatersHostTest {
                 host.worldInput.viewportFocused = true
                 host.worldInput.overlayOpen = false
                 host.worldInput.textInputFocused = false
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
                 val handled = host.worldInput.onKeyEvent(
                     KeyEvent(
                         0L,

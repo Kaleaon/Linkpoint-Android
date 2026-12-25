@@ -2847,6 +2847,7 @@ fun ThemedToolPanel(
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
     applyReadingMeasure: Boolean = true,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -2923,7 +2924,11 @@ fun ThemedToolPanel(
                 headerActions = headerActions,
             )
         }
-        val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
+        val maxMeasure = resolvePanelReadingMeasure(
+            lookMeasure = resolvedLook.measure,
+            applyReadingMeasure = applyReadingMeasure,
+            widthPolicy = widthPolicy,
+        )
         val bodyInnerContent: @Composable (Boolean) -> Unit = { enableScroll ->
             Column(
                 modifier = Modifier
@@ -3414,7 +3419,7 @@ internal fun PanelChromeHeader(
     }
 }
 
-internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 380.dp
+internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 340.dp
 
 internal val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
 

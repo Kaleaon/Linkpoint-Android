@@ -417,6 +417,13 @@ class FrameTimingBenchmark {
                     BenchmarkConfig.triggerBenchmarkTeleport(
                         device = device,
                         regionName = nextRegion.name,
+                        transitionFailureDetails = {
+                            "region=${server.activeRegion.index}/${nextRegion.index}, " +
+                                "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                                "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                                "targetTextures=${server.textureFetchCountForRegion(nextRegion.index)}/1, " +
+                                "targetMeshes=${server.meshFetchCountForRegion(nextRegion.index)}/1"
+                        },
                         waitForTransition = {
                             server.waitForRegionTransition(
                                 expectedRegionIndex = nextRegion.index,
