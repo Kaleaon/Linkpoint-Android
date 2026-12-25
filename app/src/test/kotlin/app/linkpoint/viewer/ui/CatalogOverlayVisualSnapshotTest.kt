@@ -84,8 +84,21 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "world_target_picker_sheet",
     )
 
+    /**
+     * Dense concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] requiring full Roborazzi
+     * form-factor and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val DENSE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "alt_monitor_sheet",
+        "post_unpack_triage_sheet",
+    )
+
+    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
+        CONCRETE_SNAPSHOT_SURFACE_IDS
+    }
+
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
-        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + CONCRETE_SNAPSHOT_SURFACE_IDS
+        OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
     }
 
     /**
@@ -104,16 +117,14 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "phototools_drawer",
         "sell_land_modal",
         "lsl_script_editor",
-        "estate_top_objects_sheet",
-        "teleport_rally_detail_sheet",
-        "world_target_picker_sheet",
-    ).plus(BASELINE_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
+    ).plus(BASELINE_CONCRETE_OVERLAY_SURFACE_IDS).plus(DENSE_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
 
     /** Resolve required non-catalog overlays once, for both capture and golden completeness. */
     val CONCRETE_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
         val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
-        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
+        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
         requiredIds.filterNot { it in catalogIds }.onEach { id ->
             require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
         }
@@ -245,9 +256,9 @@ class CatalogOverlayVisualSnapshotTest {
             )
         }
         val concreteBySurfaceId = OverlayRegistry.CONCRETE_ENTRIES.associateBy { it.surfaceId }
-        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.CONCRETE_SNAPSHOT_SURFACE_IDS.map { id ->
+        val concreteSurfaces = CatalogOverlayVisualSnapshotSpec.EXTRA_CONCRETE_OVERLAY_SURFACE_IDS.map { id ->
             val entry = requireNotNull(concreteBySurfaceId[id]) {
-                "Unknown required concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
+                "Unknown concrete overlay surfaceId '$id' in OverlayRegistry.CONCRETE_ENTRIES"
             }
             SnapshotOverlaySurface(
                 surfaceId = entry.surfaceId,
@@ -314,6 +325,10 @@ class CatalogOverlayVisualSnapshotTest {
                 viewportWidthDp = config.viewportWidthDp,
                 viewportHeightDp = config.viewportHeightDp,
                 useDialogRootIfPresent = true,
+                fontScale = config.fontScale,
+                postureKind = config.postureKind,
+                layoutDirection = config.layoutDirection,
+                checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
             )
         }
 
