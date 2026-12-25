@@ -871,8 +871,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<SharedPendingRayTarget> {
         with(host) {
-            val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, session.selfId)?.localId
             return SharedSceneDiagnostics.buildDiagnosticRayTargets(
                 session = session,
                 drawn = toDiagnosticDrawnMap(),
@@ -901,8 +900,7 @@ internal class WorldRendererDiagnosticsDelegate(
         includeAllRegionObjects: Boolean,
     ): SceneDiagnosticsSnapshot {
         with(host) {
-            val me = session.selfId
-            val selfLocalId = ownLocalId ?: me?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar }?.localId }
+            val selfLocalId = resolveLiveSelfAvatar(session.scene, session.selfId)?.localId
             val activeToneMapper = appliedCinematicGrade?.toneMapper ?: CinematicLook.resolveForSky(cinematicLook, latestEnvSample.sky).toneMapper
             val postPlan = appliedPostProcessPlan ?: FilamentRenderPolicy.resolvePostProcess(
                 glowOn = glowOn,

@@ -1207,6 +1207,7 @@ class GlesWorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        sharedMediaEnabledProvider = { sharedMediaEnabled },
         isBuildModeSelectionActive = { buildModeSelectionActive },
     )
     private val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
