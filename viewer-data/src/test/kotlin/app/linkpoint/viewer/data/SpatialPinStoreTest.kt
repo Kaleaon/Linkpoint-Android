@@ -70,6 +70,32 @@ class SpatialPinStoreTest {
     }
 
     @Test
+    fun regionReadRejectsWrongGridEvenIfPinWasStoredInSameAccountScope() {
+        val store = SpatialPinStore(tempFolder.newFolder("spatial_pin_grid_guard"))
+        val scope = "agni::alice"
+        val local = SpatialPin(
+            gridScope = "agni",
+            regionName = "Ahern",
+            x = 100f,
+            y = 100f,
+            z = 25f,
+            title = "Correct grid",
+        )
+        val foreign = local.copy(
+            id = UUID.randomUUID(),
+            gridScope = "aditi",
+            title = "Wrong grid",
+        )
+        store.upsertPin(scope, local)
+        store.upsertPin(scope, foreign)
+        store.upsertPin("agni::bob", local.copy(id = UUID.randomUUID(), title = "Other account"))
+
+        assertEquals(listOf(local.id), store.loadPinsForRegion(scope, "ahern", gridScope = "agni").map { it.id })
+        assertEquals(listOf(foreign.id), store.loadPinsForRegion(scope, "ahern", gridScope = "aditi").map { it.id })
+        assertTrue(store.loadPinsForRegion(scope, "ahern", gridScope = "unknown").isEmpty())
+    }
+
+    @Test
     fun accountAndGridIsolationAndRegionFiltering() {
         val root = tempFolder.newFolder("spatial_pins_isolation")
         val store = SpatialPinStore(root)

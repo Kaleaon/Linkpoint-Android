@@ -199,14 +199,18 @@ class SpatialPinStore(
         }
     }
 
-    /** Loads all persisted spatial pins matching [regionName] (case-insensitive) for [accountScope]. */
+    /** Loads region pins for [accountScope], optionally enforcing the canonical [gridScope]. */
     fun loadPinsForRegion(
         accountScope: String,
         regionName: String,
+        gridScope: String? = null,
     ): List<SpatialPin> {
         val target = regionName.trim()
         if (target.isEmpty()) return emptyList()
-        return loadPins(accountScope).filter { it.regionName.equals(target, ignoreCase = true) }
+        return loadPins(accountScope).filter {
+            it.regionName.equals(target, ignoreCase = true) &&
+                (gridScope == null || it.gridScope == gridScope)
+        }
     }
 
     /** Returns `true` if [accountScope] has at least one saved spatial pin. */
