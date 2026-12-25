@@ -587,4 +587,58 @@ class MoreHubNavigationComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Expected tapping SWISS outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
     }
+
+    @Test
+    fun moreHubTileColumnsStepDownForSwissGridAtCompactPhoneWidthAndKeepMultiColumnWhenWider() {
+        val swissTokens = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(1, moreHubTileColumnsForWidth(360.dp, densityTokens = swissTokens))
+        assertEquals(2, moreHubTileColumnsForWidth(411.dp, densityTokens = swissTokens))
+        assertEquals(3, moreHubTileColumnsForWidth(600.dp, densityTokens = swissTokens))
+        assertEquals(3, moreHubTileColumnsForWidth(720.dp, densityTokens = swissTokens))
+        assertEquals(4, moreHubTileColumnsForWidth(840.dp, densityTokens = swissTokens))
+        assertEquals(4, moreHubTileColumnsForWidth(1024.dp, densityTokens = swissTokens))
+        assertEquals(1, moreHubTileColumnsForWidth(1024.dp, fontScale = 1.5f, densityTokens = swissTokens))
+
+        val compactTokens = LookResolver.densityTokensFor(LayoutPacks.COMPACT)
+        assertEquals(2, moreHubTileColumnsForWidth(360.dp, densityTokens = compactTokens))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp")
+    fun swissGridMoreHubRendersSingleColumnAt360dpWithReadableTilesAndTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .getUnclippedBoundsInRoot()
+        val teleportBounds = composeRule.onNodeWithTag("more_item_teleport")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Swiss Grid at 360dp to stack tiles in 1 column " +
+                "(teleport.top=${teleportBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
+            teleportBounds.top >= outfitsBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected single-column Swiss Grid tiles to align horizontally " +
+                "(outfits.left=${outfitsBounds.left}, teleport.left=${teleportBounds.left})",
+            kotlin.math.abs(outfitsBounds.left.value - teleportBounds.left.value) <= 2f,
+        )
+    }
 }

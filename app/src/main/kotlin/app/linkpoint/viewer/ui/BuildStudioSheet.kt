@@ -777,6 +777,7 @@ fun BuildStudioSheet(
         baselineRotation?.toEulerDegrees() ?: Vec3.ZERO
     }
     val gridSettings by host.buildGridSettings.collectAsStateWithLifecycle()
+    val defaultCreationPermissions by host.defaultCreationPermissions.collectAsStateWithLifecycle()
     val posSizeDecimals = gridSettings.decimalPrecision
     val rotDecimals = if (gridSettings.decimalPrecision == BuildGridSettings.DEFAULT_DECIMAL_PRECISION) {
         1
@@ -1368,6 +1369,8 @@ fun BuildStudioSheet(
                         onOpenImportOxp = { showOxpImportWizard = true },
                         gridSettings = gridSettings,
                         onUpdateGridSettings = host::updateBuildGridSettings,
+                        defaultCreationPermissions = defaultCreationPermissions,
+                        onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                         onStatus = ::setStatus,
                     )
                 }

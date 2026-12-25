@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
@@ -232,6 +233,7 @@ fun WorldTouchCockpit(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -291,6 +293,10 @@ fun WorldTouchCockpit(
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
                         borderColor = cyberpunkColors.border,
                         tickColor = cyberpunkColors.tick,
+                    )
+
+                    isArtDeco -> Modifier.artDecoSteppedFrame(
+                        fallbackAccent = cs.primary,
                     )
 
                     else -> Modifier
@@ -585,14 +591,21 @@ internal data class TouchCockpitHeaderFrameStyle(
 internal fun resolveTouchCockpitHeaderFrameStyle(
     isStargate: Boolean,
     fallbackBorder: BorderStroke?,
-): TouchCockpitHeaderFrameStyle = if (isStargate) {
-    TouchCockpitHeaderFrameStyle(
+    isArtDeco: Boolean = false,
+): TouchCockpitHeaderFrameStyle = when {
+    isStargate -> TouchCockpitHeaderFrameStyle(
         shape = CutCornerShape(6.dp),
         border = null,
         chamferSize = 6.dp,
     )
-} else {
-    TouchCockpitHeaderFrameStyle(
+
+    isArtDeco -> TouchCockpitHeaderFrameStyle(
+        shape = RectangleShape,
+        border = null,
+        chamferSize = 0.dp,
+    )
+
+    else -> TouchCockpitHeaderFrameStyle(
         shape = RectangleShape,
         border = fallbackBorder,
         chamferSize = 0.dp,
@@ -612,6 +625,7 @@ private fun TouchCockpitHeader(
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -650,6 +664,7 @@ private fun TouchCockpitHeader(
     val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
         isStargate = stargateColors != null,
         fallbackBorder = look.viewportOverlayBorder,
+        isArtDeco = isArtDeco,
     )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -682,6 +697,15 @@ private fun TouchCockpitHeader(
                         cutSize = 6.dp,
                         armLength = 8.dp,
                         strokeWidth = 1.5.dp,
+                    )
+
+                    isArtDeco -> Modifier.artDecoSteppedFrame(
+                        fallbackAccent = cs.primary,
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.25.dp,
+                        stepOuterLength = 8.dp,
+                        stepInnerLength = 4.dp,
+                        stepInset = 2.dp,
                     )
 
                     else -> Modifier

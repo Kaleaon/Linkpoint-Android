@@ -432,6 +432,93 @@ class LayoutPackStateControllerTest {
     }
 
     @Test
+    fun shadedClampAndEnforceFloaterRectUseHeaderHeightWhilePreservingUnshadedHeight() {
+        val viewport = LpViewport(1280, 820)
+        val lowerRect = LpRect(xDp = 120, yDp = 794, widthDp = 420, heightDp = 440)
+
+        // LpLayoutModel.clampFloatRect clamps yDp against effectiveHeightDp while keeping heightDp intact.
+        val clampedModel = LpLayoutModel.clampFloatRect(lowerRect, viewport, effectiveHeightDp = 26)
+        assertEquals(LpRect(xDp = 120, yDp = 794, widthDp = 420, heightDp = 440), clampedModel)
+
+        val pastBottomModel = LpLayoutModel.clampFloatRect(
+            lowerRect.copy(yDp = 815),
+            viewport,
+            effectiveHeightDp = 26,
+        )
+        assertEquals(794, pastBottomModel.yDp)
+        assertEquals(440, pastBottomModel.heightDp)
+
+        // enforceFloaterRect with shaded=true allows yDp down to viewport.height - headerHeightDp
+        // while enforcing MIN_FLOATER_HEIGHT_DP on the stored unshaded height.
+        val shadedShort = LayoutPackStateController.enforceFloaterRect(
+            rect = LpRect(xDp = 120, yDp = 805, widthDp = 300, heightDp = 40),
+            viewport = viewport,
+            shaded = true,
+            headerHeightDp = 28,
+        )
+        assertEquals(820 - 28, shadedShort.yDp)
+        assertEquals(LayoutPackStateController.MIN_FLOATER_HEIGHT_DP, shadedShort.heightDp)
+
+        // Very small viewports never produce negative vertical bounds.
+        val tinyViewport = LpViewport(widthDp = 300, heightDp = 20)
+        val tinyClamped = LayoutPackStateController.enforceFloaterRect(
+            rect = LpRect(xDp = 40, yDp = 100, widthDp = 240, heightDp = 200),
+            viewport = tinyViewport,
+            shaded = true,
+            headerHeightDp = 28,
+        )
+        assertEquals(0, tinyClamped.yDp)
+        assertEquals(20, tinyClamped.heightDp)
+    }
+
+    @Test
+    fun shadedFloaterPersistsInLowerWorkspaceSurvivesViewportUpdateAndReclampsOnUnshade() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1280, 820),
+        )
+
+        val _ = controller.floatPanel("inventory", LpRect(100, 100, 420, 440))
+        assertTrue(controller.togglePanelShaded("inventory"))
+
+        // Dragging shaded floater into the lower workspace (past unshaded ceiling 820 - 440 = 380).
+        val _ = controller.floatPanel("inventory", LpRect(100, 760, 420, 440), headerHeightDp = 26)
+        assertEquals(
+            LpRect(100, 760, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+
+        // Shrinking viewport preserves lower-workspace placement up to viewport.height - headerHeightDp.
+        val _ = controller.updateViewport(LpViewport(1280, 780), headerHeightDp = 26)
+        assertEquals(
+            LpRect(100, 780 - 26, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+
+        // Unshading via togglePanelShaded shifts the expanded window upward inside the safe viewport.
+        assertFalse(controller.togglePanelShaded("inventory"))
+        assertEquals(
+            LpRect(100, 780 - 440, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+
+        // Unshading via setPanelShaded(false) also re-clamps upward.
+        assertTrue(controller.setPanelShaded("inventory", true))
+        val _ = controller.floatPanel("inventory", LpRect(100, 700, 420, 440), headerHeightDp = 26)
+        assertEquals(700, controller.layoutState.value.panels["inventory"]?.floatRectDp?.yDp)
+        assertFalse(controller.setPanelShaded("inventory", false))
+        assertEquals(
+            LpRect(100, 780 - 440, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+    }
+
+    @Test
     fun transientFloatPanelUpdatesInMemoryWithoutPersistingUntilCommit() {
         val sp = LayoutTestSharedPreferences()
         val prefs = Prefs(sp)

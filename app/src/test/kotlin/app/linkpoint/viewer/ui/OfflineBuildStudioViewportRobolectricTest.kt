@@ -92,6 +92,12 @@ class OfflineBuildStudioViewportRobolectricTest {
             val _ = trimmedTiers.add(tier)
         }
 
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) = Unit
+
         override fun applyDeviceTier(tier: DeviceTier) {
             val _ = appliedTiers.add(tier)
         }

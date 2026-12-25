@@ -67,7 +67,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
-import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
@@ -128,6 +127,7 @@ class ViewerSession(
     internal val tentativeAutoPlay: () -> Boolean = { true },
     internal val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     internal val gesturesEnabled: () -> Boolean = { true },
+    internal val defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     internal val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     internal val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -3288,7 +3288,7 @@ class ViewerSession(
         wearableType: Int = 0,
         name: String,
         description: String,
-        nextOwnerMask: Long = 0x0008E000L,
+        nextOwnerMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
@@ -3879,8 +3879,10 @@ class ViewerSession(
         name: String,
         description: String,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
-    ): Triple<InventoryItem, UUID, LLWearable> = shapeAppearanceHandler.persistWearableCopyViaUdp(wearableType, wearableTypeCode, isBodyPart, wearable, name, description, targetFolderId, nextOwnerMask)
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
+    ): Triple<InventoryItem, UUID, LLWearable> = shapeAppearanceHandler.persistWearableCopyViaUdp(wearableType, wearableTypeCode, isBodyPart, wearable, name, description, targetFolderId, nextOwnerMask, groupMask, everyoneMask)
     suspend fun saveAndSyncShape(
         visualParams: ByteArray,
         saveAsNew: Boolean = false,
@@ -4149,7 +4151,13 @@ class ViewerSession(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
-    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(attachmentItems, inv, recordOptimisticCofAdds)
+        attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(
+        attachmentItems = attachmentItems,
+        inv = inv,
+        recordOptimisticCofAdds = recordOptimisticCofAdds,
+        attachmentPointByItemId = attachmentPointByItemId,
+    )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = shapeAppearanceHandler.playSoundInWorld(soundId, gain)
@@ -4362,15 +4370,17 @@ class ViewerSession(
         description: String = "Uploaded from Linkpoint",
         expectedCost: Int? = null,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         assetResources: Map<String, Any?>? = null,
-    ): AssetUploadQuote = notificationMuteHandler.requestAssetUploadQuote(assetType, inventoryType, assetTypeCode, invTypeCode, typeDefaultFolder, name, description, expectedCost, targetFolderId, nextOwnerMask, assetResources)
+        groupMask: Int? = null,
+        everyoneMask: Int? = null,
+    ): AssetUploadQuote = notificationMuteHandler.requestAssetUploadQuote(assetType, inventoryType, assetTypeCode, invTypeCode, typeDefaultFolder, name, description, expectedCost, targetFolderId, nextOwnerMask, assetResources, groupMask, everyoneMask)
     suspend fun uploadWearableAsset(
         name: String,
         wearable: LLWearable,
         description: String = wearable.description.ifBlank { "Uploaded from Linkpoint" },
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -4384,64 +4394,64 @@ class ViewerSession(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestSnapshotUploadQuote(
         name: String,
         description: String = "Snapshot from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestSnapshotUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestMeshUploadQuote(
         name: String,
         assetResources: Map<String, Any?>,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
     suspend fun requestMeshUploadQuote(
         name: String,
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
     suspend fun requestSoundUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestSoundUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestAnimationUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestAnimationUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestMaterialUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestMaterialUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestNotecardUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestNotecardUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun requestScriptUploadQuote(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = notificationMuteHandler.requestScriptUploadQuote(name, description, targetFolderId, nextOwnerMask)
     suspend fun uploadTexture(
         name: String,
         imageBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadTexture(name, imageBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadMeshModel(
@@ -4449,7 +4459,7 @@ class ViewerSession(
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadMeshModel(name, llMeshBytes, description, targetFolderId, nextOwnerMask, quote, assetResources)
@@ -4458,7 +4468,7 @@ class ViewerSession(
         wavBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadSoundAsset(name, wavBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadAnimationAsset(
@@ -4466,7 +4476,7 @@ class ViewerSession(
         animBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadAnimationAsset(name, animBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadMaterialAsset(
@@ -4474,7 +4484,7 @@ class ViewerSession(
         gltfMaterialBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadMaterialAsset(name, gltfMaterialBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadNotecardAsset(
@@ -4482,7 +4492,7 @@ class ViewerSession(
         notecardBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadNotecardAsset(name, notecardBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun uploadScriptAsset(
@@ -4490,7 +4500,7 @@ class ViewerSession(
         scriptBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadScriptAsset(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote)
     suspend fun saveSettingsAsset(
@@ -4514,6 +4524,9 @@ class ViewerSession(
         parcelLocalId: Int? = null,
     ): ParsedEnvironmentSettings = notificationMuteHandler.applySettingsAssetToGrid(assetId, parcelLocalId)
     // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
+
+    internal fun onSceneObjectsUpdatedForPostRezPermissions() = buildStudioHandler.onSceneObjectsUpdated()
+    internal fun clearPendingPostRezPermissions() = buildStudioHandler.clearPendingPostRezPermissions()
 
     /**
      * Rez a new primitive 2 meters ahead of the avatar using [preset]'s curve parameters.
