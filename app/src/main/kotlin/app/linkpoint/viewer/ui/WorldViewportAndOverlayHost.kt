@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -341,7 +343,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                 )
-                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
+                val chatBarFontScale = LocalDensity.current.fontScale
+                val chatBarCompactThreshold = HUD_COMPACT_CHAT_BAR_MAX_WIDTH +
+                    (if (LocalLinkpointLook.current.isCommandPromptChrome) 48.dp else 0.dp) +
+                    (if (chatBarFontScale > 1.25f) ((chatBarFontScale - 1f) * 120f).dp else 0.dp)
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold
                 val joystickDiameter = computeJoystickDiameter(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,

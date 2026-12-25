@@ -7643,6 +7643,7 @@ private fun CompactDockShell(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
                         overflowFadeColor = cs.surfaceContainerLow,
+                        surfaceTreatment = SurfaceTreatment.STANDARD,
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                             vertical = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.microSpacing),
