@@ -568,6 +568,18 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertTrue("48.dp at 1.5x font scale must collapse to single-row", shouldUseCompactSingleRowLcarsRailItem(48.dp, 1.5f))
         assertFalse("56.dp at 1.5x font scale can stay two-row", shouldUseCompactSingleRowLcarsRailItem(56.dp, 1.5f))
         assertTrue("58.dp at 2.0x font scale must collapse to single-row", shouldUseCompactSingleRowLcarsRailItem(58.dp, 2.0f))
+        assertTrue(
+            "48.dp with Large Type 22sp line height at 1.35x effective font scale must collapse to single-row",
+            shouldUseCompactSingleRowLcarsRailItem(48.dp, 1.35f, baseLineHeightSp = 22f),
+        )
+        assertTrue(
+            "58.dp with Large Type 22sp line height at 1.35x effective font scale must collapse to single-row",
+            shouldUseCompactSingleRowLcarsRailItem(58.dp, 1.35f, baseLineHeightSp = 22f),
+        )
+        assertFalse(
+            "64.dp with Large Type 22sp line height at 1.35x effective font scale can stay two-row",
+            shouldUseCompactSingleRowLcarsRailItem(64.dp, 1.35f, baseLineHeightSp = 22f),
+        )
     }
 
     @Test
@@ -615,7 +627,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("World rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
         }
 
-        // 1024x768 Chat mode (132.dp wide tablet rail)
+        // 1024x768 Chat mode (132.dp wide tablet rail with inline sub-views open)
         composeRule.runOnUiThread { selected = NavDestination.CHAT }
         composeRule.waitForIdle()
 
@@ -625,6 +637,17 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
             assertSingleLineNoOverflow(label, "1024x768 Chat mode (132.dp rail)")
         }
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Chat rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("Chat rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("Chat sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("Chat sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithText("01", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -659,9 +682,21 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
             assertSingleLineNoOverflow(label, "840x800 wide Chat mode (76.dp rail)")
         }
-        val activeChatBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
-        assertTrue("Active 840x800 CHAT tab width (${activeChatBounds.width}) must be >= 48.dp", activeChatBounds.width >= 48.dp)
-        assertTrue("Active 840x800 CHAT tab height (${activeChatBounds.height}) must be >= 48.dp", activeChatBounds.height >= 48.dp)
+        // All 12 primary tabs and all active inline sub-views must stay >= 48.dp while sub-views are open.
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("840x800 Chat rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("840x800 Chat rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("840x800 Chat sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("840x800 Chat sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+        // Slim 76.dp rails omit inline sub-view numeric code suffixes ("01", "02", "03") to prevent crowding.
+        composeRule.onNodeWithText("01", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("02", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("03", useUnmergedTree = true).assertDoesNotExist()
 
         // Switching to WORLD (no inline sub-views) keeps all 12 rail tabs >= 48.dp touch targets.
         composeRule.runOnUiThread { selected = NavDestination.WORLD }
@@ -675,6 +710,121 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             assertTrue("840x800 rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
             assertTrue("840x800 rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun splitScreen600dpAndLandscape640x360_keep48dpFloorsAndShowOverflowCue() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var viewportWidth by mutableStateOf(600.dp)
+        var viewportHeight by mutableStateOf(600.dp)
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 600x600dp split-screen pane with Chat inline sub-views open
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("600dp split-screen tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("600dp split-screen tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("600dp split-screen sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("600dp split-screen sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+
+        // 640x360dp landscape phone with merged rail and Chat inline sub-views open
+        composeRule.runOnUiThread {
+            viewportWidth = 640.dp
+            viewportHeight = 360.dp
+            isWide = false
+            isCompactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("640x360 landscape tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("640x360 landscape tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("640x360 landscape sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("640x360 landscape sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun largeTypeMode_collapses48dpLcarsTabsToSingleRowWithoutVerticalClipping() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = lcarsLayout,
+                largeTypeEnabled = true,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In Large Type mode at 1.0x system font scale, currentEffectiveFontScale() (1.35f) + 22sp line height
+        // must collapse 48dp tabs to single-row layout (omitting stacked numeric codes) without clipping.
+        composeRule.onNodeWithText("01-CHT", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("02-FRN", useUnmergedTree = true).assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("Large Type tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("Large Type tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+        for (label in listOf("CHAT", "FRIENDS", "OBJECTS")) {
+            val node = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue("Expected GetTextLayoutResult semantics action on '$label' in Large Type mode", action != null)
+            assertTrue("Expected TextLayoutResult to populate for '$label' in Large Type mode", action!!.invoke(results))
+            val layout = results.first()
+            assertEquals("'$label' must render on 1 line in Large Type single-row mode", 1, layout.lineCount)
+            assertFalse("'$label' must not clip vertically in Large Type mode", layout.didOverflowHeight)
         }
     }
 

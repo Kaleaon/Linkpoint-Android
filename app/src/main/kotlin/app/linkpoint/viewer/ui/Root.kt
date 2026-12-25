@@ -140,6 +140,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -152,9 +153,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -3640,6 +3643,40 @@ internal fun HeaderActionIcons(
                     }
                 }
             },
+            onReconnectAlt = { profile, onResult ->
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                    enabled = biometricUnlockEnabled,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(rootContext),
+                )
+                when (decision) {
+                    GateDecision.AllowDirectly,
+                    is GateDecision.FallbackUnavailable,
+                    -> onResult(host.reconnectCompanionAccount(profile))
+
+                    GateDecision.RequirePrompt -> {
+                        BiometricGate.authenticate(
+                            context = rootContext,
+                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = rootContext.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                        ) { authResult ->
+                            when (authResult) {
+                                BiometricAuthResult.Succeeded,
+                                is BiometricAuthResult.NotAvailable,
+                                -> onResult(host.reconnectCompanionAccount(profile))
+
+                                BiometricAuthResult.Cancelled,
+                                is BiometricAuthResult.Failed,
+                                -> Unit
+                            }
+                        }
+                    }
+                }
+            },
             onDismiss = host::closeAltMonitorSheet,
         )
     }
@@ -4741,19 +4778,23 @@ private val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
  * Returns `true` when an LCARS rail item should collapse from its two-row stacked layout
  * (`01-CHT` code + icon above the uppercase label) into a single-row compact [Row].
  *
- * Standard tablet and wide-rail heights (`48.dp..56.dp`, including Pass 1 compression at `768.dp`
- * viewport height) stay two-row so numeric codes remain visible; collapse triggers only when
- * Pass 4 dense sub-view compression drops [itemHeight] below `44.dp` or when high [fontScale]
- * prevents two `labelSmall` rows from fitting cleanly.
+ * Standard tablet and wide-rail heights (`48.dp..58.dp`, including Pass 1 compression at `768.dp`
+ * viewport height) stay two-row so numeric codes remain visible; collapse triggers when
+ * [itemHeight] drops below `44.dp` or when high [fontScale] / expanded [baseLineHeightSp]
+ * (such as in-app Large Type `22.sp` `labelSmall` line height) prevents two rows from fitting
+ * cleanly without vertical clipping.
  */
 internal fun shouldUseCompactSingleRowLcarsRailItem(
     itemHeight: Dp,
     fontScale: Float = 1f,
+    baseLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
 ): Boolean {
     val safeFontScale = fontScale.coerceAtLeast(1f)
+    val safeBaseLineHeight = baseLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
     val minTwoRowHeight = maxOf(
         LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP,
-        (LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * 2f * safeFontScale) + LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP,
+        (safeBaseLineHeight * 2f * safeFontScale) + LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP,
     ).dp
     return itemHeight < minTwoRowHeight
 }
@@ -5176,25 +5217,29 @@ private fun LcarsSplitFrameShell(
                                 baseSubItemHeight = 48.dp,
                                 baseHeaderHeight = lcarsBaseHeaderHeight,
                                 primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                                primarySubItemMinHeight = 36.dp,
+                                primarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                                 minHeaderHeight = if (mergeHeaderIntoRail) {
                                     lcarsBaseHeaderHeight
                                 } else {
                                     SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
                                 },
-                                secondaryItemMinHeight = if (hasInlineSubViews) SHELL_FIT_RAIL_DENSE_MIN_HEIGHT else SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                                secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+                                secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                                secondarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                                 extraFixedHeight = if (hasInlineSubViews) 8.dp else 0.dp,
                                 pinnedPrimaryItemCount = activePrimaryCount,
                                 overflowFadeColor = cs.background,
                             ) {
                                 val railScope = this
                                 val fontScale = currentEffectiveFontScale()
+                                val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+                                    .takeIf { it.isSp }
+                                    ?.value
+                                    ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
                                 val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                                 val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                                 val itemIconSize = if (isSlimRail) 13.dp else 15.dp
                                 val labelLetterSpacing = if (isSlimRail) 0.2.sp else 0.8.sp
-                                val solvedSubItemHeight = subItemHeight
+                                val solvedSubItemHeight = maxOf(subItemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                 if (mergeHeaderIntoRail) {
                                     val badgeFg = ColorContrast.bestOnColor(
                                         container = cs.primary,
@@ -5229,14 +5274,11 @@ private fun LcarsSplitFrameShell(
                                     val fg = blockColors.foreground
                                     val codeColor = blockColors.codeColor
                                     val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
-                                    val resolvedPrimaryHeight = if (active) {
-                                        maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
-                                    } else {
-                                        itemHeight
-                                    }
+                                    val resolvedPrimaryHeight = maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                     val isCompactSingleRow = shouldUseCompactSingleRowLcarsRailItem(
                                         itemHeight = resolvedPrimaryHeight,
                                         fontScale = fontScale,
+                                        baseLineHeightSp = labelSmallLineHeightSp,
                                     )
                                     val itemVerticalPadding = when {
                                         isCompactSingleRow -> 1.dp
@@ -5247,8 +5289,9 @@ private fun LcarsSplitFrameShell(
                                         modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .defaultMinSize(minWidth = 48.dp)
+                                            .minimumInteractiveComponentSize()
                                             .railItemModifier(selected = active, minHeight = resolvedPrimaryHeight)
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
                                             .shellTabSelectable(
@@ -5328,11 +5371,13 @@ private fun LcarsSplitFrameShell(
                                         val subEntries = resolvedRailSubViews.entries
                                         val selectedSubId = resolvedRailSubViews.selectedId
                                         val performSubViewAudio = rememberUiAudioPerformer()
+                                        val subViewStartIndent = if (isSlimRail) 2.dp else LocalLinkpointDensity.current.listSpacing
+                                        val subViewHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                                         Column(
                                             modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = LocalLinkpointDensity.current.listSpacing)
+                                                .padding(start = subViewStartIndent)
                                                 .selectableGroup()
                                                 .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                             verticalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -5365,8 +5410,9 @@ private fun LcarsSplitFrameShell(
                                                     with(railScope) {
                                                         Modifier
                                                             .fillMaxWidth()
-                                                            .defaultMinSize(minWidth = 48.dp)
+                                                            .minimumInteractiveComponentSize()
                                                             .railItemModifier(selected = isSubActive, minHeight = solvedSubItemHeight)
+                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                     }
                                                         .clip(navShape)
                                                         .background(segBg)
@@ -5383,7 +5429,7 @@ private fun LcarsSplitFrameShell(
                                                         .semantics(mergeDescendants = true) {
                                                             contentDescription = rowContentDescription
                                                         }
-                                                        .padding(horizontal = 6.dp, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else 4.dp)
+                                                        .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else 4.dp)
                                                         .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -5418,7 +5464,7 @@ private fun LcarsSplitFrameShell(
                                                             )
                                                         }
                                                     }
-                                                    if (entry.code.isNotBlank()) {
+                                                    if (!isSlimRail && entry.code.isNotBlank()) {
                                                         Text(
                                                             text = entry.code,
                                                             style = MaterialTheme.typography.labelSmall,
@@ -6661,6 +6707,42 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
 }
 
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [OrbitalHudShell]'s
+ * wide start rail.
+ *
+ * Inside the rail (`onBackground = false`), returns [ResolvedLook.liquidGlassRimBorder] when
+ * frosted glass is enabled and clamps [ColorScheme.outlineVariant] against opaque
+ * [ColorScheme.surfaceContainer] when glass is disabled. For the non-World vertical divider
+ * drawn over [ColorScheme.background] (`onBackground = true`), clamps the resolved divider
+ * color against opaque [ColorScheme.background] so both dividers pass 3.0:1 on all palettes.
+ */
+internal fun resolveOrbitalRailDividerColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    glassEnabled: Boolean,
+    onBackground: Boolean = false,
+): Color {
+    val railDivider = if (glassEnabled) {
+        look.liquidGlassRimBorder
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = colorScheme.surfaceContainer.copy(alpha = 1f),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return if (onBackground) {
+        ColorContrast.ensureMinContrast(
+            fg = railDivider,
+            bg = colorScheme.background.copy(alpha = 1f),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        railDivider
+    }
+}
+
 private val ORBITAL_RAIL_BEACON_HEIGHT = 10.dp
 
 /**
@@ -6859,7 +6941,14 @@ private fun OrbitalHudShell(
             val isCompressed = fitMetrics.compressionPass > 0
             if (compactPolicy.mergeHeaderIntoRail) {
                 ShellCompactRailHeaderSection(state = state)
-                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(
+                    thickness = chromeRuleWidth,
+                    color = resolveOrbitalRailDividerColor(
+                        colorScheme = cs,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    ),
+                )
             }
             Box(
                 Modifier
@@ -6883,7 +6972,7 @@ private fun OrbitalHudShell(
                         inactiveColor = inactivePillBorderColor,
                         shape = navShape,
                     ).background(
-                        if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                        if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent,
                     ).shellTabSelectable(
                         selected = active,
                         shape = navShape,
@@ -7038,7 +7127,7 @@ private fun OrbitalHudShell(
                                 activeColor = accentBorderColor,
                                 inactiveColor = inactivePillBorderColor,
                                 shape = navShape,
-                            ).background(if (active) cs.primaryContainer else Color.Transparent)
+                            ).background(if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
@@ -7205,7 +7294,15 @@ private fun OrbitalHudShell(
         Row(Modifier.fillMaxSize().background(cs.background)) {
             if (compactPolicy.useStartRail) {
                 orbitalRail(Modifier)
-                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+                ThemedVerticalDivider(
+                    thickness = chromeRuleWidth,
+                    color = resolveOrbitalRailDividerColor(
+                        colorScheme = cs,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        onBackground = true,
+                    ),
+                )
             }
 
             ShellScaffoldFrame(

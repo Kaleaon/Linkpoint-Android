@@ -520,20 +520,29 @@
     <string name="settings_audio_voice_3d_ambient_title">أصوات محيطية ثلاثية الأبعاد</string>
     <string name="settings_audio_voice_head_tracked_summary_off">توزيع ستيريو ثابت بدون تتبع الرأس</string>
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
+    <string name="settings_audio_voice_listen_only_summary">الاستماع إلى القنوات الصوتية دون إرسال صوت الميكروفون</string>
+    <string name="settings_audio_voice_listen_only_title">وضع الاستماع فقط</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
+    <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
+    <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
     <string name="settings_audio_voice_panel_title">الصوت والمحادثة الصوتية</string>
     <string name="settings_audio_voice_parcel_media_summary">تشغيل فيديو ووسائط الويب المشتركة للقطعة</string>
     <string name="settings_audio_voice_parcel_media_title">تشغيل وسائط القطعة تلقائيا (MOAP)</string>
     <string name="settings_audio_voice_parcel_music_summary">تشغيل روابط موسيقى القطعة تلقائيا عند الدخول</string>
     <string name="settings_audio_voice_parcel_music_title">بث موسيقى القطعة</string>
+    <string name="settings_audio_voice_ptt_summary">إبقاء الميكروفون مكتومًا حتى تفعيل الضغط للتحدث</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_off">اضغط مع الاستمرار للتحدث ثم ارفع إصبعك للكتم</string>
+    <string name="settings_audio_voice_ptt_toggle_summary_on">انقر مرة واحدة لبدء التحدث ومرة أخرى للكتم</string>
+    <string name="settings_audio_voice_ptt_toggle_title">تبديل الضغط للتحدث</string>
     <string name="settings_audio_voice_spatial_avatar_summary">تتبع الأذنان موضع جسم الأفاتار بدلا من الكاميرا</string>
     <string name="settings_audio_voice_spatial_camera_summary">تتبع الأذنان موضع الكاميرا بدلا من الأفاتار</string>
     <string name="settings_audio_voice_spatial_camera_title">الصوت المكاني من الكاميرا</string>
     <string name="settings_audio_voice_subtitle_active">الرئيسي %1$d%% · الصوت المكاني مفعل</string>
     <string name="settings_audio_voice_subtitle_muted" formatted="false">الرئيسي 0% · مكتوم</string>
     <string name="settings_audio_voice_subtitle_spatial_off">الرئيسي %1$d%% · الصوت المكاني متوقف</string>
+    <string name="settings_audio_voice_voice_section">تفضيلات الصوت</string>
     <string name="settings_auto_replace_add_entry">إضافة إدخال</string>
     <string name="settings_auto_replace_add_entry_dialog_title">إضافة إدخال استبدال تلقائي</string>
     <string name="settings_auto_replace_back_cd">رجوع</string>
@@ -767,6 +776,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">ملفات الرفع الجماعي المؤقتة</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
+    <string name="settings_cache_shared_collada_export_stage_label">ملفات التجهيز المؤقتة لتصدير COLLADA</string>
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
@@ -2836,6 +2846,7 @@
     <string name="sound_notif_vip_dnd_open_settings">السماح بتجاوز عدم الإزعاج</string>
     <string name="sound_notif_vip_dnd_status_off">تجاوز وضع عدم الإزعاج: متوقف — فعّله في إعدادات قناة Android</string>
     <string name="sound_notif_vip_dnd_status_on">تجاوز وضع عدم الإزعاج: مفعّل</string>
+    <string name="sound_notif_vip_dnd_status_unknown">تجاوز وضع عدم الإزعاج: —</string>
     <string name="sound_ui_categories_section">فئات الصوت</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>
