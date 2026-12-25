@@ -996,12 +996,9 @@ class AppAudioFocusCoordinator constructor(
                     shouldRestoreMedia = false
                 } else {
                     shouldRestoreMedia = anyMediaLaneRecoverableLocked()
-                    if (shouldRestoreMedia) {
-                        // Publish the restored state atomically with the lane
-                        // going inactive; requestMediaFocusIfIdle() below
-                        // corrects to PAUSED if the bridge request fails.
-                        setActiveMediaLanesStateLocked(MediaFocusState.GAINED)
-                    }
+                    // The existing lane state remains in force until the Android
+                    // bridge grants media focus. A GAINED publication before the
+                    // request completes can resume playback on a denied request.
                 }
             }
         }
