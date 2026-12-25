@@ -4,16 +4,23 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,8 +29,12 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -43,6 +54,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -52,11 +64,14 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Compose Robolectric tests for per-cluster 2D HUD scaling:
@@ -964,5 +979,281 @@ class HudClusterScaleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_cam_controls_toggle").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, camClicks)
+    }
+
+    @Test
+    fun shouldUseTwoRowCompactChatBarLayoutRespects160DpInputThreshold() {
+        // Default 344dp inner width on 360dp phone with 48dp controls leaves 190dp >= 160dp -> single row
+        assertFalse(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 344.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+            ),
+        )
+        // Exact 160dp threshold stays single row: 314 - 4 - 6 - 48 - 48 - 48 = 160dp
+        assertFalse(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 314.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+            ),
+        )
+        // Below 160dp input budget switches to two rows
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 313.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 48.dp,
+            ),
+        )
+        // 1.40x scale (67.2dp targets) on 344dp inner width leaves 132.4dp < 160dp -> two rows
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 344.dp,
+                targetSize = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE),
+                stackedChipWidth = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE),
+            ),
+        )
+        // Wide localized chip at 1.0x scale that squeezes input below 160dp -> two rows
+        assertTrue(
+            shouldUseTwoRowCompactChatBarLayout(
+                availableWidth = 344.dp,
+                targetSize = 48.dp,
+                stackedChipWidth = 96.dp,
+            ),
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun worldChatBarPropagatesScaledTouchTargetsAndReflowsAcrossClusterScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val focusRequester = FocusRequester()
+        var chatBarScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+        var reportedBarHeightPx by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val barMinHeight = computeScaledTouchTargetDp(scale = chatBarScale)
+                Box(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = true,
+                        barMinHeight = barMinHeight,
+                        onInputBarHeightChanged = { reportedBarHeightPx = it },
+                    )
+                }
+            }
+        }
+
+        // 0.75x scale: every inner control enforces the >= 48dp floor and stays in a single row.
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val smallInputBounds = composeRule.onNodeWithTag("world_chat_input")
+            .assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        assertTrue(
+            "0.75x compact chat input width (${smallInputBounds.width}) must stay >= 160.dp",
+            smallInputBounds.width >= 160.dp,
+        )
+
+        // 1.0x scale with default English labels: single horizontal row on 360dp phone.
+        composeRule.runOnUiThread {
+            chatBarScale = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE
+        }
+        composeRule.waitForIdle()
+        val defaultRangeBounds = composeRule.onNodeWithTag("world_chat_range_toggle").getUnclippedBoundsInRoot()
+        val defaultInputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue(
+            "1.0x default compact chat bar must stay in a single horizontal row (input.top=${defaultInputBounds.top} < range.bottom=${defaultRangeBounds.bottom})",
+            defaultInputBounds.top < defaultRangeBounds.bottom,
+        )
+        assertTrue(
+            "1.0x default compact chat input width (${defaultInputBounds.width}) must stay >= 160.dp",
+            defaultInputBounds.width >= 160.dp,
+        )
+        val singleRowHeightPx = reportedBarHeightPx
+        assertTrue("onInputBarHeightChanged must report positive single-row height", singleRowHeightPx > 0)
+
+        // 1.40x scale (67.2dp targets): all inner controls grow to >= 67.2dp and reflow into two rows.
+        val expectedMaxTarget = computeScaledTouchTargetDp(scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE)
+        composeRule.runOnUiThread {
+            chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(expectedMaxTarget)
+            .assertHeightIsAtLeast(expectedMaxTarget)
+        val largeRangeBounds = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(expectedMaxTarget)
+            .assertHeightIsAtLeast(expectedMaxTarget)
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(expectedMaxTarget)
+            .assertHeightIsAtLeast(expectedMaxTarget)
+        val _ = composeRule.onNodeWithTag("world_chat_send")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(expectedMaxTarget)
+            .assertHeightIsAtLeast(expectedMaxTarget)
+        val largeInputBounds = composeRule.onNodeWithTag("world_chat_input")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(expectedMaxTarget)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "1.40x compact chat bar must reflow input below top strip (input.top=${largeInputBounds.top} >= range.bottom=${largeRangeBounds.bottom})",
+            largeInputBounds.top >= largeRangeBounds.bottom,
+        )
+        assertTrue(
+            "1.40x compact chat input width (${largeInputBounds.width}) must stay >= 160.dp",
+            largeInputBounds.width >= 160.dp,
+        )
+        assertTrue(
+            "onInputBarHeightChanged must report taller height after two-row reflow ($reportedBarHeightPx > $singleRowHeightPx)",
+            reportedBarHeightPx > singleRowHeightPx,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactWorldChatBarKeepsRangeAndChannelUnclippedAtHighFontScaleUppercaseAndFrenchLocale() {
+        RuntimeEnvironment.setQualifiers("fr-w360dp-h800dp")
+        try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            val focusRequester = FocusRequester()
+            var fontScale by mutableFloatStateOf(1.5f)
+            var chatBarScale by mutableFloatStateOf(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.TERMINAL,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(360.dp)
+                                .padding(horizontal = 8.dp),
+                        ) {
+                            WorldChatBar(
+                                host = app.host,
+                                focusRequester = focusRequester,
+                                onOpenFullChat = {},
+                                compactLayout = true,
+                                barMinHeight = computeScaledTouchTargetDp(scale = chatBarScale),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Cycle Say -> Shout -> Whisper (French uppercase "CHUCHOTER") and target channel 100 ("Canal 100").
+            val _ = composeRule.onNodeWithTag("world_chat_range_toggle").performClick()
+            val _ = composeRule.onNodeWithTag("world_chat_range_toggle").performClick()
+            composeRule.onNodeWithTag("world_chat_input").performTextInput("/100 ")
+            composeRule.waitForIdle()
+
+            val expectedRangeText = app.getString(LocalChatRange.WHISPER.shortLabelRes).uppercase()
+            val expectedChannelText = app.getString(R.string.world_chat_channel_label, 100)
+
+            fun assertTextLayoutUnclipped(
+                label: String,
+                role: String,
+                expectedText: String,
+                layout: TextLayoutResult,
+            ) {
+                assertEquals("$label: $role text mismatch", expectedText, layout.layoutInput.text.text)
+                assertFalse(
+                    "$label: $role '$expectedText' must not be ellipsized",
+                    layout.isLineEllipsized(0),
+                )
+                assertEquals(
+                    "$label: $role '$expectedText' must render all characters on line 0",
+                    expectedText.length,
+                    layout.getLineEnd(0, visibleEnd = true),
+                )
+                assertFalse(
+                    "$label: $role '$expectedText' must not overflow vertically",
+                    layout.didOverflowHeight,
+                )
+                val renderedWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+                assertTrue(
+                    "$label: $role '$expectedText' rendered width ($renderedWidth) must fit within layout width (${layout.size.width})",
+                    renderedWidth <= layout.size.width.toFloat(),
+                )
+            }
+
+            fun assertUnclippedAndWideInput(label: String) {
+                val rangeNode = composeRule.onNodeWithText(expectedRangeText, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                val rangeLayouts = mutableListOf<TextLayoutResult>()
+                val rangeAction = rangeNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+                assertTrue("$label: range label must expose GetTextLayoutResult", rangeAction?.invoke(rangeLayouts) == true)
+                assertTextLayoutUnclipped(label, "range label", expectedRangeText, rangeLayouts.first())
+
+                val channelNode = composeRule.onNodeWithTag("world_chat_channel_label", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                val channelLayouts = mutableListOf<TextLayoutResult>()
+                val channelAction = channelNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+                assertTrue("$label: channel label must expose GetTextLayoutResult", channelAction?.invoke(channelLayouts) == true)
+                assertTextLayoutUnclipped(label, "channel label", expectedChannelText, channelLayouts.first())
+
+                val rangeBounds = composeRule.onNodeWithTag("world_chat_range_toggle")
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+                    .getUnclippedBoundsInRoot()
+                val inputBounds = composeRule.onNodeWithTag("world_chat_input")
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: input width (${inputBounds.width}) must stay >= 160.dp",
+                    inputBounds.width >= 160.dp,
+                )
+                assertTrue(
+                    "$label: compact bar must reflow to two rows (input.top=${inputBounds.top} >= range.bottom=${rangeBounds.bottom})",
+                    inputBounds.top >= rangeBounds.bottom,
+                )
+            }
+
+            // fontScale = 1.5f at 1.0x cluster scale
+            assertUnclippedAndWideInput("fr/uppercase/fontScale=1.5f/scale=1.0x")
+
+            // fontScale = 2.0f at 1.0x cluster scale
+            composeRule.runOnUiThread {
+                fontScale = 2.0f
+            }
+            composeRule.waitForIdle()
+            assertUnclippedAndWideInput("fr/uppercase/fontScale=2.0f/scale=1.0x")
+
+            // fontScale = 2.0f at 1.40x cluster scale (extreme combined scaling)
+            composeRule.runOnUiThread {
+                chatBarScale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+            }
+            composeRule.waitForIdle()
+            assertUnclippedAndWideInput("fr/uppercase/fontScale=2.0f/scale=1.40x")
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
     }
 }

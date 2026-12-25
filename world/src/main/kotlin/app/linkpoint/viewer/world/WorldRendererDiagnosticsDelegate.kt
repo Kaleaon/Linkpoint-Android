@@ -236,12 +236,7 @@ internal class WorldRendererDiagnosticsDelegate(
 
     private fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes =
-                gpuTextures.textureBytesUsed +
-                    gpuTextures.mediaTextureBytesUsed +
-                    splitSpecularGpuBytes() +
-                    splitTransmissionThicknessGpuBytes() +
-                    terrain.estimatedGpuTextureBytes
+            val textureBytes = totalTrackedGpuTextureBytes()
             val geometryBytes = totalTrackedGeometryBytes()
             val shadowBufferBytes = estimateShadowAndPassBufferBytes()
             frameTelemetry.recordGpuMemory(
