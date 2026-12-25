@@ -47,7 +47,7 @@ class RoleplayPersonaSwitchCoordinatorTest {
             isConnected = { true },
             wearOutfitFolder = { folderId, replace ->
                 wornOutfit = folderId to replace
-                OutfitActionResult.Success(outfitName = "Midnight Cloak", itemCount = 3)
+                OutfitActionResult.Success(detail = "Midnight Cloak", itemCount = 3)
             },
             selectAoSet = { setId ->
                 selectedAo = setId
@@ -135,7 +135,7 @@ class RoleplayPersonaSwitchCoordinatorTest {
                 if (folderId == outfit1) {
                     firstGate.await()
                 }
-                OutfitActionResult.Success(outfitName = folderId.toString(), itemCount = 1)
+                OutfitActionResult.Success(detail = folderId.toString(), itemCount = 1)
             },
             selectAoSet = { true },
             sendTitlerCommand = { _, _ -> },
@@ -160,7 +160,7 @@ class RoleplayPersonaSwitchCoordinatorTest {
             isConnected = { true },
             wearOutfitFolder = { _, _ ->
                 thirdGate.await()
-                OutfitActionResult.Success(outfitName = "Never", itemCount = 1)
+                OutfitActionResult.Success(detail = "Never", itemCount = 1)
             },
             selectAoSet = { true },
             sendTitlerCommand = { _, _ -> },
