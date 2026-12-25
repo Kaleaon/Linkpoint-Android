@@ -171,6 +171,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyHost
+import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
 
 /**
@@ -2939,6 +2940,7 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val configuration = LocalConfiguration.current
+    val windowWidthDp = rememberWindowWidthDp()
     val currentLocale = configuration.locales.get(0) ?: Locale.getDefault()
     val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
         label.lowercase(currentLocale)
@@ -2964,7 +2966,7 @@ fun ThemedTab(
                     displayLabel,
                     displayCompactLabel,
                     textStyle,
-                    configuration.screenWidthDp,
+                    windowWidthDp,
                     configuration.fontScale,
                 ) {
                     mutableStateOf(false)

@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lanzar</string>
     <string name="roleplay_dice_tray_toggle_cd">Mostrar u ocultar bandeja de dados personalizada</string>
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Mensaje OOC...</string>
+    <string name="roleplay_ooc_placeholder">Mensaje OOC…</string>
     <string name="roleplay_persona_active_badge">Activo</string>
     <string name="roleplay_persona_ao_section">Set AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
@@ -3061,7 +3061,11 @@
     <string name="world_inspector_linkset_owner_value">Propietario: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Raíz</string>
-    <string name="world_inspector_linkset_show_more">Mostrar más (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostrar más (%1$d restante)</item>
+        <item quantity="many">Mostrar más (%1$d restantes)</item>
+        <item quantity="other">Mostrar más (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Contraer piezas del conjunto enlazado</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expandir piezas del conjunto enlazado</string>
     <string name="world_inspector_perm_copy_short">COPIA</string>
@@ -3451,7 +3455,6 @@
     <string name="world_map_legend_reset">Restablecer</string>
     <string name="world_map_legend_title">Leyenda y capas del mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransportar a casa</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Recentrar</string>
