@@ -1,9 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.UploadQuoteExpiredException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -15,6 +22,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadBulkQueueTest {
 
@@ -523,5 +531,240 @@ class AssetUploadBulkQueueTest {
         } finally {
             val _ = cacheDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun bulkUploadConcurrencyForTierMatchesStandardAndConstrainedBounds() {
+        assertEquals(2, bulkUploadConcurrencyForTier(DeviceTier.CONSTRAINED))
+        assertEquals(4, bulkUploadConcurrencyForTier(DeviceTier.STANDARD))
+        assertEquals(4, bulkUploadConcurrencyForTier(DeviceTier.HIGH_END))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fetchBatchQuotesRespectsSemaphoreBoundPreservesOrderAndSpeedsUpInVirtualTime() = runTest {
+        val items = (1..12).map { id -> sampleItem(id = id, assetName = "asset_$id") }
+
+        val serialStart = currentTime
+        val serialQuoted = fetchBatchQuotes(
+            targets = items,
+            maxConcurrency = 1,
+            requestQuote = { item ->
+                delay(100L)
+                sampleQuote(item.assetName, uploadPrice = item.id)
+            },
+        )
+        val serialElapsed = currentTime - serialStart
+        assertEquals(1_200L, serialElapsed)
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val quotedCounts = mutableListOf<Int>()
+
+        val parallelStart = currentTime
+        val parallelQuoted = fetchBatchQuotes(
+            targets = items,
+            maxConcurrency = 4,
+            requestQuote = { item ->
+                val active = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(active, ::maxOf)
+                try {
+                    // Reverse-stagger delays so items finish out of input order
+                    delay(100L + ((12 - item.id) * 5L))
+                    sampleQuote(item.assetName, uploadPrice = item.id)
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            },
+            onItemQuoted = { _, _, completed, total ->
+                assertEquals(12, total)
+                val _ = quotedCounts.add(completed)
+            },
+        )
+        val parallelElapsed = currentTime - parallelStart
+
+        assertEquals(4, peakInFlight.get())
+        assertTrue(
+            "Parallel quoting ($parallelElapsed ms) must be significantly faster than serial ($serialElapsed ms)",
+            parallelElapsed < serialElapsed / 2,
+        )
+        assertEquals(items.map { it.id }, parallelQuoted.itemQuotes.keys.toList())
+        assertEquals(serialQuoted.totalPriceLinden, parallelQuoted.totalPriceLinden)
+        assertEquals((1..12).toList(), quotedCounts)
+    }
+
+    @Test
+    fun fetchBatchQuotesPropagatesCancellationToInFlightWorkers() = runTest {
+        val items = (1..6).map { id -> sampleItem(id = id, assetName = "cancel_quote_$id") }
+        val started = AtomicInteger(0)
+        val cancelled = AtomicInteger(0)
+        val batchReady = CompletableDeferred<Unit>()
+
+        val job = launch {
+            val _ = fetchBatchQuotes(
+                targets = items,
+                maxConcurrency = 3,
+                requestQuote = { item ->
+                    if (started.incrementAndGet() == 3) {
+                        val _ = batchReady.complete(Unit)
+                    }
+                    try {
+                        delay(10_000L)
+                        sampleQuote(item.assetName)
+                    } catch (ce: CancellationException) {
+                        val _ = cancelled.incrementAndGet()
+                        throw ce
+                    }
+                },
+            )
+        }
+
+        batchReady.await()
+        assertEquals(3, started.get())
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals("All 3 in-flight quote workers must be cancelled", 3, cancelled.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun parallelRunnerBoundsLoadAndUploadConcurrencyIsolatesFailuresRequotesAndSpeedsUp() = runTest {
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+        val items = (1..8).map { id ->
+            sampleItem(id = id, assetName = "asset_$id", status = BulkUploadItemStatus.QUOTED)
+        }
+        val staleUrl = "https://sim.example.test/upload/stale_5"
+        val freshUrl = "https://sim.example.test/upload/fresh_5"
+        val initialQuotes = items.associate { item ->
+            item.id to sampleQuote(
+                name = item.assetName,
+                folderId = if (item.id % 2 == 0) folderB else folderA,
+                uploaderUrl = if (item.id == 5) staleUrl else "https://sim.example.test/upload/${item.id}",
+            )
+        }
+
+        // Baseline serial timing (8 items * 100ms = 800ms)
+        val serialStart = currentTime
+        val _ = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = initialQuotes.mapValues { (id, q) ->
+                if (id == 5) q.copy(uploaderUrl = freshUrl) else q
+            },
+            requestFreshQuote = { sampleQuote(it.assetName) },
+            confirmUpload = { quote, _ ->
+                delay(100L)
+                AssetUploadResult(UUID.randomUUID(), UUID.randomUUID(), quote.folderId, quote.uploadPrice)
+            },
+            maxConcurrency = 1,
+        )
+        val serialElapsed = currentTime - serialStart
+        assertEquals(800L, serialElapsed)
+
+        // Parallel run with maxConcurrency = 4, one failing item (#3), one expired quote (#5)
+        val inFlightPayloads = AtomicInteger(0)
+        val peakInFlightPayloads = AtomicInteger(0)
+        val progressSnapshots = mutableListOf<Int>()
+
+        val parallelStart = currentTime
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = initialQuotes,
+            maxConcurrency = 4,
+            requestFreshQuote = { item ->
+                assertEquals(5, item.id)
+                delay(20L)
+                sampleQuote(item.assetName, folderId = folderA, uploaderUrl = freshUrl)
+            },
+            loadPayload = { item ->
+                val active = inFlightPayloads.incrementAndGet()
+                val _ = peakInFlightPayloads.accumulateAndGet(active, ::maxOf)
+                delay(10L)
+                item.payloadBytes
+            },
+            confirmUpload = { quote, _ ->
+                try {
+                    // Vary delays so later items complete before earlier items
+                    delay(90L - (quote.name.substringAfter("_").toLong() * 5L))
+                    if (quote.name == "asset_3") {
+                        throw IllegalStateException("Asset 3 rejected")
+                    }
+                    if (quote.uploaderUrl == staleUrl) {
+                        throw UploadQuoteExpiredException("One-time URL expired")
+                    }
+                    AssetUploadResult(
+                        assetId = UUID.randomUUID(),
+                        inventoryItemId = UUID.randomUUID(),
+                        folderId = quote.folderId,
+                        uploadPrice = quote.uploadPrice,
+                    )
+                } finally {
+                    // Only decrement after final attempt (not before re-quote retry)
+                    if (quote.uploaderUrl != staleUrl) {
+                        val _ = inFlightPayloads.decrementAndGet()
+                    }
+                }
+            },
+            onProgress = { completed, _, _, _, _ ->
+                val _ = progressSnapshots.add(completed)
+            },
+        )
+        val parallelElapsed = currentTime - parallelStart
+
+        assertEquals("Peak concurrent loaded payloads must stay bounded by semaphore", 4, peakInFlightPayloads.get())
+        assertTrue(
+            "Parallel upload ($parallelElapsed ms) must be significantly faster than serial ($serialElapsed ms)",
+            parallelElapsed < serialElapsed / 2,
+        )
+        assertEquals(listOf(1, 2, 4, 5, 6, 7, 8), result.succeededItemIds)
+        assertEquals(mapOf(3 to "Asset 3 rejected"), result.failedItemErrors)
+        assertEquals(setOf(folderA, folderB), result.touchedFolderIds)
+        assertEquals(1, result.requotedCount)
+        assertEquals(8, progressSnapshots.last())
+    }
+
+    @Test
+    fun parallelRunnerPropagatesCancellationWithoutRecordingPerItemErrors() = runTest {
+        val items = (1..6).map { id -> sampleItem(id = id, assetName = "cancel_$id", status = BulkUploadItemStatus.QUOTED) }
+        val quotes = items.associate { it.id to sampleQuote(it.assetName) }
+        val started = AtomicInteger(0)
+        val cancelled = AtomicInteger(0)
+        val failedCallbacks = AtomicInteger(0)
+        val workersStarted = CompletableDeferred<Unit>()
+
+        val job = launch {
+            val _ = BulkUploadRunner.runSequentialBulkUpload(
+                items = items,
+                initialQuotes = quotes,
+                maxConcurrency = 3,
+                requestFreshQuote = { sampleQuote(it.assetName) },
+                confirmUpload = { quote, _ ->
+                    if (started.incrementAndGet() == 3) {
+                        val _ = workersStarted.complete(Unit)
+                    }
+                    try {
+                        delay(10_000L)
+                        AssetUploadResult(UUID.randomUUID(), UUID.randomUUID(), quote.folderId, quote.uploadPrice)
+                    } catch (ce: CancellationException) {
+                        val _ = cancelled.incrementAndGet()
+                        throw ce
+                    }
+                },
+                onItemUpdated = { _, status, _, _, _ ->
+                    if (status == BulkUploadItemStatus.FAILED) {
+                        val _ = failedCallbacks.incrementAndGet()
+                    }
+                },
+            )
+        }
+
+        workersStarted.await()
+        assertEquals(3, started.get())
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals("All 3 in-flight upload workers must be cancelled", 3, cancelled.get())
+        assertEquals("Cancellation must not be reported as item FAILED status", 0, failedCallbacks.get())
     }
 }
