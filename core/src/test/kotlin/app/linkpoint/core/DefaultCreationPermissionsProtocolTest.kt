@@ -36,18 +36,14 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 class DefaultCreationPermissionsProtocolTest {
 
     private class CapturingUdpSim : Closeable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val packets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
-        private val packetLock = ReentrantLock()
-        private val packetArrived = packetLock.newCondition()
+        private val packetSignal = TestSignal()
 
         @Volatile
         private var running = true
@@ -64,10 +60,8 @@ class DefaultCreationPermissionsProtocolTest {
                     return@Thread
                 }
                 val p = PacketCodec.decode(buf, dp.length)
-                packetLock.withLock {
-                    val _ = packets.add(p.messageId to p.body)
-                    packetArrived.signalAll()
-                }
+                val _ = packets.add(p.messageId to p.body)
+                packetSignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -76,15 +70,12 @@ class DefaultCreationPermissionsProtocolTest {
 
         val port: Int get() = socket.localPort
 
-        fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> {
-            var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-            packetLock.withLock {
-                while (true) {
-                    val matches = packets.filter { it.first == messageId }.map { it.second }
-                    if (matches.size >= minCount || remainingNanos <= 0L) return matches
-                    remainingNanos = packetArrived.awaitNanos(remainingNanos)
-                }
-            }
+        suspend fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> = packetSignal.awaitValue(
+            timeoutMs = timeoutMs,
+            what = "UDP packet $messageId x$minCount",
+        ) {
+            val matches = packets.filter { it.first == messageId }.map { it.second }
+            matches.takeIf { it.size >= minCount }
         }
 
         override fun close() {
@@ -337,7 +328,7 @@ class DefaultCreationPermissionsProtocolTest {
     }
 
     @Test
-    fun postRezObjectPermissionsDispatchesOnArrivalAndExpiresCleanlyOnTimeout() {
+    fun postRezObjectPermissionsDispatchesOnArrivalAndExpiresCleanlyOnTimeout() = runBlocking {
         val clockMs = AtomicLong(1_000L)
         val objectsPerms = CategoryDefaultPermissions(
             nextOwnerModify = false,
@@ -428,6 +419,7 @@ class DefaultCreationPermissionsProtocolTest {
             sim.packets.clear()
             val secondTarget = session.rezPrim(PrimPreset.SPHERE, SimObject.FLAGS_CREATE_SELECTED)
             assertNotNull(secondTarget)
+            val _ = sim.awaitPacket(Msg.ObjectAdd, minCount = 1)
             clockMs.addAndGet(ViewerSessionBuildStudioHandler.POST_REZ_PERMISSIONS_TIMEOUT_MS + 1_000L)
 
             val unrelatedPrim = SimObject(
@@ -444,7 +436,12 @@ class DefaultCreationPermissionsProtocolTest {
             )
             seedSceneObject(session.scene, unrelatedPrim)
             session.onSceneObjectsUpdatedForPostRezPermissions()
-            assertTrue(sim.awaitPacket(Msg.ObjectPermissions, minCount = 1, timeoutMs = 60L).isEmpty())
+            // Sentinel: a further rez sends ObjectAdd on the same circuit after any
+            // (erroneous) ObjectPermissions packets, so awaiting it drains the
+            // receiver thread event-driven instead of sleeping a fixed window.
+            assertNotNull(session.rezPrim(PrimPreset.BOX, SimObject.FLAGS_CREATE_SELECTED))
+            val _ = sim.awaitPacket(Msg.ObjectAdd, minCount = 2)
+            assertTrue(sim.packets.none { it.first == Msg.ObjectPermissions })
         } finally {
             circuit.close()
             sim.close()
