@@ -600,6 +600,7 @@ sealed interface SessionNoticeReason {
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
     data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object StandUpBeforeMoving : SessionNoticeReason
     data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason

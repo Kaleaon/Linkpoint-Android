@@ -3068,7 +3068,7 @@ class ViewerHost(
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
     )
-    private val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
+    internal val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
         prefs.shareLanguageWithObjects,
     )
     val shareLanguageWithObjects: StateFlow<Boolean> = _shareLanguageWithObjects.asStateFlow()
@@ -7852,7 +7852,7 @@ class ViewerHost(
             silencedIncomingCallId.value = currentCallId
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = currentCallId)
     }
 
     fun acceptIncomingVoiceCall(
@@ -7863,14 +7863,14 @@ class ViewerHost(
         val pending = session.voice.incomingCall.value
         if (pending == null) {
             incomingCallRingtone.stop()
-            VoiceCallNotifications.dismissIncomingCall(app)
+            dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
             return
         }
         if (!matchesIncomingCallForAccept(normalizedCallId, pending.callId)) {
             return
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
         val allowForegroundPromotion = appInForeground.value
         if (fromTelecomAnswer && !allowForegroundPromotion) {
@@ -7922,9 +7922,11 @@ class ViewerHost(
     }
 
     fun rejectIncomingVoiceCall(callId: String? = null) {
+        val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.voice.incomingCall.value?.callId
         clearBackgroundTelecomPromotion()
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onIncomingCallRejectedLocally(callId)
         session.rejectIncomingVoiceCall(callId)
     }
@@ -8007,9 +8009,12 @@ class ViewerHost(
     }
 
     /** Dismisses any active incoming voice call notification off the main thread. */
-    internal fun dismissIncomingVoiceCallNotificationAsync() {
+    internal fun dismissIncomingVoiceCallNotificationAsync(expectedCallId: String? = null) {
         val _ = scope.launch(notificationIoDispatcher) {
-            VoiceCallNotifications.dismissIncomingCall(app)
+            VoiceCallNotifications.dismissIncomingCall(
+                context = app,
+                expectedCallId = expectedCallId,
+            )
         }
     }
 

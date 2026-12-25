@@ -1914,6 +1914,7 @@
     <string name="core_notice_save_shape_failed">Impossibile salvare la forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Alcuni vecchi collegamenti dell\'outfit non sono stati rimossi.</string>
     <string name="core_notice_stand_up_before_flying">Alzati prima di volare</string>
+    <string name="core_notice_stand_up_before_moving">Alzati prima di muoverti</string>
     <string name="core_notice_system_folder_cannot_empty">Impossibile svuotare la cartella di sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">La cartella di sistema %1$s non può essere modificata.</string>
     <string name="core_notice_teleport_failed">Teletrasporto non riuscito</string>
@@ -3349,9 +3350,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Sposta %1$s a sinistra di una cella della griglia</string>
     <string name="hud_layout_edit_2d_nudge_right">Sposta %1$s a destra di una cella della griglia</string>
     <string name="hud_layout_edit_2d_nudge_up">Sposta %1$s in alto di una cella della griglia</string>
-    <string name="hud_layout_edit_2d_reset_button">Ripristina layout</string>
+    <string name="hud_layout_edit_2d_reset_button">Ripristina posizioni (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Ripristina %1$s alla posizione predefinita</string>
-    <string name="hud_layout_edit_2d_reset_undo">Posizioni dei gruppi HUD 2D ripristinate ai valori predefiniti</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posizioni HUD 2D (%1$s) ripristinate ai valori predefiniti</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_one_handed_label">Arco pollice a una mano</string>
@@ -3359,6 +3360,8 @@
     <string name="hud_layout_one_handed_off">Disattivato</string>
     <string name="hud_layout_one_handed_right">Pollice destro</string>
     <string name="hud_layout_one_handed_summary">Ancora movimento, azioni, utilità e banner in un angolo inferiore sui telefoni verticali</string>
+    <string name="hud_layout_orientation_landscape">Orizzontale</string>
+    <string name="hud_layout_orientation_portrait">Verticale</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
     <string name="hud_layout_padding_custom_badge">Personalizzato</string>
     <string name="hud_layout_padding_horizontal_label">Margine orizzontale</string>
@@ -3370,9 +3373,9 @@
     <string name="hud_layout_padding_top_label">Margine superiore</string>
     <string name="hud_layout_panel_subtitle">Scala %1$d%% · Margine O %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Ridimensiona globalmente gli HUD indossati e regola i margini dei bordi della vista così gli overlay restano lontani da notch, bordi curvi e controlli inferiori.</string>
-    <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD con scala %1$d%% e margine orizzontale %2$d%%, superiore %3$d%%, inferiore %4$d%%</string>
-    <string name="hud_layout_reset_button">Ripristina layout HUD</string>
-    <string name="hud_layout_reset_undo">Layout HUD ripristinato ai valori predefiniti</string>
+    <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD (%1$s, %2$d/6 visibili) con scala %3$d%% e margine orizzontale %4$d%%, superiore %5$d%%, inferiore %6$d%%</string>
+    <string name="hud_layout_reset_button">Ripristina tutte le scale, margini e posizioni</string>
+    <string name="hud_layout_reset_undo">Tutte le scale, i margini e le posizioni verticali e orizzontali HUD ripristinati ai valori predefiniti</string>
     <string name="hud_layout_section_title">Overlay HUD e margini</string>
     <string name="hud_visibility_action_cluster_summary">Controlli di volo, fotocamera e HUD indossati</string>
     <string name="hud_visibility_action_cluster_title">Gruppo azioni</string>
@@ -3387,7 +3390,7 @@
     <string name="hud_visibility_performance_summary">Statistiche rendering, monitor FPS e indicatore lag</string>
     <string name="hud_visibility_performance_title">Overlay prestazioni</string>
     <string name="hud_visibility_section_title">Visibilità HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Mostra tutto HUD</string>
+    <string name="hud_visibility_show_all_button">Mostra HUD principale</string>
     <string name="hud_visibility_top_bar_summary">Pulsanti audio, voce, preferenze rapide e strumenti</string>
     <string name="hud_visibility_top_bar_title">Barra essenziale superiore</string>
     <string name="hypergrid_hop_copied_notice">Elementi idonei copiati nella Mia Valigia: %1$s</string>

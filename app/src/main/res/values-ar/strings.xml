@@ -2076,6 +2076,7 @@
     <string name="core_notice_save_shape_failed">تعذر حفظ الشكل.</string>
     <string name="core_notice_some_stale_outfit_links_failed">تعذرت إزالة بعض روابط الزي القديمة.</string>
     <string name="core_notice_stand_up_before_flying">انهض قبل الطيران</string>
+    <string name="core_notice_stand_up_before_moving">انهض قبل التحرك</string>
     <string name="core_notice_system_folder_cannot_empty">لا يمكن إفراغ مجلد النظام %1$s.</string>
     <string name="core_notice_system_folder_protected">لا يمكن تعديل مجلد النظام %1$s.</string>
     <string name="core_notice_teleport_failed">فشل الانتقال الفوري</string>
@@ -3368,23 +3369,23 @@
     <string name="group_preferences_title">الأفضليات</string>
     <string name="group_role_abilities_clear">مسح</string>
     <plurals name="group_role_abilities_count">
-        <item quantity="zero">تم تفعيل %1$d من %2$d</item>
-        <item quantity="one">تم تفعيل %1$d من %2$d</item>
-        <item quantity="two">تم تفعيل %1$d من %2$d</item>
-        <item quantity="few">تم تفعيل %1$d من %2$d</item>
-        <item quantity="many">تم تفعيل %1$d من %2$d</item>
-        <item quantity="other">تم تفعيل %1$d من %2$d</item>
+        <item quantity="zero">تم تفعيل %1$d من %2$d صلاحية</item>
+        <item quantity="one">تم تفعيل صلاحية واحدة (%1$d) من %2$d</item>
+        <item quantity="two">تم تفعيل صلاحيتين (%1$d) من %2$d</item>
+        <item quantity="few">تم تفعيل %1$d صلاحيات من %2$d</item>
+        <item quantity="many">تم تفعيل %1$d صلاحية من %2$d</item>
+        <item quantity="other">تم تفعيل %1$d من %2$d صلاحية</item>
     </plurals>
     <string name="group_role_abilities_enabled_only">المفعّلة فقط</string>
     <string name="group_role_abilities_heading">الصلاحيات</string>
     <string name="group_role_abilities_no_matches">لا توجد صلاحيات تطابق الفلتر.</string>
     <plurals name="group_role_abilities_overflow_chip">
         <item quantity="zero">⁦+%1$d⁩ إضافية</item>
-        <item quantity="one">⁦+%1$d⁩ إضافية</item>
-        <item quantity="two">⁦+%1$d⁩ إضافية</item>
-        <item quantity="few">⁦+%1$d⁩ إضافية</item>
-        <item quantity="many">⁦+%1$d⁩ إضافية</item>
-        <item quantity="other">⁦+%1$d⁩ إضافية</item>
+        <item quantity="one">⁦+%1$d⁩ صلاحية إضافية</item>
+        <item quantity="two">⁦+%1$d⁩ صلاحيتان إضافيتان</item>
+        <item quantity="few">⁦+%1$d⁩ صلاحيات إضافية</item>
+        <item quantity="many">⁦+%1$d⁩ صلاحية إضافية</item>
+        <item quantity="other">⁦+%1$d⁩ صلاحية إضافية</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
     <plurals name="group_role_abilities_search_placeholder">
@@ -3559,9 +3560,9 @@
     <string name="hud_layout_edit_2d_nudge_left">نقل %1$s لليسار بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_right">نقل %1$s لليمين بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_up">نقل %1$s للأعلى بمقدار خلية شبكة واحدة</string>
-    <string name="hud_layout_edit_2d_reset_button">إعادة تعيين التخطيط</string>
+    <string name="hud_layout_edit_2d_reset_button">إعادة تعيين مواضع %1$s</string>
     <string name="hud_layout_edit_2d_reset_cluster">إعادة تعيين %1$s إلى الموضع الافتراضي</string>
-    <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع مجموعات HUD ثنائية الأبعاد إلى الافتراضيات</string>
+    <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
@@ -3569,6 +3570,8 @@
     <string name="hud_layout_one_handed_off">إيقاف</string>
     <string name="hud_layout_one_handed_right">الإبهام الأيمن</string>
     <string name="hud_layout_one_handed_summary">تثبيت الحركة والإجراءات والأدوات واللافتات في زاوية سفلية واحدة على الهواتف العمودية</string>
+    <string name="hud_layout_orientation_landscape">الأفقي</string>
+    <string name="hud_layout_orientation_portrait">العمودي</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
     <string name="hud_layout_padding_custom_badge">مخصّص</string>
     <string name="hud_layout_padding_horizontal_label">الهامش الأفقي</string>
@@ -3580,9 +3583,9 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
-    <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
-    <string name="hud_layout_reset_undo">تمت إعادة تعيين تخطيط HUD إلى الافتراضيات</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/6 مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
+    <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="hud_visibility_action_cluster_summary">أدوات الطيران والكاميرا وHUD المثبتة</string>
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
@@ -3597,7 +3600,7 @@
     <string name="hud_visibility_performance_summary">إحصاءات العرض ومراقب الإطارات ومقياس التأخير</string>
     <string name="hud_visibility_performance_title">تراكبات الأداء</string>
     <string name="hud_visibility_section_title">رؤية HUD ثنائي الأبعاد</string>
-    <string name="hud_visibility_show_all_button">إظهار كل HUD</string>
+    <string name="hud_visibility_show_all_button">إظهار HUD الأساسي</string>
     <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
     <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
     <string name="hypergrid_hop_copied_notice">تم نسخ العناصر المؤهلة إلى حقيبتي: %1$s</string>
@@ -15394,10 +15397,10 @@
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">تم تجاوز الحد الأقصى لتوسيعات الماكرو (%1$d) أثناء توسيع %2$s</string>
     <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
         <item quantity="zero">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (بايت واحد: %1$d) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (بايتان: %1$d) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايتات) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايتًا) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
         <item quantity="other">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
     </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">تسمية default: مكررة في switch(%1$s)</string>

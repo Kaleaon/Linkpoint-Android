@@ -1968,6 +1968,7 @@
     <string name="core_notice_save_shape_failed">Не удалось сохранить форму.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Некоторые устаревшие ссылки наряда не удалось удалить.</string>
     <string name="core_notice_stand_up_before_flying">Встаньте перед полётом</string>
+    <string name="core_notice_stand_up_before_moving">Встаньте перед движением</string>
     <string name="core_notice_system_folder_cannot_empty">Нельзя очистить системную папку «%1$s».</string>
     <string name="core_notice_system_folder_protected">Системную папку «%1$s» нельзя изменить.</string>
     <string name="core_notice_teleport_failed">Ошибка телепортации</string>
@@ -3419,9 +3420,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Сдвинуть %1$s на одну ячейку сетки влево</string>
     <string name="hud_layout_edit_2d_nudge_right">Сдвинуть %1$s на одну ячейку сетки вправо</string>
     <string name="hud_layout_edit_2d_nudge_up">Сдвинуть %1$s на одну ячейку сетки вверх</string>
-    <string name="hud_layout_edit_2d_reset_button">Сбросить макет</string>
+    <string name="hud_layout_edit_2d_reset_button">Сбросить позиции (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Сбросить %1$s в положение по умолчанию</string>
-    <string name="hud_layout_edit_2d_reset_undo">Позиции групп 2D HUD сброшены к значениям по умолчанию</string>
+    <string name="hud_layout_edit_2d_reset_undo">Позиции 2D HUD (%1$s) сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
@@ -3429,6 +3430,8 @@
     <string name="hud_layout_one_handed_off">Выкл</string>
     <string name="hud_layout_one_handed_right">Правый палец</string>
     <string name="hud_layout_one_handed_summary">Закрепляет движение, действия, утилиты и баннеры в одном нижнем углу в портретном режиме</string>
+    <string name="hud_layout_orientation_landscape">Альбомная</string>
+    <string name="hud_layout_orientation_portrait">Книжная</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
     <string name="hud_layout_padding_custom_badge">Свой</string>
     <string name="hud_layout_padding_horizontal_label">Горизонтальный отступ</string>
@@ -3440,9 +3443,9 @@
     <string name="hud_layout_padding_top_label">Верхний отступ</string>
     <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
-    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
-    <string name="hud_layout_reset_button">Сбросить макет HUD</string>
-    <string name="hud_layout_reset_undo">Макет HUD сброшен к значениям по умолчанию</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/6): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
+    <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
+    <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
     <string name="hud_visibility_action_cluster_summary">Управление полётом, камерой и надетыми HUD</string>
     <string name="hud_visibility_action_cluster_title">Блок действий</string>
@@ -3457,7 +3460,7 @@
     <string name="hud_visibility_performance_summary">Статистика рендера, монитор FPS и индикатор задержки</string>
     <string name="hud_visibility_performance_title">Оверлеи производительности</string>
     <string name="hud_visibility_section_title">Видимость 2D HUD</string>
-    <string name="hud_visibility_show_all_button">Показать весь HUD</string>
+    <string name="hud_visibility_show_all_button">Показать основной HUD</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
     <string name="hypergrid_hop_copied_notice">Доступные предметы скопированы в Мой чемодан: %1$s</string>
