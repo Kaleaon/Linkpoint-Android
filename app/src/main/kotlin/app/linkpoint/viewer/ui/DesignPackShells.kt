@@ -1509,7 +1509,7 @@ internal fun StargateCommandShell(
 }
 
 @Composable
-private fun StargateChevronLockBar(
+internal fun StargateChevronLockBar(
     active: Boolean,
     activeColor: Color,
     inactiveColor: Color,
@@ -1642,9 +1642,10 @@ internal fun StargateChevronStrip(
     destinationLabel: String,
     modifier: Modifier = Modifier,
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = cs.surfaceContainerLow)
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(
