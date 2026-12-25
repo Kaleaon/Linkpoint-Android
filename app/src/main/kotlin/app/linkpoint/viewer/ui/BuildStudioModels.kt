@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -118,6 +119,7 @@ internal data class BuildFeaturesSnapshot(
     val physicsData: ObjectPhysicsData?,
     val reflectionProbe: ReflectionProbeParams? = null,
     val isAnimesh: Boolean = false,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
 ) {
     companion object {
         fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
@@ -127,6 +129,7 @@ internal data class BuildFeaturesSnapshot(
             physicsData = obj.physicsData ?: ObjectPhysicsData(),
             reflectionProbe = obj.reflectionProbe,
             isAnimesh = obj.isAnimesh,
+            physicalMaterial = obj.physicalMaterial,
         )
     }
 }
@@ -267,6 +270,9 @@ internal fun replayBuildSnapshotToSimulator(
             }
             if (from.features.isAnimesh != target.features.isAnimesh) {
                 ok = ok && backend.updateObjectAnimesh(localId, target.features.isAnimesh, onError = onDisconnected)
+            }
+            if (from.features.physicalMaterial != target.features.physicalMaterial) {
+                ok = ok && backend.updateObjectMaterial(localId, target.features.physicalMaterial, onError = onDisconnected)
             }
             ok
         }

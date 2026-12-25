@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
@@ -251,6 +252,7 @@ internal class BuildStudioUndoJournal(
                     )
                 },
                 isAnimesh = s.features.isAnimesh,
+                physicalMaterial = s.features.physicalMaterial,
             ),
             flags = JournalFlagsDto(
                 physics = s.flags.physics,
@@ -339,6 +341,7 @@ internal class BuildStudioUndoJournal(
                     )
                 },
                 isAnimesh = dto.features.isAnimesh,
+                physicalMaterial = dto.features.physicalMaterial,
             ),
             flags = BuildObjectFlagsSnapshot(
                 physics = dto.flags.physics,
@@ -705,6 +708,7 @@ private data class JournalFeaturesSnapshotDto(
     val physicsData: JournalPhysicsDto? = null,
     val reflectionProbe: JournalReflectionProbeDto? = null,
     val isAnimesh: Boolean = false,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
 )
 
 @Serializable

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -571,6 +572,7 @@ internal fun OfflineBuildStudioScreen(
                                         inspectInfoByLocalId = restored.inspectInfoByLocalId,
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                     )
                                 }
                                 parsed
@@ -1266,10 +1268,14 @@ internal fun OfflineBuildStudioScreen(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+            } else if (force2DFallback) {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp, max = 160.dp)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .height(if (force2DFallback) 96.dp else 188.dp)
+                    .height(188.dp)
             }
             Box(modifier = viewportModifier) {
                 OfflineBuildStudioViewport(
@@ -1358,6 +1364,7 @@ internal fun OfflineBuildStudioScreen(
                         OfflineBuildViewportFallbackCard(
                             primCount = prims.size,
                             selectedCount = state.selectedLocalIds.size,
+                            fillHeight = fillViewportHeight,
                         )
                     },
                 )
@@ -1402,10 +1409,10 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val inspectorPane: @Composable (Modifier) -> Unit = { paneModifier ->
+    val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         Column(
             modifier = paneModifier
-                .verticalScroll(inspectorScrollState)
+                .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
                 .testTag("offline_build_inspector_pane"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
@@ -2361,12 +2368,15 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
+    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
         windowLayoutClass = windowLayoutClass,
         splitSelection = splitSelection,
     )
+    val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
+        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2393,30 +2403,43 @@ internal fun OfflineBuildStudioScreen(
             .testTag("offline_build_studio_screen"),
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
-            FoldableTwoPaneScaffold(
-                splitMode = splitMode,
-                posture = posture,
-                containerOriginInWindow = containerOriginInWindow,
-                containerWidthPx = effectiveWidthPx,
-                containerHeightPx = effectiveHeightPx,
-                modifier = Modifier.testTag(
-                    if (splitMode == SplitCockpitMode.NONE) {
-                        "offline_build_split_compact"
-                    } else {
-                        "offline_build_split_expanded"
+            if (useUnifiedCompactScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(inspectorScrollState)
+                        .testTag("offline_build_split_compact"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    viewportPane(Modifier.fillMaxWidth(), false)
+                    inspectorPane(Modifier.fillMaxWidth(), false)
+                }
+            } else {
+                FoldableTwoPaneScaffold(
+                    splitMode = splitMode,
+                    posture = posture,
+                    containerOriginInWindow = containerOriginInWindow,
+                    containerWidthPx = effectiveWidthPx,
+                    containerHeightPx = effectiveHeightPx,
+                    modifier = Modifier.testTag(
+                        if (splitMode == SplitCockpitMode.NONE) {
+                            "offline_build_split_compact"
+                        } else {
+                            "offline_build_split_expanded"
+                        },
+                    ),
+                    primaryWeight = 1.05f,
+                    secondaryWeight = 0.95f,
+                    stackVerticallyWhenCompact = true,
+                    compactVerticalSpacing = density.listSpacing,
+                    primaryContent = { paneModifier ->
+                        viewportPane(paneModifier, fillViewportHeight)
                     },
-                ),
-                primaryWeight = 1.05f,
-                secondaryWeight = 0.95f,
-                stackVerticallyWhenCompact = true,
-                compactVerticalSpacing = density.listSpacing,
-                primaryContent = { paneModifier ->
-                    viewportPane(paneModifier, fillViewportHeight)
-                },
-                secondaryContent = { paneModifier ->
-                    inspectorPane(paneModifier)
-                },
-            )
+                    secondaryContent = { paneModifier ->
+                        inspectorPane(paneModifier, true)
+                    },
+                )
+            }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -2513,17 +2536,16 @@ private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset
 private fun OfflineBuildViewportFallbackCard(
     primCount: Int,
     selectedCount: Int,
+    fillHeight: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {

@@ -21,6 +21,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -2013,7 +2014,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     fun consolidatedObjectsAreaSearchPanelRendersAcrossLargeFontScales() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
