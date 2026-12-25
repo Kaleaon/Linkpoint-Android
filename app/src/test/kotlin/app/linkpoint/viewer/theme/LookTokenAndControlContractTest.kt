@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.shouldRouteExplicitCardBorderToRule
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
+import app.linkpoint.viewer.ui.lcarsWireframeElbowColors
 import app.linkpoint.viewer.ui.loginHeaderDotShape
 import app.linkpoint.viewer.ui.moreTileAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
@@ -7888,5 +7889,58 @@ class LookTokenAndControlContractTest {
         val m3Shapes = resolveImComposeResidentShapeTokens(m3Look)
         assertEquals("M3_EXPRESSIVE avatarShape must be pill RoundedCornerShape(999.dp)", RoundedCornerShape(999.dp), m3Shapes.avatarShape)
         assertEquals("M3_EXPRESSIVE statusDotShape must be CircleShape", CircleShape, m3Shapes.statusDotShape)
+    }
+
+    @Test
+    fun lcarsWireframeElbowColorsMeetChromeContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertFalse(
+            "LayoutPacks.DEFAULT must be non-void so light palettes retain light accents",
+            LayoutPacks.DEFAULT.useVoidBackground,
+        )
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+            val frameBg = scheme.scrim
+            for (selected in listOf(true, false)) {
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = scheme,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
+                val rawTop = if (selected) scheme.primary else scheme.secondary
+                val rawLower = scheme.tertiary
+
+                val topRatio = ColorContrast.contrastRatio(elbowColors.topElbow, frameBg)
+                if (topRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) topElbow contrast=$topRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+                val lowerRatio = ColorContrast.contrastRatio(elbowColors.lowerElbow, frameBg)
+                if (lowerRatio < ColorContrast.WCAG_AA_CHROME) {
+                    failures += "${palette.key} (selected=$selected) lowerElbow contrast=$lowerRatio < ${ColorContrast.WCAG_AA_CHROME}"
+                }
+
+                if (ColorContrast.contrastRatio(rawTop.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing topElbow must stay unchanged",
+                        rawTop.copy(alpha = 1f),
+                        elbowColors.topElbow,
+                    )
+                }
+                if (ColorContrast.contrastRatio(rawLower.copy(alpha = 1f), frameBg.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME) {
+                    assertEquals(
+                        "${palette.key} (selected=$selected) already-passing lowerElbow must stay unchanged",
+                        rawLower.copy(alpha = 1f),
+                        elbowColors.lowerElbow,
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
 }
