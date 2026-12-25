@@ -294,7 +294,9 @@ object ChatOutboundPipeline {
             // Keep each simulator chat/log record independently marked OOC. Reserve the
             // four ASCII delimiter bytes before splitting the body, not after.
             val bodyLimit = options.maxUtf8Bytes - 4
-            require(bodyLimit >= MIN_UTF8_CHUNK_BYTES) { "OOC chunk limit must allow delimiters and a UTF-8 codepoint" }
+            // A custom packet limit smaller than delimiters plus one arbitrary
+            // codepoint cannot safely represent OOC text; fail closed, never emit bare fragments.
+            if (bodyLimit < MIN_UTF8_CHUNK_BYTES) return emptyList()
             val open = trimmed.take(2)
             val close = trimmed.takeLast(2)
             return splitAtUtf8Limit(trimmed.substring(2, trimmed.length - 2), bodyLimit)

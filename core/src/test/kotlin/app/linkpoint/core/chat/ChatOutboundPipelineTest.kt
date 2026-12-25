@@ -243,4 +243,17 @@ class ChatOutboundPipelineTest {
             )
         }
     }
+
+    @Test
+    fun impossiblySmallOocPacketLimitFailsClosedWithoutChangingScriptSplitting() {
+        for (limit in 4..7) {
+            val options = ChatOutboundOptions(wrapOutgoingOoc = true, maxUtf8Bytes = limit)
+            assertTrue(ChatOutboundPipeline.prepareOutbound("private OOC", options = options).isEmpty())
+            assertTrue(ChatOutboundPipeline.prepareOutbound("(( manually wrapped ))", options = options.copy(wrapOutgoingOoc = false)).isEmpty())
+            assertEquals(
+                ChatOutboundPipeline.splitAtUtf8Limit("(( script payload ))", limit),
+                ChatOutboundPipeline.prepareOutbound("(( script payload ))", channel = 9, options = options),
+            )
+        }
+    }
 }
