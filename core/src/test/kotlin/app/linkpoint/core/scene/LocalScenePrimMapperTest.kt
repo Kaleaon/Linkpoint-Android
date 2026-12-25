@@ -385,4 +385,65 @@ class LocalScenePrimMapperTest {
             bundled.keys,
         )
     }
+
+    @Test
+    fun toLocalScenePrimRestoreSnapshotAndCollectAssetsHandleLegacyMaterialsAndMaps() {
+        val store = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("legacy-map-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        fun registerSwatch(label: String, byteVal: Int): UUID {
+            val rgba = ByteArray(4 * 4 * 4) { byteVal.toByte() }
+            val (entry, _) = store.register(
+                displayName = label,
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            return entry.id
+        }
+
+        val localNormTex = registerSwatch("Local Normal", 0x80)
+        val localSpecTex = registerSwatch("Local Specular", 0xC0)
+        val remoteTex = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val face0Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = localNormTex,
+            normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f),
+            specMap = localSpecTex,
+            specTransform = TextureTransform(offsetU = -0.1f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 2.5f, rotation = -0.25f),
+            specColorR = 0.9f,
+            specColorG = 0.7f,
+            specColorB = 0.5f,
+            specColorA = 1f,
+            specExp = 90,
+            envIntensity = 48,
+        )
+        val face1Legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.NONE,
+            normMap = remoteTex,
+            specMap = null,
+        )
+        val simObj = SimObject(
+            localId = 2020L,
+            fullId = UUID(0L, 2020L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val legacyMap = mapOf(0 to face0Legacy, 1 to face1Legacy)
+        val mapped = simObj.toLocalScenePrim(faceLegacyMaterials = legacyMap)
+        assertEquals(legacyMap, mapped.faceLegacyMaterials)
+
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(listOf(mapped))
+        assertEquals(mapOf(2020L to legacyMap), restored.faceLegacyMaterialsByLocalId)
+
+        val bundled = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = listOf(mapped),
+            textureStore = store,
+        )
+        assertEquals(setOf(localNormTex, localSpecTex), bundled.keys)
+    }
 }

@@ -237,4 +237,113 @@ class GroupsNoticesDigestComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("notice_accept_attachment_$archivedGiftId").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("notice_decline_attachment_$archivedGiftId").performScrollTo().assertIsNotEnabled()
     }
+
+    @Test
+    fun digestBannerSummaryAndRefreshStatusRenderSingularAndPluralCounts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupA = UUID.fromString("50000000-0000-0000-0000-000000000101")
+        val groupB = UUID.fromString("50000000-0000-0000-0000-000000000102")
+        val noticeA = UUID.fromString("50000000-0000-0000-0000-000000000111")
+        val noticeB = UUID.fromString("50000000-0000-0000-0000-000000000112")
+
+        configureConnectedSession(app.host.session)
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupA, name = "Solo Builders", acceptNotices = true)),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeA,
+                    groupId = groupA,
+                    groupName = "Solo Builders",
+                    senderName = "Alice Builder",
+                    subject = "Single Notice",
+                    body = "Just one notice.",
+                    timestampMs = 1_700_000_400_000L,
+                    hasAttachment = false,
+                ),
+            ),
+        )
+        setSessionFlow(app.host.session, "_groupNoticeSummaries", emptyMap<UUID, List<GroupNoticeSummary>>())
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeDigestRefresh",
+            GroupNoticeDigestRefreshState(
+                isRefreshing = true,
+                completedGroups = 1,
+                totalGroups = 1,
+                lastRefreshedAtMs = 1_700_000_500_000L,
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
+
+        composeRule.setContent {
+            GroupsScreen(host = app.host, showSubViewFilterBar = true)
+        }
+        composeRule.waitForIdle()
+
+        // Singular banner summary when there is exactly 1 notice.
+        val _ = composeRule.onNodeWithTag("groups_screen")
+            .performScrollToNode(hasTestTag("groups_notices_digest_banner"))
+        val _ = composeRule.onNodeWithTag("groups_notices_digest_banner")
+            .assertIsDisplayed()
+            .assertTextContains("1 notice · 1 unread · 0 with attachments", substring = true)
+
+        // Plural banner summary when a second notice (with attachment) arrives.
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(
+                GroupInfo(id = groupA, name = "Solo Builders", acceptNotices = true),
+                GroupInfo(id = groupB, name = "Beta Fashion", acceptNotices = true),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeSummaries",
+            mapOf(
+                groupB to listOf(
+                    GroupNoticeSummary(
+                        groupId = groupB,
+                        noticeId = noticeB,
+                        timestamp = 1_700_000_300L,
+                        fromName = "Bella Stylist",
+                        subject = "Second Notice",
+                        hasAttachment = true,
+                        assetType = 6,
+                    ),
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_notices_digest_banner")
+            .assertTextContains("2 notices · 2 unread · 1 with attachments", substring = true)
+
+        // Open Notices sub-view and verify singular refresh status ("1 of 1 group…").
+        val _ = composeRule.onNodeWithTag("groups_open_notices_digest_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_digest_status")
+            .assertIsDisplayed()
+            .assertTextContains("Refreshing 1 of 1 group…")
+
+        // Verify plural refresh status ("1 of 2 groups…") when refreshing multiple groups.
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeDigestRefresh",
+            GroupNoticeDigestRefreshState(
+                isRefreshing = true,
+                completedGroups = 1,
+                totalGroups = 2,
+                lastRefreshedAtMs = 1_700_000_500_000L,
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("groups_digest_status")
+            .assertIsDisplayed()
+            .assertTextContains("Refreshing 1 of 2 groups…")
+    }
 }

@@ -786,6 +786,25 @@ internal class TerrainMaterialOwnership<T : Any>(
     }
 }
 
+internal const val DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS = 64f
+internal const val DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS = 96f
+
+internal fun sanitizeTerrainTriplanarFade(
+    enabled: Boolean,
+    fadeStartMeters: Float,
+    fadeEndMeters: Float,
+): Pair<Float, Float> {
+    if (!enabled) return 0f to 0f
+    val rawStart = if (fadeStartMeters.isFinite()) fadeStartMeters else DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS
+    val rawEnd = if (fadeEndMeters.isFinite()) fadeEndMeters else DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS
+    if (rawEnd <= 0f) {
+        return DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS to DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS
+    }
+    val start = rawStart.coerceAtLeast(0f)
+    val end = maxOf(rawEnd, start + 1f)
+    return start to end
+}
+
 /**
  * Pure-Kotlin uniform replay for [TerrainRenderer]'s lit [MaterialInstance] (`terrain.mat` /
  * `terrain_low.mat`). Initializes or replays every cached composition, PBR layer array, channel
@@ -807,6 +826,8 @@ internal fun <TEX : Any> replayTerrainLitUniforms(
     defaultEmissiveArray: TEX,
     isTextureAlive: (TEX) -> Boolean,
     triplanarEnabled: Boolean,
+    triplanarFadeStartMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS,
+    triplanarFadeEndMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
     causticsStrength: Float,
     causticsTimeSeconds: Float,
     causticsColorR: Float,
@@ -815,6 +836,7 @@ internal fun <TEX : Any> replayTerrainLitUniforms(
     bindComposition: (TEX) -> Unit,
     bindArraySampler: (String, TEX) -> Unit,
     setFloat: (String, Float) -> Unit,
+    setFloat2: (String, Float, Float) -> Unit = { _, _, _ -> },
     setFloat3: (String, Float, Float, Float) -> Unit,
     setFloat4: (String, Float, Float, Float, Float) -> Unit,
 ) {
@@ -932,6 +954,12 @@ internal fun <TEX : Any> replayTerrainLitUniforms(
     setFloat4("uEmissiveOffset23", emXfs[2].offsetU, emXfs[2].offsetV, emXfs[3].offsetU, emXfs[3].offsetV)
     setFloat("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
     setFloat("uUseTriplanar", if (triplanarEnabled) 1f else 0f)
+    val sanitizedFade = sanitizeTerrainTriplanarFade(
+        enabled = triplanarEnabled,
+        fadeStartMeters = triplanarFadeStartMeters,
+        fadeEndMeters = triplanarFadeEndMeters,
+    )
+    setFloat2("uTriplanarFadeParams", sanitizedFade.first, sanitizedFade.second)
     setFloat("uUnderwaterCausticsStrength", causticsStrength)
     setFloat("uUnderwaterCausticsTime", causticsTimeSeconds)
     setFloat3("uUnderwaterCausticsColor", causticsColorR, causticsColorG, causticsColorB)
@@ -1118,13 +1146,33 @@ class TerrainRenderer(
     )
     private var visible = true
     private var triplanarEnabled = false
+    private var triplanarFadeStartMeters = 0f
+    private var triplanarFadeEndMeters = 0f
 
     val isVisibleInScene: Boolean get() = chunkInScene.any { it }
 
-    fun setTriplanarEnabled(enabled: Boolean) {
-        if (triplanarEnabled == enabled) return
+    fun setTriplanarEnabled(
+        enabled: Boolean,
+        fadeStartMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS,
+        fadeEndMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+    ) {
+        val (effectiveStart, effectiveEnd) = sanitizeTerrainTriplanarFade(
+            enabled = enabled,
+            fadeStartMeters = fadeStartMeters,
+            fadeEndMeters = fadeEndMeters,
+        )
+        if (
+            triplanarEnabled == enabled &&
+            triplanarFadeStartMeters == effectiveStart &&
+            triplanarFadeEndMeters == effectiveEnd
+        ) {
+            return
+        }
         triplanarEnabled = enabled
+        triplanarFadeStartMeters = effectiveStart
+        triplanarFadeEndMeters = effectiveEnd
         instance.setParameter("uUseTriplanar", if (enabled) 1f else 0f)
+        instance.setParameter("uTriplanarFadeParams", effectiveStart, effectiveEnd)
     }
 
     private var appliedUnderwaterCausticsStrength: Float = 0f
@@ -1258,6 +1306,8 @@ class TerrainRenderer(
                 safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
             },
             triplanarEnabled = triplanarEnabled,
+            triplanarFadeStartMeters = triplanarFadeStartMeters,
+            triplanarFadeEndMeters = triplanarFadeEndMeters,
             causticsStrength = appliedUnderwaterCausticsStrength,
             causticsTimeSeconds = appliedUnderwaterCausticsTime,
             causticsColorR = appliedUnderwaterCausticsColorR,
@@ -1266,6 +1316,7 @@ class TerrainRenderer(
             bindComposition = { tex -> target.setParameter("uComposition", tex, clampSampler) },
             bindArraySampler = { paramName, tex -> target.setParameter(paramName, tex, materials.sampler) },
             setFloat = { name, v -> target.setParameter(name, v) },
+            setFloat2 = { name, x, y -> target.setParameter(name, x, y) },
             setFloat3 = { name, x, y, z -> target.setParameter(name, x, y, z) },
             setFloat4 = { name, x, y, z, w -> target.setParameter(name, x, y, z, w) },
         )

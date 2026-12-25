@@ -402,6 +402,8 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
+    <string name="more_performance_deck_label">演出控制台</string>
+    <string name="more_performance_deck_subtitle">DJ 播报、打赏罐、主持快捷语与场地音频流</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
     <string name="more_section_social_and_grid">社交与网格</string>
@@ -1749,6 +1751,9 @@
     <string name="shell_more_username_id_or_address">用户名、 代号或地址</string>
     <string name="shell_more_visual_game_controller_key_mapping">视觉游戏控制器和密钥映射( SL 默认)</string>
     <string name="shell_more_where_region_slurl">地点(区域/SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">附近 %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新消息</string>
     <string name="shell_notification_bell_do_not_disturb_cd">勿扰模式已开启</string>
     <string name="shell_notification_bell_security_warning_cd">安全警告待处理</string>
@@ -1936,6 +1941,7 @@
     <string name="shell_subview_people_offline_short">离线</string>
     <string name="shell_subview_people_online_short">在线</string>
     <string name="shell_subview_search_classifieds_short">广告</string>
+    <string name="shell_subview_search_destinations_short">推荐</string>
     <string name="shell_subview_search_events_short">活动</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">地点</string>
