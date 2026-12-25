@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -77,6 +78,7 @@ class AgentLanguageSyncTest {
         val posts = CopyOnWriteArrayList<RecordedPost>()
         val firstPostReceived = CompletableDeferred<Unit>()
         val secondPostReceived = CompletableDeferred<Unit>()
+        val releaseFirstPost = CompletableDeferred<Unit>()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -90,7 +92,10 @@ class AgentLanguageSyncTest {
                 posts += RecordedPost(url, contentType, headers, text)
                 if (url == capUrl) {
                     val count = posts.count { it.url == capUrl }
-                    if (count == 1) firstPostReceived.complete(Unit)
+                    if (count == 1) {
+                        firstPostReceived.complete(Unit)
+                        releaseFirstPost.await()
+                    }
                     if (count >= 2) secondPostReceived.complete(Unit)
                 }
                 return when (url) {
@@ -135,6 +140,8 @@ class AgentLanguageSyncTest {
 
             // Post with public = false.
             session.updateAgentLanguage("pt", isPublic = false)
+            assertNull("Do not race an in-flight public update", withTimeoutOrNull(500L) { secondPostReceived.await() })
+            releaseFirstPost.complete(Unit)
             withTimeout(5_000L) { secondPostReceived.await() }
 
             val secondCall = posts.last { it.url == capUrl }
