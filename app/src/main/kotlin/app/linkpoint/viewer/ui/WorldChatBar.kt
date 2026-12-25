@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -2299,9 +2300,12 @@ fun WorldChatBar(
                 val rangeLabel = if (pack.uppercaseHeaders) rangeShortLabel.uppercase() else rangeShortLabel
                 if (compactLayout) {
                     val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
+                    val compactRangeMaxWidth = (52f * LocalDensity.current.fontScale.coerceAtLeast(1f))
+                        .dp
+                        .coerceAtMost(96.dp)
                     Box(
                         modifier = Modifier
-                            .widthIn(min = 48.dp, max = 52.dp)
+                            .widthIn(min = 48.dp, max = compactRangeMaxWidth)
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
                             .audioClickable(role = Role.Button) {
