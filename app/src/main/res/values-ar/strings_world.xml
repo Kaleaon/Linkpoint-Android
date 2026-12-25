@@ -441,9 +441,9 @@
     <string name="hud_layout_edit_2d_nudge_left">نقل %1$s لليسار بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_right">نقل %1$s لليمين بمقدار خلية شبكة واحدة</string>
     <string name="hud_layout_edit_2d_nudge_up">نقل %1$s للأعلى بمقدار خلية شبكة واحدة</string>
-    <string name="hud_layout_edit_2d_reset_button">إعادة تعيين التخطيط</string>
+    <string name="hud_layout_edit_2d_reset_button">إعادة تعيين مواضع %1$s</string>
     <string name="hud_layout_edit_2d_reset_cluster">إعادة تعيين %1$s إلى الموضع الافتراضي</string>
-    <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع مجموعات HUD ثنائية الأبعاد إلى الافتراضيات</string>
+    <string name="hud_layout_edit_2d_reset_undo">تمت إعادة تعيين مواضع HUD ثنائية الأبعاد (%1$s) إلى الافتراضيات</string>
     <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
     <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
     <string name="hud_layout_one_handed_label">قوس الإبهام بيد واحدة</string>
@@ -451,6 +451,8 @@
     <string name="hud_layout_one_handed_off">إيقاف</string>
     <string name="hud_layout_one_handed_right">الإبهام الأيمن</string>
     <string name="hud_layout_one_handed_summary">تثبيت الحركة والإجراءات والأدوات واللافتات في زاوية سفلية واحدة على الهواتف العمودية</string>
+    <string name="hud_layout_orientation_landscape">الأفقي</string>
+    <string name="hud_layout_orientation_portrait">العمودي</string>
     <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
     <string name="hud_layout_padding_custom_badge">مخصّص</string>
     <string name="hud_layout_padding_horizontal_label">الهامش الأفقي</string>
@@ -462,9 +464,9 @@
     <string name="hud_layout_padding_top_label">الهامش العلوي</string>
     <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
     <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
-    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
-    <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
-    <string name="hud_layout_reset_undo">تمت إعادة تعيين تخطيط HUD إلى الافتراضيات</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD (%1$s، %2$d/6 مرئية) بمقياس %3$d%% وهامش أفقي %4$d%% وعلوي %5$d%% وسفلي %6$d%%</string>
+    <string name="hud_layout_reset_button">إعادة تعيين كل المقاييس والهوامش والمواضع</string>
+    <string name="hud_layout_reset_undo">تمت إعادة تعيين جميع مقاييس HUD والهوامش والمواضع العمودية والأفقية إلى الافتراضيات</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="hud_visibility_action_cluster_summary">أدوات الطيران والكاميرا وHUD المثبتة</string>
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
@@ -479,7 +481,7 @@
     <string name="hud_visibility_performance_summary">إحصاءات العرض ومراقب الإطارات ومقياس التأخير</string>
     <string name="hud_visibility_performance_title">تراكبات الأداء</string>
     <string name="hud_visibility_section_title">رؤية HUD ثنائي الأبعاد</string>
-    <string name="hud_visibility_show_all_button">إظهار كل HUD</string>
+    <string name="hud_visibility_show_all_button">إظهار HUD الأساسي</string>
     <string name="hud_visibility_top_bar_summary">أزرار الصوت والمحادثة الصوتية والتفضيلات السريعة والأدوات</string>
     <string name="hud_visibility_top_bar_title">شريط الأساسيات العلوي</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
@@ -1641,6 +1643,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">امتداد المجموعة المرتبطة (%1$.1f م) يتجاوز الحد الأقصى المسموح به (%2$.0f م).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
@@ -2692,6 +2695,8 @@
         <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
+    <string name="world_command_palette_routine_busy">هناك إجراء آخر قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
+    <string name="world_command_palette_routine_busy_named">الإجراء %1$s قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
     <string name="world_command_palette_run_cd">تشغيل %1$s</string>
@@ -2702,6 +2707,8 @@
     <string name="world_command_palette_section_recent">الأخيرة</string>
     <string name="world_command_palette_shortcut_triggered">تم الفتح: %1$s</string>
     <string name="world_command_palette_title">لوحة الأوامر</string>
+    <string name="world_command_palette_tool_failed">تعذر تشغيل %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">تعذر تشغيل %1$s: %2$s</string>
     <string name="world_command_palette_undo">تراجع</string>
     <string name="world_command_palette_undone">تمت استعادة البيئة والإعدادات السابقة.</string>
     <string name="world_command_palette_voice_cd">أمر صوتي</string>
@@ -3357,10 +3364,10 @@
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">تم تجاوز الحد الأقصى لتوسيعات الماكرو (%1$d) أثناء توسيع %2$s</string>
     <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
         <item quantity="zero">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
-        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (بايت واحد: %1$d) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (بايتان: %1$d) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايتات) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايتًا) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
         <item quantity="other">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
     </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">تسمية default: مكررة في switch(%1$s)</string>

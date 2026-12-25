@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -143,8 +143,6 @@ import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -155,7 +153,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -164,8 +161,6 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
@@ -2717,7 +2712,9 @@ fun ThemedTab(
 
 /**
  * String-label overload of [ThemedTab] that automatically applies locale-aware lowercasing
- * under [SegStyle.PIVOT] while keeping single-line ellipsized labels.
+ * under [SegStyle.PIVOT] while keeping single-line ellipsized labels. When [compactLabel] is
+ * provided and horizontal tab space is too narrow to fit [label] on a single line, automatically
+ * falls back to [compactLabel] so critical tab labels remain readable without ellipsis.
  */
 @Composable
 fun ThemedTab(
@@ -2731,13 +2728,22 @@ fun ThemedTab(
     unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
     interactionSource: MutableInteractionSource? = null,
     sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
+    compactLabel: String? = null,
 ) {
     val look = LocalLinkpointLook.current
-    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val configuration = LocalConfiguration.current
+    val currentLocale = configuration.locales.get(0) ?: Locale.getDefault()
     val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
         label.lowercase(currentLocale)
     } else {
         label
+    }
+    val displayCompactLabel = compactLabel?.let { compact ->
+        if (look.look.seg == SegStyle.PIVOT) {
+            compact.lowercase(currentLocale)
+        } else {
+            compact
+        }
     }
     ThemedTab(
         selected = selected,
@@ -2745,11 +2751,39 @@ fun ThemedTab(
         modifier = modifier,
         enabled = enabled,
         text = {
-            Text(
-                text = displayLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (displayCompactLabel != null && displayCompactLabel != displayLabel) {
+                val textStyle = LocalTextStyle.current
+                var useCompactLabel by remember(
+                    displayLabel,
+                    displayCompactLabel,
+                    textStyle,
+                    configuration.screenWidthDp,
+                    configuration.fontScale,
+                ) {
+                    mutableStateOf(false)
+                }
+                Text(
+                    text = if (useCompactLabel) displayCompactLabel else displayLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layoutResult ->
+                        if (!useCompactLabel) {
+                            val ellipsized = (0 until layoutResult.lineCount).any { line ->
+                                layoutResult.isLineEllipsized(line)
+                            }
+                            if (layoutResult.didOverflowWidth || ellipsized) {
+                                useCompactLabel = true
+                            }
+                        }
+                    },
+                )
+            } else {
+                Text(
+                    text = displayLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         icon = icon,
         selectedContentColor = selectedContentColor,
@@ -3530,12 +3564,12 @@ internal fun Modifier.themedAeroGlossControl(
 }
 
 /**
- * Extracts explicit four-corner radii when [shape] is a [RoundedCornerShape] with distinct
+ * Extracts explicit four-corner radii when [shape] is a [CornerBasedShape] with distinct
  * corners (e.g., top-rounded sheets with `0.dp` bottom corners or side sheets). Returns `null`
  * for symmetric shapes so callers keep their default uniform radius.
  */
 internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? {
-    if (shape !is RoundedCornerShape) return null
+    if (shape !is CornerBasedShape) return null
     val probeDensity = Density(1f)
     val probeSize = Size(1000f, 1000f)
     val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
@@ -3665,14 +3699,14 @@ fun Modifier.themedBorder(
 
 /**
  * Extracts a uniform corner radius when [shape] is [RectangleShape], [CircleShape], or a
- * symmetric [RoundedCornerShape]. Returns `null` for asymmetric [RoundedCornerShape] instances
+ * symmetric [CornerBasedShape]. Returns `null` for asymmetric [CornerBasedShape] instances
  * (handled by [resolveThemedSurfaceCornerRadii]) or arbitrary custom shapes so callers can fall
  * back to their layout role default.
  */
 internal fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
     if (shape == RectangleShape) return 0.dp
     if (shape == CircleShape) return 999.dp
-    if (shape !is RoundedCornerShape) return null
+    if (shape !is CornerBasedShape) return null
     val probeDensity = Density(1f)
     val probeSize = Size(1000f, 1000f)
     val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
@@ -4383,9 +4417,14 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
         } else {
             null
         }
+    val containerColor = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        look.viewportOverlaySurface.copy(alpha = 1f)
+    } else {
+        look.viewportOverlaySurface
+    }
     return ThemedDropdownContainerStyle(
         shape = look.panelShape,
-        containerColor = look.viewportOverlaySurface,
+        containerColor = containerColor,
         tonalElevation = 0.dp,
         shadowElevation = shadowElevation,
         border = border,
@@ -4485,6 +4524,8 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
                 accentColor = cs.primary,
                 containerColor = containerColor,
                 colorScheme = cs,
+                cutSize = effectiveCornerRadius,
+                cornerRadii = asymmetricCornerRadii,
             )
         }
 
@@ -4891,6 +4932,7 @@ fun ThemedDropdownMenuItem(
     playInteractionSound: Boolean = true,
     selected: Boolean? = null,
     stateDescription: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -4927,7 +4969,7 @@ fun ThemedDropdownMenuItem(
             text = text,
             onClick = {
                 if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    sound?.let(performUiAudio)
                 }
                 onClick()
             },
@@ -5317,13 +5359,6 @@ fun ThemedCircularProgressIndicator(
 }
 
 /**
- * Returns an opaque, WCAG 2.1 AA contrast-verified `(container, content)` pair for
- * high-emphasis surfaces (active shell tabs, alert banners, status cards, and badges).
- */
-@Composable
-fun themedOpaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = MaterialTheme.colorScheme.opaqueContainerColors(tone)
-
-/**
  * Audio-wired wrapper around Material 3 [NavigationBarItem].
  *
  * Emits [sound] (defaulting to [UiInteractionSound.TAB_SWITCH]) when [playInteractionSound] is
@@ -5406,14 +5441,3 @@ fun ThemedNavigationRailItem(
         interactionSource = interactionSource,
     )
 }
-
-/**
- * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
- * and verified at >= 4.5:1 WCAG 2.1 AA contrast against `onSurface`, `onSurfaceVariant`, and
- * `primary` when composited over `surface` and `surfaceContainerHigh`.
- */
-@Composable
-fun themedSubtleContainerTint(
-    tone: ContainerTone,
-    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
-): Color = MaterialTheme.colorScheme.subtleContainerTint(tone, alpha)

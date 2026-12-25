@@ -439,9 +439,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Сдвинуть %1$s на одну ячейку сетки влево</string>
     <string name="hud_layout_edit_2d_nudge_right">Сдвинуть %1$s на одну ячейку сетки вправо</string>
     <string name="hud_layout_edit_2d_nudge_up">Сдвинуть %1$s на одну ячейку сетки вверх</string>
-    <string name="hud_layout_edit_2d_reset_button">Сбросить макет</string>
+    <string name="hud_layout_edit_2d_reset_button">Сбросить позиции (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Сбросить %1$s в положение по умолчанию</string>
-    <string name="hud_layout_edit_2d_reset_undo">Позиции групп 2D HUD сброшены к значениям по умолчанию</string>
+    <string name="hud_layout_edit_2d_reset_undo">Позиции 2D HUD (%1$s) сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
@@ -449,6 +449,8 @@
     <string name="hud_layout_one_handed_off">Выкл</string>
     <string name="hud_layout_one_handed_right">Правый палец</string>
     <string name="hud_layout_one_handed_summary">Закрепляет движение, действия, утилиты и баннеры в одном нижнем углу в портретном режиме</string>
+    <string name="hud_layout_orientation_landscape">Альбомная</string>
+    <string name="hud_layout_orientation_portrait">Книжная</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
     <string name="hud_layout_padding_custom_badge">Свой</string>
     <string name="hud_layout_padding_horizontal_label">Горизонтальный отступ</string>
@@ -460,9 +462,9 @@
     <string name="hud_layout_padding_top_label">Верхний отступ</string>
     <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
-    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
-    <string name="hud_layout_reset_button">Сбросить макет HUD</string>
-    <string name="hud_layout_reset_undo">Макет HUD сброшен к значениям по умолчанию</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/6): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
+    <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
+    <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
     <string name="hud_visibility_action_cluster_summary">Управление полётом, камерой и надетыми HUD</string>
     <string name="hud_visibility_action_cluster_title">Блок действий</string>
@@ -477,7 +479,7 @@
     <string name="hud_visibility_performance_summary">Статистика рендера, монитор FPS и индикатор задержки</string>
     <string name="hud_visibility_performance_title">Оверлеи производительности</string>
     <string name="hud_visibility_section_title">Видимость 2D HUD</string>
-    <string name="hud_visibility_show_all_button">Показать весь HUD</string>
+    <string name="hud_visibility_show_all_button">Показать основной HUD</string>
     <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
     <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
@@ -1531,6 +1533,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">На этом участке запрещено создавать объекты.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Размах набора (%1$.1f м) превышает допустимый максимум (%2$.0f м).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
@@ -2506,6 +2509,8 @@
         <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
+    <string name="world_command_palette_routine_busy">Другой сценарий уже выполняется. Остановите его или дождитесь завершения.</string>
+    <string name="world_command_palette_routine_busy_named">Сценарий %1$s уже выполняется. Остановите его или дождитесь завершения.</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
     <string name="world_command_palette_run_cd">Выполнить %1$s</string>
@@ -2516,6 +2521,8 @@
     <string name="world_command_palette_section_recent">Недавние</string>
     <string name="world_command_palette_shortcut_triggered">Открыто: %1$s</string>
     <string name="world_command_palette_title">Палитра команд</string>
+    <string name="world_command_palette_tool_failed">Не удалось выполнить %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Не удалось выполнить %1$s: %2$s</string>
     <string name="world_command_palette_undo">Отменить</string>
     <string name="world_command_palette_undone">Предыдущие окружение и настройки восстановлены.</string>
     <string name="world_command_palette_voice_cd">Голосовая команда</string>

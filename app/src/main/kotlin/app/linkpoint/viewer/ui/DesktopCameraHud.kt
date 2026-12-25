@@ -252,6 +252,7 @@ internal fun DesktopCameraHud(
             },
         )
         .semantics { paneTitle = hudTitle }
+        .consumeUnconsumedOverlayPointerEvents()
         .testTag("desktop_camera_hud")
 
     ThemedHudSurface(
@@ -519,6 +520,7 @@ internal fun DesktopCameraHudTaskbarToggle(
                     Modifier
                 },
             )
+            .consumeUnconsumedOverlayPointerEvents()
             .testTag(testTag),
     )
 }

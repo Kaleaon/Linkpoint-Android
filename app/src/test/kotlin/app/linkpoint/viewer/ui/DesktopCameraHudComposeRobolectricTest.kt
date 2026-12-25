@@ -24,24 +24,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -1409,6 +1417,154 @@ class DesktopCameraHudComposeRobolectricTest {
             "Sharp-bevel DesktopCameraHud (WIN95) must keep positive ThemedHudSurface fallback shadowElevation, got $win95Elevations",
             win95Elevations.any { it > 0f },
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopCameraHudAndTaskbarToggleConsumePointerAndScrollEventsWithoutBlockingControlsOrViewport() {
+        var leakedScrolls = 0
+        var leakedPresses = 0
+        var leakedMoves = 0
+        var leakedReleases = 0
+        val receivedActions = mutableListOf<DesktopCameraHudAction>()
+        var closeCount = 0
+        var toggleCount = 0
+        var hudVisible by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    if (event.changes.any { !it.isConsumed }) {
+                                        when (event.type) {
+                                            PointerEventType.Scroll -> leakedScrolls++
+                                            PointerEventType.Press -> leakedPresses++
+                                            PointerEventType.Move -> leakedMoves++
+                                            PointerEventType.Release -> leakedReleases++
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .size(120.dp)
+                            .testTag("open_viewport_area"),
+                    )
+                    if (hudVisible) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = { receivedActions += it },
+                            onClose = {
+                                closeCount++
+                                hudVisible = false
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 24.dp, bottom = 24.dp),
+                        )
+                    }
+                    DesktopCameraHudTaskbarToggle(
+                        visible = hudVisible,
+                        onToggle = {
+                            toggleCount++
+                            hudVisible = !hudVisible
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 24.dp, bottom = 24.dp),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Mouse-wheel scroll over HUD title and HUD button must not leak to the viewport.
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_title").performMouseInput {
+            moveTo(center)
+            scroll(delta = 2f)
+        }
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").performMouseInput {
+            moveTo(center)
+            scroll(delta = -2f)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scroll over DesktopCameraHud must not leak", 0, leakedScrolls)
+
+        // Clicking non-interactive HUD title and dragging across the HUD must not leak.
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_title").performTouchInput {
+            click(center)
+        }
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_title").performTouchInput {
+            down(center)
+            moveBy(Offset(24f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Press over DesktopCameraHud must not leak", 0, leakedPresses)
+        assertEquals("Move/drag over DesktopCameraHud must not leak", 0, leakedMoves)
+        assertEquals("Release over DesktopCameraHud must not leak", 0, leakedReleases)
+
+        // HUD controls remain interactive without leaking pointer events.
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopCameraHudAction.ORBIT_UP), receivedActions)
+        assertEquals("Button click press must not leak", 0, leakedPresses)
+        assertEquals("Button click release must not leak", 0, leakedReleases)
+
+        // Mouse-wheel scroll and drag over taskbar toggle must not leak.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performMouseInput {
+            moveTo(center)
+            scroll(delta = 3f)
+        }
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performTouchInput {
+            down(center)
+            moveBy(Offset(24f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scroll over taskbar toggle must not leak", 0, leakedScrolls)
+        assertEquals("Press over taskbar toggle must not leak", 0, leakedPresses)
+        assertEquals("Move/drag over taskbar toggle must not leak", 0, leakedMoves)
+        assertEquals("Release over taskbar toggle must not leak", 0, leakedReleases)
+
+        // Close button hides HUD and taskbar toggle reopens it without leaking.
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeCount)
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals("Close click must not leak press", 0, leakedPresses)
+        assertEquals("Close click must not leak release", 0, leakedReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, toggleCount)
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals("Taskbar toggle click must not leak press", 0, leakedPresses)
+        assertEquals("Taskbar toggle click must not leak release", 0, leakedReleases)
+
+        // Open viewport area outside the HUD and taskbar toggle must pass events through unconsumed.
+        val _ = composeRule.onNodeWithTag("open_viewport_area").performMouseInput {
+            moveTo(center)
+            scroll(delta = 1f)
+        }
+        val _ = composeRule.onNodeWithTag("open_viewport_area").performTouchInput {
+            down(center)
+            moveBy(Offset(24f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Scroll on open viewport must pass through unconsumed", leakedScrolls > 0)
+        assertTrue("Press on open viewport must pass through unconsumed", leakedPresses > 0)
+        assertTrue("Move on open viewport must pass through unconsumed", leakedMoves > 0)
+        assertTrue("Release on open viewport must pass through unconsumed", leakedReleases > 0)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

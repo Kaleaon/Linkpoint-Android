@@ -795,7 +795,11 @@ internal fun DesktopMenuButtonsRow(
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
                     shape = menuBarChrome.dropdownShape,
-                    containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
+                    containerColor = when {
+                        isSharpBevel -> cs.surface
+                        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> look.panelSurface.copy(alpha = 1f)
+                        else -> look.panelSurface
+                    },
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
@@ -889,7 +893,10 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
-                            val itemSound = resolveDesktopDropdownItemSound(item.action)
+                            val itemSound = resolveDesktopDropdownItemSound(
+                                action = item.action,
+                                isDesktopFloatersMode = isDesktopFloatersMode,
+                            )
                             val itemToggleSound = resolveDesktopMenuItemToggleSound(
                                 action = item.action,
                                 isDesktopFloatersMode = isDesktopFloatersMode,
@@ -1289,6 +1296,7 @@ internal fun DesktopTaskbar(
                 )
 
                 // 2. Open & minimized floater window pills
+                val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                 val openFloaters = remember(desktop.floaters) {
                     desktop.floaters.filter { it.isOpen }
                 }
@@ -1306,13 +1314,12 @@ internal fun DesktopTaskbar(
                             floater.isMinimized -> "minimized"
                             else -> "unfocused"
                         }
-                        val pillSound = if (!floater.isFocused && isDestinationBackedDesktopFloater(floater.id)) {
-                            null
-                        } else {
-                            UiInteractionSound.BUTTON_TAP
-                        }
+                        val pillSound = resolveDesktopFloaterPillSound(
+                            floater = floater,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )
                         DesktopTaskbarWindowPill(
-                            title = stringResource(floater.titleRes),
+                            title = desktopTaskbarFloaterTitle(floater),
                             isFocused = floater.isFocused,
                             isMinimized = floater.isMinimized,
                             onClick = { desktop.onFloaterPillClick(floater.id) },
@@ -1387,7 +1394,6 @@ internal fun DesktopTaskbar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = dockHorizontalArrangement,
                     ) {
-                        val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                         desktop.dockButtons.forEach { btn ->
                             val dockSound = resolveDesktopDockButtonSound(
                                 buttonId = btn.id,
@@ -1492,6 +1498,16 @@ private fun DesktopTaskbarFrame(
     }
 }
 
+@Composable
+private fun desktopTaskbarFloaterTitle(floater: DesktopFloaterEntry): String {
+    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(floater.id)?.takeIf { it >= 2 }
+    return if (secondaryNumber != null) {
+        stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+    } else {
+        stringResource(floater.titleRes)
+    }
+}
+
 private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when (floaterId) {
     "chat",
     "radar",
@@ -1512,6 +1528,66 @@ internal fun shouldSuppressDesktopFloaterOpenSound(
     floaterId: String,
     isDesktopFloatersMode: Boolean,
 ): Boolean = !isDesktopFloatersMode && isDestinationBackedDesktopFloater(floaterId)
+
+/**
+ * Resolves the semantic [UiInteractionSound] for a taskbar window pill in [DesktopTaskbar].
+ * Minimizing the focused pill emits [UiInteractionSound.DRAWER_CLOSE]; unfocused destination
+ * pills stay silent only outside desktop floaters mode (where `onSelectDestination` emits
+ * [UiInteractionSound.TAB_SWITCH]); restoring a minimized pill emits
+ * [UiInteractionSound.DRAWER_OPEN]; and focusing an open unfocused pill emits
+ * [UiInteractionSound.SELECTION_TICK].
+ */
+internal fun resolveDesktopFloaterPillSound(
+    floater: DesktopFloaterEntry,
+    isDesktopFloatersMode: Boolean,
+): UiInteractionSound? = when {
+    floater.isFocused -> UiInteractionSound.DRAWER_CLOSE
+    shouldSuppressDesktopFloaterOpenSound(floater.id, isDesktopFloatersMode) -> null
+    floater.isMinimized -> UiInteractionSound.DRAWER_OPEN
+    else -> UiInteractionSound.SELECTION_TICK
+}
+
+/**
+ * Shared classifier indicating whether [action] suppresses pre-transition click/toggle audio
+ * because its downstream destination, world-tool effect, modal sheet, or mode-dependent `More`
+ * subscreen already owns interface audio.
+ */
+internal fun shouldSuppressDesktopMenuActionSound(
+    action: DesktopMenuAction,
+    isDesktopFloatersMode: Boolean,
+): Boolean = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
+    DesktopMenuAction.TakeSnapshot,
+    DesktopMenuAction.OpenAo,
+    DesktopMenuAction.OpenEnvironment,
+    DesktopMenuAction.OpenVoice,
+    DesktopMenuAction.ToggleBuildTools,
+    DesktopMenuAction.BuildModeFocus,
+    DesktopMenuAction.BuildModeMove,
+    DesktopMenuAction.BuildModeRotate,
+    DesktopMenuAction.BuildModeStretch,
+    DesktopMenuAction.OpenScriptDebug,
+    DesktopMenuAction.OpenAvatarHealth,
+    DesktopMenuAction.OpenAppearance,
+    DesktopMenuAction.UploadAsset,
+    DesktopMenuAction.OpenAbout,
+    DesktopMenuAction.OpenGestures,
+    DesktopMenuAction.ShowKeyboardShortcuts,
+    -> true
+
+    DesktopMenuAction.OpenPreferences,
+    DesktopMenuAction.OpenMyProfile,
+    DesktopMenuAction.OpenPlaces,
+    DesktopMenuAction.OpenAreaSearch,
+    DesktopMenuAction.OpenDiagnostics,
+    DesktopMenuAction.OpenCache,
+    -> !isDesktopFloatersMode
+
+    else -> false
+}
 
 /**
  * Resolves the [Modifier.audioToggleable] sound lambda for a View menu item in
@@ -1537,63 +1613,58 @@ internal fun resolveDesktopMenuItemToggleSound(
 
 /**
  * Resolves the [Modifier.audioToggleable] sound lambda for a taskbar dock button in
- * [DesktopTaskbar] from [resolveDesktopDockAction]. Direct destination actions (such as
- * [DesktopDockButtonId.MAP]) remain suppressed in all modes, while destination-backed floater
- * toggles (`INV`, `RADAR`) suppress their open cue only outside desktop floaters mode.
+ * [DesktopTaskbar] from [resolveDesktopDockAction]. Downstream-owned world-tool and destination
+ * actions are suppressed via [shouldSuppressDesktopMenuActionSound]; stateful toggles (`FLY`,
+ * `SIT`, `MINI`, `INV`, `RADAR`) use default `TOGGLE_ON` / `TOGGLE_OFF` cues (with mode-aware
+ * open suppression for destination-backed floaters); and one-shot actions (`HOME`) emit
+ * [UiInteractionSound.BUTTON_TAP].
  */
 internal fun resolveDesktopDockButtonSound(
     buttonId: DesktopDockButtonId,
     isDesktopFloatersMode: Boolean,
 ): ((Boolean) -> UiInteractionSound?)? = when (val action = resolveDesktopDockAction(buttonId)) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    -> { _ -> null }
-
     is DesktopMenuAction.ToggleFloater ->
         resolveDesktopMenuItemToggleSound(
             action = action,
             isDesktopFloatersMode = isDesktopFloatersMode,
         )
 
-    else -> null
+    else -> when {
+        shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode) -> { _ -> null }
+
+        buttonId == DesktopDockButtonId.FLY ||
+            buttonId == DesktopDockButtonId.SIT ||
+            buttonId == DesktopDockButtonId.MINI -> null
+
+        else -> { _ -> UiInteractionSound.BUTTON_TAP }
+    }
 }
 
 /**
  * Resolves the pointer-click [UiInteractionSound] for a [DesktopDropdownMenuItemRow],
- * suppressing `BUTTON_TAP` for actions whose destination or world-tool transition already owns
- * interface audio.
+ * suppressing `BUTTON_TAP` when [shouldSuppressDesktopMenuActionSound] indicates that a
+ * downstream destination, world-tool effect, modal, or `More` subscreen owns interface audio.
  */
 internal fun resolveDesktopDropdownItemSound(
     action: DesktopMenuAction?,
-): UiInteractionSound? = when (action) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    DesktopMenuAction.OpenCommandPalette,
-    -> null
-
+    isDesktopFloatersMode: Boolean = false,
+): UiInteractionSound? = when {
+    action == null -> UiInteractionSound.BUTTON_TAP
+    shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode) -> null
     else -> UiInteractionSound.BUTTON_TAP
 }
 
 /**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
- * staying aligned with pointer deduplication rules so destination-backed actions routed through
- * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) and
- * `OpenCommandPalette` (whose `activeTool` transition owns [UiInteractionSound.DRAWER_OPEN])
- * do not double-fire.
+ * staying aligned with pointer deduplication rules via [shouldSuppressDesktopMenuActionSound]
+ * so downstream destination, world-tool, modal, and `More` subscreen transitions do not
+ * double-fire.
  */
 internal fun resolveDesktopMenuActionSound(
     action: DesktopMenuAction,
     floaters: List<DesktopFloaterEntry>,
     isDesktopFloatersMode: Boolean,
 ): UiInteractionSound? = when (action) {
-    DesktopMenuAction.OpenOutfits,
-    DesktopMenuAction.ToggleWorldMap,
-    DesktopMenuAction.OpenParcel,
-    DesktopMenuAction.OpenCommandPalette,
-    -> null
-
     is DesktopMenuAction.ToggleFloater -> {
         val isCurrentlyOpen = floaters
             .firstOrNull { it.id == action.floaterId }
@@ -1608,7 +1679,11 @@ internal fun resolveDesktopMenuActionSound(
         }
     }
 
-    else -> UiInteractionSound.BUTTON_TAP
+    else -> if (shouldSuppressDesktopMenuActionSound(action, isDesktopFloatersMode)) {
+        null
+    } else {
+        UiInteractionSound.BUTTON_TAP
+    }
 }
 
 internal fun navigateForDesktopFloater(
@@ -1734,10 +1809,28 @@ internal fun clickDesktopFloaterPillInWorkspace(
         onPinWorldDestination()
         val panel = host.layoutState.value.panels[floaterId]
         when {
-            panel == null || !panel.open -> host.floatLayoutPanel(floaterId)
-            panel.minimised -> host.unminimiseLayoutPanel(floaterId)
+            panel == null || !panel.open -> {
+                host.floatLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
+            panel.minimised -> {
+                host.unminimiseLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
+
             topFocusedId == floaterId -> host.minimiseLayoutPanel(floaterId)
-            else -> host.focusLayoutPanel(floaterId)
+
+            else -> {
+                host.focusLayoutPanel(floaterId)
+                if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+                    host.inventoryPaneCoordinator.markFocused(floaterId)
+                }
+            }
         }
         return
     }
@@ -1753,6 +1846,9 @@ internal fun clickDesktopFloaterPillInWorkspace(
     val nextPanel = updated.panels[floaterId]
     if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
         host.focusLayoutPanel(floaterId)
+        if (LpLayoutModel.isInventoryPanelId(floaterId)) {
+            host.inventoryPaneCoordinator.markFocused(floaterId)
+        }
         navigateForDesktopFloater(
             floaterId = floaterId,
             host = host,

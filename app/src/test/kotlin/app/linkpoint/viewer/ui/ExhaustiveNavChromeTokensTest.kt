@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
@@ -87,7 +88,6 @@ class ExhaustiveNavChromeTokensTest {
         val sharpBadgePacks = setOf(
             NavChrome.BRUTALIST,
             NavChrome.SWISS_GRID,
-            NavChrome.BOTTOM_TERMINAL,
             NavChrome.CYBERPUNK,
             NavChrome.TOP_PIVOT,
             NavChrome.WIN95_CLASSIC,
@@ -106,6 +106,13 @@ class ExhaustiveNavChromeTokensTest {
                 wireframeOuterCornerRadius(chrome),
             )
         }
+        val terminalShapes = LayoutPacks.shapesFor(LayoutPacks.TERMINAL)
+        assertEquals(RoundedCornerShape(4.dp), terminalShapes.small)
+        assertEquals(
+            terminalShapes.small,
+            resolveMoreQuickTileIconBadgeShape(NavChrome.BOTTOM_TERMINAL, terminalShapes),
+        )
+        assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PIP_BOY))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.LEFT_RAIL))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND))
