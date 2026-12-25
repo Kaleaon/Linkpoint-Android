@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -1568,6 +1569,93 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     )
 }
 
+/**
+ * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
+ * for persistent bars and transient snackbars.
+ */
+@Immutable
+internal data class StargateChromeFramingSpec(
+    val isStargateFrame: Boolean,
+    val surfaceBorder: BorderStroke?,
+    val tacticalColors: StargateTacticalColors?,
+    val chamferSize: Dp,
+    val strokeWidth: Dp,
+    val showChevronNotches: Boolean,
+)
+
+/**
+ * Resolves Stargate Command framing, WCAG 2.2 AA contrast-verified tactical colors, and outer
+ * `Surface` border suppression for persistent bars (`ParcelAudioBar`, `ChatComposer`) and
+ * transient snackbars (`LinkpointSnackbarHost`) against the actual [containerColor].
+ *
+ * Non-Stargate layout packs leave [surfaceBorder] untouched (via [resolveChromeSurfaceBorder]
+ * with `glassEnabled = false`) and return `isStargateFrame = false`.
+ */
+internal fun resolveStargateChromeFramingSpec(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    border: BorderStroke? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+): StargateChromeFramingSpec {
+    val isStargateFrame =
+        LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
+    val resolvedBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = border,
+        glassEnabled = false,
+    )
+    val tacticalColors = if (isStargateFrame) {
+        stargateTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+        )
+    } else {
+        null
+    }
+    return StargateChromeFramingSpec(
+        isStargateFrame = isStargateFrame,
+        surfaceBorder = resolvedBorder,
+        tacticalColors = tacticalColors,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+    )
+}
+
+/**
+ * Applies [stargateTacticalFrameForSurface] when [pack] uses [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME],
+ * resolving WCAG 2.2 AA contrast-safe border and chevron colors against [containerColor].
+ * Returns `this` unchanged for all non-Stargate layout packs.
+ */
+internal fun Modifier.stargateChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+): Modifier {
+    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+        return this
+    }
+    return stargateTacticalFrameForSurface(
+        accentColor = accentColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+    )
+}
+
 internal data class StargateChevronSegmentLayout(
     val logicalIndex: Int,
     val left: Float,
@@ -1714,10 +1802,21 @@ fun pipBoyTelemetryColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val isLight = ColorContrast.relativeLuminance(bg) > 0.35
+    val segmentEmptySeed = ColorContrast.blend(
+        a = bg,
+        b = contrastedAccent,
+        fraction = if (isLight) 0.68f else 0.45f,
+    )
+    val contrastedEmpty = ColorContrast.ensureMinContrast(
+        fg = segmentEmptySeed,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return PipBoyTelemetryColors(
         border = contrastedAccent,
         segmentFilled = contrastedAccent,
-        segmentEmpty = contrastedAccent.copy(alpha = 0.20f),
+        segmentEmpty = contrastedEmpty,
     )
 }
 
@@ -1749,8 +1848,9 @@ fun resolvePipBoyFpsGaugeSegments(
 
 /**
  * Shared Pip-Boy CRT segmented phosphor gauge primitive modeled on `PipBoyLinkGaugeCell` and
- * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so filled segments meet
- * WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor palettes.
+ * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so both filled and empty
+ * segments meet WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor
+ * palettes, rendering empty slots as hollow `1.dp` outlines to stay distinct from filled slots.
  */
 @Composable
 fun PipBoySegmentedPhosphorGauge(
@@ -1780,7 +1880,13 @@ fun PipBoySegmentedPhosphorGauge(
             val segModifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(if (filled) colors.segmentFilled else colors.segmentEmpty)
+                .then(
+                    if (filled) {
+                        Modifier.background(colors.segmentFilled)
+                    } else {
+                        Modifier.border(width = 1.dp, color = colors.segmentEmpty)
+                    },
+                )
                 .let { base ->
                     if (segmentTestTagPrefix != null) {
                         base.testTag(

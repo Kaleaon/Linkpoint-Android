@@ -79,14 +79,17 @@ internal class ViewerHostDanceDeckController(
         scope.launch {
             session.chat.collect { entries ->
                 if (entries.isEmpty()) return@collect
-                val newEntries = entries.filter { it.id > lastProcessedChatEntryId }
-                if (newEntries.isEmpty()) return@collect
-                lastProcessedChatEntryId = newEntries.maxOf { it.id }
-                val selfId = session.selfId
-                val parcelId = currentParcelScopeKey(session)
-                for (entry in newEntries) {
+                var selfId: UUID? = null
+                var parcelId: String? = null
+                var resolvedContext = false
+                lastProcessedChatEntryId = entries.forEachNewLiveChatEntry(lastProcessedChatEntryId) { entry ->
                     if (entry.kind == ChatKind.IM && !entry.outgoing && SyncedGroupDanceCoordinator.isDanceSyncPayload(entry.text)) {
-                        val fromId = entry.fromId ?: continue
+                        val fromId = entry.fromId ?: return@forEachNewLiveChatEntry
+                        if (!resolvedContext) {
+                            selfId = session.selfId
+                            parcelId = currentParcelScopeKey(session)
+                            resolvedContext = true
+                        }
                         val effect = synchronized(stateLock) {
                             syncCoordinator.onIncomingMessage(
                                 fromAgentId = fromId,

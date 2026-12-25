@@ -142,22 +142,28 @@ class EffectiveFontScaleReflowTest {
         assertEquals(21f, (capsDefault1x.dockMaxWidth - capsLargeType1x.dockMaxWidth).value, 0.01f)
         assertEquals(30f, (capsDefault1x.dockMaxWidth - capsOs15x.dockMaxWidth).value, 0.01f)
 
-        // PipBoyInventoryTerminal shouldUseTwoRowPipBoyCommandBar (1.35f threshold on wide >= 480.dp)
-        assertFalse(
+        // PipBoyInventoryTerminal shouldUseTwoRowPipBoyCommandBar (1.35f threshold on wide >= 680.dp)
+        assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
                 maxWidth = 600.dp,
                 fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
             ),
         )
+        assertFalse(
+            shouldUseTwoRowPipBoyCommandBar(
+                maxWidth = 680.dp,
+                fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = false),
+            ),
+        )
         assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
-                maxWidth = 600.dp,
+                maxWidth = 680.dp,
                 fontScale = effectiveFontScale(fontScale = 1.0f, largeTypeEnabled = true),
             ),
         )
         assertTrue(
             shouldUseTwoRowPipBoyCommandBar(
-                maxWidth = 600.dp,
+                maxWidth = 680.dp,
                 fontScale = effectiveFontScale(fontScale = 1.5f, largeTypeEnabled = false),
             ),
         )
@@ -833,7 +839,7 @@ class EffectiveFontScaleReflowTest {
                         layout = LayoutPacks.PIP_BOY,
                         largeTypeEnabled = largeTypeEnabled,
                     ) {
-                        Box(modifier = Modifier.size(600.dp, 760.dp)) {
+                        Box(modifier = Modifier.size(680.dp, 760.dp)) {
                             InventoryScreen(host = host)
                         }
                     }
@@ -841,7 +847,7 @@ class EffectiveFontScaleReflowTest {
             }
             composeRule.waitForIdle()
 
-            // 1.0x default at 600.dp (>= 480.dp): single-row command bar omits the second-row actions container.
+            // 1.0x default at 680.dp (>= 680.dp): single-row command bar omits the second-row actions container.
             composeRule.onNodeWithTag("inventory_pipboy_breadcrumb").assertIsDisplayed()
             composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertDoesNotExist()
 

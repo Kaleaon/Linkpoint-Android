@@ -241,11 +241,13 @@ internal class ViewerSessionInventoryRlvaHandler(
         wearableType: Int = 0,
         name: String,
         description: String,
-        nextOwnerMask: Long = 0x0008E000L,
+        nextOwnerMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? {
         with(session) {
+            val resolvedNextOwnerMask = nextOwnerMask
+                ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
             val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
             val callbackId = nextInventoryCallbackId()
             val txId = UUID.randomUUID()
@@ -272,7 +274,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                         folderId = folderId,
                         transactionId = txId,
                         callbackId = callbackId,
-                        nextOwnerMask = nextOwnerMask,
+                        nextOwnerMask = resolvedNextOwnerMask,
                         assetType = assetType,
                         invType = invType,
                         wearableType = wearableType,
