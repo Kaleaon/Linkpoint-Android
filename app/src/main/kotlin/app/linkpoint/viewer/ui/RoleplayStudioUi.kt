@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.toLocalChatRange
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -384,6 +386,30 @@ internal fun RoleplayChatStrip(
     }
 }
 
+/** Persona card columns for the resolved sheet spec: two at studio widths, else one. */
+internal fun personaStudioColumnCount(twoColumn: Boolean): Int = if (twoColumn) 2 else 1
+
+@Composable
+private fun PersonaStudioCard(
+    persona: RoleplayPersona,
+    isActive: Boolean,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    onActivate: (RoleplayPersona) -> Unit,
+    onEdit: (RoleplayPersona) -> Unit,
+    onDelete: (RoleplayPersona) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PersonaCard(
+        persona = persona,
+        isActive = isActive,
+        onActivate = { onActivate(persona) },
+        onEdit = { onEdit(persona) },
+        onDelete = { onDelete(persona) },
+        borderWidth = borderWidth,
+        modifier = modifier,
+    )
+}
+
 /**
  * Bottom sheet for browsing, activating, creating, editing, and deleting saved [RoleplayPersona]
  * character bundles, plus one-tap access to IC-only scene transcript export.
@@ -422,6 +448,19 @@ internal fun PersonaStudioSheet(
     var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
 
+    val activatePersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.CONFIRM)
+        host.activateRoleplayPersona(persona)
+    }
+    val editPersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.CHIP_TAP)
+        editingPersona = persona
+    }
+    val deletePersona: (RoleplayPersona) -> Unit = { persona ->
+        performHaptic(HapticEffect.TOGGLE_OFF)
+        host.deleteRoleplayPersona(persona.id)
+    }
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -430,6 +469,7 @@ internal fun PersonaStudioSheet(
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
         ViewportBoundedSheetBody(
             modifier = Modifier.padding(bottom = density.sectionSpacing),
             maxHeight = 600.dp,
@@ -523,7 +563,11 @@ internal fun PersonaStudioSheet(
                             editingPersona = null
                             performHaptic(HapticEffect.CONFIRM)
                         },
-                        modifier = listModifier,
+                        modifier = if (adaptiveSpec.twoColumn) {
+                            listModifier.widthIn(max = adaptiveSpec.maxWidth * 0.75f)
+                        } else {
+                            listModifier
+                        },
                     )
                 } else if (personas.isEmpty()) {
                     Box(
@@ -549,30 +593,49 @@ internal fun PersonaStudioSheet(
                         }
                     }
                 } else {
+                    val columnCount = personaStudioColumnCount(adaptiveSpec.twoColumn)
                     ResponsiveLazyColumn(
                         modifier = listModifier.testTag("persona_studio_list"),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        items(items = personas, key = { it.id }) { persona ->
-                            val isActive = persona.id == activePersonaId
-                            PersonaCard(
-                                persona = persona,
-                                isActive = isActive,
-                                onActivate = {
-                                    performHaptic(HapticEffect.CONFIRM)
-                                    host.activateRoleplayPersona(persona)
-                                },
-                                onEdit = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    editingPersona = persona
-                                },
-                                onDelete = {
-                                    performHaptic(HapticEffect.TOGGLE_OFF)
-                                    host.deleteRoleplayPersona(persona.id)
-                                },
-                                borderWidth = layout.borderWidth,
-                            )
+                        if (columnCount == 1) {
+                            items(items = personas, key = { it.id }) { persona ->
+                                PersonaStudioCard(
+                                    persona = persona,
+                                    isActive = persona.id == activePersonaId,
+                                    borderWidth = layout.borderWidth,
+                                    onActivate = activatePersona,
+                                    onEdit = editPersona,
+                                    onDelete = deletePersona,
+                                )
+                            }
+                        } else {
+                            items(
+                                items = personas.chunked(columnCount),
+                                key = { it.first().id },
+                            ) { rowPersonas ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        look.densityTokens.listSpacing,
+                                    ),
+                                ) {
+                                    rowPersonas.forEach { persona ->
+                                        PersonaStudioCard(
+                                            persona = persona,
+                                            isActive = persona.id == activePersonaId,
+                                            borderWidth = layout.borderWidth,
+                                            onActivate = activatePersona,
+                                            onEdit = editPersona,
+                                            onDelete = deletePersona,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (rowPersonas.size < columnCount) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -589,6 +652,7 @@ private fun PersonaCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     borderWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -601,7 +665,7 @@ private fun PersonaCard(
         } else {
             look.borderStroke(cs.outlineVariant, width = borderWidth)
         },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("persona_card_${persona.id}"),
     ) {
