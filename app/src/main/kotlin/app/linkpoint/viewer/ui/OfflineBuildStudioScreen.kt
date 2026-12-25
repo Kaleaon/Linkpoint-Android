@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +74,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -82,7 +84,9 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
@@ -238,7 +242,12 @@ internal fun formatOfflineColladaExportSuccess(
         summary.warnings.size,
         summary.warnings.size,
     )
-    return baseMessage + warningSuffix
+    val details = summary.warnings.filter { it.isNotBlank() }
+    return if (details.isEmpty()) {
+        baseMessage + warningSuffix
+    } else {
+        baseMessage + warningSuffix + "\n" + details.joinToString("\n")
+    }
 }
 
 internal fun queryColladaExportAllocatableSpaceBytes(
@@ -419,6 +428,47 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    val exportMeshBytesProvider: (UUID) -> ByteArray? = remember(
+        host,
+        gridKey,
+        projectMeshBytesProvider,
+    ) {
+        val cache = host?.caches
+        val effectiveGrid = GridCacheKey.sanitize(gridKey)
+        val provider: (UUID) -> ByteArray? = { assetId: UUID ->
+            projectMeshBytesProvider(assetId)
+                ?: cache?.readCachedBytesForGrid(effectiveGrid, CacheBucket.MESHES_ASSETS, "mesh_$assetId")
+        }
+        provider
+    }
+    val exportSculptBytesProvider: (UUID) -> ByteArray? = remember(
+        host,
+        gridKey,
+        projectSculptBytesProvider,
+    ) {
+        val cache = host?.caches
+        val effectiveGrid = GridCacheKey.sanitize(gridKey)
+        val provider: (UUID) -> ByteArray? = { assetId: UUID ->
+            projectSculptBytesProvider(assetId)
+                ?: cache?.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$assetId")
+        }
+        provider
+    }
+    val exportBaseMaterialProvider: (UUID) -> GltfMaterial? = remember(
+        host,
+        gridKey,
+        studioAssetResolver,
+    ) {
+        val cache = host?.caches
+        val effectiveGrid = GridCacheKey.sanitize(gridKey)
+        val provider: (UUID) -> GltfMaterial? = { matId: UUID ->
+            studioAssetResolver.peekBaseMaterial(matId)
+                ?: cache?.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                    ?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+        }
+        provider
+    }
+
     val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
         offlineBaseMaterialLookup ?: remember(controller, host, gridKey, projectBaseMaterialProvider) {
             val cache = host?.caches
@@ -473,7 +523,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportGeometryCount by rememberSaveable { mutableIntStateOf(0) }
     var stagedExportTriangleCount by rememberSaveable { mutableIntStateOf(0) }
     var stagedExportFileCount by rememberSaveable { mutableIntStateOf(0) }
-    var stagedExportWarningCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
@@ -521,6 +571,7 @@ internal fun OfflineBuildStudioScreen(
                                         inspectInfoByLocalId = restored.inspectInfoByLocalId,
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                        faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                                     )
                                 }
                                 parsed
@@ -783,7 +834,7 @@ internal fun OfflineBuildStudioScreen(
         stagedExportGeometryCount = 0
         stagedExportTriangleCount = 0
         stagedExportFileCount = 0
-        stagedExportWarningCount = 0
+        stagedExportWarningsText = ""
         if (deleteFile && !pathToDelete.isNullOrBlank()) {
             releaseActiveStagedExportProtection(pathToDelete)
             val _ = scope.launch(Dispatchers.IO) {
@@ -800,7 +851,9 @@ internal fun OfflineBuildStudioScreen(
             geometryCount = stagedExportGeometryCount,
             triangleCount = stagedExportTriangleCount,
             fileCount = stagedExportFileCount,
-            warnings = List(stagedExportWarningCount) { "" },
+            warnings = stagedExportWarningsText
+                .split('\n')
+                .filter { it.isNotBlank() },
         )
         clearStagedExport(deleteFile = false)
         isExportingCollada = true
@@ -1104,6 +1157,13 @@ internal fun OfflineBuildStudioScreen(
             allPrims = prims,
             selectedLocalIds = state.selectedLocalIds,
             isExporting = isExportingCollada,
+            meshBytesProvider = exportMeshBytesProvider,
+            sculptBytesProvider = exportSculptBytesProvider,
+            decodedMeshProvider = studioAssetResolver::peekMesh,
+            decodedSculptProvider = studioAssetResolver::peekSculpt,
+            baseMaterialProvider = exportBaseMaterialProvider,
+            materialOverridesProvider = state.scene::overridesFor,
+            localTextureExists = effectiveLocalAssetStore::hasPng,
             onDismiss = { showColladaExportDialog = false },
             onConfirmExport = { targetPrims, format, policy ->
                 showColladaExportDialog = false
@@ -1124,6 +1184,12 @@ internal fun OfflineBuildStudioScreen(
                                 localTextureExists = effectiveLocalAssetStore::hasPng,
                                 localTexturePngStreamer = effectiveLocalAssetStore::streamPngTo,
                                 availableSpaceBytesProvider = spaceProvider,
+                                meshBytesProvider = exportMeshBytesProvider,
+                                sculptBytesProvider = exportSculptBytesProvider,
+                                decodedMeshProvider = studioAssetResolver::peekMesh,
+                                decodedSculptProvider = studioAssetResolver::peekSculpt,
+                                baseMaterialProvider = exportBaseMaterialProvider,
+                                materialOverridesProvider = state.scene::overridesFor,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
@@ -1146,7 +1212,9 @@ internal fun OfflineBuildStudioScreen(
                             stagedExportGeometryCount = staged.summary.geometryCount
                             stagedExportTriangleCount = staged.summary.triangleCount
                             stagedExportFileCount = staged.summary.fileCount
-                            stagedExportWarningCount = staged.summary.warnings.size
+                            stagedExportWarningsText = staged.summary.warnings
+                                .filter { it.isNotBlank() }
+                                .joinToString("\n")
                             val filename = OfflineColladaExportHelper.suggestedFilename(format)
                             val launcher = when (format) {
                                 OfflineColladaExportFormat.SINGLE_DAE -> exportDaeLauncher
@@ -1199,10 +1267,14 @@ internal fun OfflineBuildStudioScreen(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+            } else if (force2DFallback) {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp, max = 160.dp)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .height(if (force2DFallback) 96.dp else 188.dp)
+                    .height(188.dp)
             }
             OfflineBuildStudioViewport(
                 session = studioSession,
@@ -1255,6 +1327,7 @@ internal fun OfflineBuildStudioScreen(
                     OfflineBuildViewportFallbackCard(
                         primCount = prims.size,
                         selectedCount = state.selectedLocalIds.size,
+                        fillHeight = fillViewportHeight,
                     )
                 },
             )
@@ -1290,10 +1363,10 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val inspectorPane: @Composable (Modifier) -> Unit = { paneModifier ->
+    val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         Column(
             modifier = paneModifier
-                .verticalScroll(inspectorScrollState)
+                .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
                 .testTag("offline_build_inspector_pane"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
@@ -2248,12 +2321,15 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
+    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
         windowLayoutClass = windowLayoutClass,
         splitSelection = splitSelection,
     )
+    val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
+        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2280,30 +2356,43 @@ internal fun OfflineBuildStudioScreen(
             .testTag("offline_build_studio_screen"),
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
-            FoldableTwoPaneScaffold(
-                splitMode = splitMode,
-                posture = posture,
-                containerOriginInWindow = containerOriginInWindow,
-                containerWidthPx = effectiveWidthPx,
-                containerHeightPx = effectiveHeightPx,
-                modifier = Modifier.testTag(
-                    if (splitMode == SplitCockpitMode.NONE) {
-                        "offline_build_split_compact"
-                    } else {
-                        "offline_build_split_expanded"
+            if (useUnifiedCompactScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(inspectorScrollState)
+                        .testTag("offline_build_split_compact"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    viewportPane(Modifier.fillMaxWidth(), false)
+                    inspectorPane(Modifier.fillMaxWidth(), false)
+                }
+            } else {
+                FoldableTwoPaneScaffold(
+                    splitMode = splitMode,
+                    posture = posture,
+                    containerOriginInWindow = containerOriginInWindow,
+                    containerWidthPx = effectiveWidthPx,
+                    containerHeightPx = effectiveHeightPx,
+                    modifier = Modifier.testTag(
+                        if (splitMode == SplitCockpitMode.NONE) {
+                            "offline_build_split_compact"
+                        } else {
+                            "offline_build_split_expanded"
+                        },
+                    ),
+                    primaryWeight = 1.05f,
+                    secondaryWeight = 0.95f,
+                    stackVerticallyWhenCompact = true,
+                    compactVerticalSpacing = density.listSpacing,
+                    primaryContent = { paneModifier ->
+                        viewportPane(paneModifier, fillViewportHeight)
                     },
-                ),
-                primaryWeight = 1.05f,
-                secondaryWeight = 0.95f,
-                stackVerticallyWhenCompact = true,
-                compactVerticalSpacing = density.listSpacing,
-                primaryContent = { paneModifier ->
-                    viewportPane(paneModifier, fillViewportHeight)
-                },
-                secondaryContent = { paneModifier ->
-                    inspectorPane(paneModifier)
-                },
-            )
+                    secondaryContent = { paneModifier ->
+                        inspectorPane(paneModifier, true)
+                    },
+                )
+            }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -2400,17 +2489,16 @@ private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset
 private fun OfflineBuildViewportFallbackCard(
     primCount: Int,
     selectedCount: Int,
+    fillHeight: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -2589,6 +2677,13 @@ private fun OfflineColladaExportDialog(
     allPrims: List<SimObject>,
     selectedLocalIds: List<Long>,
     isExporting: Boolean,
+    meshBytesProvider: (UUID) -> ByteArray?,
+    sculptBytesProvider: (UUID) -> ByteArray?,
+    decodedMeshProvider: (UUID, String?) -> LlMesh.Decoded?,
+    decodedSculptProvider: (UUID) -> J2kImage?,
+    baseMaterialProvider: (UUID) -> GltfMaterial?,
+    materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
+    localTextureExists: (UUID) -> Boolean,
     onDismiss: () -> Unit,
     onConfirmExport: (
         targetPrims: List<SimObject>,
@@ -2623,9 +2718,9 @@ private fun OfflineColladaExportDialog(
             scope = exportScope,
         )
     }
-    var isInspectingFaces by remember(targetPrims) { mutableStateOf(targetPrims.isNotEmpty()) }
-    var faceLimitWarnings by remember(targetPrims) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims) {
+    var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
+    var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(targetPrims, exportFormat) {
         if (targetPrims.isEmpty()) {
             faceLimitWarnings = emptyList()
             isInspectingFaces = false
@@ -2634,8 +2729,18 @@ private fun OfflineColladaExportDialog(
         isInspectingFaces = true
         faceLimitWarnings = emptyList()
         val warnings = try {
-            withContext(Dispatchers.Default) {
-                OfflineColladaExportHelper.inspectFaceLimitWarnings(targetPrims)
+            withContext(Dispatchers.IO) {
+                OfflineColladaExportHelper.inspectFaceLimitWarnings(
+                    prims = targetPrims,
+                    meshBytesProvider = meshBytesProvider,
+                    sculptBytesProvider = sculptBytesProvider,
+                    decodedMeshProvider = decodedMeshProvider,
+                    decodedSculptProvider = decodedSculptProvider,
+                    baseMaterialProvider = baseMaterialProvider,
+                    materialOverridesProvider = materialOverridesProvider,
+                    format = exportFormat,
+                    localTextureExists = localTextureExists,
+                )
             }
         } finally {
             isInspectingFaces = false

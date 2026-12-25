@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -695,6 +696,20 @@ internal fun Win95ClassicShell(
                                         tint = cs.primary,
                                         modifier = Modifier.size(12.dp),
                                     )
+                                }
+                            },
+                            trailingActions = {
+                                Row(
+                                    modifier = Modifier
+                                        .testTag("shell_win95_compact_action_tray")
+                                        .background(cs.surface)
+                                        .bevel3DFrame(sunken = false, doubleBevel = false)
+                                        .padding(horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CompositionLocalProvider(LocalContentColor provides cs.onSurface) {
+                                        HeaderActionIcons(state)
+                                    }
                                 }
                             },
                             modifier = Modifier

@@ -134,6 +134,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
@@ -365,7 +366,7 @@ fun ScriptCautionModal(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1227,7 +1228,7 @@ internal fun NotificationHubSummaryBanner(
                             containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
                             contentColor = cs.primary,
                         ),
-                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary else cs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notification_mark_all_read"),
@@ -1239,6 +1240,7 @@ internal fun NotificationHubSummaryBanner(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    val clearReadStateTokens = rememberThemedControlStateTokens()
                     ThemedButton(
                         onClick = onClearRead,
                         enabled = hasClearableNotifications,
@@ -1252,7 +1254,7 @@ internal fun NotificationHubSummaryBanner(
                             color = if (hasClearableNotifications) {
                                 cs.onSurfaceVariant
                             } else {
-                                cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                clearReadStateTokens.listRowDisabledTitleColor
                             },
                             fontWeight = FontWeight.Medium,
                         )
@@ -1638,7 +1640,7 @@ internal fun resolveNotificationCardSurfaceStyle(
     val cardBorder = when {
         isCautionCard && isActive -> colorScheme.error
         severityAccentColor != null && isActive -> severityAccentColor.copy(alpha = 0.6f)
-        isUnread -> colorScheme.primary.copy(alpha = 0.4f)
+        isUnread -> colorScheme.primary
         else -> colorScheme.outlineVariant
     }
     return NotificationCardSurfaceStyle(
@@ -2154,7 +2156,7 @@ private fun NotificationCard(
                                             enabled = isConnected,
                                             destructive = true,
                                             border = LocalLinkpointLook.current.borderStroke(
-                                                color = cs.error.copy(alpha = 0.6f),
+                                                color = cs.error,
                                                 width = LocalLinkpointLook.current.controlBorderWidth,
                                             ),
                                             colors = calibrateThemedButtonColors(

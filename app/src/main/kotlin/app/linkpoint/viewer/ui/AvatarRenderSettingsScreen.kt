@@ -2,10 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -173,215 +174,253 @@ internal fun AvatarRenderSettingsScreen(
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: header and LazyColumn apply their own horizontal/vertical insets
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ThemedButton(
-                        onClick = { showAddResidentPicker = true },
-                        variant = ThemedButtonVariant.TEXT,
+        val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
+        val cardPadding = LocalLinkpointDensity.current.cardPadding
+        val lookSectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
+        val density = LocalDensity.current
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val foldFooterIntoList = maxHeight < 420.dp || density.fontScale >= 1.5f
+            val footerBlock: @Composable () -> Unit = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedHorizontalDivider()
+
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerLow,
+                        contentColor = cs.onSurface,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("avatar_render_add_resident"),
+                            .fillMaxWidth()
+                            .testTag("avatar_render_footer"),
                     ) {
-                        Text(stringResource(R.string.avatar_render_settings_add_resident))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = sectionSpacing, vertical = cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.avatar_render_settings_footer_count,
+                                    allRows.size,
+                                    AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("avatar_render_footer_count"),
+                            )
+                            ThemedButton(
+                                onClick = { showClearAllConfirm = true },
+                                enabled = allRows.isNotEmpty(),
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("avatar_render_clear_all"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.avatar_render_settings_clear_all),
+                                    color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
-
-                ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                        summary = friendsSummary,
-                        checked = alwaysShowFriends,
-                        onCheckedChange = host::setAlwaysShowFriends,
-                        modifier = Modifier
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
-                            .testTag("avatar_render_always_show_friends_toggle"),
-                    )
-                }
-
-                ThemedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
-                    placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("avatar_render_search"),
-                )
-
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 6.dp,
-                ) {
-                    ThemedChip(
-                        selected = activeFilter == AvatarRenderFilter.ALL,
-                        onClick = { activeFilter = AvatarRenderFilter.ALL },
-                        label = { Text(stringResource(R.string.avatar_render_settings_filter_all, allRows.size)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("avatar_render_filter_all"),
-                    )
-                    ThemedChip(
-                        selected = activeFilter == AvatarRenderFilter.ALWAYS_RENDER,
-                        onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
-                        label = {
-                            Text(
-                                stringResource(
-                                    R.string.avatar_render_settings_filter_always_render,
-                                    alwaysRenderCount,
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("avatar_render_filter_always_render"),
-                    )
-                    ThemedChip(
-                        selected = activeFilter == AvatarRenderFilter.JELLYDOLL,
-                        onClick = { activeFilter = AvatarRenderFilter.JELLYDOLL },
-                        label = {
-                            Text(
-                                stringResource(
-                                    R.string.avatar_render_settings_filter_jellydoll,
-                                    jellyDollCount,
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("avatar_render_filter_jellydoll"),
-                    )
-                }
             }
-
-            if (filteredRows.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LinkpointStateBlock(
-                        title = stringResource(
-                            if (allRows.isEmpty()) {
-                                R.string.avatar_render_settings_empty_title
-                            } else {
-                                R.string.avatar_render_settings_empty_filtered_title
-                            },
-                        ),
-                        message = stringResource(
-                            if (allRows.isEmpty()) {
-                                R.string.avatar_render_settings_empty_subtitle
-                            } else {
-                                R.string.avatar_render_settings_empty_filtered_subtitle
-                            },
-                        ),
-                        modifier = Modifier.testTag("avatar_render_empty_state"),
-                    )
-                }
-            } else {
+            Column(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    contentPadding = if (foldFooterIntoList) {
+                        PaddingValues(vertical = cardPadding).withShellOverlayBottom()
+                    } else {
+                        PaddingValues(vertical = cardPadding)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
                 ) {
-                    items(
-                        items = filteredRows,
-                        key = { it.record.avatarId.toString() },
-                    ) { row ->
-                        val updatedText = formatAvatarOverrideUpdatedLabel(
-                            context = context,
-                            updatedAtMs = row.record.updatedAtMs,
-                        )
-                        val metadataLine = when {
-                            row.isFriend && updatedText != null ->
-                                stringResource(R.string.avatar_render_settings_meta_friend_and_updated, updatedText)
+                    item(key = "avatar_render_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = sectionSpacing),
+                            verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ThemedButton(
+                                    onClick = { showAddResidentPicker = true },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_render_add_resident"),
+                                ) {
+                                    Text(stringResource(R.string.avatar_render_settings_add_resident))
+                                }
+                            }
 
-                            row.isFriend ->
-                                stringResource(R.string.avatar_render_settings_friend_label)
-
-                            updatedText != null -> updatedText
-
-                            else -> row.record.avatarId.toString()
-                        }
-                        AvatarRenderOverrideCard(
-                            avatarId = row.record.avatarId,
-                            displayName = row.displayName,
-                            metadata = metadataLine,
-                            currentOverride = row.record.override,
-                            onSelectOverride = { nextOverride ->
-                                host.setAvatarOverride(
-                                    avatarId = row.record.avatarId,
-                                    override = nextOverride,
-                                    displayName = row.displayName,
+                            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                                ThemedSwitchRow(
+                                    title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                                    summary = friendsSummary,
+                                    checked = alwaysShowFriends,
+                                    onCheckedChange = host::setAlwaysShowFriends,
+                                    modifier = Modifier
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                                        .testTag("avatar_render_always_show_friends_toggle"),
                                 )
-                            },
-                        )
+                            }
+
+                            ThemedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.avatar_render_settings_search_placeholder),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Search,
+                                        contentDescription = null,
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("avatar_render_search"),
+                            )
+
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 6.dp,
+                            ) {
+                                ThemedChip(
+                                    selected = activeFilter == AvatarRenderFilter.ALL,
+                                    onClick = { activeFilter = AvatarRenderFilter.ALL },
+                                    label = { Text(stringResource(R.string.avatar_render_settings_filter_all, allRows.size)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_render_filter_all"),
+                                )
+                                ThemedChip(
+                                    selected = activeFilter == AvatarRenderFilter.ALWAYS_RENDER,
+                                    onClick = { activeFilter = AvatarRenderFilter.ALWAYS_RENDER },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                R.string.avatar_render_settings_filter_always_render,
+                                                alwaysRenderCount,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_render_filter_always_render"),
+                                )
+                                ThemedChip(
+                                    selected = activeFilter == AvatarRenderFilter.JELLYDOLL,
+                                    onClick = { activeFilter = AvatarRenderFilter.JELLYDOLL },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                R.string.avatar_render_settings_filter_jellydoll,
+                                                jellyDollCount,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_render_filter_jellydoll"),
+                                )
+                            }
+                        }
+                    }
+
+                    if (filteredRows.isEmpty()) {
+                        item(key = "avatar_render_empty_state") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = sectionSpacing, vertical = sectionSpacing),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                LinkpointStateBlock(
+                                    title = stringResource(
+                                        if (allRows.isEmpty()) {
+                                            R.string.avatar_render_settings_empty_title
+                                        } else {
+                                            R.string.avatar_render_settings_empty_filtered_title
+                                        },
+                                    ),
+                                    message = stringResource(
+                                        if (allRows.isEmpty()) {
+                                            R.string.avatar_render_settings_empty_subtitle
+                                        } else {
+                                            R.string.avatar_render_settings_empty_filtered_subtitle
+                                        },
+                                    ),
+                                    scrollable = false,
+                                    modifier = Modifier.testTag("avatar_render_empty_state"),
+                                )
+                            }
+                        }
+                    } else {
+                        items(
+                            items = filteredRows,
+                            key = { it.record.avatarId.toString() },
+                        ) { row ->
+                            val updatedText = formatAvatarOverrideUpdatedLabel(
+                                context = context,
+                                updatedAtMs = row.record.updatedAtMs,
+                            )
+                            val metadataLine = when {
+                                row.isFriend && updatedText != null ->
+                                    stringResource(R.string.avatar_render_settings_meta_friend_and_updated, updatedText)
+
+                                row.isFriend ->
+                                    stringResource(R.string.avatar_render_settings_friend_label)
+
+                                updatedText != null -> updatedText
+
+                                else -> row.record.avatarId.toString()
+                            }
+                            Box(modifier = Modifier.padding(horizontal = sectionSpacing)) {
+                                AvatarRenderOverrideCard(
+                                    avatarId = row.record.avatarId,
+                                    displayName = row.displayName,
+                                    metadata = metadataLine,
+                                    currentOverride = row.record.override,
+                                    onSelectOverride = { nextOverride ->
+                                        host.setAvatarOverride(
+                                            avatarId = row.record.avatarId,
+                                            override = nextOverride,
+                                            displayName = row.displayName,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (foldFooterIntoList) {
+                        item(key = "avatar_render_footer") {
+                            footerBlock()
+                        }
                     }
                 }
-            }
-
-            ThemedHorizontalDivider()
-
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainerLow,
-                contentColor = cs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("avatar_render_footer"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.avatar_render_settings_footer_count,
-                            allRows.size,
-                            AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("avatar_render_footer_count"),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    ThemedButton(
-                        onClick = { showClearAllConfirm = true },
-                        enabled = allRows.isNotEmpty(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("avatar_render_clear_all"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.avatar_render_settings_clear_all),
-                            color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
-                        )
-                    }
+                if (!foldFooterIntoList) {
+                    footerBlock()
                 }
             }
         }

@@ -6,21 +6,66 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+
+internal data class ThemedInlineStatusBannerColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val contentColor: Color,
+)
+
+internal fun resolveThemedInlineStatusBannerColors(
+    tone: StatusBadgeTone,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+): ThemedInlineStatusBannerColors = when (tone) {
+    StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
+        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        borderColor = cs.error,
+        contentColor = cs.error,
+    )
+
+    StatusBadgeTone.WARNING -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = lp.warn,
+        contentColor = cs.onSurface,
+    )
+
+    StatusBadgeTone.POSITIVE -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = lp.ok,
+        contentColor = cs.onSurface,
+    )
+
+    StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        borderColor = cs.primary,
+        contentColor = cs.primary,
+    )
+
+    StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        contentColor = cs.onSurfaceVariant,
+    )
+}
 
 /**
  * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
@@ -47,37 +92,11 @@ fun ThemedInlineStatusBanner(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val (containerColor, borderColor, contentColor) = when (tone) {
-        StatusBadgeTone.ERROR -> Triple(
-            cs.subtleContainerTint(ContainerTone.ERROR),
-            cs.error.copy(alpha = 0.6f),
-            cs.error,
-        )
-
-        StatusBadgeTone.WARNING -> Triple(
-            cs.surfaceContainerLow,
-            lp.warn.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.POSITIVE -> Triple(
-            cs.surfaceContainerLow,
-            lp.ok.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.PRIMARY -> Triple(
-            cs.subtleContainerTint(ContainerTone.PRIMARY),
-            cs.primary.copy(alpha = 0.5f),
-            cs.primary,
-        )
-
-        StatusBadgeTone.NEUTRAL -> Triple(
-            cs.surfaceContainerLow,
-            cs.outlineVariant,
-            cs.onSurfaceVariant,
-        )
-    }
+    val (containerColor, borderColor, contentColor) = resolveThemedInlineStatusBannerColors(
+        tone = tone,
+        cs = cs,
+        lp = lp,
+    )
     val iconTint = when (tone) {
         StatusBadgeTone.WARNING -> lp.warn
         StatusBadgeTone.POSITIVE -> lp.ok

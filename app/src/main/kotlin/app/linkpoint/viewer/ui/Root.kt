@@ -671,6 +671,8 @@ internal fun Main(
     var desktopFloatersModeActive by remember {
         mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)
     }
+    var desktopFloaterFocused by remember { mutableStateOf(false) }
+    var desktopModalOverlayOpen by remember { mutableStateOf(false) }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
@@ -957,6 +959,8 @@ internal fun Main(
                         },
                         isSplitCockpitDocked = isSplitCockpitDocked,
                         isDesktopFloatersActive = isDesktopFloatersActive,
+                        desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
+                        desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
                         onOpenDockedPane = { pane ->
                             zenMode = false
                             splitCockpitEnabled = true
@@ -1302,6 +1306,16 @@ internal fun Main(
                                         }
                                     } else {
                                         null
+                                    },
+                                    onDesktopFloaterFocusChanged = { focused ->
+                                        desktopFloaterFocused = focused
+                                    },
+                                    onDesktopModalOverlayOpenChanged = { open ->
+                                        desktopModalOverlayOpen = open
+                                    },
+                                    onReturnFocusToViewport = {
+                                        rootFocusManager.clearFocus(force = true)
+                                        viewportFocusReturnNonce++
                                     },
                                 )
                             } else if (useSplitCockpit) {
@@ -1979,6 +1993,12 @@ private fun RootNotificationDrawerHost(
     }
 }
 
+internal fun shouldSuppressFloatingTeleportError(
+    currentDestination: NavDestination,
+    activeMoreSubscreen: String?,
+): Boolean = currentDestination == NavDestination.MAP ||
+    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+
 @Composable
 private fun BoxScope.RootModalAndStatusOverlays(
     host: ViewerHost,
@@ -1996,8 +2016,10 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
         host.hopItineraryController.canSkipAndRetryLater(teleportState)
     }
-    val suppressFloatingTeleportError =
-        currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
+    val suppressFloatingTeleportError = shouldSuppressFloatingTeleportError(
+        currentDestination = currentDestination,
+        activeMoreSubscreen = activeMoreSubscreen,
+    )
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -2417,7 +2439,12 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.MAP -> {
-                MapScreen(host)
+                MapScreen(
+                    host = host,
+                    onOpenMaturitySettings = {
+                        onSelectDestination(NavDestination.MORE)
+                    },
+                )
             }
 
             NavDestination.WORLD -> {
@@ -3549,7 +3576,7 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.65f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
                     Modifier

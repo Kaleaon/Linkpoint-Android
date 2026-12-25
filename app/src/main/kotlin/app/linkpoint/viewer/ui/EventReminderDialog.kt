@@ -2,41 +2,150 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.calendar.EventReadyKit
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
+
+/** Outfit folder option offered in the Ready Kit picker. */
+internal data class ReadyKitOutfitOption(
+    val folderId: String,
+    val label: String,
+)
+
+/** Friend option offered in the Ready Kit invite picker. */
+internal data class ReadyKitFriendOption(
+    val agentId: String,
+    val displayName: String,
+    val online: Boolean,
+)
+
+/** Live viewer data sources backing the Ready Kit pickers inside [EventReminderPickerDialog]. */
+internal data class ReadyKitPickerSources(
+    val outfits: List<ReadyKitOutfitOption> = emptyList(),
+    val lookPresets: List<SavedLookPreset> = emptyList(),
+    val friends: List<ReadyKitFriendOption> = emptyList(),
+)
+
+/**
+ * Collects available outfit folders, saved Phototools look presets, and friends from [host]
+ * (or returns empty sources when [host] is `null`).
+ */
+@Composable
+internal fun rememberReadyKitPickerSources(host: ViewerHost?): ReadyKitPickerSources {
+    if (host == null) return ReadyKitPickerSources()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val myOutfitsId = host.session.myOutfitsFolderId()
+
+    LaunchedEffect(
+        myOutfitsId,
+        myOutfitsId != null && myOutfitsId in inv.loaded,
+    ) {
+        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+            val _ = fetchOutfitScreenFolders(
+                cofId = null,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = inv.loaded,
+                fetchFolders = host.session::fetchInventoryFolders,
+            )
+        }
+    }
+
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val outfits = remember(inv, myOutfitsId, activeLocaleTags, defaultLocale) {
+        buildRoutineOutfitOptions(
+            inventory = inv,
+            myOutfitsId = myOutfitsId,
+            locale = defaultLocale,
+        ).mapNotNull { option ->
+            val id = option.folderUuid?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            ReadyKitOutfitOption(folderId = id, label = option.name)
+        }
+    }
+    val friendOptions = remember(friends, activeLocaleTags, defaultLocale) {
+        val comparator = LocaleFormatters.stringComparator(locale = defaultLocale)
+        friends
+            .map { friend ->
+                val resolvedName = friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: host.session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: friend.id.toString().take(8)
+                ReadyKitFriendOption(
+                    agentId = friend.id.toString(),
+                    displayName = resolvedName,
+                    online = friend.online == true,
+                )
+            }
+            .sortedWith { a, b ->
+                val onlineCmp = b.online.compareTo(a.online)
+                if (onlineCmp != 0) onlineCmp else comparator.compare(a.displayName, b.displayName)
+            }
+    }
+    return remember(outfits, savedLookPresets, friendOptions) {
+        ReadyKitPickerSources(
+            outfits = outfits,
+            lookPresets = savedLookPresets,
+            friends = friendOptions,
+        )
+    }
+}
 
 /** Formats a UTC epoch timestamp as a localized date & time string in [zoneId]. */
 internal fun formatEventLocalDateTime(
@@ -127,6 +236,9 @@ internal fun EventReminderPickerDialog(
     hasNotificationPermission: Boolean? = null,
     canScheduleExactAlarms: Boolean? = null,
     onOpenExactAlarmSettings: (() -> Unit)? = null,
+    onSaveReminder: ((ReminderLeadTime, EventReadyKit?) -> Unit)? = null,
+    readyKitSources: ReadyKitPickerSources = ReadyKitPickerSources(),
+    initialReadyKitExpanded: Boolean = false,
 ) {
     val ctx = LocalContext.current
     var liveHasNotificationPermission by remember(ctx) {
@@ -152,6 +264,42 @@ internal fun EventReminderPickerDialog(
         val _ = EventReminderScheduler.openExactAlarmSettings(ctx)
     }
 
+    val useExplicitSave = onSaveReminder != null
+    val existingKit = existingReminder?.readyKit
+    var selectedLeadTime by remember(draft.id, existingReminder?.leadTimeMinutes) {
+        mutableStateOf(
+            existingReminder?.let { ReminderLeadTime.fromMinutes(it.leadTimeMinutes) }
+                ?: ReminderLeadTime.MINUTES_15,
+        )
+    }
+    var readyKitExpanded by remember(draft.id, initialReadyKitExpanded, existingKit) {
+        mutableStateOf(initialReadyKitExpanded || (existingKit != null && !existingKit.isEmpty))
+    }
+    var selectedOutfitId by remember(draft.id, existingKit?.outfitFolderId) {
+        mutableStateOf(existingKit?.outfitFolderId)
+    }
+    var selectedOutfitLabel by remember(draft.id, existingKit?.outfitLabel) {
+        mutableStateOf(existingKit?.outfitLabel)
+    }
+    var selectedLookPresetId by remember(draft.id, existingKit?.lookPresetId) {
+        mutableStateOf(existingKit?.lookPresetId)
+    }
+    var selectedLookPresetName by remember(draft.id, existingKit?.lookPresetName) {
+        mutableStateOf(existingKit?.lookPresetName)
+    }
+    var selectedFriendIds by remember(draft.id, existingKit?.inviteFriendIds) {
+        mutableStateOf(
+            existingKit?.inviteFriendIds
+                ?.distinct()
+                ?.take(EventReadyKit.MAX_INVITE_FRIENDS)
+                .orEmpty(),
+        )
+    }
+    var sendOfflineSlurl by remember(draft.id, existingKit?.sendOfflineSlurl) {
+        mutableStateOf(existingKit?.sendOfflineSlurl == true)
+    }
+    var activeSubPicker by remember(draft.id) { mutableStateOf<ReadyKitSubPicker?>(null) }
+
     val localStart = formatEventLocalDateTime(draft.startTimeUtcMs)
     ThemedDialog(
         title = stringResource(R.string.event_reminder_picker_title),
@@ -160,25 +308,66 @@ internal fun EventReminderPickerDialog(
         maxWidth = 480.dp,
         scrollableBody = true,
         modifier = Modifier.testTag("event_reminder_picker_dialog"),
-        dismissButton = if (existingReminder != null) {
+        dismissButton = when {
+            existingReminder != null -> {
+                {
+                    ThemedButton(
+                        onClick = onCancelReminder,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("event_reminder_cancel_existing"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_cancel_action))
+                    }
+                }
+            }
+
+            useExplicitSave -> {
+                {
+                    ThemedButton(
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("event_reminder_cancel_button"),
+                    ) {
+                        Text(stringResource(R.string.event_reminder_cancel_short))
+                    }
+                }
+            }
+
+            else -> null
+        },
+        confirmButton = if (useExplicitSave) {
             {
                 ThemedButton(
-                    onClick = onCancelReminder,
-                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = {
+                        val kit = EventReadyKit(
+                            outfitFolderId = selectedOutfitId,
+                            outfitLabel = selectedOutfitLabel,
+                            lookPresetId = selectedLookPresetId,
+                            lookPresetName = selectedLookPresetName,
+                            inviteFriendIds = selectedFriendIds,
+                            sendOfflineSlurl = sendOfflineSlurl,
+                        ).sanitized()
+                        onSaveReminder(selectedLeadTime, kit)
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("event_reminder_cancel_existing"),
+                        .testTag("event_reminder_save_button"),
                 ) {
-                    Text(stringResource(R.string.event_reminder_cancel_action))
+                    Text(stringResource(R.string.event_reminder_save_action))
                 }
             }
         } else {
             null
         },
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.event_reminder_starts_at, localStart),
@@ -207,7 +396,7 @@ internal fun EventReminderPickerDialog(
             if (!effectiveCanScheduleExactAlarms) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.event_reminder_exact_alarm_denied_notice),
@@ -247,26 +436,468 @@ internal fun EventReminderPickerDialog(
                     .fillMaxWidth()
                     .selectableGroup()
                     .testTag("event_reminder_lead_time_group"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
-                ThemedRadioRow(
-                    title = stringResource(R.string.event_reminder_lead_15_min),
-                    selected = existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_15.minutes,
-                    onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_15) },
-                    modifier = Modifier.testTag("event_reminder_lead_15"),
+                val leadOptions = listOf(
+                    Triple(
+                        ReminderLeadTime.MINUTES_15,
+                        stringResource(R.string.event_reminder_lead_15_min),
+                        "event_reminder_lead_15",
+                    ),
+                    Triple(
+                        ReminderLeadTime.MINUTES_30,
+                        stringResource(R.string.event_reminder_lead_30_min),
+                        "event_reminder_lead_30",
+                    ),
+                    Triple(
+                        ReminderLeadTime.HOUR_1,
+                        stringResource(R.string.event_reminder_lead_1_hour),
+                        "event_reminder_lead_60",
+                    ),
                 )
-                ThemedRadioRow(
-                    title = stringResource(R.string.event_reminder_lead_30_min),
-                    selected = existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_30.minutes,
-                    onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_30) },
-                    modifier = Modifier.testTag("event_reminder_lead_30"),
+                for ((lead, label, tag) in leadOptions) {
+                    val isSelected = if (useExplicitSave) {
+                        selectedLeadTime == lead
+                    } else {
+                        existingReminder?.leadTimeMinutes == lead.minutes
+                    }
+                    ThemedRadioRow(
+                        title = label,
+                        selected = isSelected,
+                        onClick = {
+                            if (useExplicitSave) {
+                                selectedLeadTime = lead
+                            } else {
+                                onSelectLeadTime(lead)
+                            }
+                        },
+                        modifier = Modifier.testTag(tag),
+                    )
+                }
+            }
+            if (useExplicitSave) {
+                ReadyKitAccordionSection(
+                    expanded = readyKitExpanded,
+                    onToggleExpanded = { readyKitExpanded = !readyKitExpanded },
+                    outfitLabel = selectedOutfitLabel ?: selectedOutfitId?.take(8),
+                    lookPresetName = selectedLookPresetName ?: selectedLookPresetId,
+                    selectedFriendCount = selectedFriendIds.size,
+                    sendOfflineSlurl = sendOfflineSlurl,
+                    onSendOfflineSlurlChange = { sendOfflineSlurl = it },
+                    onPickOutfit = { activeSubPicker = ReadyKitSubPicker.OUTFIT },
+                    onPickLookPreset = { activeSubPicker = ReadyKitSubPicker.LOOK_PRESET },
+                    onPickFriends = { activeSubPicker = ReadyKitSubPicker.FRIENDS },
                 )
-                ThemedRadioRow(
-                    title = stringResource(R.string.event_reminder_lead_1_hour),
-                    selected = existingReminder?.leadTimeMinutes == ReminderLeadTime.HOUR_1.minutes,
-                    onClick = { onSelectLeadTime(ReminderLeadTime.HOUR_1) },
-                    modifier = Modifier.testTag("event_reminder_lead_60"),
+            }
+        }
+    }
+
+    when (activeSubPicker) {
+        ReadyKitSubPicker.OUTFIT -> {
+            ReadyKitOutfitPickerDialog(
+                options = readyKitSources.outfits,
+                selectedFolderId = selectedOutfitId,
+                selectedLabel = selectedOutfitLabel,
+                onSelect = { folderId, label ->
+                    selectedOutfitId = folderId
+                    selectedOutfitLabel = label
+                    activeSubPicker = null
+                },
+                onDismiss = { activeSubPicker = null },
+            )
+        }
+
+        ReadyKitSubPicker.LOOK_PRESET -> {
+            ReadyKitLookPresetPickerDialog(
+                presets = readyKitSources.lookPresets,
+                selectedPresetId = selectedLookPresetId,
+                selectedPresetName = selectedLookPresetName,
+                onSelect = { presetId, name ->
+                    selectedLookPresetId = presetId
+                    selectedLookPresetName = name
+                    activeSubPicker = null
+                },
+                onDismiss = { activeSubPicker = null },
+            )
+        }
+
+        ReadyKitSubPicker.FRIENDS -> {
+            ReadyKitFriendsPickerDialog(
+                friends = readyKitSources.friends,
+                selectedFriendIds = selectedFriendIds,
+                onConfirm = { ids ->
+                    selectedFriendIds = ids
+                    activeSubPicker = null
+                },
+                onDismiss = { activeSubPicker = null },
+            )
+        }
+
+        null -> Unit
+    }
+}
+
+private enum class ReadyKitSubPicker {
+    OUTFIT,
+    LOOK_PRESET,
+    FRIENDS,
+}
+
+@Composable
+private fun ReadyKitAccordionSection(
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    outfitLabel: String?,
+    lookPresetName: String?,
+    selectedFriendCount: Int,
+    sendOfflineSlurl: Boolean,
+    onSendOfflineSlurlChange: (Boolean) -> Unit,
+    onPickOutfit: () -> Unit,
+    onPickLookPreset: () -> Unit,
+    onPickFriends: () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val cs = MaterialTheme.colorScheme
+    val noneLabel = stringResource(R.string.event_ready_kit_clear_none)
+    val friendsValue = if (selectedFriendCount > 0) {
+        pluralStringResource(
+            R.plurals.event_ready_kit_friends_selected,
+            selectedFriendCount,
+            LocaleFormatters.formatInteger(selectedFriendCount),
+        )
+    } else {
+        noneLabel
+    }
+
+    ThemedSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("event_reminder_ready_kit_section"),
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(look.tileShape)
+                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
+                    .testTag("event_reminder_ready_kit_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.event_ready_kit_accordion_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+                Icon(
+                    imageVector = if (expanded) {
+                        LinkpointIcons.Nav.ChevronUp
+                    } else {
+                        LinkpointIcons.Nav.ChevronDown
+                    },
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_reminder_ready_kit_body"),
+                ) {
+                    ThemedHorizontalDivider()
+                    ReadyKitPickerRow(
+                        icon = LinkpointIcons.Avatar.Outfit,
+                        label = stringResource(R.string.event_ready_kit_outfit_label),
+                        value = outfitLabel ?: noneLabel,
+                        isSelectedValue = outfitLabel != null,
+                        onClick = onPickOutfit,
+                        modifier = Modifier.testTag("event_reminder_ready_kit_outfit_row"),
+                    )
+                    ThemedHorizontalDivider()
+                    ReadyKitPickerRow(
+                        icon = LinkpointIcons.System.ThemeStudio,
+                        label = stringResource(R.string.event_ready_kit_look_label),
+                        value = lookPresetName ?: noneLabel,
+                        isSelectedValue = lookPresetName != null,
+                        onClick = onPickLookPreset,
+                        modifier = Modifier.testTag("event_reminder_ready_kit_look_row"),
+                    )
+                    ThemedHorizontalDivider()
+                    ReadyKitPickerRow(
+                        icon = LinkpointIcons.Nav.FriendsGroups,
+                        label = stringResource(R.string.event_ready_kit_friends_label),
+                        value = friendsValue,
+                        isSelectedValue = selectedFriendCount > 0,
+                        onClick = onPickFriends,
+                        modifier = Modifier.testTag("event_reminder_ready_kit_friends_row"),
+                    )
+                    ThemedHorizontalDivider()
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.event_ready_kit_offline_slurl_toggle),
+                        checked = sendOfflineSlurl,
+                        onCheckedChange = onSendOfflineSlurlChange,
+                        modifier = Modifier
+                            .padding(horizontal = density.cardPadding)
+                            .testTag("event_reminder_ready_kit_offline_switch"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadyKitPickerRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    isSelectedValue: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(look.tileShape)
+            .audioClickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isSelectedValue) cs.primary else cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadyKitOutfitPickerDialog(
+    options: List<ReadyKitOutfitOption>,
+    selectedFolderId: String?,
+    selectedLabel: String?,
+    onSelect: (folderId: String?, label: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedDialog(
+        title = stringResource(R.string.event_ready_kit_outfit_picker_title),
+        onDismissRequest = onDismiss,
+        maxWidth = 440.dp,
+        scrollableBody = true,
+        modifier = Modifier.testTag("event_ready_kit_outfit_picker_dialog"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            ThemedRadioRow(
+                title = stringResource(R.string.event_ready_kit_clear_none),
+                selected = selectedFolderId == null,
+                onClick = { onSelect(null, null) },
+                modifier = Modifier.testTag("event_ready_kit_outfit_none"),
+            )
+            if (options.isEmpty()) {
+                if (selectedFolderId != null) {
+                    ThemedRadioRow(
+                        title = selectedLabel ?: selectedFolderId.take(8),
+                        selected = true,
+                        onClick = { onSelect(selectedFolderId, selectedLabel) },
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.event_ready_kit_outfit_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                for (option in options) {
+                    ThemedRadioRow(
+                        title = option.label,
+                        selected = selectedFolderId == option.folderId,
+                        onClick = { onSelect(option.folderId, option.label) },
+                        modifier = Modifier.testTag("event_ready_kit_outfit_option_${option.folderId}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadyKitLookPresetPickerDialog(
+    presets: List<SavedLookPreset>,
+    selectedPresetId: String?,
+    selectedPresetName: String?,
+    onSelect: (presetId: String?, name: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedDialog(
+        title = stringResource(R.string.event_ready_kit_look_picker_title),
+        onDismissRequest = onDismiss,
+        maxWidth = 440.dp,
+        scrollableBody = true,
+        modifier = Modifier.testTag("event_ready_kit_look_picker_dialog"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            ThemedRadioRow(
+                title = stringResource(R.string.event_ready_kit_clear_none),
+                selected = selectedPresetId == null,
+                onClick = { onSelect(null, null) },
+                modifier = Modifier.testTag("event_ready_kit_look_none"),
+            )
+            if (presets.isEmpty()) {
+                if (selectedPresetId != null) {
+                    ThemedRadioRow(
+                        title = selectedPresetName ?: selectedPresetId,
+                        selected = true,
+                        onClick = { onSelect(selectedPresetId, selectedPresetName) },
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.event_ready_kit_look_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                for (preset in presets) {
+                    ThemedRadioRow(
+                        title = preset.name,
+                        selected = selectedPresetId == preset.id,
+                        onClick = { onSelect(preset.id, preset.name) },
+                        modifier = Modifier.testTag("event_ready_kit_look_option_${preset.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadyKitFriendsPickerDialog(
+    friends: List<ReadyKitFriendOption>,
+    selectedFriendIds: List<String>,
+    onConfirm: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    var draftSelection by remember(selectedFriendIds) {
+        mutableStateOf(
+            selectedFriendIds
+                .distinct()
+                .take(EventReadyKit.MAX_INVITE_FRIENDS),
+        )
+    }
+    ThemedDialog(
+        title = stringResource(R.string.event_ready_kit_friends_picker_title),
+        subtitle = stringResource(
+            R.string.event_ready_kit_friends_picker_subtitle,
+            LocaleFormatters.formatInteger(draftSelection.size),
+            LocaleFormatters.formatInteger(EventReadyKit.MAX_INVITE_FRIENDS),
+        ),
+        onDismissRequest = onDismiss,
+        maxWidth = 440.dp,
+        scrollableBody = true,
+        modifier = Modifier.testTag("event_ready_kit_friends_picker_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.event_reminder_cancel_short))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = { onConfirm(draftSelection) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("event_ready_kit_friends_picker_done"),
+            ) {
+                Text(stringResource(R.string.event_ready_kit_picker_done))
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            if (friends.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.event_ready_kit_friends_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                for (friend in friends) {
+                    val isChecked = friend.agentId in draftSelection
+                    val canToggle = isChecked || draftSelection.size < EventReadyKit.MAX_INVITE_FRIENDS
+                    ThemedCheckboxRow(
+                        title = friend.displayName,
+                        checked = isChecked,
+                        enabled = canToggle,
+                        onCheckedChange = { checked ->
+                            draftSelection = if (checked) {
+                                (draftSelection + friend.agentId)
+                                    .distinct()
+                                    .take(EventReadyKit.MAX_INVITE_FRIENDS)
+                            } else {
+                                draftSelection.filterNot { it == friend.agentId }
+                            }
+                        },
+                        modifier = Modifier.testTag("event_ready_kit_friend_option_${friend.agentId}"),
+                    )
+                }
             }
         }
     }

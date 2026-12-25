@@ -89,7 +89,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "streamSettleDurationMs",
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
-        "meshDecodeTotalMs",
         "heapDeltaMb",
     }),
     "dense-pbr": frozenset({
@@ -108,7 +107,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "bomBakeDurationMs",
         "heapDeltaMb",
     }),
@@ -118,13 +116,13 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "teleportAvgDurationMs",
         "heapDeltaMb",
     }),
 }
 
 _OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
+    "meshDecodeTotalMs": "meshesRequested",
     "sculptDecodeTotalMs": "sculptsRequested",
     "materialDecodeTotalMs": "materialsRequested",
     "teleportAvgDurationMs": "teleportCount",
@@ -430,6 +428,11 @@ ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererGpuSubmitSwapDurationMs",
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
+
+
+def _is_viewport_renderer_trace_metric(metric: str) -> bool:
+    parts = str(metric or "").split(".")
+    return any(part in ALL_VIEWPORT_RENDERER_TRACE_METRICS for part in parts)
 
 
 def _finite_float(value: Any, context: str) -> float:
@@ -1722,6 +1725,7 @@ def compare_against_baseline(
     rows: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
+    unbaselined_renderer_trace_keys: list[str] = []
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -1824,6 +1828,8 @@ def compare_against_baseline(
                         f"is missing from the baseline file; add a calibrated baseline entry before merging."
                     ),
                 })
+            elif baseline is not None and _is_viewport_renderer_trace_metric(rec["metric"]):
+                unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
                 new_status = _merge_status(new_status, STATUS_WARN)
                 warnings.append({
@@ -2162,6 +2168,7 @@ def compare_against_baseline(
         "rows": rows,
         "warnings": warnings,
         "failures": failures,
+        "unbaselinedRendererTraceKeys": unbaselined_renderer_trace_keys,
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
@@ -2744,6 +2751,37 @@ def render_markdown(
             f"(GPU and presentation latency included) for {len(sf_cases)} case(s)."
         )
     lines.append("")
+
+    unbaselined_renderer_trace_keys = list(
+        comparison.get("unbaselinedRendererTraceKeys") or []
+    )
+    if not unbaselined_renderer_trace_keys and baseline_path:
+        unbaselined_renderer_trace_keys = [
+            str(row["key"])
+            for row in display_rows
+            if row.get("status") == STATUS_NEW
+            and _is_viewport_renderer_trace_metric(str(row.get("metric") or ""))
+        ]
+    if not upstream_failed and unbaselined_renderer_trace_keys:
+        observed_trace_metrics = [
+            metric_name
+            for metric_name in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+            if any(
+                metric_name in key.split("::", 1)[-1].split(".")
+                for key in unbaselined_renderer_trace_keys
+            )
+        ]
+        metric_list = ", ".join(f"`{m}`" for m in observed_trace_metrics)
+        lines.append("> [!WARNING]")
+        lines.append(
+            f"> **Unbaselined renderer trace metrics (`STATUS_NEW`):** "
+            f"{len(unbaselined_renderer_trace_keys)} viewport renderer trace entry/entries "
+            f"({metric_list}) were reported as `STATUS_NEW` against the committed baseline and "
+            f"are not currently regression-gated. Promote calibrated baselines via "
+            f"`.github/workflows/promote-device-baselines.yml` (`emulator-macrobenchmark` / "
+            f"`physical`) to activate `--fail-on-new`."
+        )
+        lines.append("")
 
     if upstream_failed:
         if file_count == 0 or not display_rows:
