@@ -386,25 +386,46 @@
       "p05": 17.922,
       "p95": 61.824
     },
-    "ChatTailScanDeltaBenchmarkTest::tail_group_4000": {
+    "ChatTailScanDeltaBenchmarkTest::group4000_legacy": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
-      "metric": "tail_group_4000",
+      "metric": "group4000_legacy",
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 28.391542,
-      "p05": 2.950936,
-      "p95": 31.906136
+      "median": 200.093297,
+      "p05": 175.216502,
+      "p95": 285.883087
     },
-    "ChatTailScanDeltaBenchmarkTest::tail_local_1000": {
+    "ChatTailScanDeltaBenchmarkTest::group4000_tail": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
-      "metric": "tail_local_1000",
+      "metric": "group4000_tail",
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 0.463222,
-      "p05": 0.419396,
-      "p95": 0.878537
+      "median": 2.602129,
+      "p05": 2.512339,
+      "p95": 9.614679
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_legacy",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 15.939359,
+      "p05": 11.926848,
+      "p95": 66.120694,
+      "allowBimodalSpread": true
+    },
+    "ChatTailScanDeltaBenchmarkTest::local1000_tail": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local1000_tail",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 0.618284,
+      "p05": 0.562334,
+      "p95": 1.241796
     },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",
