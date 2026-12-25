@@ -3053,19 +3053,29 @@
     <string name="world_inline_cam_orbit_cd">Переключить камеру в орбитальный режим</string>
     <string name="world_inline_gfx_battery_cd">Режим батареи: %1$s. Нажмите для переключения.</string>
     <string name="world_inline_gfx_battery_full">ПОЛН.</string>
+    <string name="world_inline_gfx_battery_full_simple">Полная мощность</string>
     <string name="world_inline_gfx_battery_label">БАТАРЕЯ</string>
     <string name="world_inline_gfx_battery_saver">ЭКОНОМ</string>
+    <string name="world_inline_gfx_battery_saver_simple">Экономный режим</string>
     <string name="world_inline_gfx_draw_cd">Дальность прорисовки: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Дальность обзора: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_label">ДАЛЬНОСТЬ</string>
+    <string name="world_inline_gfx_draw_label_simple">ДАЛЬНОСТЬ ОБЗОРА</string>
     <string name="world_inline_gfx_fps_cd">Ограничение FPS: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Частота кадров: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">ЧАСТОТА КАДРОВ</string>
     <string name="world_inline_gfx_quality_cd">Качество графики: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_quality_label">КАЧЕСТВО</string>
+    <string name="world_inline_gfx_quality_label_simple">ГРАФИКА</string>
     <string name="world_inline_gfx_shadows_all">ВСЕ</string>
+    <string name="world_inline_gfx_shadows_all_simple">Все</string>
     <string name="world_inline_gfx_shadows_cd">Тени: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_shadows_label">ТЕНИ</string>
     <string name="world_inline_gfx_shadows_off">ВЫКЛ</string>
+    <string name="world_inline_gfx_shadows_off_simple">Отключены</string>
     <string name="world_inline_gfx_shadows_sun">СОЛНЦЕ</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Солнце</string>
     <string name="world_inline_subview_cam_cd">Пресеты камеры</string>
     <string name="world_inline_subview_gfx_cd">Быстрые настройки графики</string>
     <string name="world_inspect_attachments_blacklist">Чёрный список</string>
@@ -3166,6 +3176,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">Ожидание телеметрии симулятора.</string>
     <string name="world_lag_meter_cause_telemetry_stale">Телеметрия устарела (%1$s); обновления симулятора могут задерживаться.</string>
     <string name="world_lag_meter_client_chip">Клиент %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Частота кадров %1$s</string>
     <string name="world_lag_meter_client_details">Вызовы %1$s · %2$s kTris · Отрисовано %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Кадры p50 %1$s · p95 %2$s · Аватары %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3181,6 +3192,7 @@
     <string name="world_lag_meter_fps_value">%1$s к/с</string>
     <string name="world_lag_meter_hidden_state">Индикатор лага скрыт</string>
     <string name="world_lag_meter_network_chip">Сеть %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Соединение %1$s</string>
     <string name="world_lag_meter_network_summary">Пинг %1$s · Потери %2$s</string>
     <string name="world_lag_meter_region_fallback">этом регионе</string>
     <string name="world_lag_meter_section_causes">Причина лага</string>
@@ -3188,6 +3200,7 @@
     <string name="world_lag_meter_section_network">Сеть</string>
     <string name="world_lag_meter_section_simulator">Симулятор</string>
     <string name="world_lag_meter_server_chip">Сервер %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Регион %1$s</string>
     <string name="world_lag_meter_severity_critical">Критично</string>
     <string name="world_lag_meter_severity_normal">Норма</string>
     <string name="world_lag_meter_severity_unknown">Неизвестно</string>
@@ -3505,6 +3518,7 @@
         <item quantity="many">Мини-карта · Север вверху · %1$d жителей рядом</item>
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Мини-карта · север вверху</string>
     <string name="world_map_mini_title">Мини-карта · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
@@ -3598,6 +3612,8 @@
     <string name="world_map_tile_current_region">%1$s, текущий регион</string>
     <string name="world_map_tile_named">%1$s, сетка %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Автономная водная плитка на %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">CDN тайлов недоступен · резервная сетка</string>
+    <string name="world_map_tile_status_live">Живой тайл карты SL · z%1$d</string>
     <string name="world_map_tile_unnamed">Регион на сетке %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Ожидание данных региона.</string>
     <string name="world_media_filter_action_add">Добавить</string>
@@ -4739,6 +4755,17 @@
     <string name="world_sound_world_master_note">Отключает 3D-звук, музыку и медиа участка. Сигналы интерфейса остаются независимыми.</string>
     <string name="world_sound_world_master_percent">Общий звук %1$d%%</string>
     <string name="world_sound_world_master_volume">Общая громкость мира</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d человек рядом%2$s</item>
+        <item quantity="few">%1$d человека рядом%2$s</item>
+        <item quantity="many">%1$d человек рядом%2$s</item>
+        <item quantity="other">%1$d человека рядом%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Экономный режим"</string>
+    <string name="world_stats_simple_fps_measuring">Измерение частоты кадров…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d кадр/с)%3$s</string>
+    <string name="world_stats_simple_loading">Загрузка деталей сцены…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Тени вкл."</string>
     <string name="world_target_picker_close_cd">Закрыть выбор цели</string>
     <string name="world_target_picker_empty_all">Поблизости нет аватаров или объектов в пределах %1$s.</string>
     <string name="world_target_picker_empty_avatars">Поблизости нет аватаров в пределах %1$s.</string>
@@ -4750,6 +4777,9 @@
     <string name="world_target_picker_title">Выбрать цель</string>
     <string name="world_target_picker_type_avatar">Аватар</string>
     <string name="world_target_picker_type_object">Объект</string>
+    <string name="world_telemetry_health_heavy">Высокая нагрузка</string>
+    <string name="world_telemetry_health_moderate">Умеренно</string>
+    <string name="world_telemetry_health_smooth">Плавно</string>
     <string name="world_teleport_destination_fallback">Пункт назначения</string>
     <string name="world_teleport_failed_destination">Телепортация не удалась · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Свернуть список недавних точек телепортации</string>
