@@ -613,9 +613,9 @@ class DesktopFloatersHostTest {
         assertTrue(resolvedActive.actionButtonUseBevel)
         assertNotEquals(resolvedActive.titleBarBackground, resolvedInactive.titleBarBackground)
 
-        // Titlebar renders at 32dp (not hardcoded 48dp).
+        // Titlebar preserves 48dp minimum touch-target height while keeping the 32dp chrome token.
         val friendsTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, friendsTitlebarBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), friendsTitlebarBounds.height.value, 1f)
 
         // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp horizontal hit target.
         for (action in listOf("geometry", "shade", "minimise", "close")) {
@@ -647,12 +647,12 @@ class DesktopFloatersHostTest {
         assertColorClose("Focused Win95 titlebar must transition to active background", resolvedActive.titleBarBackground, friendsFillAfter)
         assertColorClose("Unfocused Win95 titlebar must transition to inactive background", resolvedInactive.titleBarBackground, radarFillAfter)
 
-        // Shading collapses the floater height to the 32dp titleBarHeight.
+        // Shading collapses the floater height to the titlebar height (>= 48dp minimum touch target).
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(32f, shadedBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
     }
 
     @Test
@@ -822,7 +822,7 @@ class DesktopFloatersHostTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(resolvedShaded.titleBarHeight.value, shadedBounds.height.value, 1f)
+        assertEquals(maxOf(resolvedShaded.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
         assertEquals(360f, shadedBounds.width.value, 1f)
 
         // Unshading restores body and resize handle cleanly.
