@@ -6564,15 +6564,31 @@ class ViewerHost(
                         lastAnimationEpoch = null
                         synchronized(aoLock) {
                             aoController.invalidateSimulatorState()
-                            if (aoRuntime.value.playingAssetId != null || aoRuntime.value.playingName != null) {
+                            if (aoRuntime.value.playingAssetId != null || aoRuntime.value.playingName != null ||
+                                aoRuntime.value.nextReconciliationAtMs != null
+                            ) {
                                 aoRuntime.value = aoRuntime.value.copy(
                                     playingAssetId = null,
                                     playingName = null,
+                                    nextReconciliationAtMs = null,
                                 )
                             }
                         }
                     }
                 }
+        }
+        // Recheck pending AO starts and backoff deadlines even when the active animation
+        // set does not change again (including single-clip, non-cycling slots).
+        scope.launch {
+            aoRuntime.map { it.nextReconciliationAtMs }.distinctUntilChanged().collectLatest { deadline ->
+                if (deadline == null) return@collectLatest
+                while (deadline > System.currentTimeMillis()) {
+                    delay((deadline - System.currentTimeMillis()).coerceAtLeast(1L))
+                }
+                if (aoRuntime.value.nextReconciliationAtMs == deadline && session.state.value == ConnectionState.CONNECTED) {
+                    evaluateAoNowInternal(allowManualStopRestart = false)
+                }
+            }
         }
         // Event-driven per-slot cycling scheduler: wakes only when connected, foregrounded, enabled,
         // not yielded/suppressed, and the active slot has cycling enabled with at least two animations.
@@ -17801,6 +17817,7 @@ class ViewerHost(
                 aoRuntime.value = aoRuntime.value.copy(
                     playingAssetId = null,
                     playingName = null,
+                    nextReconciliationAtMs = null,
                 )
             }
         }
