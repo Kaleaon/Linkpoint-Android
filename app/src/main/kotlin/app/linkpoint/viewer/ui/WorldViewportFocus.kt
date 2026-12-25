@@ -37,7 +37,10 @@ internal fun resolveViewportHoldsFocus(
     textInputFocused: Boolean,
     imeVisible: Boolean,
     desktopFloaterFocused: Boolean = false,
-): Boolean = if (theaterCockpitActive) {
+    windowHasFocus: Boolean = true,
+): Boolean = if (!windowHasFocus) {
+    false
+} else if (theaterCockpitActive) {
     theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
         !composeHudFocused &&
         !desktopFloaterFocused &&

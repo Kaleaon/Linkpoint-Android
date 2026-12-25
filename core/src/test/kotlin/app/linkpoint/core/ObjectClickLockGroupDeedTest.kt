@@ -13,6 +13,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.PhysicalMaterial
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +65,45 @@ class ObjectClickLockGroupDeedTest {
         }
         val _ = assertThrows(IllegalArgumentException::class.java) {
             val _ = Messages.objectClickAction(agentId, sessionId, (1L..256L).toList(), ClickAction.TOUCH)
+        }
+    }
+
+    @Test
+    fun objectMaterialSerializesExpectedWirePayloadAndMasksHighBits() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+
+        val out = Messages.objectMaterial(
+            agentId = agentId,
+            sessionId = sessionId,
+            localIds = listOf(101L, 202L),
+            material = 0xF0 or PhysicalMaterial.METAL,
+        )
+
+        assertEquals(Msg.ObjectMaterial, out.id)
+        assertTrue(out.reliable)
+        assertTrue("ObjectMaterial is Zerocoded in message_template.msg", out.zeroCoded)
+
+        val r = WireReader(out.body)
+        assertEquals(agentId, r.uuid())
+        assertEquals(sessionId, r.uuid())
+        assertEquals(2, r.u8())
+        assertEquals(101L, r.u32())
+        assertEquals(PhysicalMaterial.METAL, r.u8())
+        assertEquals(202L, r.u32())
+        assertEquals(PhysicalMaterial.METAL, r.u8())
+        assertEquals(0, r.remaining)
+    }
+
+    @Test
+    fun objectMaterialRejectsEmptyOrOversizedLocalIds() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val _ = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Messages.objectMaterial(agentId, sessionId, emptyList(), PhysicalMaterial.WOOD)
+        }
+        val _ = assertThrows(IllegalArgumentException::class.java) {
+            val _ = Messages.objectMaterial(agentId, sessionId, (1L..256L).toList(), PhysicalMaterial.WOOD)
         }
     }
 
@@ -340,6 +380,19 @@ class ObjectClickLockGroupDeedTest {
                 assertEquals(1, cr.u8())
                 assertEquals(localId, cr.u32())
                 assertEquals(ClickAction.PAY, cr.u8())
+
+                // 1b. Physical Material -> Rubber (with high flag bits masked off)
+                session.updateObjectMaterial(localId, 0xA0 or PhysicalMaterial.RUBBER)
+                assertEquals(PhysicalMaterial.RUBBER, session.scene.get(localId)?.physicalMaterial)
+                val matPkt = sim.activityVersion.awaitStateValue(what = "ObjectMaterial packet") {
+                    sim.packets.firstOrNull { it.first == Msg.ObjectMaterial }
+                }
+                val mr = WireReader(matPkt.second)
+                assertEquals(sim.agent, mr.uuid())
+                val _ = mr.uuid() // sessionId
+                assertEquals(1, mr.u8())
+                assertEquals(localId, mr.u32())
+                assertEquals(PhysicalMaterial.RUBBER, mr.u8())
 
                 // 2. Lock object via FIELD_OWNER
                 val lockedMask = ObjectPermissionsLogic.computeLockOwnerMask(

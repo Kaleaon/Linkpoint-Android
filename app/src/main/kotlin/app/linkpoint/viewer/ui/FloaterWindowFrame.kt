@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1193,6 +1194,7 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+                                    .systemGestureExclusion()
                                     .linkpointDpadCapture(
                                         shape = chrome.actionButtonShape,
                                         onCapturedKeyEvent = { event ->

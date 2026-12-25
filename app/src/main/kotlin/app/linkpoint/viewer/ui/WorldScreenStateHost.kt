@@ -554,6 +554,7 @@ internal class WorldScreenState(
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
     var showLagMeter by mutableStateOf(host.showLagMeter.value)
+    var telemetryVerbosity by mutableStateOf(host.telemetryVerbosity.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var showHudsInMouselook by mutableStateOf(host.showHudsInMouselook.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
@@ -731,12 +732,13 @@ internal class WorldScreenState(
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
         desktopFloaterFocused = desktopFloaterFocused,
+        windowHasFocus = windowHasFocus && windowInfo.isWindowFocused,
     )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
-        isWindowFocused = windowInfo.isWindowFocused,
+        isWindowFocused = windowInfo.isWindowFocused && windowHasFocus,
         overlaySuppressed = worldInputOverlaySuppressed,
     )
     val hasCameraHardware: Boolean
@@ -1613,6 +1615,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, avatarPhysicsDetail) { renderer.avatarPhysicsDetail = avatarPhysicsDetail }
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, dynamicResolution) { renderer.dynamicResolutionEnabled = dynamicResolution }
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
@@ -1649,6 +1653,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
     val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
+    val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showHudsInMouselook) {
@@ -1729,6 +1734,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
     this.showLagMeter = showLagMeter
+    this.telemetryVerbosity = telemetryVerbosity
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.showHudsInMouselook = showHudsInMouselook
     this.hapticsEnabled = hapticsEnabled
@@ -2499,16 +2505,15 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
         isTabletViewport = isTabletViewport,
         movementPadScale = hudOverlayLayout.movementPadScale,
     )
-    val fallbackActionWidth = (
-        computeActionClusterFallbackWidthDp(
-            compactActionRows = isNarrowActionStack,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = displayedHud != null && rlvaCanShowHud,
-            hudAdjustActive = hudEditLayoutMode,
-        ).value * hudOverlayLayout.actionClusterScale
-        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = displayedHud != null && rlvaCanShowHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
     val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
     val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
     val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
@@ -2666,6 +2671,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
         viewportWidthDp = metrics.maxWidth.value,
         viewportHeightDp = metrics.maxHeight.value,
     )
+    val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
     with(boxScope) {
         Hud2dClusterSlotBox(
             clusterId = clusterId,
@@ -2680,7 +2686,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             defaultModeModifier = defaultModeModifier,
             trailingDrawerClearanceDp = metrics.trailingDrawerClearance,
             imeBottomInsetDp = metrics.imeBottomInsetDp,
-            resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
+            resolvedBoundsOverride = resolvedPlacement?.bounds,
+            resolvedSnappedPositionOverride = resolvedPlacement?.snappedPosition,
             suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },
