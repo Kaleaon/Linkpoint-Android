@@ -556,10 +556,10 @@
     <string name="offline_grid_iar_limit_entries">아카이브 항목 수 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">아카이브 개별 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">아카이브 폴더 수 한도 초과 (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">로컬 에셋 저장소 용량 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
     <string name="offline_grid_iar_limit_imported_asset_count">로컬 에셋 수 한도에 도달했습니다(%1$s). 기존 에셋은 유지됩니다</string>
+    <string name="offline_grid_iar_limit_items">아카이브 아이템 수 한도 초과 (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">압축 해제 전체 크기 한도 초과 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
     <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
     <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
@@ -1542,6 +1542,11 @@
     <string name="shell_login_biometric_failed_lockout">시도가 너무 많습니다. 잠시 기다리거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_failed_timeout">프롬프트 시간이 초과되었습니다. 다시 시도하거나 비밀번호를 직접 입력하세요.</string>
     <string name="shell_login_biometric_not_found">이 계정에 저장된 비밀번호를 찾을 수 없습니다. 비밀번호를 직접 입력하세요.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">생체 인증 잠금 해제 미등록</string>
+    <string name="shell_login_biometric_readiness_off">생체 인증 잠금 해제 꺼짐</string>
+    <string name="shell_login_biometric_readiness_ready">생체 인증 잠금 해제 준비됨</string>
+    <string name="shell_login_biometric_readiness_security_update">생체 인증 보안 업데이트 필요</string>
+    <string name="shell_login_biometric_readiness_unavailable">생체 인증 잠금 해제 사용 불가</string>
     <string name="shell_login_biometric_subtitle">%1$s의 저장된 비밀번호를 입력하려면 본인 확인을 완료하세요</string>
     <string name="shell_login_biometric_title">저장된 계정 잠금 해제</string>
     <string name="shell_login_biometric_unavailable">생체 인식 잠금 해제를 사용할 수 없습니다. 비밀번호를 직접 입력하세요.</string>
@@ -1585,6 +1590,7 @@
     <string name="shell_login_handoff_banner_tab">핸드오프를 계속합니다(%1$s 탭).</string>
     <string name="shell_login_hide_password_cd">비밀번호 숨기기</string>
     <string name="shell_login_home">홈</string>
+    <string name="shell_login_idle_status_last_session">최근: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">올바른 http:// 또는 https:// 로그인 URI를 입력하세요</string>
     <string name="shell_login_language_cd">언어: %1$s</string>
     <string name="shell_login_last_location">호텔 위치</string>
@@ -1633,6 +1639,9 @@
     <string name="shell_login_remove_profile">제거</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
+    <string name="shell_login_save_profile">프로필 저장</string>
+    <string name="shell_login_save_profile_name_required">프로필을 저장하기 전에 레지던트 이름을 입력하세요.</string>
+    <string name="shell_login_save_profile_saved">%2$s의 %1$s 프로필이 저장되었습니다.</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
     <string name="shell_login_send_bug_report_cd">GitHub에 버그 신고 보내기 또는 저장된 충돌 보고서 보기</string>
     <plurals name="shell_login_send_bug_report_saved">
