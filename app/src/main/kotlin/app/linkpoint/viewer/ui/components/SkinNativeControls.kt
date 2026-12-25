@@ -2628,7 +2628,7 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.primary)
-                                    .border(1.5.dp, cs.background, shape)
+                                    .border(resolved.controlBorderWidth, cs.background, shape)
                                     .testTag("skin_slider_thumb_lcars"),
                             )
                         }

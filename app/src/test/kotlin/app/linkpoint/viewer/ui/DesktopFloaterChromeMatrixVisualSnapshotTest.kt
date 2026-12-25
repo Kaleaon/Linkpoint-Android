@@ -65,6 +65,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "winamp",
         "cyberpunk",
         "stargate",
+        "swiss",
         "brutalist",
         "press",
         "skeuomorph",

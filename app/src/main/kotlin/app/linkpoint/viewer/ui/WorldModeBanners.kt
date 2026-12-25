@@ -151,7 +151,7 @@ internal fun DiagnosticPickModeBanner(
     val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
@@ -244,7 +244,7 @@ internal fun RenderFallbackModeBanner(
         }
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
