@@ -151,7 +151,21 @@ data class PendingSpatialPinImport(
     val pins: List<SharedSpatialPinEntry>,
     val packTitle: String? = null,
     val sourceLabel: String? = null,
-)
+    val accountScope: String? = null,
+    val gridScope: String? = null,
+    val requestId: UUID = UUID.randomUUID(),
+) {
+    /** An explicit foreign or ambiguous port-qualified grid must not be relabeled as local. */
+    fun canImportInto(account: String?, grid: String, activeGrid: Grid): Boolean {
+        if (accountScope == null || accountScope != account || gridScope != grid) return false
+        val authorities = listOf(activeGrid.loginUrl, activeGrid.gridInfoUrl).mapNotNull { url ->
+            runCatching { java.net.URI(url).rawAuthority }.getOrNull()
+        }
+        return pins.all { pin ->
+            pin.gridHost == null || authorities.any { it.equals(pin.gridHost, ignoreCase = true) }
+        }
+    }
+}
 
 /** Side-effect sink invoked by [ViewerUriRouter] so routing logic stays unit-testable on the JVM. */
 interface ViewerUriRouteTarget {

@@ -492,15 +492,19 @@ internal fun UriSpatialPinImportSheetHost(host: ViewerHost) {
     UriSpatialPinImportSheet(
         pending = importRequest,
         onConfirmImport = {
-            val count = host.confirmSpatialPinImport()
-            if (count > 0 && snackbarHostState != null) {
-                val msg = context.resources.getQuantityString(R.plurals.spatial_pin_import_success, count, count)
+            val count = host.confirmSpatialPinImport(importRequest)
+            if (snackbarHostState != null) {
+                val msg = if (count > 0) {
+                    context.resources.getQuantityString(R.plurals.spatial_pin_import_success, count, count)
+                } else {
+                    context.getString(R.string.async_state_error_default)
+                }
                 scope.launch {
                     val _ = snackbarHostState.showSnackbar(msg)
                 }
             }
         },
-        onDismiss = host::dismissSpatialPinImport,
+        onDismiss = { host.dismissSpatialPinImport(importRequest) },
     )
 }
 
