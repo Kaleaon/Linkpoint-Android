@@ -296,11 +296,19 @@
     <string name="group_notice_no_subject">(Sans objet)</string>
     <string name="group_notices_digest_banner_action">Ouvrir les avis</string>
     <string name="group_notices_digest_banner_empty">Parcourez les avis archivés et les cadeaux de groupe de tous vos groupes.</string>
-    <string name="group_notices_digest_banner_summary">%1$d avis · %2$d non lus · %3$d avec pièces jointes</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+        <item quantity="many">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+        <item quantity="other">%1$d avis · %2$d non lus · %3$d avec pièces jointes</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Résumé des avis de groupe</string>
     <string name="group_notices_digest_cached_status">Affichage des avis en cache</string>
     <string name="group_notices_digest_empty">Aucun avis de groupe pour l’instant. Touchez Actualiser pour charger les avis récents de vos groupes.</string>
-    <string name="group_notices_digest_refresh_progress">Actualisation de %1$d sur %2$d groupes…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Actualisation de %1$d sur %2$d groupe…</item>
+        <item quantity="many">Actualisation de %1$d sur %2$d groupes…</item>
+        <item quantity="other">Actualisation de %1$d sur %2$d groupes…</item>
+    </plurals>
     <string name="group_notices_digest_title">Tous les avis de groupe (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Non lu</string>
     <string name="group_notices_digest_updated_at">Mis à jour %1$s</string>

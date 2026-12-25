@@ -268,11 +268,15 @@
     <string name="group_notice_no_subject">（无主题）</string>
     <string name="group_notices_digest_banner_action">打开通知</string>
     <string name="group_notices_digest_banner_empty">浏览所有已加入群组的归档通知与群组礼物。</string>
-    <string name="group_notices_digest_banner_summary">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="other">%1$d 条通知 · %2$d 条未读 · %3$d 条含附件</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">群组通知摘要</string>
     <string name="group_notices_digest_cached_status">正在显示缓存的通知</string>
     <string name="group_notices_digest_empty">暂无群组通知。点击刷新以加载来自您群组的最新通知。</string>
-    <string name="group_notices_digest_refresh_progress">正在刷新第 %1$d / %2$d 个群组…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="other">正在刷新第 %1$d / %2$d 个群组…</item>
+    </plurals>
     <string name="group_notices_digest_title">全部群组通知 (%1$d)</string>
     <string name="group_notices_digest_unread_badge">未读</string>
     <string name="group_notices_digest_updated_at">更新于 %1$s</string>
