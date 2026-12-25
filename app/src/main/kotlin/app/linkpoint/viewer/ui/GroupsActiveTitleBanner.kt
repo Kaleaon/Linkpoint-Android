@@ -61,10 +61,10 @@ internal fun personIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(
 internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier = personIdTestTag(prefix, id)?.let { testTag(it) } ?: this
 
 private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
-        null
-    } else {
-        "${prefix}_$id"
-    }
+    null
+} else {
+    "${prefix}_$id"
+}
 
 @Composable
 internal fun GroupsActiveTitleBanner(

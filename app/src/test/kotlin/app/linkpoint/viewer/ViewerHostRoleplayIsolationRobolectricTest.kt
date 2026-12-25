@@ -12,12 +12,8 @@ import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.LocalChatRange
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -43,12 +39,9 @@ class ViewerHostRoleplayIsolationRobolectricTest {
     }
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
-        val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
-        }
-        runBlocking { withTimeout(10_000L) { done.await() } }
+        // INSTRUMENTATION_TEST runs the Android main looper independently of this
+        // test thread; the bounded suspend join needs no detached IO worker.
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     @Test
