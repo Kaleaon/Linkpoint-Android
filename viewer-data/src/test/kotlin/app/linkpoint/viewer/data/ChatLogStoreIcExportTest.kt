@@ -73,4 +73,29 @@ class ChatLogStoreIcExportTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun capturedExportRejectsDifferentAccountBeforeWritingAnyBytes() {
+        val directory = Files.createTempDirectory("chat-export-account").toFile()
+        try {
+            val store = ChatLogStore(File(directory, "chat_logs"))
+            val first = ChatLogAccountScope("account_a", "legacy_a", "First Resident")
+            val second = ChatLogAccountScope("account_b", "legacy_b", "Second Resident")
+            store.append(first.accountKey, ChatLogRecord(1000L, ChatLogStore.CHANNEL_LOCAL, "Local", "First", "First IC", false))
+            store.append(first.accountKey, ChatLogRecord(2000L, ChatLogStore.CHANNEL_LOCAL, "Local", "First", "(( First private OOC ))", false))
+            store.append(second.accountKey, ChatLogRecord(1000L, ChatLogStore.CHANNEL_LOCAL, "Local", "Second", "Second private transcript", false))
+            val request = ChatLogExportRequest(first, "", ChatLogStore.CHANNEL_LOCAL, "Local", true, null)
+            val rejected = ByteArrayOutputStream()
+            assertTrue(runCatching { request.write(store, rejected, second) }.isFailure)
+            assertEquals(0, rejected.size())
+            val output = ByteArrayOutputStream()
+            assertEquals(1, request.write(store, output, first))
+            val text = output.toString(Charsets.UTF_8.name())
+            assertTrue(text.contains("First IC"))
+            assertFalse(text.contains("First private OOC"))
+            assertFalse(text.contains("Second private transcript"))
+        } finally {
+            val _ = directory.deleteRecursively()
+        }
+    }
 }

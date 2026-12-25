@@ -292,6 +292,8 @@ import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.ChatLogAccountScope
+import app.linkpoint.viewer.data.ChatLogExportRequest
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
@@ -17694,6 +17696,11 @@ class ViewerHost(
         ChatLogStore.DEFAULT_DISPLAY_WINDOW
     }
 
+    fun captureChatLogAccountScope(): ChatLogAccountScope {
+        val (grid, name) = activeGridAndResident()
+        return ChatLogAccountScope(prefs.canonicalAccountScope(grid, name), "${grid}_$name", name)
+    }
+
     suspend fun loadChatLogWindow(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
@@ -17701,13 +17708,14 @@ class ViewerHost(
         icOnly: Boolean = false,
         startTimestampMs: Long? = null,
         endTimestampMs: Long? = null,
+        accountScope: ChatLogAccountScope = captureChatLogAccountScope(),
     ): ChatLogWindow = withContext(Dispatchers.IO) {
         chatLogStore.loadWindow(
-            accountKey = activeAccountKey(),
+            accountKey = accountScope.accountKey,
             query = query,
             channelKey = channelKey,
             limit = limit,
-            legacyAccountKey = legacyActiveAccountKey(),
+            legacyAccountKey = accountScope.legacyAccountKey,
             icOnly = icOnly,
             startTimestampMs = startTimestampMs,
             endTimestampMs = endTimestampMs,
@@ -17722,27 +17730,23 @@ class ViewerHost(
         icOnly: Boolean = false,
         startTimestampMs: Long? = null,
         endTimestampMs: Long? = null,
-    ): Int = withContext(Dispatchers.IO) {
-        chatLogStore.exportPlainText(
-            accountKey = activeAccountKey(),
-            output = output,
-            accountLabel = activeAccountLabel(),
-            query = query,
-            channelKey = channelKey,
-            channelLabel = channelLabel,
-            legacyAccountKey = legacyActiveAccountKey(),
-            icOnly = icOnly,
-            startTimestampMs = startTimestampMs,
-            endTimestampMs = endTimestampMs,
-        )
-    }
+    ): Int = exportChatLogsToStream(
+        output,
+        ChatLogExportRequest(captureChatLogAccountScope(), query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs),
+    )
 
-    suspend fun clearChatLogs() = withContext(Dispatchers.IO) {
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
+        withContext(Dispatchers.IO) {
+            request.write(chatLogStore, output, captureChatLogAccountScope())
+        }
+
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) = withContext(Dispatchers.IO) {
+        check(accountScope == captureChatLogAccountScope()) { "Chat log account changed" }
         chatHydrationJob?.cancel()
         chatHydrationJob = null
         groupChatHydratedForSession.set(false)
-        chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
-        session.clearHistoricalChat()
+        chatLogStore.clear(accountScope.accountKey, accountScope.legacyAccountKey)
+        if (accountScope == captureChatLogAccountScope()) session.clearHistoricalChat()
     }
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) {
