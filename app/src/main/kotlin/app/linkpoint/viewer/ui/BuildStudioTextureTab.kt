@@ -119,6 +119,7 @@ internal fun BuildStudioTextureTab(
     onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onSceneVersionRefresh: (() -> Unit)? = null,
+    swatchSession: BuildStudioMaterialSwatchSession = remember(backend) { BuildStudioMaterialSwatchSession() },
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -389,8 +390,8 @@ internal fun BuildStudioTextureTab(
         stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
-    val materialSwatches by BuildStudioMaterialSwatchSession.swatches.collectAsStateWithLifecycle()
-    var selectedSwatchId by remember { mutableStateOf<UUID?>(null) }
+    val materialSwatches by swatchSession.swatches.collectAsStateWithLifecycle()
+    var selectedSwatchId by remember(swatchSession) { mutableStateOf<UUID?>(null) }
     var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
     var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
 
@@ -414,6 +415,13 @@ internal fun BuildStudioTextureTab(
             applyEnabled = canMutate && canModifyObject && !swatchApplyInFlight,
             onPickFace = { onStartFaceDropper?.invoke() },
             onSaveCurrentFace = {
+                if (backend.isLiveSession &&
+                    (host?.liveBuildStudioSwatches() !== swatchSession ||
+                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                ) {
+                    onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
                 val sampleFaceIdx = faceIdx.coerceAtLeast(0)
                 val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
                 val label = basePbrId?.let { assetDisplayNames[it] }
@@ -427,7 +435,7 @@ internal fun BuildStudioTextureTab(
                     baseMaterialLookup = { id -> host?.materials?.peek(id) },
                     legacyMaterialLookup = { id -> host?.legacyMaterials?.peek(id) },
                 )
-                when (val result = BuildStudioMaterialSwatchSession.add(sampled)) {
+                when (val result = swatchSession.add(sampled)) {
                     is SwatchAddResult.Added -> {
                         selectedSwatchId = result.added.id
                         onStatus(
@@ -445,6 +453,13 @@ internal fun BuildStudioTextureTab(
                 }
             },
             onApplySwatch = { swatch ->
+                if (backend.isLiveSession &&
+                    (host?.liveBuildStudioSwatches() !== swatchSession ||
+                        BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(backend.scene, liveObject) == null)
+                ) {
+                    onStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), true)
+                    return@BuildStudioMaterialSwatchTray
+                }
                 selectedSwatchId = swatch.id
                 if (!canModifyObject) {
                     onStatus(readOnlyMsg, true)
@@ -531,13 +546,13 @@ internal fun BuildStudioTextureTab(
                     }
                 }
             },
-            onTogglePin = { id -> BuildStudioMaterialSwatchSession.togglePin(id) },
+            onTogglePin = { id -> swatchSession.togglePin(id) },
             onRemoveSwatch = { id ->
-                BuildStudioMaterialSwatchSession.remove(id)
+                swatchSession.remove(id)
                 if (selectedSwatchId == id) selectedSwatchId = null
             },
             onClearUnpinned = {
-                BuildStudioMaterialSwatchSession.clearUnpinned()
+                swatchSession.clearUnpinned()
                 selectedSwatchId = null
             },
             onChannelsChange = { swatchChannels = it },

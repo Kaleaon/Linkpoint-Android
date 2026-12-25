@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfAlphaMode
 import app.linkpoint.core.scene.GltfMaterial
@@ -56,6 +57,38 @@ class BuildStudioMaterialSwatchLogicTest {
         sourceObjectName = "Box",
         sourceFaceIndex = 1,
     )
+
+    @Test
+    fun accountGridAndDisconnectNeverReuseOldSwatchTray() {
+        val registry = BuildStudioSwatchSessionRegistry()
+        val accountA = requireNotNull(ChatSessionScope.ofOrNull("grid-a", UUID.randomUUID()))
+        val otherAccountId = UUID.randomUUID()
+        val accountB = requireNotNull(ChatSessionScope.ofOrNull("grid-a", otherAccountId))
+        val otherGrid = requireNotNull(ChatSessionScope.ofOrNull("grid-b", otherAccountId))
+        val first = registry.bind(accountA)
+        val _ = first.add(sampleSwatch("Private account A"))
+        assertTrue(first === registry.bind(accountA))
+        val second = registry.bind(accountB)
+        assertTrue(first.swatches.value.isEmpty())
+        assertTrue(second.swatches.value.isEmpty())
+        // A late callback holding the old instance cannot publish to the current account.
+        val _ = first.add(sampleSwatch("Late A"))
+        assertTrue(second.swatches.value.isEmpty())
+        val _ = second.add(sampleSwatch("Grid A"))
+        assertTrue(registry.bind(otherGrid).swatches.value.isEmpty())
+        val _ = registry.bind(null)
+        assertTrue(registry.bind(accountA).swatches.value.isEmpty())
+    }
+
+    @Test
+    fun faceDropperRejectsRecycledOrMissingGlobalIdentity() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim()
+        assertEquals(prim.fullId, BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, prim)?.fullId)
+        assertNull(BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, prim.copy(fullId = UUID.randomUUID())))
+        assertNull(BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, prim.copy(fullId = null)))
+        assertNull(BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(SceneStore(), prim))
+    }
 
     @Test
     fun addSwatchEnforcesMaxCapacityAndEvictsOldestUnpinnedWhilePreservingPinned() {

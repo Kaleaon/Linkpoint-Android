@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Immutable
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.FaceAppearance
@@ -146,10 +147,12 @@ internal sealed interface SwatchApplyOutcome {
 
 /**
  * Session-scoped store for Build Studio material swatches (up to [MAX_SWATCHES] entries).
- * Shared across live simulator sessions and offline Build Studio sessions.
+ * Owned by one live account/session or one offline screen.
  */
-internal object BuildStudioMaterialSwatchSession {
-    const val MAX_SWATCHES = 12
+internal class BuildStudioMaterialSwatchSession {
+    companion object {
+        const val MAX_SWATCHES = 12
+    }
 
     private val _swatches = MutableStateFlow<List<MaterialSwatch>>(emptyList())
     val swatches: StateFlow<List<MaterialSwatch>> = _swatches.asStateFlow()
@@ -199,6 +202,21 @@ internal object BuildStudioMaterialSwatchSession {
  * sampling 3D faces, bounded LRU eviction with pin protection, selective channel merging
  * (preserving Shared Media flags), capability gating, JSON serialization, and unified backend commit.
  */
+internal class BuildStudioSwatchSessionRegistry {
+    private var scope: ChatSessionScope? = null
+    private var tray = BuildStudioMaterialSwatchSession()
+
+    @Synchronized
+    fun bind(nextScope: ChatSessionScope?): BuildStudioMaterialSwatchSession {
+        if (nextScope == null || scope != nextScope) {
+            tray.clearAll()
+            tray = BuildStudioMaterialSwatchSession()
+            scope = nextScope
+        }
+        return tray
+    }
+}
+
 internal object BuildStudioMaterialSwatchLogic {
     const val MAX_SWATCHES = BuildStudioMaterialSwatchSession.MAX_SWATCHES
 
@@ -212,6 +230,11 @@ internal object BuildStudioMaterialSwatchLogic {
      * Samples the complete material state of [obj] at [faceIndex] from `SimObject.textures`,
      * `SimObject.materialIds`, `SceneStore.localLegacyMaterialsFor`, and `SceneStore.overridesFor`.
      */
+    fun resolveCurrentSwatchPick(scene: SceneStore, picked: SimObject): SimObject? {
+        val id = picked.fullId ?: return null
+        return scene.get(picked.localId)?.takeIf { it.fullId == id }
+    }
+
     fun sampleFaceToSwatch(
         obj: SimObject,
         faceIndex: Int,

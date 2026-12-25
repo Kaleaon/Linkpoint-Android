@@ -476,12 +476,13 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningCount by rememberSaveable { mutableIntStateOf(0) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
-    var faceDropperActive by rememberSaveable { mutableStateOf(false) }
+    var faceDropperActive by remember(state, accountScope, gridKey) { mutableStateOf(false) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
     var isQueueingToOutbox by remember { mutableStateOf(false) }
     val normalizedAccountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+    val swatchSession = remember(state, normalizedAccountScope, gridKey) { BuildStudioMaterialSwatchSession() }
     val hasSelectedAccount = normalizedAccountScope != null && outboxStore != null
     val isProjectBusy = pfsWorking || persistenceState.isWorking || isQueueingToOutbox
 
@@ -1224,10 +1225,18 @@ internal fun OfflineBuildStudioScreen(
                         state.selectCoordinateFrame(nextFrame)
                     },
                     onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
-                    onPickHit = { hit ->
+                    onPickHit = onPickHit@{ hit ->
                         if (faceDropperActive) {
                             if (hit != null) {
-                                val liveObj = state.scene.get(hit.obj.localId) ?: hit.obj
+                                val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hit.obj)
+                                if (liveObj == null) {
+                                    faceDropperActive = false
+                                    statusBanner = BuildStudioStatus(
+                                        message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
+                                        isError = true,
+                                    )
+                                    return@onPickHit
+                                }
                                 val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
                                 val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
                                 val label = if (objName != null) {
@@ -1243,7 +1252,7 @@ internal fun OfflineBuildStudioScreen(
                                     sourceObjectName = objName,
                                     baseMaterialLookup = projectBaseMaterialProvider,
                                 )
-                                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                                val addResult = swatchSession.add(sampled)
                                 faceDropperActive = false
                                 statusBanner = when (addResult) {
                                     is SwatchAddResult.Added -> BuildStudioStatus(
@@ -2168,6 +2177,7 @@ internal fun OfflineBuildStudioScreen(
                     }
                     BuildStudioTextureTab(
                         backend = backend,
+                        swatchSession = swatchSession,
                         selectedObject = selectedPrim,
                         effectiveSelectedIds = state.selectedLocalIds.toList(),
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
