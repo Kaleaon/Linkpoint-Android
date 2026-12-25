@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -340,6 +341,7 @@ internal fun RoleplayChatStrip(
                             modifier = Modifier
                                 .weight(1f)
                                 .worldTextInputFocus(host.worldInput)
+                                .linkpointFieldError(diceError)
                                 .testTag("roleplay_dice_custom_input"),
                         )
                         ThemedButton(
@@ -364,6 +366,7 @@ internal fun RoleplayChatStrip(
                             text = err,
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.error,
+                            modifier = Modifier.linkpointPoliteStatus(),
                         )
                     }
                     ThemedSwitchRow(
