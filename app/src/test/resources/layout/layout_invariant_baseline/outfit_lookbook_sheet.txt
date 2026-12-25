@@ -1,3 +1,5 @@
+outfit_lookbook_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|tag='lookbook_choose_starter_button'
+outfit_lookbook_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|text='Choose a Starter Avatar'
 outfit_lookbook_sheet|overlay_matrix_landscape_640x360dp|collapsed_node|text='No saved outfits yet.'
 outfit_lookbook_sheet|overlay_matrix_landscape_640x360dp|min_touch_target|tag='outfit_lookbook_color_swatch_charcoal'
 outfit_lookbook_sheet|overlay_matrix_landscape_640x360dp|min_touch_target|tag='outfit_lookbook_color_swatch_cobalt'

@@ -930,6 +930,8 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Outfit Lookbook Sheet",
             relativeFilePath = "OutfitLookbookSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT,
+            shellOptOutReason = "Production OutfitLookbookSheet renders an inline ThemedToolPanel whose LazyVerticalGrid only mounts when outfits are non-empty; empty-state card is intentionally non-scrollable.",
             content = { host ->
                 OutfitLookbookSheet(
                     host = host,
@@ -1276,6 +1278,8 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             displayName = "Teleport Recovery Sheet",
             relativeFilePath = "TeleportRecoverySheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT,
+            shellOptOutReason = "Production TeleportRecoverySheet renders an inline recovery card inside TeleportScreen's scrollable column rather than a modal bottom sheet.",
             content = { _ ->
                 TeleportRecoverySheet(
                     teleport = TeleportSessionState(
@@ -1525,6 +1529,14 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                                 worldPos = Vec3(128f, 128f, 24f),
                                 primCount = 4,
                                 isScripted = true,
+                            ),
+                            TargetPickerEntry(
+                                localId = 1043L,
+                                fullId = OverlayFixtureFactory.PARTNER_ID,
+                                displayName = "Mira Solis",
+                                isAvatar = true,
+                                distanceMeters = 6.8f,
+                                worldPos = Vec3(132f, 126f, 24f),
                             ),
                         ),
                         selectedFilter = TargetPickerFilter.ALL,
@@ -1968,6 +1980,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     host = host,
                     onManageAlts = {},
                     onPromoteAlt = {},
+                    onReconnectAlt = { _, _ -> },
                     onDismiss = {},
                 )
             },

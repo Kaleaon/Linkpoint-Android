@@ -1494,7 +1494,7 @@ class MetroVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot(frameCount = 6, useDialogRootIfPresent = true)
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 1_000L, useDialogRootIfPresent = true)
     }
 
     private companion object {
