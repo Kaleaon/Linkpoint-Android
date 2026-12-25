@@ -642,6 +642,7 @@ data class StaticCandidateInputFingerprint(
     val allowTwoPassBlend: Boolean,
     val pbrMaterialVersion: Long,
     val legacyMaterialVersion: Long,
+    val localProbeId: Long = 0L,
 )
 
 data class StaticCandidateFingerprintPlan(
@@ -663,6 +664,7 @@ fun computeStaticCandidateFingerprintPlan(
     allowTwoPassBlend: Boolean,
     pbrMaterialVersion: Long,
     legacyMaterialVersion: Long,
+    localProbeId: Long = 0L,
 ): StaticCandidateFingerprintPlan {
     val worldHalfExtents = Vec3(
         maxOf(0.04f, abs(scale.x) * localHalfExtents.x),
@@ -696,8 +698,83 @@ fun computeStaticCandidateFingerprintPlan(
             allowTwoPassBlend = allowTwoPassBlend,
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
+            localProbeId = localProbeId,
         ),
     )
+}
+
+/**
+ * Pure-Kotlin order-insensitive tracker for the active set of non-mirror box reflection probe IDs.
+ *
+ * Uses reusable sorted [LongArray] buffers (bounded by [LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES])
+ * so secondary probe reordering during camera rotation and changes to non-box or mirror probes
+ * do not trigger unnecessary scene syncs or static candidate cache clears.
+ */
+class ActiveBoxProbeSetTracker(
+    maxProbes: Int = LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES,
+) {
+    private var currentIds = LongArray(maxProbes.coerceAtLeast(1))
+    private var currentCount = 0
+    private var scratchIds = LongArray(maxProbes.coerceAtLeast(1))
+
+    /** Number of active non-mirror box probes currently tracked. */
+    val activeBoxProbeCount: Int get() = currentCount
+
+    /**
+     * Updates the tracked unordered set of active non-mirror box probe IDs from [activeProbes].
+     * Returns `true` only when membership changes (addition or removal of a non-mirror box probe).
+     */
+    fun updateFromActiveProbes(activeProbes: List<SimObject>): Boolean {
+        var nextCount = 0
+        for (i in activeProbes.indices) {
+            val obj = activeProbes[i]
+            val probe = obj.reflectionProbe ?: continue
+            if (probe.isMirror || !probe.isBox) continue
+            val id = obj.localId
+            var duplicate = false
+            for (j in 0 until nextCount) {
+                if (scratchIds[j] == id) {
+                    duplicate = true
+                    break
+                }
+            }
+            if (duplicate) continue
+            if (nextCount >= scratchIds.size) {
+                val newCap = scratchIds.size * 2
+                scratchIds = scratchIds.copyOf(newCap)
+                currentIds = currentIds.copyOf(newCap)
+            }
+            // Insertion sort into scratchIds[0..nextCount] in ascending order.
+            var insertAt = nextCount
+            while (insertAt > 0 && scratchIds[insertAt - 1] > id) {
+                scratchIds[insertAt] = scratchIds[insertAt - 1]
+                insertAt--
+            }
+            scratchIds[insertAt] = id
+            nextCount++
+        }
+
+        if (nextCount == currentCount) {
+            var same = true
+            for (i in 0 until nextCount) {
+                if (currentIds[i] != scratchIds[i]) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return false
+        }
+
+        for (i in 0 until nextCount) {
+            currentIds[i] = scratchIds[i]
+        }
+        currentCount = nextCount
+        return true
+    }
+
+    fun reset() {
+        currentCount = 0
+    }
 }
 
 /**
@@ -750,6 +827,7 @@ class PreparedStaticCandidateCache<V> {
         if (cachedFp.secondaryTargetMaxDimension != fingerprint.secondaryTargetMaxDimension) return null
         if (cachedFp.allowLitBlend != fingerprint.allowLitBlend) return null
         if (cachedFp.allowTwoPassBlend != fingerprint.allowTwoPassBlend) return null
+        if (cachedFp.localProbeId != fingerprint.localProbeId) return null
         if (entry.hasUnresolvedPbrMaterial && cachedFp.pbrMaterialVersion != fingerprint.pbrMaterialVersion) return null
         if (entry.hasUnresolvedLegacyMaterial && cachedFp.legacyMaterialVersion != fingerprint.legacyMaterialVersion) return null
         if (!validateValue(entry.value)) return null
