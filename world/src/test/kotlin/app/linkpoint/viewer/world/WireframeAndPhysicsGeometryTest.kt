@@ -123,6 +123,7 @@ class WireframeAndPhysicsGeometryTest {
         assertEquals(meshAssetId, plan.targets[1].meshAssetId)
         assertEquals(listOf(nearMeshId), plan.missingPhysicsDataIds)
     }
+
     @Test
     fun filamentPhysicsCacheDoesNotEvictGeometryBoundDuringFullOverlayRebuild() {
         val limit = PhysicsOverlayCollector.DEFAULT_MAX_OBJECTS
