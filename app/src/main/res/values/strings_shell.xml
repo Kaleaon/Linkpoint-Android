@@ -413,6 +413,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_performance_deck_label">Performance Deck</string>
+    <string name="more_performance_deck_subtitle">DJ announcer, tip jar, host cues &amp; venue stream</string>
     <string name="more_report_abuse_label">Report Abuse</string>
     <string name="more_report_abuse_subtitle">Report harassment, griefing &amp; TOS violations</string>
     <string name="more_section_social_and_grid">Social and Grid</string>
@@ -578,10 +580,10 @@
     <string name="offline_grid_iar_limit_entries">Archive exceeds entry limit (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Archive entry exceeds size limit (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Archive exceeds folder limit (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Local asset store byte capacity reached (%1$s); existing assets preserved</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Local asset store entry capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>
@@ -1601,6 +1603,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">too many attempts. Wait a moment, or enter your password manually.</string>
     <string name="shell_login_biometric_failed_timeout">the prompt timed out. Try again, or enter your password manually.</string>
     <string name="shell_login_biometric_not_found">No saved password was found for this account. Enter your password manually.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Biometric unlock not enrolled</string>
+    <string name="shell_login_biometric_readiness_off">Biometric unlock off</string>
+    <string name="shell_login_biometric_readiness_ready">Biometric unlock ready</string>
+    <string name="shell_login_biometric_readiness_security_update">Biometric security update required</string>
+    <string name="shell_login_biometric_readiness_unavailable">Biometric unlock unavailable</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
     <string name="shell_login_biometric_unavailable">Biometric unlock is unavailable. Enter your password manually.</string>
@@ -1646,6 +1653,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_hide_password_cd">Hide password</string>
     <string name="shell_login_home">Home</string>
     <string name="shell_login_http_grid_example_org_8002" translatable="false">https://grid.example.org:8002/</string>
+    <string name="shell_login_idle_status_last_session">Last: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Enter a valid http:// or https:// login URI</string>
     <string name="shell_login_language_cd">Language: %1$s</string>
     <string name="shell_login_last_location">Last location</string>
@@ -1694,6 +1702,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Remove</string>
     <string name="shell_login_reset_password">Reset password</string>
     <string name="shell_login_save_password_encrypted">Save password (encrypted)</string>
+    <string name="shell_login_save_profile">Save Profile</string>
+    <string name="shell_login_save_profile_name_required">Enter a resident name before saving a profile.</string>
+    <string name="shell_login_save_profile_saved">Saved profile for %1$s on %2$s.</string>
     <string name="shell_login_saved_accounts">Saved Accounts</string>
     <string name="shell_login_send_bug_report_cd">Send bug report to GitHub or view saved crash reports</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1804,6 +1815,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s nearby</item>
+        <item quantity="other">%1$s nearby</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEW</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
     <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
@@ -2001,6 +2016,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">OFF</string>
     <string name="shell_subview_people_online_short">ONL</string>
     <string name="shell_subview_search_classifieds_short">ADS</string>
+    <string name="shell_subview_search_destinations_short">DEST</string>
     <string name="shell_subview_search_events_short">EVT</string>
     <string name="shell_subview_search_people_short">PPL</string>
     <string name="shell_subview_search_places_short">PLC</string>

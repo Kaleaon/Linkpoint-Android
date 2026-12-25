@@ -412,6 +412,8 @@
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_performance_deck_label">Performance-Deck</string>
+    <string name="more_performance_deck_subtitle">DJ-Ansager, Trinkgeldglas, Host-Cues &amp; Club-Stream</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_social_and_grid">Soziales und Grid</string>
@@ -575,10 +577,10 @@
     <string name="offline_grid_iar_limit_entries">Archiv überschreitet Eintragslimit (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Archiveintrag überschreitet Größenlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Archiv überschreitet Ordnerlimit (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Kapazität des lokalen Asset-Speichers erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Maximale Anzahl lokaler Assets erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
+    <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
@@ -1597,6 +1599,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">zu viele Versuche. Warte einen Moment oder gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_failed_timeout">die Abfrage ist abgelaufen. Versuche es erneut oder gib dein Passwort manuell ein.</string>
     <string name="shell_login_biometric_not_found">Für dieses Konto wurde kein gespeichertes Passwort gefunden. Gib dein Passwort manuell ein.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Biometrische Entsperrung nicht eingerichtet</string>
+    <string name="shell_login_biometric_readiness_off">Biometrische Entsperrung aus</string>
+    <string name="shell_login_biometric_readiness_ready">Biometrische Entsperrung bereit</string>
+    <string name="shell_login_biometric_readiness_security_update">Biometrisches Sicherheitsupdate erforderlich</string>
+    <string name="shell_login_biometric_readiness_unavailable">Biometrische Entsperrung nicht verfügbar</string>
     <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
     <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
     <string name="shell_login_biometric_unavailable">Biometrische Entsperrung ist nicht verfügbar. Gib dein Passwort manuell ein.</string>
@@ -1641,6 +1648,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Handoff wird fortgesetzt (Tab %1$s).</string>
     <string name="shell_login_hide_password_cd">Passwort ausblenden</string>
     <string name="shell_login_home">Zuhause</string>
+    <string name="shell_login_idle_status_last_session">Zuletzt: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Gib eine gültige http://- oder https://-Anmelde-URI ein</string>
     <string name="shell_login_language_cd">Sprache: %1$s</string>
     <string name="shell_login_last_location">Letzter Standort</string>
@@ -1689,6 +1697,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Entfernen</string>
     <string name="shell_login_reset_password">Passwort zurücksetzen</string>
     <string name="shell_login_save_password_encrypted">Passwort speichern (verschlüsselt)</string>
+    <string name="shell_login_save_profile">Profil speichern</string>
+    <string name="shell_login_save_profile_name_required">Gib einen Resident-Namen ein, bevor du ein Profil speicherst.</string>
+    <string name="shell_login_save_profile_saved">Profil für %1$s auf %2$s gespeichert.</string>
     <string name="shell_login_saved_accounts">Gespeicherte Konten</string>
     <string name="shell_login_send_bug_report_cd">Fehlerbericht an GitHub senden oder gespeicherte Absturzberichte anzeigen</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1799,6 +1810,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Benutzername, ID oder Adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visuelle Controller- &amp; Tastenbelegung (SL-Standard)</string>
     <string name="shell_more_where_region_slurl">Wo (Region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s in der Nähe</item>
+        <item quantity="other">%1$s in der Nähe</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Nicht stören aktiviert</string>
     <string name="shell_notification_bell_security_warning_cd">Sicherheitswarnung ausstehend</string>
@@ -1991,6 +2006,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">AUS</string>
     <string name="shell_subview_people_online_short">EIN</string>
     <string name="shell_subview_search_classifieds_short">ANZ</string>
+    <string name="shell_subview_search_destinations_short">ZIELE</string>
     <string name="shell_subview_search_events_short">TERM</string>
     <string name="shell_subview_search_people_short">LEUTE</string>
     <string name="shell_subview_search_places_short">ORTE</string>

@@ -410,6 +410,7 @@
     <string name="core_notice_save_shape_failed">체형을 저장할 수 없습니다.</string>
     <string name="core_notice_some_stale_outfit_links_failed">일부 오래된 의상 링크를 제거할 수 없습니다.</string>
     <string name="core_notice_stand_up_before_flying">비행하기 전에 일어서세요</string>
+    <string name="core_notice_stand_up_before_moving">이동하기 전에 일어서세요</string>
     <string name="core_notice_system_folder_cannot_empty">시스템 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_system_folder_protected">시스템 폴더 %1$s은(는) 수정할 수 없습니다.</string>
     <string name="core_notice_teleport_failed">텔레포트에 실패했습니다</string>
@@ -554,6 +555,28 @@
     <string name="enum_attachment_point_tail_base">꼬리 밑동</string>
     <string name="enum_attachment_point_tail_tip">꼬리 끝</string>
     <string name="enum_attachment_point_tongue">혀</string>
+    <string name="enum_bom_channel_aux1">보조 1</string>
+    <string name="enum_bom_channel_aux2">보조 2</string>
+    <string name="enum_bom_channel_aux3">보조 3</string>
+    <string name="enum_bom_channel_eyes">눈</string>
+    <string name="enum_bom_channel_hair">머리카락</string>
+    <string name="enum_bom_channel_head">머리</string>
+    <string name="enum_bom_channel_left_arm">왼팔</string>
+    <string name="enum_bom_channel_left_leg">왼다리</string>
+    <string name="enum_bom_channel_lower_body">하체</string>
+    <string name="enum_bom_channel_short_aux1">보조1</string>
+    <string name="enum_bom_channel_short_aux2">보조2</string>
+    <string name="enum_bom_channel_short_aux3">보조3</string>
+    <string name="enum_bom_channel_short_eyes">눈</string>
+    <string name="enum_bom_channel_short_hair">머리칼</string>
+    <string name="enum_bom_channel_short_head">머리</string>
+    <string name="enum_bom_channel_short_left_arm">왼팔</string>
+    <string name="enum_bom_channel_short_left_leg">왼다리</string>
+    <string name="enum_bom_channel_short_lower_body">하체</string>
+    <string name="enum_bom_channel_short_skirt">치마</string>
+    <string name="enum_bom_channel_short_upper_body">상체</string>
+    <string name="enum_bom_channel_skirt">치마</string>
+    <string name="enum_bom_channel_upper_body">상체</string>
     <string name="error_recovery_reconnecting">네트워크 차단. 자동 연결 …</string>
     <string name="error_recovery_reconnecting_attempt">(%2$d의 %1$d를 제외하고) 연결 …</string>
     <string name="error_recovery_retrying">Retrying 실패 요청 …</string>
@@ -1860,7 +1883,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s 그리고 %2$s?</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
     </plurals>
@@ -2045,6 +2068,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">구획 오디오 일시정지</string>
     <string name="pocket_mode_parcel_audio_play_cd">구획 오디오 재생</string>
     <string name="pocket_mode_parcel_audio_playing">스트림 재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_muted">음소거됨</string>
+    <string name="pocket_mode_parcel_audio_state_paused">일시정지됨</string>
+    <string name="pocket_mode_parcel_audio_state_playing">재생 중</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">음소거 해제됨</string>
     <string name="pocket_mode_parcel_audio_title">구획 오디오</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">구획 오디오 음소거 해제</string>
     <string name="pocket_mode_ptt_transmitting">전송 중…</string>
@@ -2058,6 +2085,8 @@
     <string name="pocket_mode_topbar_pill_label">3D 꺼짐</string>
     <string name="pocket_mode_topbar_state_active">3D 렌더링 일시정지됨</string>
     <string name="pocket_mode_view_radar">레이더 보기</string>
+    <string name="pocket_mode_voice_mic_state_muted">마이크 음소거됨</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">마이크 켜짐</string>
     <string name="pocket_mode_voice_ready">음성 준비됨</string>
     <string name="pocket_mode_voice_route_bluetooth">블루투스</string>
     <string name="pocket_mode_voice_route_earpiece">수화기</string>
@@ -2225,6 +2254,7 @@
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
     <string name="shell_more_back_cd">뒤로</string>
+    <string name="shortcut_fallback_favorite_landmark">즐겨찾기 랜드마크</string>
     <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>

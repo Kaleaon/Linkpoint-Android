@@ -42,8 +42,14 @@ enum class VideoBudgetTier {
 
 /**
  * Deterministic reason why viewport video recording is blocked by [VideoRecordingPolicy].
+ *
+ * [statusMessage] is non-UI diagnostic English text for logs and pure-JVM diagnostics only;
+ * UI surfaces in `:app` must resolve localized labels via `VideoPolicyBlockReason.labelRes()`.
  */
-enum class VideoPolicyBlockReason(val statusMessage: String) {
+enum class VideoPolicyBlockReason(
+    /** Non-UI diagnostic text; UI surfaces must localize via `VideoPolicyBlockReason.labelRes()`. */
+    val statusMessage: String,
+) {
     CONSTRAINED_DEVICE("Video recording is disabled on constrained devices"),
     LOW_GRAPHICS_PRESET("Video recording is disabled on the Low graphics preset"),
     BATTERY_SAVER("Video recording is disabled while Battery Saver is active"),

@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -2712,10 +2713,10 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
-    fun `static instancing excludes alpha-blended faces while keeping opaque and alpha-masked copies batched`() {
+    fun `static instancing batches mixed-blend copies with companion entities while excluding all-alpha-blended objects`() {
         assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
 
-        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden faces remain eligible.
+        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), hidden, and mixed-blend arrays remain eligible.
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask")))
@@ -2726,20 +2727,22 @@ class AdaptiveOptimizationPipelineTest {
                 arrayOf("prim_lit", "prim_lit_mask", "prim_mask", "hidden"),
             ),
         )
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+        assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden", "prim_blend")))
 
-        // Empty or any alpha-blended face disqualifies the candidate from static instancing.
+        // Empty or all-alpha-blended arrays remain disqualified so back-to-front sorting and Issue #51 hiding stay exact.
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(emptyArray()))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_2pass")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend_2pass")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_highlight")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend", "prim_lit_blend")))
 
-        // Partitioning eligible candidates keeps opaque and masked copies in batches and excludes blended copies.
+        // Partitioning eligible candidates batches opaque, masked, and mixed-blend copies while excluding all-blend copies.
         val prim =
             SimObject(
                 localId = 1L,
@@ -2753,9 +2756,23 @@ class AdaptiveOptimizationPipelineTest {
         val opaqueKey = StaticInstanceBatchKey(geomKey, materialSignature = 10, castShadows = true)
         val maskedLitKey = StaticInstanceBatchKey(geomKey, materialSignature = 20, castShadows = true)
         val unlitMaskKey = StaticInstanceBatchKey(geomKey, materialSignature = 30, castShadows = false)
-        val blendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
+        val mixedSplitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = arrayOf("prim_lit", "prim_blend"),
+            isMirror = false,
+            hud = false,
+        )
+        assertTrue(mixedSplitPlan.isMixed)
+        val mixedKey = StaticInstanceBatchKey(
+            geometryKey = geomKey,
+            materialSignature = 50,
+            castShadows = true,
+            renderPriority = mixedSplitPlan.primaryPriority,
+            hasMixedBlendCompanion = mixedSplitPlan.isMixed,
+        )
+        val allBlendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
         assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, opaqueKey.renderPriority)
         assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, maskedLitKey.renderPriority)
+        assertTrue(mixedKey.hasMixedBlendCompanion)
 
         data class Candidate(val localId: Long, val key: StaticInstanceBatchKey, val shaderPaths: Array<String>)
 
@@ -2767,9 +2784,10 @@ class AdaptiveOptimizationPipelineTest {
                 Candidate(202L, maskedLitKey, arrayOf("prim_lit_mask")),
                 Candidate(301L, unlitMaskKey, arrayOf("prim_mask")),
                 Candidate(302L, unlitMaskKey, arrayOf("prim_mask")),
-                Candidate(401L, blendKey, arrayOf("prim_lit_blend")),
-                Candidate(402L, blendKey, arrayOf("prim_lit_blend")),
-                Candidate(403L, blendKey, arrayOf("prim_lit", "prim_blend")),
+                Candidate(401L, allBlendKey, arrayOf("prim_lit_blend")),
+                Candidate(402L, allBlendKey, arrayOf("prim_lit_blend")),
+                Candidate(403L, mixedKey, arrayOf("prim_lit", "prim_blend")),
+                Candidate(404L, mixedKey, arrayOf("prim_lit", "prim_blend")),
             )
 
         val eligible =
@@ -2778,15 +2796,18 @@ class AdaptiveOptimizationPipelineTest {
                 .map { it.key to it.localId }
 
         val (batches, singletons) = StaticInstancingPolicy.partitionBatches(eligible, localIdOf = { it })
-        assertEquals(3, batches.size)
+        assertEquals(4, batches.size)
         assertTrue(singletons.isEmpty())
         assertEquals(listOf(101L, 102L), batches[0].second)
         assertEquals(listOf(201L, 202L), batches[1].second)
         assertEquals(listOf(301L, 302L), batches[2].second)
+        assertEquals(listOf(403L, 404L), batches[3].second)
+        assertTrue(batches[3].first.hasMixedBlendCompanion)
         val batchedIds = batches.flatMap { it.second }.toSet()
         assertFalse(401L in batchedIds)
         assertFalse(402L in batchedIds)
-        assertFalse(403L in batchedIds)
+        assertTrue(403L in batchedIds)
+        assertTrue(404L in batchedIds)
     }
 
     @Test
@@ -4078,5 +4099,265 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(1L))
         assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(2L))
         assertEquals(50, pool.totalInstanceCount)
+    }
+
+    @Test
+    fun `differently tinted copies share canonical untinted material keys and batch up to 64 instances`() {
+        val texId = UUID.randomUUID()
+        val redApp = FaceAppearance(textureId = texId, color = floatArrayOf(1f, 0.2f, 0.1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+        val blueApp = FaceAppearance(textureId = texId, color = floatArrayOf(0.1f, 0.3f, 0.9f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+        val redPbr = LitMaterial.LEGACY_PRIM_PBR.copy(baseColor = floatArrayOf(0.8f, 0.5f, 0.5f, 1f))
+        val bluePbr = LitMaterial.LEGACY_PRIM_PBR.copy(baseColor = floatArrayOf(0.3f, 0.6f, 1f, 1f))
+
+        // Without stripTint, different colors produce distinct material keys.
+        val tintedUnlitA = UnlitMaterialKey.of(redApp, textureNative = 42L, blend = false, doubleSided = false, pbr = redPbr)
+        val tintedUnlitB = UnlitMaterialKey.of(blueApp, textureNative = 42L, blend = false, doubleSided = false, pbr = bluePbr)
+        assertNotEquals(tintedUnlitA, tintedUnlitB)
+
+        val noKhr = TextureTransform()
+        val tintedLitA = LitMaterialKey.ofOpaque(
+            app = redApp,
+            textureNative = 42L,
+            resolved = redPbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+        )
+        val tintedLitB = LitMaterialKey.ofOpaque(
+            app = blueApp,
+            textureNative = 42L,
+            resolved = bluePbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+        )
+        assertNotEquals(tintedLitA, tintedLitB)
+
+        // With stripTint = true, differently tinted copies share one canonical untinted key.
+        val canonicalUnlitA = UnlitMaterialKey.of(redApp, textureNative = 42L, blend = false, doubleSided = false, pbr = redPbr, stripTint = true)
+        val canonicalUnlitB = UnlitMaterialKey.of(blueApp, textureNative = 42L, blend = false, doubleSided = false, pbr = bluePbr, stripTint = true)
+        assertEquals(canonicalUnlitA, canonicalUnlitB)
+        assertEquals(1f, canonicalUnlitA.colorR, 1e-6f)
+        assertEquals(1f, canonicalUnlitA.baseColorR, 1e-6f)
+
+        val canonicalLitA = LitMaterialKey.ofOpaque(
+            app = redApp,
+            textureNative = 42L,
+            resolved = redPbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+            stripTint = true,
+        )
+        val canonicalLitB = LitMaterialKey.ofOpaque(
+            app = blueApp,
+            textureNative = 42L,
+            resolved = bluePbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+            stripTint = true,
+        )
+        assertEquals(canonicalLitA, canonicalLitB)
+        assertEquals(1f, canonicalLitA.colorR, 1e-6f)
+        assertEquals(1f, canonicalLitA.baseColorR, 1e-6f)
+
+        // resolveFaceTint produces linear RGB * baseColor.rgb and linear alpha.
+        val resolvedRed = LitMaterial.resolveFaceTint(redApp, redPbr)
+        val resolvedBlue = LitMaterial.resolveFaceTint(blueApp, bluePbr)
+        assertEquals(0.8f, resolvedRed[0], 1e-4f)
+        assertEquals(1f, resolvedRed[3], 1e-6f)
+        assertTrue(resolvedRed[0] > resolvedBlue[0])
+        assertTrue(resolvedBlue[2] > resolvedRed[2])
+
+        // 70 differently tinted copies with the same canonical signature batch into 64 + 6 under MAX_INSTANCES_PER_BATCH.
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val geomKey = SharedGeometryKey.Prim(prim.params, 0)
+        val canonicalKey = StaticInstanceBatchKey(
+            geometryKey = geomKey,
+            materialSignature = canonicalLitA.hashCode(),
+            castShadows = true,
+        )
+        val candidates = (1L..70L).map { id -> canonicalKey to id }
+        val (batches, singletons) = StaticInstancingPolicy.partitionBatches(candidates, localIdOf = { it })
+        assertTrue(singletons.isEmpty())
+        assertEquals(2, batches.size)
+        assertEquals(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH, batches[0].second.size)
+        assertEquals(6, batches[1].second.size)
+    }
+
+    @Test
+    fun `sticky static instance pool updates per-instance tints in place and preserves tints across migration and compaction`() {
+        data class TintedItem(
+            val id: Long,
+            val key: StaticInstanceBatchKey,
+            val x: Float,
+            val faceColors: FloatArray,
+        )
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val keyA = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 777, castShadows = true)
+        val pool = StickyStaticInstancePool<TintedItem, String, String, Int>(compactionHysteresisPasses = 2)
+        var buildCount = 0
+        var colorUploadCount = 0
+        val faces = listOf("face0", "face1")
+        val mats = listOf("mat0", "mat1")
+
+        fun sync(items: List<TintedItem>): StaticInstanceBatchSyncResult = pool.syncBatches(
+            groups = if (items.isEmpty()) emptyList() else listOf(keyA to items),
+            localIdOf = { it.id },
+            batchKeyOf = { it.key },
+            facesOf = { faces },
+            materialsOf = { mats },
+            meshLodOf = { null },
+            referencedTexturesOf = { emptySet() },
+            hasPreviewMipOf = { false },
+            localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+            posXOf = { it.x },
+            posYOf = { 0f },
+            posZOf = { 0f },
+            rotXOf = { 0f },
+            rotYOf = { 0f },
+            rotZOf = { 0f },
+            rotWOf = { 1f },
+            scaleXOf = { 1f },
+            scaleYOf = { 1f },
+            scaleZOf = { 1f },
+            faceColorsOf = { it.faceColors },
+            buildBatch = { key, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                buildCount++
+                StickyStaticInstanceBatch(
+                    key = key,
+                    handle = buildCount,
+                    faces = faces,
+                    materialInstances = mats,
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = null,
+                    referencedTextures = textures,
+                    hasPreviewMip = hasPreview,
+                    localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                    activeCount = activeCount,
+                )
+            },
+            rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                buildCount++
+                StickyStaticInstanceBatch(
+                    key = oldBatch.key,
+                    handle = buildCount,
+                    faces = oldBatch.faces,
+                    materialInstances = oldBatch.materialInstances,
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = oldBatch.meshLod,
+                    referencedTextures = HashSet(oldBatch.referencedTextures),
+                    hasPreviewMip = oldBatch.hasPreviewMip,
+                    localHalfExtents = oldBatch.localHalfExtents,
+                    activeCount = activeCount,
+                )
+            },
+            destroyBatch = {},
+            onUploadTransforms = {},
+            onUploadColors = { colorUploadCount++ },
+            onUpdateBounds = { _, _ -> },
+        )
+
+        fun colorOf(batch: StickyStaticInstanceBatch<String, String, Int>, faceIdx: Int, slot: Int): FloatArray {
+            val base = (faceIdx * batch.capacity + slot) * 4
+            return floatArrayOf(
+                batch.instanceColors[base],
+                batch.instanceColors[base + 1],
+                batch.instanceColors[base + 2],
+                batch.instanceColors[base + 3],
+            )
+        }
+
+        // Initial 3 differently tinted members share 1 batch (capacity tier 8).
+        val initial = listOf(
+            TintedItem(1L, keyA, 1f, floatArrayOf(1f, 0f, 0f, 1f, 0.2f, 0.3f, 0.4f, 0.5f)),
+            TintedItem(2L, keyA, 2f, floatArrayOf(0f, 1f, 0f, 1f, 0.5f, 0.6f, 0.7f, 0.8f)),
+            TintedItem(3L, keyA, 3f, floatArrayOf(0f, 0f, 1f, 1f, 0.9f, 0.8f, 0.7f, 0.6f)),
+        )
+        val initRes = sync(initial)
+        assertEquals(1, initRes.createdOrRebuilt)
+        assertEquals(1, buildCount)
+        assertEquals(1, colorUploadCount)
+
+        val (batch1, slot2Before) = checkNotNull(pool.slotOf(2L))
+        assertEquals(0f, colorOf(batch1, 0, slot2Before)[0], 1e-6f)
+        assertEquals(1f, colorOf(batch1, 0, slot2Before)[1], 1e-6f)
+
+        // Updating only member 2's tint retains its slot in place with 0 rebuilds and uploads dirty colors.
+        val retinted = listOf(
+            initial[0],
+            initial[1].copy(faceColors = floatArrayOf(0.8f, 0.4f, 0.2f, 1f, 0.1f, 0.2f, 0.3f, 0.9f)),
+            initial[2],
+        )
+        val retintRes = sync(retinted)
+        assertEquals(0, retintRes.createdOrRebuilt)
+        assertEquals(1, buildCount)
+        assertEquals(2, colorUploadCount)
+        val (batchAfter, slot2After) = checkNotNull(pool.slotOf(2L))
+        assertSame(batch1, batchAfter)
+        assertEquals(slot2Before, slot2After)
+        assertEquals(0.8f, colorOf(batchAfter, 0, slot2After)[0], 1e-6f)
+        assertEquals(0.9f, colorOf(batchAfter, 1, slot2After)[3], 1e-6f)
+
+        // Re-syncing identical tints does not re-upload colors.
+        val steadyRes = sync(retinted)
+        assertEquals(0, steadyRes.createdOrRebuilt)
+        assertEquals(2, colorUploadCount)
+
+        // Scale up to 17 members (tier 32) then drop to 3 members past hysteresis -> compacts to tier 8 preserving tints.
+        val burst = (1L..17L).map { id ->
+            val r = id / 20f
+            TintedItem(id, keyA, id.toFloat(), floatArrayOf(r, 1f - r, 0.5f, 1f, 0.25f, r, 0.75f, 0.9f))
+        }
+        val _ = sync(burst)
+        val survivors = listOf(burst[0], burst[8], burst[16])
+        val _ = sync(survivors)
+        val _ = sync(survivors)
+        assertEquals(1, pool.totalBatchCount)
+        for (survivor in survivors) {
+            val (b, s) = checkNotNull(pool.slotOf(survivor.id))
+            val expectedR = survivor.id / 20f
+            assertEquals(expectedR, colorOf(b, 0, s)[0], 1e-6f)
+            assertEquals(1f - expectedR, colorOf(b, 0, s)[1], 1e-6f)
+            assertEquals(expectedR, colorOf(b, 1, s)[1], 1e-6f)
+        }
     }
 }
