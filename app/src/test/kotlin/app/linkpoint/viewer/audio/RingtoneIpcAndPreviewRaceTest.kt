@@ -507,7 +507,7 @@ class RingtoneIpcAndPreviewRaceTest {
     @Test
     fun backgroundingUiAudioSurfacePreservesWarmPolicyCacheWhenBackgroundObserversActiveAndInvalidatesWhenIdle() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val audioManager = app.getSystemService(android.media.AudioManager::class.java)!!
         audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
         val host = createHost("viewer_host_observer_owned_policy_cache_test")
         try {
