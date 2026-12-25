@@ -70,6 +70,9 @@
         <item quantity="many">%1$d приложений</item>
         <item quantity="other">%1$d приложений</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Прикреплено</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Назад к образам</string>
     <string name="bom_layer_cat_all">Все</string>
     <string name="bom_layer_cat_attachments">Приложения</string>
@@ -150,6 +153,11 @@
     <string name="bom_wardrobe_search_label">Поиск по имени, слоту или папке</string>
     <string name="bom_wardrobe_status_active">Активно</string>
     <string name="bom_wardrobe_status_synced_folders">Папки гардероба синхронизированы</string>
+    <string name="bom_wardrobe_type_body_part">Часть тела</string>
+    <string name="bom_wardrobe_type_clothing">Одежда</string>
+    <string name="bom_wardrobe_type_item">Предмет</string>
+    <string name="bom_wardrobe_type_mesh">Меш</string>
+    <string name="bom_wardrobe_type_object">Объект</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d папка гардероба ещё не загружена</item>
         <item quantity="few">%1$d папки гардероба ещё не загружены</item>
@@ -157,6 +165,7 @@
         <item quantity="other">%1$d папок гардероба ещё не загружены</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Загрузите «Одежду», «Части тела» и «Объекты», чтобы увидеть всё</string>
+    <string name="bom_wardrobe_unnamed_item">Безымянный предмет</string>
     <string name="bubble_chat_disconnected_banner">Отключено — откройте Linkpoint для переподключения</string>
     <string name="bubble_chat_open_in_app">Открыть в Linkpoint</string>
     <string name="bubble_chat_title_default">Чат Linkpoint</string>

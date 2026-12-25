@@ -413,6 +413,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_performance_deck_label">Performance Deck</string>
+    <string name="more_performance_deck_subtitle">DJ announcer, tip jar, host cues &amp; venue stream</string>
     <string name="more_report_abuse_label">Report Abuse</string>
     <string name="more_report_abuse_subtitle">Report harassment, griefing &amp; TOS violations</string>
     <string name="more_section_social_and_grid">Social and Grid</string>

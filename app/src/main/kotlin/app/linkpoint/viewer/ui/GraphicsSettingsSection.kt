@@ -31,13 +31,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -330,6 +334,7 @@ internal fun GraphicsSettingsPanel(
     val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
     val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsStateWithLifecycle()
@@ -764,6 +769,15 @@ internal fun GraphicsSettingsPanel(
 
         when (selectedTab) {
             GraphicsSettingsTab.GENERAL -> {
+                val previewPreset = exactPreset ?: GraphicsPreset.byLevel(sliderLevel)
+                TelemetryVerbositySettingsCard(
+                    telemetryVerbosity = telemetryVerbosity,
+                    drawDistanceMeters = drawDistanceMeters,
+                    previewPreset = previewPreset,
+                    frameRateCap = frameRateCap,
+                    onSelectVerbosity = host::setTelemetryVerbosity,
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSectionTitle(stringResource(R.string.settings_graphics_section_render_engine))
                 Text(
                     text = stringResource(R.string.settings_graphics_settings_switch_between_filament_pbr_and),
@@ -1770,6 +1784,214 @@ private fun AvatarLoadingSilhouetteSection(
                 modifier = Modifier.testTag(
                     "settings_avatar_silhouette_${app.linkpoint.core.env.AvatarLoadingSilhouetteMode.OFF.prefKey}",
                 ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TelemetryVerbositySettingsCard(
+    telemetryVerbosity: TelemetryVerbosity,
+    drawDistanceMeters: Float,
+    previewPreset: GraphicsPreset,
+    frameRateCap: FrameRateCap,
+    onSelectVerbosity: (TelemetryVerbosity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
+    val roundedDistance = drawDistanceMeters.roundToInt()
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.panelShape,
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurface,
+        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("settings_telemetry_verbosity_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                ThemedSectionTitle(stringResource(R.string.settings_graphics_telemetry_verbosity_title))
+                Text(
+                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                ThemedRadioRow(
+                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_title),
+                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_summary),
+                    selected = isSimple,
+                    onClick = { onSelectVerbosity(TelemetryVerbosity.SIMPLE) },
+                    modifier = Modifier.testTag("settings_telemetry_verbosity_simple"),
+                )
+                ThemedRadioRow(
+                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_title),
+                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_summary),
+                    selected = !isSimple,
+                    onClick = { onSelectVerbosity(TelemetryVerbosity.ADVANCED) },
+                    modifier = Modifier.testTag("settings_telemetry_verbosity_advanced"),
+                )
+            }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_telemetry_verbosity_preview"),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.panelShape,
+                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    contentColor = cs.onSurface,
+                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (isSimple) {
+                                stringResource(
+                                    R.string.settings_graphics_telemetry_verbosity_preview_simple,
+                                    roundedDistance,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.settings_graphics_telemetry_verbosity_preview_advanced,
+                                    roundedDistance,
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall.withTelemetryTabularMono(),
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("settings_telemetry_verbosity_preview_line"),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    TelemetryPreviewTile(
+                        label = stringResource(
+                            if (isSimple) {
+                                R.string.world_inline_gfx_draw_label_simple
+                            } else {
+                                R.string.world_inline_gfx_draw_label
+                            },
+                        ),
+                        value = "$roundedDistance m",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_telemetry_preview_tile_distance"),
+                    )
+                    TelemetryPreviewTile(
+                        label = stringResource(
+                            if (isSimple) {
+                                R.string.world_inline_gfx_quality_label_simple
+                            } else {
+                                R.string.world_inline_gfx_quality_label
+                            },
+                        ),
+                        value = stringResource(previewPreset.shortLabelRes),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_telemetry_preview_tile_quality"),
+                    )
+                    TelemetryPreviewTile(
+                        label = stringResource(
+                            if (isSimple) {
+                                R.string.world_inline_gfx_fps_label_simple
+                            } else {
+                                R.string.world_inline_gfx_fps_label
+                            },
+                        ),
+                        value = stringResource(frameRateCap.labelRes()),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_telemetry_preview_tile_fps"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryPreviewTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface,
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        modifier = modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.withTelemetryTabularMono(),
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

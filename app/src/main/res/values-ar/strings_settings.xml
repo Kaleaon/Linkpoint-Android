@@ -78,6 +78,9 @@
         <item quantity="many">%1$d مرفقًا</item>
         <item quantity="other">%1$d مرفق</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">مرفق</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">العودة إلى الأزياء</string>
     <string name="bom_layer_cat_all">الكل</string>
     <string name="bom_layer_cat_attachments">المرفقات</string>
@@ -162,6 +165,11 @@
     <string name="bom_wardrobe_search_label">البحث بالاسم أو الخانة أو المجلد</string>
     <string name="bom_wardrobe_status_active">نشط</string>
     <string name="bom_wardrobe_status_synced_folders">تمت مزامنة مجلدات الخزانة</string>
+    <string name="bom_wardrobe_type_body_part">جزء جسم</string>
+    <string name="bom_wardrobe_type_clothing">ملابس</string>
+    <string name="bom_wardrobe_type_item">عنصر</string>
+    <string name="bom_wardrobe_type_mesh">شبكة</string>
+    <string name="bom_wardrobe_type_object">كائن</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="zero">%1$d مجلدات خزانة غير محمّلة بعد</item>
         <item quantity="one">مجلد خزانة واحد (%1$d) غير محمّل بعد</item>
@@ -171,6 +179,7 @@
         <item quantity="other">%1$d مجلد خزانة غير محمّل بعد</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">اجلب الملابس وأجزاء الجسم والكائنات لتصفح الكل</string>
+    <string name="bom_wardrobe_unnamed_item">عنصر بلا اسم</string>
     <string name="bubble_chat_disconnected_banner">غير متصل — افتح Linkpoint لإعادة الاتصال</string>
     <string name="bubble_chat_open_in_app">فتح في Linkpoint</string>
     <string name="bubble_chat_title_default">دردشة Linkpoint</string>

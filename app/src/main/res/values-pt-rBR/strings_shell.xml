@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
     <string name="more_parcel_label">Land &amp; pacote admin</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
+    <string name="more_performance_deck_label">Mesa de performance</string>
+    <string name="more_performance_deck_subtitle">Anunciador DJ, pote de gorjetas, falas do host e stream do local</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>

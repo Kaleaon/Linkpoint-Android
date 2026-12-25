@@ -833,16 +833,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         )
                         val effectivePadW = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp().value } else fallbackPadW.value
                         val effectivePadH = if (movementPadHeightPx > 0) with(density) { movementPadHeightPx.toDp().value } else fallbackPadH.value
-                        val fallbackActionW = (
-                            computeActionClusterFallbackWidthDp(
-                                compactActionRows = isNarrowActionStack,
-                                isSeated = isSeated,
-                                isGroundSitting = isGroundSitting,
-                                isFlying = isFlying,
-                                hasWornHud = hasWornHud,
-                                hudAdjustActive = hudEditLayoutMode,
-                            ).value * hudOverlayLayout.actionClusterScale
-                            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                        val fallbackActionW = computeActionClusterFallbackWidthDp(
+                            compactActionRows = isNarrowActionStack,
+                            isSeated = isSeated,
+                            isGroundSitting = isGroundSitting,
+                            isFlying = isFlying,
+                            hasWornHud = hasWornHud,
+                            hudAdjustActive = hudEditLayoutMode,
+                            actionClusterScale = hudOverlayLayout.actionClusterScale,
+                        ).value
                         val fallbackActionH = computeActionClusterFallbackHeightDp(
                             compactActionRows = isNarrowActionStack,
                             isSeated = isSeated,
@@ -1125,16 +1124,15 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         movementPadScale = hudOverlayLayout.movementPadScale,
     )
     val hasWornHud = displayedHud != null && rlvaCanShowHud
-    val fallbackActionWidth = (
-        computeActionClusterFallbackWidthDp(
-            compactActionRows = isNarrowActionStack,
-            isSeated = isSeated,
-            isGroundSitting = isGroundSitting,
-            isFlying = isFlying,
-            hasWornHud = hasWornHud,
-            hudAdjustActive = hudEditLayoutMode,
-        ).value * hudOverlayLayout.actionClusterScale
-        ).dp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val fallbackActionWidth = computeActionClusterFallbackWidthDp(
+        compactActionRows = isNarrowActionStack,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+    )
     val fallbackActionHeight = computeActionClusterFallbackHeightDp(
         compactActionRows = isNarrowActionStack,
         isSeated = isSeated,
