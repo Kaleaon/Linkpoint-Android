@@ -4,6 +4,7 @@ import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.ActiveProbeSelectionScratch
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
@@ -465,5 +466,224 @@ class ReflectionProbeParamsTest {
         assertNull(
             ReflectionProbeEvaluator.findEnclosingProbeAmong(scene, 50f, 0f, 3f, candidates, boxOnly = true),
         )
+    }
+
+    @Test fun selectActiveProbesIntoMatchesFindEnclosingAndSelectActiveProbesAcrossNestedHysteresisMirrorsAndFrustum() {
+        val scene = SceneStore()
+        val outerHall = SimObject(
+            localId = 401L,
+            position = Vec3(10f, 0f, 3f),
+            scale = Vec3(24f, 20f, 8f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.35f, isBox = true),
+        )
+        val innerBooth = SimObject(
+            localId = 402L,
+            position = Vec3(8f, 0f, 3f),
+            scale = Vec3(4f, 4f, 4f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.05f, isBox = true),
+        )
+        val adjacentRoom = SimObject(
+            localId = 403L,
+            position = Vec3(28f, 0f, 3f),
+            scale = Vec3(12f, 12f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.25f, isBox = true),
+        )
+        val farRoom = SimObject(
+            localId = 404L,
+            position = Vec3(44f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.4f, isBox = true),
+        )
+        val veryFarRoom = SimObject(
+            localId = 405L,
+            position = Vec3(62f, 0f, 3f),
+            scale = Vec3(10f, 10f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.5f, isBox = true),
+        )
+        val behindCamera = SimObject(
+            localId = 406L,
+            position = Vec3(-25f, 0f, 3f),
+            scale = Vec3(8f, 8f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.1f, isBox = true),
+        )
+        val mirrorProbe = SimObject(
+            localId = 407L,
+            position = Vec3(14f, 0f, 3f),
+            scale = Vec3(2f, 2f, 2f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0f, isBox = true, isMirror = true),
+        )
+        val linkRoot = SimObject(
+            localId = 408L,
+            position = Vec3(18f, 2f, 3f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val linkedChildProbe = SimObject(
+            localId = 409L,
+            parentId = 408L,
+            position = Vec3(2f, 0f, 0f),
+            scale = Vec3(6f, 6f, 4f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.15f, isBox = false),
+        )
+        for (o in listOf(outerHall, innerBooth, adjacentRoom, farRoom, veryFarRoom, behindCamera, mirrorProbe, linkRoot, linkedChildProbe)) {
+            scene.putForTest(o)
+        }
+
+        val culler = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(8f, 0f, 3f),
+                center = Vec3(30f, 0f, 3f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 16f / 9f,
+            near = 0.1f,
+            far = 128f,
+        )
+
+        val scratch = ActiveProbeSelectionScratch(capacity = 4)
+
+        fun assertParity(
+            camX: Float,
+            camY: Float,
+            camZ: Float,
+            maxCount: Int = 4,
+            includeMirrors: Boolean = false,
+            previousCameraProbeLocalId: Long? = null,
+            hysteresisMeters: Float = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+            maxDistanceMeters: Float = 128f,
+            frustum: FrustumCuller? = culler,
+        ) {
+            val expectedEnclosing = ReflectionProbeEvaluator.findEnclosingProbe(
+                scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                includeMirrors = includeMirrors,
+                previousProbeLocalId = previousCameraProbeLocalId,
+                hysteresisMeters = hysteresisMeters,
+            )
+            val expectedActive = ReflectionProbeEvaluator.selectActiveProbes(
+                scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                maxCount = maxCount,
+                includeMirrors = includeMirrors,
+                previousCameraProbeLocalId = previousCameraProbeLocalId,
+                hysteresisMeters = hysteresisMeters,
+                maxDistanceMeters = maxDistanceMeters,
+                culler = frustum,
+            )
+            ReflectionProbeEvaluator.selectActiveProbesInto(
+                scene = scene,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                out = scratch,
+                maxCount = maxCount,
+                includeMirrors = includeMirrors,
+                previousCameraProbeLocalId = previousCameraProbeLocalId,
+                hysteresisMeters = hysteresisMeters,
+                maxDistanceMeters = maxDistanceMeters,
+                culler = frustum,
+            )
+            assertEquals(expectedEnclosing?.localId, scratch.enclosingProbe?.localId)
+            assertEquals(expectedActive.map { it.localId }, scratch.activeProbes.map { it.localId })
+        }
+
+        // 1. Inside nested innerBooth -> innerBooth in slot 0, mirrors excluded, behindCamera culled.
+        assertParity(camX = 8f, camY = 0f, camZ = 3f)
+        assertEquals(402L, scratch.enclosingProbe?.localId)
+        assertFalse(406L in scratch.activeProbes.map { it.localId })
+        assertFalse(407L in scratch.activeProbes.map { it.localId })
+
+        // 2. Doorway hysteresis just outside innerBooth (within 0.25m) stays locked to innerBooth.
+        assertParity(camX = 10.15f, camY = 0f, camZ = 3f, previousCameraProbeLocalId = 402L)
+        assertEquals(402L, scratch.enclosingProbe?.localId)
+        assertEquals(402L, scratch.activeProbes.first().localId)
+
+        // 3. Past hysteresis margin switches cleanly to outerHall.
+        assertParity(camX = 10.35f, camY = 0f, camZ = 3f, previousCameraProbeLocalId = 402L)
+        assertEquals(401L, scratch.enclosingProbe?.localId)
+
+        // 4. Mirror probe included when includeMirrors = true.
+        assertParity(camX = 14f, camY = 0f, camZ = 3f, includeMirrors = true)
+        assertEquals(407L, scratch.enclosingProbe?.localId)
+
+        // 5. Outdoors with no enclosing probe still fills up to 4 nearest frustum-visible probes.
+        assertParity(camX = -5f, camY = 0f, camZ = 3f, frustum = null)
+        assertNull(scratch.enclosingProbe)
+        assertEquals(4, scratch.activeProbes.size)
+
+        // 6. maxCount == 1 returns only the camera-enclosing probe.
+        assertParity(camX = 8f, camY = 0f, camZ = 3f, maxCount = 1)
+        assertEquals(listOf(402L), scratch.activeProbes.map { it.localId })
+    }
+
+    @Test fun selectActiveProbesIntoScansSceneStoreReflectionProbesExactlyOncePerCall() {
+        val scene = SceneStore()
+        for (i in 0 until 16) {
+            scene.putForTest(
+                SimObject(
+                    localId = 500L + i,
+                    position = Vec3(i * 8f, 0f, 3f),
+                    scale = Vec3(6f, 6f, 6f),
+                    reflectionProbe = ReflectionProbeParams(ambiance = 0.2f, isBox = (i % 2 == 0)),
+                ),
+            )
+        }
+        val culler = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(0f, 0f, 3f),
+                center = Vec3(50f, 0f, 3f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 16f / 9f,
+            near = 0.1f,
+            far = 128f,
+        )
+        val scratch = ActiveProbeSelectionScratch(capacity = 4)
+
+        var scanCount = 0
+        scene.onReflectionProbeScan = { scanCount++ }
+        try {
+            ReflectionProbeEvaluator.selectActiveProbesInto(
+                scene = scene,
+                camX = 0f,
+                camY = 0f,
+                camZ = 3f,
+                out = scratch,
+                maxCount = 4,
+                includeMirrors = false,
+                previousCameraProbeLocalId = null,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxDistanceMeters = 128f,
+                culler = culler,
+            )
+            assertEquals("selectActiveProbesInto must scan SceneStore probes exactly once", 1, scanCount)
+            assertEquals(500L, scratch.enclosingProbe?.localId)
+            assertEquals(4, scratch.activeProbes.size)
+
+            // Second call with doorway hysteresis active must still scan exactly once.
+            scanCount = 0
+            ReflectionProbeEvaluator.selectActiveProbesInto(
+                scene = scene,
+                camX = 3.15f,
+                camY = 0f,
+                camZ = 3f,
+                out = scratch,
+                maxCount = 4,
+                includeMirrors = false,
+                previousCameraProbeLocalId = 500L,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxDistanceMeters = 128f,
+                culler = culler,
+            )
+            assertEquals("Hysteresis path must not trigger a second SceneStore probe scan", 1, scanCount)
+            assertEquals(500L, scratch.enclosingProbe?.localId)
+        } finally {
+            scene.onReflectionProbeScan = null
+        }
     }
 }

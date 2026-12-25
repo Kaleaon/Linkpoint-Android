@@ -2533,7 +2533,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2581,7 +2581,7 @@ private fun UploadStudioSharedSourceBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.3f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),

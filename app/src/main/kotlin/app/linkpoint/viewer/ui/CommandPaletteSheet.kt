@@ -1155,7 +1155,7 @@ private fun BestMatchCard(
                         shape = look.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
-                        border = look.borderStroke(cs.primary.copy(alpha = 0.35f)),
+                        border = look.borderStroke(cs.primary),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
