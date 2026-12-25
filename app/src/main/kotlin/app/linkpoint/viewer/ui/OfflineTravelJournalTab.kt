@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -76,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -268,7 +267,7 @@ internal fun OfflineTravelJournalTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = LocalLinkpointDensity.current.microSpacing)
                                         .testTag("offline_hub_field_notes_group_${group.regionName}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -562,14 +561,14 @@ private fun OfflineSpatialPinCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
+                        .clip(LocalLinkpointLook.current.badgeShape)
                         .background(accent.copy(alpha = 0.18f))
-                        .border(1.5.dp, accent, CircleShape),
+                        .themedBorder(width = 1.5.dp, color = accent, shape = LocalLinkpointLook.current.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -642,7 +641,7 @@ private fun OfflineSpatialPinCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (landmarkItem != null) {
@@ -674,8 +673,8 @@ private fun OfflineSpatialPinCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                        Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -164,6 +164,7 @@ class ChatScreenRecompositionTest {
                     groupsChatParentCompositions++
                     if (showRoster) {
                         GroupRosterStateCollector(
+                            residentFallbackLabel = "Resident",
                             lines = lines,
                             friendsFlow = friendsFlow,
                             nearbyFlow = nearbyFlow,

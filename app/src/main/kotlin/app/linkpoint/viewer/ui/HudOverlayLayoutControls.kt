@@ -2230,6 +2230,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                             modifier = Modifier.testTag("world_hud_2d_drag_handle_coords_${clusterId.key}"),
                         )

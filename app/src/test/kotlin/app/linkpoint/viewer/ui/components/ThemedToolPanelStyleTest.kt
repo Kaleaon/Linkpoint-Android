@@ -257,17 +257,24 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
+            .substringBefore("internal fun PanelChromeHeader(")
+        val headerBody = src
+            .substringAfter("internal fun PanelChromeHeader(")
+            .substringBefore("fun ThemedToolPanelCollapseButton(")
 
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
             Regex("""Surface\s*\(""").findAll(panelBody).count(),
         )
+        assertTrue(
+            "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
+            panelBody.contains("PanelChromeHeader("),
+        )
         assertEquals(
-            "ThemedToolPanel must delegate close affordance to a single ToolPanelCloseButton call",
+            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
             1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(panelBody).count(),
+            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
         )
         assertTrue(
             "ToolPanelCloseButton must preserve tool_panel_close testTag",

@@ -425,6 +425,7 @@ internal fun OxpImportWizardDialog(
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        fillMaxHeight = true,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
