@@ -616,4 +616,71 @@ class HingeSafeModalPaneTest {
             ),
         )
     }
+
+    @Test
+    fun translatedAndOversizedHostsConsumeOnlyTheActualWindowEdgeDistance() {
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+        )
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        // The host extends 40px past the left and right edges of a 720px window.
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val pane = resolveHingeSafeModalPane(
+                posture = book,
+                windowWidthPx = 800f,
+                windowHeightPx = 900f,
+                layoutDirection = direction,
+                containerOriginX = -40f,
+            )
+            val expected = if (direction == LayoutDirection.Ltr) {
+                HingeSafeConsumedInsetsPx(leftPx = 370)
+            } else {
+                HingeSafeConsumedInsetsPx(rightPx = 370)
+            }
+            assertEquals(
+                expected,
+                resolveHingeSafeModalConsumedInsetsPx(
+                    safePanePx = pane,
+                    containerWidthPx = 800f,
+                    containerHeightPx = 900f,
+                    containerOriginX = -40f,
+                    windowWidthPx = 720f,
+                    windowHeightPx = 900f,
+                ),
+            )
+        }
+        // Top and bottom host overhang must likewise not eat real IME/status insets.
+        for (ime in listOf(0f, 400f)) {
+            val pane = resolveHingeSafeModalPane(
+                posture = tabletop,
+                windowWidthPx = 600f,
+                windowHeightPx = 880f,
+                containerOriginY = -40f,
+                imeBottomPx = ime,
+                minUsableImePaneHeightPx = 100f,
+            )
+            val expected = if (ime == 0f) {
+                HingeSafeConsumedInsetsPx(topPx = 410)
+            } else {
+                HingeSafeConsumedInsetsPx(bottomPx = 410)
+            }
+            assertEquals(
+                expected,
+                resolveHingeSafeModalConsumedInsetsPx(
+                    safePanePx = pane,
+                    containerWidthPx = 600f,
+                    containerHeightPx = 880f,
+                    containerOriginY = -40f,
+                    windowWidthPx = 600f,
+                    windowHeightPx = 800f,
+                ),
+            )
+        }
+    }
 }
