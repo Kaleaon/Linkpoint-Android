@@ -148,6 +148,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -290,7 +291,7 @@ fun ThemedButton(
     val isRetroBevel = look.retroControlBevel.enabled
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val resolvedColors = if (colors != null) {
         calibrateThemedButtonColors(
             colors = colors,
@@ -598,7 +599,11 @@ internal fun themedContainerOutlinedButtonColors(
     contentColor: Color,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): ButtonColors = ButtonDefaults.outlinedButtonColors(
     containerColor = Color.Transparent,
     contentColor = contentColor,
@@ -631,7 +636,11 @@ internal fun themedContainerOutlinedButtonBorder(
     enabled: Boolean = true,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
     borderColor = borderColor,
     enabled = enabled,
@@ -933,7 +942,7 @@ private fun ThemedTextFieldShell(
     val useRetroBevel = retroBevel.enabled
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused = if (useFrostedGlass || useRetroBevel) {
         interactionSource.collectIsFocusedAsState().value
@@ -1391,7 +1400,7 @@ internal fun resolveThemedTextFieldColors(
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
+    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = LocalHighContrastEnabled.current)
     val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
@@ -1656,7 +1665,7 @@ fun ThemedChip(
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled
     val forceOpaqueContainer = isFrostedSurface && !glassEnabled
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val densityTokens = look.densityTokens
     val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
     val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
@@ -1964,7 +1973,11 @@ internal fun resolveThemedFilterChipColors(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
     useAquaSelectedGel: Boolean = false,
@@ -2038,7 +2051,11 @@ internal fun resolveThemedFilterChipBorder(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
@@ -2058,7 +2075,11 @@ internal fun resolveThemedFilterChipBorder(
 internal fun resolveThemedAssistChipColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
     useAeroGloss: Boolean = false,
@@ -2093,7 +2114,11 @@ internal fun resolveThemedAssistChipBorder(
     enabled: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = LocalHighContrastEnabled.current,
+    ),
 ): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
@@ -3967,7 +3992,7 @@ fun ThemedIconButton(
     val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val defaultColors = resolveThemedIconButtonColors(look, cs, stateTokens)
     val baseColors = if (colors != null) {
         calibrateThemedIconButtonColors(
@@ -4156,7 +4181,7 @@ fun ThemedFilledTonalIconButton(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val resolvedColors = if (colors != null) {
         calibrateThemedIconButtonColors(
             colors = colors,
@@ -4897,8 +4922,8 @@ fun ThemedDropdownMenuItem(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
-    val resolvedColors = colors ?: resolveThemedDropdownMenuItemColors(look, cs, selected)
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val resolvedColors = colors ?: resolveThemedDropdownMenuItemColors(look, cs, selected, stateTokens)
     val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
