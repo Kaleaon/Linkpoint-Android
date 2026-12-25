@@ -1002,6 +1002,7 @@ class AssetUploadBulkQueueTest {
             approved.copy(nextOwnerMask = approved.nextOwnerMask xor AssetUploadLogic.PERM_TRANSFER),
             approved.copy(folderId = UUID.randomUUID()),
             approved.copy(assetType = "sound"),
+            approved.copy(uploadScopeId = UUID.randomUUID()),
         )
         for (replacement in replacements) {
             var attempts = 0
