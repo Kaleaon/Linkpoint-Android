@@ -441,6 +441,8 @@
     <string name="more_outfits_subtitle">Outfits, Anhänge &amp; Form</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_performance_deck_label">Performance-Deck</string>
+    <string name="more_performance_deck_subtitle">DJ-Ansager, Trinkgeldglas, Host-Cues &amp; Club-Stream</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_social_and_grid">Soziales und Grid</string>
@@ -1837,6 +1839,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Benutzername, ID oder Adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visuelle Controller- &amp; Tastenbelegung (SL-Standard)</string>
     <string name="shell_more_where_region_slurl">Wo (Region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s in der Nähe</item>
+        <item quantity="other">%1$s in der Nähe</item>
+    </plurals>
     <string name="shell_notification_badge_new">NEU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Nicht stören aktiviert</string>
     <string name="shell_notification_bell_security_warning_cd">Sicherheitswarnung ausstehend</string>
@@ -2029,6 +2035,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">AUS</string>
     <string name="shell_subview_people_online_short">EIN</string>
     <string name="shell_subview_search_classifieds_short">ANZ</string>
+    <string name="shell_subview_search_destinations_short">ZIELE</string>
     <string name="shell_subview_search_events_short">TERM</string>
     <string name="shell_subview_search_people_short">LEUTE</string>
     <string name="shell_subview_search_places_short">ORTE</string>

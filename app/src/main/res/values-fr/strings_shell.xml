@@ -453,6 +453,8 @@
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
     <string name="more_parcel_subtitle">Informations, médias et outils d\'accès Parcelle</string>
+    <string name="more_performance_deck_label">Pupitre de performance</string>
+    <string name="more_performance_deck_subtitle">Annonceur DJ, tirelire, répliques d\'hôte et flux du lieu</string>
     <string name="more_report_abuse_label">Signaler des abus</string>
     <string name="more_report_abuse_subtitle">Signaler des cas de harcèlement, de deuil et de violations des droits de l\'homme</string>
     <string name="more_section_social_and_grid">Social et grille</string>
@@ -1898,6 +1900,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_username_id_or_address">Nom d\'utilisateur, id ou adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Contrôleur de jeu visuel et cartographie des clés (SL par défaut)</string>
     <string name="shell_more_where_region_slurl">Où (région / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s à proximité</item>
+        <item quantity="many">%1$s à proximité</item>
+        <item quantity="other">%1$s à proximité</item>
+    </plurals>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
@@ -2095,6 +2102,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_subview_people_offline_short">HORS</string>
     <string name="shell_subview_people_online_short">LIGN</string>
     <string name="shell_subview_search_classifieds_short">ANN</string>
+    <string name="shell_subview_search_destinations_short">GUID</string>
     <string name="shell_subview_search_events_short">ÉVÉN</string>
     <string name="shell_subview_search_people_short">GENS</string>
     <string name="shell_subview_search_places_short">LIEUX</string>

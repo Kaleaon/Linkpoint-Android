@@ -10,8 +10,11 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -588,7 +591,10 @@ class OfflineBuildStudioControllerTest {
             debounceMs = 60_000L,
         )
         val importResult = importer.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
-        assertEquals(2, importResult.project.manifest.schemaVersion)
+        assertEquals(
+            app.linkpoint.core.sim.PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION,
+            importResult.project.manifest.schemaVersion,
+        )
         assertTrue(importResult.missingAssetIds.isEmpty())
         assertEquals(inspect, importer.state.inspectInfoFor(prim.localId))
         assertEquals(listOf(script), importer.state.taskInventoryFor(prim.localId))
@@ -820,6 +826,138 @@ class OfflineBuildStudioControllerTest {
             "Recovering from store should clear hasUnsavedChanges",
             controller.persistenceState.value.hasUnsavedChanges,
         )
+    }
+
+    @Test
+    fun legacyMaterialsRoundTripAcrossJournalReplayAutosaveAndPfsExportImport() = runTest {
+        val sourceAssets = newAssetStore(File(tempFilesDir, "legacy-src-assets"))
+        val normRgba = ByteArray(4 * 4 * 4) { 0x80.toByte() }
+        val specRgba = ByteArray(4 * 4 * 4) { 0xC4.toByte() }
+        val (normEntry, _) = sourceAssets.register(
+            displayName = "Brick Normal",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = normRgba,
+            hasAlpha = false,
+        )
+        val (specEntry, _) = sourceAssets.register(
+            displayName = "Brick Specular",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = specRgba,
+            hasAlpha = false,
+        )
+        val expectedNormPng = sourceAssets.readPngBytes(normEntry.id)
+        val expectedSpecPng = sourceAssets.readPngBytes(specEntry.id)
+        assertNotNull(expectedNormPng)
+        assertNotNull(expectedSpecPng)
+
+        val studioFiles = File(tempFilesDir, "legacy-studio-files")
+        val controller1 = newController(
+            filesDir = studioFiles,
+            assetStore = sourceAssets,
+            debounceMs = 60_000L,
+        )
+        controller1.ensureLoaded()
+        val backend = OfflineSceneBuildBackend(controller1.state)
+
+        val prim = controller1.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val authoredMaterial = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 135,
+            normMap = normEntry.id,
+            normTransform = TextureTransform(
+                offsetU = 0.25f,
+                offsetV = -0.1f,
+                scaleU = 2.0f,
+                scaleV = 3.0f,
+                rotation = 0.5f,
+            ),
+            specMap = specEntry.id,
+            specTransform = TextureTransform(
+                offsetU = -0.25f,
+                offsetV = 0.15f,
+                scaleU = 1.5f,
+                scaleV = 2.5f,
+                rotation = -0.75f,
+            ),
+            specColorR = 0.9f,
+            specColorG = 0.6f,
+            specColorB = 0.3f,
+            specColorA = 0.85f,
+            specExp = 144,
+            envIntensity = 88,
+        )
+        assertTrue(
+            backend.commitLegacyMaterialEdit(
+                localId = prim.localId,
+                faceIndices = listOf(0, 2),
+                material = authoredMaterial,
+                onError = { error(it) },
+            ),
+        )
+
+        // 1. Crash recovery before debounced autosave fires replays the legacy material journal delta.
+        advanceTimeBy(10L)
+        val store = OfflineBuildStudioController.studioProjectStore(studioFiles)
+        val journalEntries = store.readJournal().entries
+        assertEquals(1, journalEntries.size)
+        assertEquals(app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE, journalEntries.single().editKind)
+
+        val crashRecoveredController = newController(
+            filesDir = studioFiles,
+            assetStore = sourceAssets,
+            debounceMs = 60_000L,
+        )
+        crashRecoveredController.ensureLoaded()
+        assertEquals(
+            mapOf(0 to authoredMaterial, 2 to authoredMaterial),
+            crashRecoveredController.state.scene.localLegacyMaterialsFor(prim.localId),
+        )
+
+        // 2. Flushing autosave persists schema v3 .pfs and reloads cleanly on a fresh controller.
+        assertNotNull(crashRecoveredController.flushPendingAutosaveNow())
+        assertEquals(0, store.readJournal().entries.size)
+
+        val reloadedAssets = newAssetStore(File(tempFilesDir, "legacy-reloaded-assets"))
+        val autosaveReloadedController = newController(
+            filesDir = studioFiles,
+            assetStore = reloadedAssets,
+            debounceMs = 60_000L,
+        )
+        autosaveReloadedController.ensureLoaded()
+        assertEquals(
+            mapOf(0 to authoredMaterial, 2 to authoredMaterial),
+            autosaveReloadedController.state.scene.localLegacyMaterialsFor(prim.localId),
+        )
+        assertArrayEquals(expectedNormPng, reloadedAssets.readPngBytes(normEntry.id))
+        assertArrayEquals(expectedSpecPng, reloadedAssets.readPngBytes(specEntry.id))
+
+        // 3. Exporting .pfs and importing into a brand-new controller preserves legacy materials and bundled maps.
+        val pfsOut = ByteArrayOutputStream()
+        val exportResult = autosaveReloadedController.exportPfs(pfsOut)
+        assertEquals(1, exportResult.primCount)
+        assertEquals(2, exportResult.assetCount)
+
+        val importedAssets = newAssetStore(File(tempFilesDir, "legacy-imported-assets"))
+        val importer = newController(
+            filesDir = File(tempFilesDir, "legacy-importer-files"),
+            assetStore = importedAssets,
+            debounceMs = 60_000L,
+        )
+        val importResult = importer.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
+        assertTrue(importResult.missingAssetIds.isEmpty())
+        assertEquals(
+            mapOf(0 to authoredMaterial, 2 to authoredMaterial),
+            importer.state.scene.localLegacyMaterialsFor(prim.localId),
+        )
+        assertArrayEquals(expectedNormPng, importedAssets.readPngBytes(normEntry.id))
+        assertArrayEquals(expectedSpecPng, importedAssets.readPngBytes(specEntry.id))
     }
 
     @Test

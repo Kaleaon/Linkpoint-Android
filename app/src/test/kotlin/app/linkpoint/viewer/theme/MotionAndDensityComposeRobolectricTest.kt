@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -234,6 +235,66 @@ class MotionAndDensityComposeRobolectricTest {
         )
         assertTrue("Comfortable Large Type button height >= 48dp", comfortableBtnBounds.height >= 48.dp)
         assertTrue("Comfortable Large Type menu item height >= 48dp", comfortableMenuBounds.height >= 48.dp)
+    }
+
+    @Test
+    fun compactDensityOverrideWithLargeTypeTightensSpacingAndKeeps48DpTouchTargets() {
+        var compactOverride by mutableStateOf(false)
+        var largeType by mutableStateOf(false)
+        var observedDensity: ResolvedDensityTokens? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                largeTypeEnabled = largeType,
+                compactDensityEnabled = compactOverride,
+            ) {
+                observedDensity = LocalLinkpointDensity.current
+                Column {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("compact_override_btn"),
+                    ) {
+                        Spacer(Modifier.width(40.dp))
+                        Text("Teleport")
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        modifier = Modifier.testTag("compact_override_surface"),
+                    ) {
+                        Text("Row")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMFORTABLE, observedDensity?.densityProfile)
+        val comfortableBtnWidth = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot().width
+
+        // Enable Compact Density Mode on a COMFORTABLE layout pack
+        compactOverride = true
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMPACT, observedDensity?.densityProfile)
+        assertEquals(48.dp, observedDensity?.minTouchTarget)
+        val compactBtnBounds = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact override button width (${compactBtnBounds.width}) should tighten vs comfortable ($comfortableBtnWidth)",
+            compactBtnBounds.width < comfortableBtnWidth,
+        )
+        assertTrue("Compact override button height >= 48dp", compactBtnBounds.height >= 48.dp)
+
+        // Combine Compact Density Mode + Large Type: density stays COMPACT and touch targets stay >= 48dp
+        largeType = true
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMPACT, observedDensity?.densityProfile)
+        assertEquals(48.dp, observedDensity?.minTouchTarget)
+        val combinedBtnBounds = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot()
+        val combinedSurfaceBounds = composeRule.onNodeWithTag("compact_override_surface").getUnclippedBoundsInRoot()
+        assertTrue("Compact + Large Type button height >= 48dp", combinedBtnBounds.height >= 48.dp)
+        assertTrue("Compact + Large Type surface height >= 48dp", combinedSurfaceBounds.height >= 48.dp)
+        assertTrue("Compact + Large Type surface width >= 48dp", combinedSurfaceBounds.width >= 48.dp)
     }
 
     @Test
@@ -575,7 +636,7 @@ class MotionAndDensityComposeRobolectricTest {
     fun sharedControlChromeRendersCleanlyAcrossBevelShapedLcarsCrtAndGlassPacks() {
         var activePack by mutableStateOf(LayoutPacks.LCARS)
         var glassEnabled by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {

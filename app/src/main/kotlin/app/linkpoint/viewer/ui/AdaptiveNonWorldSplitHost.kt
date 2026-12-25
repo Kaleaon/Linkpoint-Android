@@ -852,11 +852,17 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
+    val nearbySummary = pluralStringResource(
+        R.plurals.shell_non_world_nearby_count,
+        nearby.size,
+        LocaleFormatters.formatInteger(nearby.size),
+    )
+
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.tab_chat),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.INVENTORY -> Triple(
@@ -868,13 +874,13 @@ internal fun NonWorldDetailSidePane(
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.OUTFITS -> Triple(

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1096,7 +1097,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun foldableTwoPaneScaffold_preservesNonCompactHeightOnFlatTabletEvenWhenContainerHeightShrinks() {
-        var containerHeightPx by mutableStateOf(768f)
+        var containerHeightPx by mutableFloatStateOf(768f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
@@ -1210,7 +1211,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
     @Config(qualifiers = "w768dp-h1024dp-port")
     fun foldableTwoPaneScaffold_portraitStackedPropagatesPaneHeightsAndPreventsThreePaneNesting() {
         var showSecondary by mutableStateOf(true)
-        var containerHeightPx by mutableStateOf(1024f)
+        var containerHeightPx by mutableFloatStateOf(1024f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
@@ -1584,7 +1585,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
             isSeparating = true,
         )
-        var containerHeightPx by mutableStateOf(720f)
+        var containerHeightPx by mutableFloatStateOf(720f)
         var observedPrimaryClass: WindowLayoutClass? = null
         var observedSecondaryClass: WindowLayoutClass? = null
 
