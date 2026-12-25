@@ -100,14 +100,17 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
             )
             openPick(hit, preferRadial = true)
         }
-        renderer.onWorldPick = { hit ->
+        renderer.onWorldPick = pick@{ hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
-            if (!hit.isAvatar) {
-                host.session.requestObjectProperties(hit.obj.localId, targetId)
-            } else if (targetId != null) {
-                host.session.requestAgentName(targetId)
+            val samplingFace = activeTool == ActiveWorldTool.BUILD_STUDIO && buildFaceDropperActive
+            if (!samplingFace) {
+                if (!hit.isAvatar) {
+                    host.session.requestObjectProperties(hit.obj.localId, targetId)
+                } else if (targetId != null) {
+                    host.session.requestAgentName(targetId)
+                }
             }
-            if (!hit.isAvatar && host.quickTouchEnabled.value) {
+            if (!hit.isAvatar && host.quickTouchEnabled.value && !samplingFace) {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
                 val mediaEnabled = host.audioSettings.value.mediaOn
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
@@ -315,8 +318,29 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     }
                     quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                 }
-            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildFaceDropperActive && !hit.isAvatar) {
-                val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+            } else if (samplingFace) {
+                val tray = host.liveBuildStudioSwatches()
+                val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(host.session.scene, hit.obj)
+                    ?.takeIf {
+                        !hit.isAvatar && host.session.state.value == ConnectionState.CONNECTED &&
+                            tray === buildFaceDropperSwatchSession
+                    }
+                if (liveObj == null) {
+                    buildFaceDropperActive = false
+                    buildFaceDropperSwatchSession = null
+                    buildFaceDropperPreviousDetent?.let { prev ->
+                        dockedDetent = prev
+                        if (prev != DockedViewportDetent.PEEK) lastNonPeekDetent = prev
+                    }
+                    buildFaceDropperPreviousDetent = null
+                    val nextSeq = (buildFaceDropperStatus?.first ?: 0) + 1
+                    buildFaceDropperStatus = nextSeq to BuildStudioStatus(
+                        message = ctx.getString(R.string.world_build_studio_status_object_uuid_unavailable),
+                        isError = true,
+                    )
+                    quickTouchBanner = null
+                    return@pick
+                }
                 val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
                 val objName = liveObj.fullId?.let { host.session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
                 val swatchLabel = if (objName != null) {
@@ -333,8 +357,9 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     baseMaterialLookup = { id -> host.materials.peek(id) },
                     legacyMaterialLookup = { id -> host.legacyMaterials.peek(id) },
                 )
-                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                val addResult = tray.add(sampled)
                 buildFaceDropperActive = false
+                buildFaceDropperSwatchSession = null
                 buildFaceDropperPreviousDetent?.let { prev ->
                     dockedDetent = prev
                     if (prev != DockedViewportDetent.PEEK) {

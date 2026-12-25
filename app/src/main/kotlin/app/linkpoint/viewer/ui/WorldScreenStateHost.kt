@@ -337,6 +337,7 @@ internal class WorldScreenState(
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
     var buildEditLinkedMode by mutableStateOf(false)
     var buildFaceDropperActive by mutableStateOf(false)
+    var buildFaceDropperSwatchSession: BuildStudioMaterialSwatchSession? = null
     var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)
     var buildFaceDropperStatus by mutableStateOf<Pair<Int, BuildStudioStatus>?>(null)
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
