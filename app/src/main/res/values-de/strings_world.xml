@@ -734,7 +734,7 @@
     <string name="roleplay_dice_roll_action">Würfeln</string>
     <string name="roleplay_dice_tray_toggle_cd">Benutzerdefinierte Würfelleiste umschalten</string>
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
-    <string name="roleplay_ooc_placeholder">OOC-Nachricht...</string>
+    <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>
@@ -2948,7 +2948,10 @@
     <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Stamm</string>
-    <string name="world_inspector_linkset_show_more">Mehr anzeigen (%1$d verbleibend)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (%1$d verbleibend)</item>
+        <item quantity="other">Mehr anzeigen (%1$d verbleibend)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>
@@ -3326,7 +3329,6 @@
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Zentrieren</string>

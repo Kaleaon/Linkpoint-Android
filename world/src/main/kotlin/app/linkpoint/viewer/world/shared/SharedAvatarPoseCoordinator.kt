@@ -1423,6 +1423,7 @@ class SharedAvatarPoseCoordinator(
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
                 lastAvatarRot = rot,
+                cachedPhysicsSettingsVersion = physicsSettingsCounter.get(),
             )
         } else {
             val wasJellyDolled = existing.jellyDolled

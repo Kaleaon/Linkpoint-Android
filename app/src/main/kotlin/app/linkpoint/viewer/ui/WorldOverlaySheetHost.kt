@@ -642,6 +642,14 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         ids
                     }
                 }
+                val chatClusterHeightDp = hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                val captionBottomPadding = computePromotedVoiceCaptionBottomPadding(
+                    showChatBar = showChatBarContent,
+                    chatBarMinHeight = chatBarMinHeight,
+                    measuredChatBarHeight = with(density) { chatInputBarHeightPxState.intValue.toDp() },
+                    measuredChatClusterHeight = chatClusterHeightDp,
+                    extraHudBottomPadding = extraHudPadBottom,
+                )
                 // A custom grid placement or its edit handles own movement exclusively. Default
                 // captions retain their independent accessible vertical adjustment when the
                 // viewport is not split and no one-handed layout owns the placement.
@@ -650,7 +658,6 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     !isOneHandedActive &&
                     !foldableSafePanes.isConstrained &&
                     hudOverlayLayout.clusterPositionFor(Hud2dClusterId.VOICE_CAPTIONS, captionOrientation) == null
-                val captionBottomPadding = chatBarMinHeight + 12.dp + extraHudPadBottom
                 val captionHeightDp = if (liveCaptionHeightPxState.intValue > 0) {
                     with(density) { liveCaptionHeightPxState.intValue.toDp() }
                 } else {
@@ -2039,6 +2046,22 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
             }
         }
     }
+}
+
+/** Default caption lane clears the actual chat cluster, including its expanded mini-feed. */
+internal fun computePromotedVoiceCaptionBottomPadding(
+    showChatBar: Boolean,
+    chatBarMinHeight: Dp,
+    measuredChatBarHeight: Dp,
+    measuredChatClusterHeight: Dp,
+    extraHudBottomPadding: Dp,
+): Dp {
+    val chatClearance = if (showChatBar) {
+        maxOf(chatBarMinHeight, measuredChatBarHeight, measuredChatClusterHeight)
+    } else {
+        0.dp
+    }
+    return chatClearance + 12.dp + extraHudBottomPadding
 }
 
 @Suppress("UNUSED_PARAMETER")
