@@ -4249,6 +4249,8 @@ internal fun Modifier.themedSurfaceTreatment(
 
         surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> macAquaPorcelainSurface(
             cornerRadius = cornerRadius,
+            bottomCornerRadius = bottomCornerRadius,
+            cornerRadii = cornerRadii,
         )
 
         surfaceTreatment == SurfaceTreatment.FROSTED && useShaderBackdrop && glassEnabled -> {

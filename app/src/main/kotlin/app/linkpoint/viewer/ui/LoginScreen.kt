@@ -145,6 +145,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -4464,9 +4465,18 @@ internal fun LoginCardShell(
 ) {
     val cs = MaterialTheme.colorScheme
     if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = look.cardShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = layout,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            modifier = modifier.macAquaPorcelainSurface(
+                cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
+                cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+            ),
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,
