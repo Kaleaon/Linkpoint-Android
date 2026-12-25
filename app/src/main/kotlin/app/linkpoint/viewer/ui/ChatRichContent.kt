@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -51,6 +48,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +97,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -1963,6 +1962,16 @@ internal fun ImComposeResidentSheet(
     }
 }
 
+internal data class ImComposeResidentShapeTokens(
+    val avatarShape: Shape,
+    val statusDotShape: Shape,
+)
+
+internal fun resolveImComposeResidentShapeTokens(look: ResolvedLook): ImComposeResidentShapeTokens = ImComposeResidentShapeTokens(
+    avatarShape = look.badgeShape,
+    statusDotShape = look.statusDotShape,
+)
+
 @Composable
 private fun ImComposeResidentCard(
     item: ImComposeResidentItem,
@@ -1975,6 +1984,7 @@ private fun ImComposeResidentCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val shapes = resolveImComposeResidentShapeTokens(look)
     val distanceLabel = remember(item.distanceMeters) {
         formatImComposeDistancePill(item.distanceMeters)
     }
@@ -2014,9 +2024,10 @@ private fun ImComposeResidentCard(
 
     ThemedClickableSurface(
         onClick = onOpenIm,
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        border = look.cardBorder,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -2033,12 +2044,23 @@ private fun ImComposeResidentCard(
                 modifier = Modifier.size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val avatarBorder = look.cardBorder
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(shapes.avatarShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                        .then(
+                            if (avatarBorder != null) {
+                                Modifier.themedBorder(
+                                    border = avatarBorder,
+                                    shape = shapes.avatarShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("im_compose_avatar_${item.agentId}"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2066,9 +2088,15 @@ private fun ImComposeResidentCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(11.dp)
-                            .clip(CircleShape)
+                            .clip(shapes.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
-                            .border(2.dp, cs.surfaceContainerLow, CircleShape)
+                            .themedBorder(
+                                color = cs.surfaceContainerLow,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
+                                shape = shapes.statusDotShape,
+                                enforceContrast = false,
+                                allowOnRetroBevel = true,
+                            )
                             .semantics { contentDescription = dotCd }
                             .testTag(
                                 if (isOnline) {
@@ -2107,13 +2135,12 @@ private fun ImComposeResidentCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (distanceLabel != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(look.badgeShape)
-                            .background(cs.surfaceContainer)
-                            .border(1.dp, cs.outlineVariant, look.badgeShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("im_compose_distance_pill_${item.agentId}"),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainer,
+                        // guardrail-allow-literal-content-padding: compact distance badge pill
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("im_compose_distance_pill_${item.agentId}"),
                     ) {
                         Text(
                             text = distanceLabel,

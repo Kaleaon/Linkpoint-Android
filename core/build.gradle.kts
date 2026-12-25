@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
+import app.linkpoint.buildlogic.LiveLatencyReportDirArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.isImportBuild
@@ -66,6 +67,11 @@ if (hasTestFixtures) {
     sourceSets.named("testFixtures") {
         compileClasspath += mcpSchema.output
         runtimeClasspath += mcpSchema.output
+    }
+    tasks.named<Copy>("processTestFixturesResources") {
+        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+            into("app/linkpoint/core/benchmark")
+        }
     }
 }
 
@@ -250,7 +256,7 @@ if (liveTest != null) {
     tasks.named("check") {
         dependsOn("compileLiveTestKotlin")
     }
-    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency").get().asFile
+    val liveLatencyReportDir = layout.buildDirectory.dir("reports/live-latency")
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -262,9 +268,9 @@ if (liveTest != null) {
         // so parallel forks collide with LoginFailure.
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(20))
-        systemProperty("linkpoint.liveLatency.reportDir", liveLatencyReportDir.absolutePath)
+        jvmArgumentProviders.add(LiveLatencyReportDirArgProvider(liveLatencyReportDir))
         doFirst {
-            liveLatencyReportDir.mkdirs()
+            liveLatencyReportDir.get().asFile.mkdirs()
         }
         testLogging {
             events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

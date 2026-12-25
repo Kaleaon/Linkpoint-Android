@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
@@ -187,6 +189,7 @@ object PrefsKeyRegistry {
         "cached_favorites_",
         Prefs.KEY_OUTFIT_METADATA_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
+        Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX,
         Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
         Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
@@ -246,12 +249,18 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("hud_scale_chat_bar", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_minimap", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_perf_overlay", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_desktop_camera_hud", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_macro_strip", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_voice_captions", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_hop_itinerary", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_scale_sound_radar", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_ONE_HANDED_MODE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_MOVEMENT_PAD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_ACTION_CLUSTER, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_HOP_ITINERARY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_macro_strip_visible", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("lsl_bridge_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -270,6 +279,12 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_OPTIMIZER, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -526,6 +541,7 @@ object PrefsKeyRegistry {
     val PREFIX_KEYS: List<PrefixPrefKeySpec> = listOf(
         PrefixPrefKeySpec("avatar_overrides_v2_", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_MULTI_HUD_STATE_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_HUD_TAP_MACROS_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_MEDIA_FILTER_V1_PREFIX, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING),
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
@@ -543,6 +559,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_CONTACT_SETS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_VIP_FRIENDS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
     )
@@ -655,6 +672,27 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, clean.selectMovableOnly)
         putBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, clean.limitSelectDistance)
         putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
+    }
+}
+
+fun Prefs.loadDefaultCreationPermissions(): DefaultCreationPermissions = DefaultCreationPermissions(
+    objects = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, null)),
+    uploads = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, null)),
+    scripts = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, null)),
+    notecards = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, null)),
+    gestures = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, null)),
+    wearables = CategoryDefaultPermissions.decode(sp.getString(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, null)),
+).sanitized()
+
+fun Prefs.saveDefaultCreationPermissions(permissions: DefaultCreationPermissions) {
+    val clean = permissions.sanitized()
+    sp.edit {
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, clean.objects.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, clean.uploads.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, clean.scripts.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_NOTECARDS, clean.notecards.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_GESTURES, clean.gestures.encode())
+        putString(Prefs.KEY_DEFAULT_CREATION_PERMS_WEARABLES, clean.wearables.encode())
     }
 }
 

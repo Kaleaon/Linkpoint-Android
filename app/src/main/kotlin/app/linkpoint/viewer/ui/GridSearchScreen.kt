@@ -2387,6 +2387,7 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
 
     eventReminderDraft?.let { draft ->
         val existing = savedReminders.firstOrNull { it.id == draft.id }
+        val readyKitSources = rememberReadyKitPickerSources(host)
         val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
         val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
         val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
@@ -2395,7 +2396,22 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
             draft = draft,
             existingReminder = existing,
             onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = scheduledMsg,
+                    approximateScheduledMessage = approximateMsg,
+                    permissionDeniedMessage = permDeniedMsg,
+                )
+                statusIsError = feedback.isError
+                statusMessage = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
+                eventReminderDraft = null
+            },
+            onSaveReminder = { lead, kit ->
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
                 val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
                 val feedback = resolveReminderScheduleFeedback(
                     usedExactAlarm = usedExact,
@@ -2417,6 +2433,8 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                 eventReminderDraft = null
             },
             onDismiss = { eventReminderDraft = null },
+            readyKitSources = readyKitSources,
+            initialReadyKitExpanded = existing?.hasReadyKit == true,
         )
     }
 }

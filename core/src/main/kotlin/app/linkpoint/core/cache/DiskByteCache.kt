@@ -2418,6 +2418,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
         const val CONTRIBUTOR_INVENTORY_SNAPSHOTS: String = "inventory_snapshots"
+        const val CONTRIBUTOR_GROUP_NOTICE_DIGEST: String = "group_notice_digest"
         const val CONTRIBUTOR_TRACK_JOURNAL: String = "track_journal"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"

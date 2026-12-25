@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -146,6 +148,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -208,10 +211,13 @@ import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -671,6 +677,8 @@ internal fun Main(
     var desktopFloatersModeActive by remember {
         mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)
     }
+    var desktopFloaterFocused by remember { mutableStateOf(false) }
+    var desktopModalOverlayOpen by remember { mutableStateOf(false) }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
@@ -957,6 +965,8 @@ internal fun Main(
                         },
                         isSplitCockpitDocked = isSplitCockpitDocked,
                         isDesktopFloatersActive = isDesktopFloatersActive,
+                        desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
+                        desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
                         onOpenDockedPane = { pane ->
                             zenMode = false
                             splitCockpitEnabled = true
@@ -1303,6 +1313,16 @@ internal fun Main(
                                     } else {
                                         null
                                     },
+                                    onDesktopFloaterFocusChanged = { focused ->
+                                        desktopFloaterFocused = focused
+                                    },
+                                    onDesktopModalOverlayOpenChanged = { open ->
+                                        desktopModalOverlayOpen = open
+                                    },
+                                    onReturnFocusToViewport = {
+                                        rootFocusManager.clearFocus(force = true)
+                                        viewportFocusReturnNonce++
+                                    },
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1614,6 +1634,7 @@ internal fun Main(
                         isCompactHeight = isCompactHeight,
                         windowWidthDp = maxWidth,
                         keypadActive = keypadActive,
+                        posture = shellWindowClass.posture,
                     )
                     val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     val shellTelemetry =
@@ -2138,6 +2159,7 @@ private fun RootModalDialogs(
     UriExperienceInspectorSheetHost(host)
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
+    UriSpatialPinImportSheetHost(host)
 }
 
 @Composable
@@ -2186,6 +2208,8 @@ internal fun RootSplitCockpitContent(
             bottom = overlayBottom,
         )
     }
+    val leadingPaneOnlyBottomDock =
+        LocalShellLeadingPaneBottomDock.current && splitMode == SplitCockpitMode.BOOK
     val secondaryOverlayPadding = if (isVerticalSplit) {
         PaddingValues(
             start = overlayStart,
@@ -2198,7 +2222,7 @@ internal fun RootSplitCockpitContent(
             start = 0.dp,
             top = 0.dp,
             end = overlayEnd,
-            bottom = overlayBottom,
+            bottom = if (leadingPaneOnlyBottomDock) 0.dp else overlayBottom,
         )
     }
     val expandFullScreen: (() -> Unit)? =
@@ -3020,32 +3044,53 @@ internal fun HeaderActionIcons(
                     voiceIsFailed -> cs.onErrorContainer
                     else -> cs.onSurfaceVariant
                 }
-                val voiceShape = MaterialTheme.shapes.medium
-                Box(
-                    modifier =
-                    Modifier
-                        .padding(end = 2.dp)
-                        .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
-                        .minimumInteractiveComponentSize()
-                        .clip(voiceShape)
-                        .background(voiceContainerColor, voiceShape)
-                        .themedBorder(border = LocalLinkpointLook.current.borderStroke(voiceBorderColor), shape = voiceShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            sound = null,
-                            onClick = { showVoiceControls = true },
-                        ).semantics(mergeDescendants = true) {
-                            contentDescription = voiceCd
-                            stateDescription = resolvedLabel
-                        }.testTag("topbar_voice_status_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = voiceIcon,
-                        contentDescription = null,
-                        tint = voiceIconTint,
-                        modifier = Modifier.size(22.dp),
-                    )
+                val look = LocalLinkpointLook.current
+                val voiceShape = look.buttonShape
+                val voiceInteractionSource = remember { MutableInteractionSource() }
+                val isRetroBevel = look.usesRetroBevelChrome()
+                val voiceBevelPolarity = rememberRetroBevelPolarity(
+                    look = look,
+                    interactionSource = voiceInteractionSource,
+                    selectedOrChecked = voiceIsLive,
+                )
+                CompositionLocalProvider(LocalFocusRingShape provides voiceShape) {
+                    Box(
+                        modifier =
+                        Modifier
+                            .padding(end = 2.dp)
+                            .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
+                            .minimumInteractiveComponentSize()
+                            .clip(voiceShape)
+                            .background(voiceContainerColor, voiceShape)
+                            .then(
+                                if (isRetroBevel) {
+                                    Modifier.retroBevelChrome(
+                                        look = look,
+                                        polarity = voiceBevelPolarity,
+                                    )
+                                } else {
+                                    Modifier.themedBorder(border = look.borderStroke(voiceBorderColor), shape = voiceShape)
+                                },
+                            )
+                            .audioClickable(
+                                interactionSource = voiceInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                                sound = null,
+                                onClick = { showVoiceControls = true },
+                            ).semantics(mergeDescendants = true) {
+                                contentDescription = voiceCd
+                                stateDescription = resolvedLabel
+                            }.testTag("topbar_voice_status_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = voiceIcon,
+                            contentDescription = null,
+                            tint = voiceIconTint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
@@ -3069,7 +3114,7 @@ internal fun HeaderActionIcons(
                     ).testTag("topbar_balance_pill"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
@@ -3285,7 +3330,11 @@ internal fun HeaderActionIcons(
                             .size(9.dp)
                             .clip(presenceDotShape)
                             .background(presenceDotColor)
-                            .themedBorder(color = cs.surface, width = 1.5.dp, shape = presenceDotShape),
+                            .themedBorder(
+                                color = cs.surface,
+                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                shape = presenceDotShape,
+                            ),
                     )
                 }
             }
@@ -3338,7 +3387,11 @@ internal fun HeaderActionIcons(
                                 .size(11.dp)
                                 .clip(sheetDotShape)
                                 .background(presenceDotColor)
-                                .themedBorder(color = cs.surfaceContainerLow, width = 1.5.dp, shape = sheetDotShape),
+                                .themedBorder(
+                                    color = cs.surfaceContainerLow,
+                                    width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                                    shape = sheetDotShape,
+                                ),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -3390,7 +3443,7 @@ internal fun HeaderActionIcons(
                             variant = ThemedButtonVariant.TEXT,
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.shell_root_auto_reply))
                         }
                     }
@@ -3456,7 +3509,7 @@ internal fun HeaderActionIcons(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.shell_root_tp_back))
                             }
                             ThemedButton(
@@ -3478,7 +3531,7 @@ internal fun HeaderActionIcons(
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.shell_root_tp_forward))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
@@ -3562,7 +3615,7 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.65f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
                     Modifier
@@ -4152,6 +4205,12 @@ private fun PolishedGlassShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val showSoftKeyBar = keypadActive && !imeVisible
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val overlayInsets = remember(bottomOverlayInsetDp) {
@@ -4204,7 +4263,7 @@ private fun PolishedGlassShell(
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp)
-                        .railItemModifier(selected = active)
+                        .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(pillBg, navShape)
                         .shellTabSelectable(
@@ -4213,7 +4272,7 @@ private fun PolishedGlassShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = itemVerticalPadding, horizontal = 4.dp)
+                        .padding(vertical = itemVerticalPadding, horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("nav_tab_${dest.testTagKey}")
                     if (useHorizontalRow) {
                         Row(
@@ -4324,8 +4383,8 @@ private fun PolishedGlassShell(
                             currentEffectiveFontScale() >= 1.5f ||
                             state.isUltraCompactWidth,
                         modifier = Modifier.padding(
-                            start = if (subscreenHeader != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
-                            end = 4.dp,
+                            start = if (subscreenHeader != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                            end = LocalLinkpointDensity.current.microSpacing,
                         ),
                     )
                 }
@@ -4344,7 +4403,10 @@ private fun PolishedGlassShell(
                 }
                 val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
-                    CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                    CompositionLocalProvider(
+                        LocalShellOverlayInsets provides overlayInsets,
+                        LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -4374,10 +4436,23 @@ private fun PolishedGlassShell(
                         Box(
                             modifier =
                             Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                                .then(
+                                    if (bookDockWidthDp != null) {
+                                        Modifier.widthIn(max = bookDockWidthDp)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .fillMaxWidth()
                                 .onSizeChanged { bottomDockHeightPx = it.height }
-                                .safeBottomBarPadding()
+                                .then(
+                                    if (bookDockWidthDp != null) {
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                                    } else {
+                                        Modifier.safeBottomBarPadding()
+                                    },
+                                )
                                 .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
                             ShellBottomBarContainer(
@@ -4398,11 +4473,12 @@ private fun PolishedGlassShell(
                                     selectedItem = state.selectedDestination.compactSelection(),
                                     contentPadding = PaddingValues(
                                         horizontal = LocalLinkpointDensity.current.listSpacing,
-                                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                                     ),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                 ) { dest, itemModifier, isScrollable ->
@@ -4421,7 +4497,7 @@ private fun PolishedGlassShell(
                                                 selected = active,
                                                 shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
-                                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                            ).padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
@@ -4542,7 +4618,7 @@ private fun TerminalWireframeShell(
                     stringResource(R.string.shell_root_nav),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 for (dest in NavDestination.ALL_ITEMS) {
                     val active = state.isDestinationActive(dest)
@@ -4554,7 +4630,7 @@ private fun TerminalWireframeShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = chromeRuleWidth, shape = navShape)
                             .background(if (active) cs.primaryContainer else cs.surface, navShape)
@@ -4564,7 +4640,7 @@ private fun TerminalWireframeShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -4612,7 +4688,7 @@ private fun TerminalWireframeShell(
                             state = state,
                             modifier = Modifier.padding(
                                 horizontal = LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleText =
                             if (state.layout.uppercaseHeaders) {
@@ -4661,7 +4737,7 @@ private fun TerminalWireframeShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             horizontal = terminalBarHorizontalPadding,
-                            vertical = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                            vertical = (spacingUnit * 0.4f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                         ),
                         horizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
                         scrollHorizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
@@ -4683,7 +4759,7 @@ private fun TerminalWireframeShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else terminalTabHorizontalPadding)
+                                ).padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else terminalTabHorizontalPadding)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -4796,25 +4872,6 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
 }
 
 /**
- * Adjusts [ShellCompactHeightPolicy] for [LcarsSplitFrameShell] when the device is in a
- * separating tabletop posture so the full-height LCARS start rail does not cross the horizontal
- * hinge and navigation switches to the compact bottom bar (`shell_lcars_bar`).
- */
-internal fun resolveLcarsCompactHeightPolicy(
-    basePolicy: ShellCompactHeightPolicy,
-    posture: WindowPostureState,
-): ShellCompactHeightPolicy = if (posture.isTabletop) {
-    basePolicy.copy(
-        useStartRail = false,
-        hideBottomBar = false,
-        collapseHeaderToSingleLine = basePolicy.isCompactHeight,
-        mergeHeaderIntoRail = false,
-    )
-} else {
-    basePolicy
-}
-
-/**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
  */
@@ -4835,8 +4892,6 @@ private fun LcarsSplitFrameShell(
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth, fallback = 0.dp)
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val imeVisible = rememberImeVisible()
-    val posture = LocalWindowPosture.current
-    val isTabletop = posture.isTabletop
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -4869,11 +4924,8 @@ private fun LcarsSplitFrameShell(
                 "12-SYS",
             )
 
-        val compactPolicy = resolveLcarsCompactHeightPolicy(
-            basePolicy = rememberShellCompactHeightPolicy(state),
-            posture = posture,
-        )
-        val useWideLcarsFrame = state.isWide && !isTabletop
+        val compactPolicy = rememberShellCompactHeightPolicy(state)
+        val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -4958,7 +5010,7 @@ private fun LcarsSplitFrameShell(
                                                 selected = active,
                                                 shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
-                                            ).padding(vertical = 5.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.screenPadding else 4.dp)
+                                            ).padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.screenPadding else LocalLinkpointDensity.current.microSpacing)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
@@ -5058,7 +5110,7 @@ private fun LcarsSplitFrameShell(
                                 ) {
                                     ShellHeaderRow(
                                         state = state,
-                                        modifier = Modifier.padding(start = 4.dp),
+                                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
                                         titleText = state.title.uppercase(),
                                         subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                                         titleStyle = MaterialTheme.typography.titleSmall,
@@ -5078,7 +5130,7 @@ private fun LcarsSplitFrameShell(
                                 val compactHeaderContent: @Composable () -> Unit = {
                                     ShellHeaderRow(
                                         state = state,
-                                        modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else 4.dp),
+                                        modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else LocalLinkpointDensity.current.microSpacing),
                                         titleText = state.title.uppercase(),
                                         subtitleText = if (isWorldMode) "" else state.subtitle.uppercase(),
                                         titleStyle = MaterialTheme.typography.titleSmall,
@@ -5188,7 +5240,7 @@ private fun LcarsSplitFrameShell(
                                 bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
                                     0.dp
                                 } else if (useWideLcarsFrame) {
-                                    4.dp
+                                    LocalLinkpointDensity.current.microSpacing
                                 } else {
                                     2.dp
                                 },
@@ -5206,7 +5258,7 @@ private fun LcarsSplitFrameShell(
                                     .fillMaxHeight()
                                     .testTag("shell_lcars_rail"),
                                 applySystemBarPadding = false,
-                                contentPadding = PaddingValues(vertical = (spacingUnit * 0.2f).coerceIn(0.dp, 4.dp)),
+                                contentPadding = PaddingValues(vertical = (spacingUnit * 0.2f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing)),
                                 baseGap = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp),
                                 subItemCount = activeSubEntries.size,
                                 baseItemHeight = 58.dp,
@@ -5286,7 +5338,11 @@ private fun LcarsSplitFrameShell(
                                         Modifier
                                             .fillMaxWidth()
                                             .minimumInteractiveComponentSize()
-                                            .railItemModifier(selected = active, minHeight = resolvedPrimaryHeight)
+                                            .railItemModifier(
+                                                selected = active,
+                                                minHeight = resolvedPrimaryHeight,
+                                                destination = dest,
+                                            )
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .clip(navShape)
                                             .background(bg)
@@ -5425,7 +5481,7 @@ private fun LcarsSplitFrameShell(
                                                         .semantics(mergeDescendants = true) {
                                                             contentDescription = rowContentDescription
                                                         }
-                                                        .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else 4.dp)
+                                                        .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else LocalLinkpointDensity.current.microSpacing)
                                                         .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -5447,7 +5503,7 @@ private fun LcarsSplitFrameShell(
                                                                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                                                                 .clip(look.badgeShape)
                                                                 .background(segColors.badgeBackground)
-                                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_badge"),
                                                         ) {
                                                             Text(
@@ -5490,7 +5546,7 @@ private fun LcarsSplitFrameShell(
                                             .height(terminatorHeight.coerceAtMost(48.dp))
                                             .clip(lcars.lowerSpineCapShape)
                                             .background(lcarsColors.lowerSpineBackground)
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         contentAlignment = Alignment.BottomEnd,
                                     ) {
                                         Text(
@@ -5741,7 +5797,7 @@ private fun MetroPivotShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .shellTabSelectable(
                                 selected = active,
@@ -5749,7 +5805,7 @@ private fun MetroPivotShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, RectangleShape)
-                            .padding(vertical = if (fitMetrics.compressionPass > 0) 4.dp else 6.dp, horizontal = 4.dp)
+                            .padding(vertical = if (fitMetrics.compressionPass > 0) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing, horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -5795,7 +5851,7 @@ private fun MetroPivotShell(
                     if (ultraCompactMetro) {
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 0.dp),
+                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = "",
                             titleStyle = MaterialTheme.typography.labelMedium,
@@ -5810,8 +5866,8 @@ private fun MetroPivotShell(
                             state = state,
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.sectionSpacing,
-                                end = 6.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine || compactPhoneMode) 0.dp else 6.dp,
+                                end = LocalLinkpointDensity.current.compactSpacing,
+                                top = if (compactPolicy.collapseHeaderToSingleLine || compactPhoneMode) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = if (compactPhoneMode) "" else state.subtitle.lowercase(),
@@ -5861,7 +5917,7 @@ private fun MetroPivotShell(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                                horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
                                 vertical = 2.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
@@ -5880,7 +5936,7 @@ private fun MetroPivotShell(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp)
+                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
@@ -5970,6 +6026,26 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     }
 }
 
+/**
+ * Resolves a WCAG 2.1 AA non-text contrast (>= 3.0:1) active tab indicator color for
+ * [RuleAndRailShell]'s wide left rail bar and compact bottom bar stripe against
+ * [primaryContainer].
+ *
+ * Keeps raw [primary] when it already meets [ColorContrast.WCAG_AA_CHROME] against
+ * [primaryContainer], falls back to [onPrimaryContainer] when [primary] fails, and adjusts
+ * lightness via [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
+ */
+internal fun resolveRuleAndRailActiveTabIndicatorColor(
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+): Color = ColorContrast.bestOnColor(
+    container = primaryContainer,
+    preferred = primary,
+    alternate = onPrimaryContainer,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -5987,6 +6063,11 @@ private fun RuleAndRailShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        onPrimaryContainer = cs.onPrimaryContainer,
+    )
 
     Row(
         modifier =
@@ -6035,9 +6116,9 @@ private fun RuleAndRailShell(
                         modifier =
                         Modifier
                             .padding(
-                                top = if (isCompressed) 2.dp else 4.dp,
-                                start = 4.dp,
-                                end = 4.dp,
+                                top = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                                start = LocalLinkpointDensity.current.microSpacing,
+                                end = LocalLinkpointDensity.current.microSpacing,
                             ).testTag("shell_rule_rail_wordmark"),
                         foregroundColor = cs.primary,
                         surfaceColor = cs.surfaceContainerLow,
@@ -6075,7 +6156,7 @@ private fun RuleAndRailShell(
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp)
-                            .railItemModifier(selected = active)
+                            .railItemModifier(selected = active, destination = dest)
                             .clip(navShape)
                             .background(if (active) cs.primaryContainer else Color.Transparent)
                             .drawBehind {
@@ -6102,7 +6183,7 @@ private fun RuleAndRailShell(
                             Modifier
                                 .width(3.dp)
                                 .height(32.dp)
-                                .background(if (active) cs.primary else Color.Transparent),
+                                .background(if (active) activeTabIndicatorColor else Color.Transparent),
                         )
                         Column(
                             modifier =
@@ -6110,7 +6191,7 @@ private fun RuleAndRailShell(
                                 .weight(1f)
                                 .padding(
                                     vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -6215,9 +6296,9 @@ private fun RuleAndRailShell(
                                 Modifier
                                     .padding(
                                         start = LocalLinkpointDensity.current.screenPadding,
-                                        end = 4.dp,
-                                        top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                                        bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else 6.dp,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                        top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                        bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                     ).testTag("shell_rule_rail_header_row"),
                                 subtitleText = "",
                                 titleStyle = MaterialTheme.typography.titleSmall,
@@ -6244,7 +6325,7 @@ private fun RuleAndRailShell(
                                             start = LocalLinkpointDensity.current.screenPadding,
                                             end = LocalLinkpointDensity.current.screenPadding,
                                             top = 2.dp,
-                                            bottom = 6.dp,
+                                            bottom = LocalLinkpointDensity.current.compactSpacing,
                                         )
                                         .testTag("shell_rule_rail_subtitle"),
                                 )
@@ -6279,7 +6360,7 @@ private fun RuleAndRailShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = 4.dp,
+                            top = LocalLinkpointDensity.current.microSpacing,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -6305,11 +6386,11 @@ private fun RuleAndRailShell(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
                                     .height(3.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
+                                    .background(if (active) activeTabIndicatorColor else Color.Transparent),
                             )
                             Column(
                                 modifier = Modifier.padding(
-                                    vertical = 5.dp,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
                                     horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -6453,7 +6534,7 @@ private fun PressEditorialShell(
                     ThemedHorizontalDivider(
                         thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
                         color = cs.onBackground,
-                        modifier = Modifier.padding(vertical = if (isCompressed) 2.dp else 6.dp),
+                        modifier = Modifier.padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
                 for (dest in NavDestination.ALL_ITEMS) {
@@ -6467,7 +6548,7 @@ private fun PressEditorialShell(
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
                                     .defaultMinSize(minWidth = 48.dp)
-                                    .railItemModifier(selected = active)
+                                    .railItemModifier(selected = active, destination = dest)
                             }
                                 .clip(navShape)
                                 .shellTabSelectable(
@@ -6476,7 +6557,7 @@ private fun PressEditorialShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, RectangleShape)
-                                .padding(vertical = if (isCompressed) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding, horizontal = 4.dp)
+                                .padding(vertical = if (isCompressed) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding, horizontal = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6527,9 +6608,9 @@ private fun PressEditorialShell(
                             state = state,
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.sectionSpacing,
-                                end = 6.dp,
+                                end = LocalLinkpointDensity.current.compactSpacing,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
                             subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
@@ -6547,7 +6628,7 @@ private fun PressEditorialShell(
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing)),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
@@ -6567,7 +6648,7 @@ private fun PressEditorialShell(
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = badgeCount,
@@ -6599,7 +6680,7 @@ private fun PressEditorialShell(
                                         },
                                     ),
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                         }
                     }
                 }
@@ -6867,6 +6948,12 @@ private fun OrbitalHudShell(
     val floatOverWorld = state.selectedDestination == NavDestination.WORLD
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
@@ -6959,7 +7046,7 @@ private fun OrbitalHudShell(
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .defaultMinSize(minWidth = 48.dp)
-                    .railItemModifier(selected = active)
+                    .railItemModifier(selected = active, destination = dest)
                     .clip(navShape)
                     .orbitalNavPillBorder(
                         active = active,
@@ -6974,7 +7061,7 @@ private fun OrbitalHudShell(
                         shape = navShape,
                         onClick = { state.onSelectDestination(dest) },
                     ).shellChatDropTarget(state, dest, capsuleShape)
-                    .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 2.dp)
+                    .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing, horizontal = 2.dp)
                     .testTag("nav_tab_${dest.testTagKey}")
                 if (isCompressed) {
                     Row(
@@ -7044,7 +7131,7 @@ private fun OrbitalHudShell(
         ) {
             ShellHeaderRow(
                 state = state,
-                modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.compactSpacing),
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = canopyTitleColor,
@@ -7077,9 +7164,22 @@ private fun OrbitalHudShell(
         Box(
             modifier =
             dockWrapperModifier
+                .then(
+                    if (bookDockWidthDp != null) {
+                        Modifier.widthIn(max = bookDockWidthDp)
+                    } else {
+                        Modifier
+                    },
+                )
                 .fillMaxWidth()
                 .onSizeChanged { dockHeightPx = it.height }
-                .safeBottomBarPadding()
+                .then(
+                    if (bookDockWidthDp != null) {
+                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                    } else {
+                        Modifier.safeBottomBarPadding()
+                    },
+                )
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
             ShellBottomBarContainer(
@@ -7106,6 +7206,7 @@ private fun OrbitalHudShell(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     verticalAlignment = Alignment.CenterVertically,
+                    forceScroll = forceScrollBookDock,
                     overflowFadeColor = cs.surfaceContainerHigh,
                     overflowChevronInset = 8.dp,
                 ) { dest, itemModifier, isScrollable ->
@@ -7129,7 +7230,7 @@ private fun OrbitalHudShell(
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).shellChatDropTarget(state, dest, capsuleShape)
-                            .padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -7186,7 +7287,10 @@ private fun OrbitalHudShell(
                         },
                     ),
             ) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides floatingInsets) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides floatingInsets,
+                    LocalShellLeadingPaneBottomDock provides (!imeVisible && bookDockWidthDp != null),
+                ) {
                     content()
                 }
             }
@@ -7211,40 +7315,17 @@ private fun OrbitalHudShell(
                         ) {}
                     }
                 } else {
-                    val posture = LocalWindowPosture.current
-                    val layoutDirection = LocalLayoutDirection.current
-                    val bookLeadingPaneWidthDp = remember(
-                        state.splitMode,
-                        state.viewportWidthDp,
-                        posture,
-                        density,
-                        layoutDirection,
-                    ) {
-                        if (state.splitMode == SplitCockpitMode.BOOK && state.viewportWidthDp != null) {
-                            posture.hingeBoundsPx?.let { bounds ->
-                                with(density) {
-                                    val minGapDp = resolveMinHingeGapDp(posture)
-                                    computeHingeSplitGeometry(
-                                        containerOriginPx = 0f,
-                                        containerSizePx = state.viewportWidthDp.toPx(),
-                                        hingeStartPx = bounds.left.toFloat(),
-                                        hingeEndPx = bounds.right.toFloat(),
-                                        minHingeGapPx = minGapDp.dp.toPx(),
-                                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
-                                    )?.resolveForLayoutDirection(layoutDirection)?.startSizePx?.toDp()
-                                }
-                            }
-                        } else {
-                            null
-                        }
-                    }
                     val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
                         splitMode = state.splitMode,
                         viewportWidthDp = state.viewportWidthDp,
                         startInset = startInset,
                         horizontalPadding = panelGap * 2,
                         isSplitCockpitOpen = state.isSplitCockpitOpen,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookLeadingPaneWidthDp = if (state.splitMode == SplitCockpitMode.BOOK) {
+                            bookLeadingPaneWidthDp
+                        } else {
+                            null
+                        },
                     )
                     Box(
                         modifier = Modifier
@@ -7261,16 +7342,33 @@ private fun OrbitalHudShell(
             } else {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
+                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
+                        .then(
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .fillMaxWidth()
                         .onSizeChanged { canopyHeightPx = it.height }
-                        .safeTopBarPadding()
+                        .then(
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            } else {
+                                Modifier.safeTopBarPadding()
+                            },
+                        )
                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                 ) {
                     orbitalCanopy(Modifier)
                 }
                 if (!imeVisible) {
-                    orbitalDock(Modifier.align(Alignment.BottomCenter))
+                    orbitalDock(
+                        Modifier.align(
+                            if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter,
+                        ),
+                    )
                 }
             }
             val snackbarWindowInsets = when {
@@ -7306,20 +7404,36 @@ private fun OrbitalHudShell(
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
                 topBar = {
-                    orbitalCanopy(
+                    val canopyBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
                         Modifier
-                            .then(
-                                if (compactPolicy.useStartRail) {
-                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                                } else {
-                                    Modifier.safeTopBarPadding()
-                                },
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = canopyBookModifier) {
+                            orbitalCanopy(
+                                Modifier
+                                    .then(
+                                        if (compactPolicy.useStartRail) {
+                                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                        } else {
+                                            Modifier.safeTopBarPadding()
+                                        },
+                                    )
+                                    .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                             )
-                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
-                    )
+                        }
+                    }
                 },
                 bottomBar = {
-                    orbitalDock(Modifier)
+                    val dockBookModifier = if (bookLeadingPaneWidthDp != null && !compactPolicy.useStartRail) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
+                        Modifier
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        orbitalDock(dockBookModifier)
+                    }
                 },
                 content = content,
             )
@@ -7428,7 +7542,7 @@ private fun CompactDockShell(
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp)
-                        .railItemModifier(selected = active)
+                        .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(if (active) cs.primaryContainer else Color.Transparent)
                         .shellTabSelectable(
@@ -7437,7 +7551,7 @@ private fun CompactDockShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 2.dp)
+                        .padding(vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing, horizontal = 2.dp)
                         .testTag("nav_tab_${dest.testTagKey}")
                     Column(
                         modifier = itemModifier,
@@ -7503,7 +7617,7 @@ private fun CompactDockShell(
                             state = state,
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
-                                end = 4.dp,
+                                end = LocalLinkpointDensity.current.microSpacing,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
                             ),
@@ -7528,8 +7642,8 @@ private fun CompactDockShell(
                         selectedItem = state.selectedDestination.compactSelection(),
                         overflowFadeColor = cs.surfaceContainerLow,
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
-                            vertical = (spacingUnit * 0.25f).coerceIn(2.dp, 4.dp),
+                            horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
+                            vertical = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.microSpacing),
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
@@ -7547,7 +7661,7 @@ private fun CompactDockShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                ).padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,

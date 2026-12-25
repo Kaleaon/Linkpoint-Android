@@ -8,7 +8,6 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -107,6 +107,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -147,6 +148,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -504,6 +506,13 @@ internal fun OfflineBuildStudioScreen(
             localMeshResolver = studioAssetResolver::peekMesh,
             localSculptResolver = studioAssetResolver::peekSculpt,
         )
+    }
+
+    LaunchedEffect(host, studioAssetResolver, studioSession) {
+        host?.assetCacheClearGeneration?.drop(1)?.collect {
+            studioAssetResolver.clearAll()
+            studioSession.clearCaches()
+        }
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
@@ -1266,10 +1275,14 @@ internal fun OfflineBuildStudioScreen(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
+            } else if (force2DFallback) {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp, max = 160.dp)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .height(if (force2DFallback) 96.dp else 188.dp)
+                    .height(188.dp)
             }
             OfflineBuildStudioViewport(
                 session = studioSession,
@@ -1322,6 +1335,7 @@ internal fun OfflineBuildStudioScreen(
                     OfflineBuildViewportFallbackCard(
                         primCount = prims.size,
                         selectedCount = state.selectedLocalIds.size,
+                        fillHeight = fillViewportHeight,
                     )
                 },
             )
@@ -1357,10 +1371,10 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
-    val inspectorPane: @Composable (Modifier) -> Unit = { paneModifier ->
+    val inspectorPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, ownVerticalScroll ->
         Column(
             modifier = paneModifier
-                .verticalScroll(inspectorScrollState)
+                .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
                 .testTag("offline_build_inspector_pane"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
@@ -2315,12 +2329,15 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
+    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
         windowLayoutClass = windowLayoutClass,
         splitSelection = splitSelection,
     )
+    val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
+        (maxHeightDp < 440f || composeDensity.fontScale >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
     var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
@@ -2347,30 +2364,43 @@ internal fun OfflineBuildStudioScreen(
             .testTag("offline_build_studio_screen"),
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
-            FoldableTwoPaneScaffold(
-                splitMode = splitMode,
-                posture = posture,
-                containerOriginInWindow = containerOriginInWindow,
-                containerWidthPx = effectiveWidthPx,
-                containerHeightPx = effectiveHeightPx,
-                modifier = Modifier.testTag(
-                    if (splitMode == SplitCockpitMode.NONE) {
-                        "offline_build_split_compact"
-                    } else {
-                        "offline_build_split_expanded"
+            if (useUnifiedCompactScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(inspectorScrollState)
+                        .testTag("offline_build_split_compact"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    viewportPane(Modifier.fillMaxWidth(), false)
+                    inspectorPane(Modifier.fillMaxWidth(), false)
+                }
+            } else {
+                FoldableTwoPaneScaffold(
+                    splitMode = splitMode,
+                    posture = posture,
+                    containerOriginInWindow = containerOriginInWindow,
+                    containerWidthPx = effectiveWidthPx,
+                    containerHeightPx = effectiveHeightPx,
+                    modifier = Modifier.testTag(
+                        if (splitMode == SplitCockpitMode.NONE) {
+                            "offline_build_split_compact"
+                        } else {
+                            "offline_build_split_expanded"
+                        },
+                    ),
+                    primaryWeight = 1.05f,
+                    secondaryWeight = 0.95f,
+                    stackVerticallyWhenCompact = true,
+                    compactVerticalSpacing = density.listSpacing,
+                    primaryContent = { paneModifier ->
+                        viewportPane(paneModifier, fillViewportHeight)
                     },
-                ),
-                primaryWeight = 1.05f,
-                secondaryWeight = 0.95f,
-                stackVerticallyWhenCompact = true,
-                compactVerticalSpacing = density.listSpacing,
-                primaryContent = { paneModifier ->
-                    viewportPane(paneModifier, fillViewportHeight)
-                },
-                secondaryContent = { paneModifier ->
-                    inspectorPane(paneModifier)
-                },
-            )
+                    secondaryContent = { paneModifier ->
+                        inspectorPane(paneModifier, true)
+                    },
+                )
+            }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -2467,17 +2497,16 @@ private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset
 private fun OfflineBuildViewportFallbackCard(
     primCount: Int,
     selectedCount: Int,
+    fillHeight: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -2541,10 +2570,9 @@ internal fun OfflineBuildViewportControlBar(
         },
     )
 
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("offline_build_viewport_controls"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

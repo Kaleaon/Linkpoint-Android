@@ -841,7 +841,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
-    fun resolveLcarsCompactHeightPolicy_suppressesRailOnlyForSeparatingTabletopPosture() {
+    fun resolveShellCompactHeightPolicy_suppressesRailOnlyForSeparatingTabletopPosture() {
         val wideNormal = ShellCompactHeightPolicy(
             isCompactHeight = false,
             useStartRail = true,
@@ -849,15 +849,16 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             collapseHeaderToSingleLine = false,
             mergeHeaderIntoRail = false,
         )
-        val wideCompact = ShellCompactHeightPolicy(
-            isCompactHeight = true,
-            useStartRail = true,
-            hideBottomBar = true,
-            collapseHeaderToSingleLine = false,
-            mergeHeaderIntoRail = true,
-        )
 
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, WindowPostureState.FLAT))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = WindowPostureState.FLAT,
+            ),
+        )
 
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -866,7 +867,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             occlusionType = FoldingFeature.OcclusionType.FULL,
             foldState = FoldingFeature.State.HALF_OPENED,
         )
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, bookPosture))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = bookPosture,
+            ),
+        )
 
         val nonSeparatingTabletop = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
@@ -875,7 +884,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             occlusionType = FoldingFeature.OcclusionType.NONE,
             foldState = FoldingFeature.State.FLAT,
         )
-        assertEquals(wideNormal, resolveLcarsCompactHeightPolicy(wideNormal, nonSeparatingTabletop))
+        assertEquals(
+            wideNormal,
+            resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = nonSeparatingTabletop,
+            ),
+        )
 
         for (occlusion in listOf(FoldingFeature.OcclusionType.FULL, FoldingFeature.OcclusionType.NONE)) {
             val tabletop = WindowPostureState(
@@ -885,13 +902,23 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 occlusionType = occlusion,
                 foldState = FoldingFeature.State.HALF_OPENED,
             )
-            val normalResolved = resolveLcarsCompactHeightPolicy(wideNormal, tabletop)
+            val normalResolved = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = 840.dp,
+                posture = tabletop,
+            )
             assertFalse("Tabletop ($occlusion) must disable start rail", normalResolved.useStartRail)
             assertFalse("Tabletop ($occlusion) must show bottom bar", normalResolved.hideBottomBar)
             assertFalse("Tabletop ($occlusion) normal height keeps full compact header", normalResolved.collapseHeaderToSingleLine)
             assertFalse("Tabletop ($occlusion) must not merge header into rail", normalResolved.mergeHeaderIntoRail)
 
-            val compactResolved = resolveLcarsCompactHeightPolicy(wideCompact, tabletop)
+            val compactResolved = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = true,
+                windowWidthDp = 840.dp,
+                posture = tabletop,
+            )
             assertFalse("Compact tabletop ($occlusion) must disable start rail", compactResolved.useStartRail)
             assertFalse("Compact tabletop ($occlusion) must show bottom bar", compactResolved.hideBottomBar)
             assertTrue("Compact tabletop ($occlusion) must collapse header to single line", compactResolved.collapseHeaderToSingleLine)
@@ -1034,6 +1061,83 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             "Returning to FLAT on CHAT must restore LocalLcarsRailHostedSubViewKey",
             observedRailHostedKey,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun wideTabletopPosture_suppressesStartRailAcrossAllNavChromeVariants() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val railTags = listOf(
+            "shell_polished_rail",
+            "shell_terminal_rail",
+            "shell_lcars_rail",
+            "shell_metro_rail",
+            "shell_rule_rail_rail",
+            "shell_press_rail",
+            "shell_orbital_rail",
+            "shell_compact_rail",
+        )
+        var activeChrome by mutableStateOf(NavChrome.entries.first())
+        var observedPolicy: ShellCompactHeightPolicy? = null
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (390f * densityScale).toInt(),
+                    right = (840f * densityScale).toInt(),
+                    bottom = (410f * densityScale).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val packForChrome = LayoutPacks.ALL.firstOrNull { it.navChrome == activeChrome }
+                ?: LayoutPacks.DEFAULT.copy(navChrome = activeChrome)
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = packForChrome) {
+                    Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 840.dp,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ).copy(layout = packForChrome),
+                        ) {
+                            observedPolicy = LocalShellCompactHeightPolicy.current
+                            Box(Modifier.fillMaxSize().testTag("tabletop_all_shells_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (chrome in NavChrome.entries) {
+            composeRule.runOnUiThread {
+                observedPolicy = null
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            for (railTag in railTags) {
+                val railNodes = composeRule.onAllNodesWithTag(railTag, useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue(
+                    "Wide TABLETOP (840dp) for $chrome must suppress '$railTag'",
+                    railNodes.isEmpty(),
+                )
+            }
+            observedPolicy?.let { policy ->
+                assertFalse(
+                    "Wide TABLETOP (840dp) for $chrome must keep LocalShellCompactHeightPolicy.useStartRail=false",
+                    policy.useStartRail,
+                )
+            }
+        }
     }
 
     @Test

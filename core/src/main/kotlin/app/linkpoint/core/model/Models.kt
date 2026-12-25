@@ -670,6 +670,7 @@ sealed interface SessionNoticeReason {
     data class ItemInTrashBeforeAction(val itemName: String, val action: TrashBlockedAction) : SessionNoticeReason
     data class CannotCopyInventoryLink(val itemName: String) : SessionNoticeReason
     data class NoCopyPermission(val itemName: String) : SessionNoticeReason
+    data class NoTransferPermissionForObjectDrop(val itemName: String) : SessionNoticeReason
     data class InventoryMutationFailed(val operation: InventoryMutationOp, val detail: String? = null) : SessionNoticeReason
     data object PersonalInventoryNotReady : SessionNoticeReason
     data object InventoryRootUnavailable : SessionNoticeReason
@@ -6977,8 +6978,15 @@ object SimStatId {
     const val AGENT_TIME = 8
     const val IMAGE_TIME = 9
     const val SCRIPTS_TIME = 10
+    const val SIM_OBJECTS = 11
+    const val SIM_ACTIVE_OBJECTS = 12
     const val AGENTS = 13
     const val ACTIVE_SCRIPTS = 15
+    const val SIM_SCRIPT_IPS = 16
+    const val SIM_IN_PPS = 17
+    const val SIM_OUT_PPS = 18
+    const val SIM_SPARE_MS = 32
+    const val SIM_SLEEP_MS = 33
     const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
 }
 
@@ -7001,6 +7009,13 @@ data class SimTelemetry(
     val scriptsTimeMs: Float? = null,
     val agentTimeMs: Float? = null,
     val imageTimeMs: Float? = null,
+    val simObjects: Int? = null,
+    val activeObjects: Int? = null,
+    val spareTimeMs: Float? = null,
+    val sleepTimeMs: Float? = null,
+    val scriptIps: Float? = null,
+    val inPps: Float? = null,
+    val outPps: Float? = null,
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
@@ -7508,6 +7523,7 @@ data class ObjectInspectInfo(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 ) {
     val isForSale: Boolean get() = saleType in 1..3 && salePrice >= 0
     val saleTypeLabel: String get() =

@@ -271,6 +271,117 @@ object ObjectPermissionsLogic {
         return false
     }
 
+    /** Classification of an in-world drop target's ownership for task inventory drops. */
+    enum class TaskDropTargetOwnership {
+        SELF_OWNED,
+        GROUP_OWNED,
+        THIRD_PARTY,
+        METADATA_PENDING,
+    }
+
+    /** Resolved ownership classification and optional resident recipient UUID for a drop target. */
+    data class TaskDropTargetInfo(
+        val ownership: TaskDropTargetOwnership,
+        val recipientOwnerId: UUID? = null,
+    ) {
+        /** True when Second Life requires `PERM_TRANSFER` on items dropped into this target. */
+        val requiresTransferPermission: Boolean
+            get() = ownership == TaskDropTargetOwnership.GROUP_OWNED ||
+                ownership == TaskDropTargetOwnership.THIRD_PARTY
+
+        /** True when dropping into this target transfers inventory ownership and requires RLVa `@share`. */
+        val requiresRlvaShareCheck: Boolean
+            get() = requiresTransferPermission
+    }
+
+    /** Eligibility outcome for dropping an inventory item into an in-world object's task inventory. */
+    enum class TaskDropEligibility {
+        ELIGIBLE,
+        RLVA_REZ_RESTRICTED,
+        RLVA_SHARE_RESTRICTED,
+        NO_TRANSFER_PERMISSION,
+    }
+
+    /**
+     * Classifies an in-world drop target as self-owned, group-owned, third-party, or
+     * metadata-pending, preserving [canUnpackObject]'s metadata-pending fallback when object
+     * ownership properties have not arrived yet.
+     */
+    fun classifyTaskDropTarget(
+        objectProperties: ObjectPropertiesInfo?,
+        objectOwnerId: UUID?,
+        agentId: UUID?,
+    ): TaskDropTargetInfo {
+        if (objectProperties != null && isGroupOwned(objectProperties)) {
+            return TaskDropTargetInfo(
+                ownership = TaskDropTargetOwnership.GROUP_OWNED,
+                recipientOwnerId = null,
+            )
+        }
+        val resolvedOwnerId =
+            objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+                ?: objectOwnerId?.takeIf { it != ZERO_UUID }
+        if (agentId == null || agentId == ZERO_UUID || resolvedOwnerId == null) {
+            return TaskDropTargetInfo(
+                ownership = TaskDropTargetOwnership.METADATA_PENDING,
+                recipientOwnerId = null,
+            )
+        }
+        if (resolvedOwnerId == agentId) {
+            return TaskDropTargetInfo(
+                ownership = TaskDropTargetOwnership.SELF_OWNED,
+                recipientOwnerId = null,
+            )
+        }
+        return TaskDropTargetInfo(
+            ownership = TaskDropTargetOwnership.THIRD_PARTY,
+            recipientOwnerId = resolvedOwnerId,
+        )
+    }
+
+    /**
+     * Evaluates target-level RLVa eligibility for dropping inventory into [target].
+     * `@rez=n` blocks all drops; `@share=n` (without a matching per-resident exception) blocks
+     * drops into group-owned or third-party targets.
+     */
+    fun evaluateTaskDropRlvaEligibility(
+        target: TaskDropTargetInfo,
+        rlvaAllowsRez: Boolean,
+        rlvaAllowsShare: Boolean,
+    ): TaskDropEligibility {
+        if (!rlvaAllowsRez) {
+            return TaskDropEligibility.RLVA_REZ_RESTRICTED
+        }
+        if (target.requiresRlvaShareCheck && !rlvaAllowsShare) {
+            return TaskDropEligibility.RLVA_SHARE_RESTRICTED
+        }
+        return TaskDropEligibility.ELIGIBLE
+    }
+
+    /**
+     * Evaluates full drop eligibility for adding an inventory item into [target], enforcing RLVa
+     * `@rez` and `@share` rules as well as `PERM_TRANSFER` for group-owned and third-party targets.
+     */
+    fun evaluateTaskInventoryDropEligibility(
+        target: TaskDropTargetInfo,
+        canOwnerTransfer: Boolean,
+        rlvaAllowsRez: Boolean,
+        rlvaAllowsShare: Boolean,
+    ): TaskDropEligibility {
+        val rlvaResult = evaluateTaskDropRlvaEligibility(
+            target = target,
+            rlvaAllowsRez = rlvaAllowsRez,
+            rlvaAllowsShare = rlvaAllowsShare,
+        )
+        if (rlvaResult != TaskDropEligibility.ELIGIBLE) {
+            return rlvaResult
+        }
+        if (target.requiresTransferPermission && !canOwnerTransfer) {
+            return TaskDropEligibility.NO_TRANSFER_PERMISSION
+        }
+        return TaskDropEligibility.ELIGIBLE
+    }
+
     /** Eligibility outcome for copying or moving a single item from an in-world object's task inventory. */
     enum class TaskItemCopyEligibility {
         ELIGIBLE,
@@ -287,6 +398,7 @@ object ObjectPermissionsLogic {
         val eligibleItems: List<TaskInventoryItem>,
         val skippedNotOwnerCount: Int,
         val skippedNoCopyCount: Int,
+        val movableCount: Int = 0,
     ) {
         val hasEligibleItems: Boolean get() = eligibleItems.isNotEmpty()
     }
@@ -383,9 +495,11 @@ object ObjectPermissionsLogic {
                 eligibleItems = emptyList(),
                 skippedNotOwnerCount = 0,
                 skippedNoCopyCount = 0,
+                movableCount = 0,
             )
         }
         val eligible = ArrayList<TaskInventoryItem>(items.size)
+        var movableCount = 0
         var notOwnerCount = 0
         var noCopyCount = 0
         for (item in items) {
@@ -400,17 +514,21 @@ object ObjectPermissionsLogic {
             ) {
                 TaskItemCopyEligibility.ELIGIBLE -> eligible += item
 
+                TaskItemCopyEligibility.ELIGIBLE_MOVE -> {
+                    eligible += item
+                    movableCount++
+                }
+
                 TaskItemCopyEligibility.NOT_OWNER -> notOwnerCount++
 
-                TaskItemCopyEligibility.NO_COPY_PERMISSION,
-                TaskItemCopyEligibility.ELIGIBLE_MOVE,
-                -> noCopyCount++
+                TaskItemCopyEligibility.NO_COPY_PERMISSION -> noCopyCount++
             }
         }
         return BulkUnpackEligibility(
             eligibleItems = eligible,
             skippedNotOwnerCount = notOwnerCount,
             skippedNoCopyCount = noCopyCount,
+            movableCount = movableCount,
         )
     }
 
