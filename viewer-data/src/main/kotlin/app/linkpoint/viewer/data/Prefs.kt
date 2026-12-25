@@ -173,6 +173,14 @@ class Prefs(
             }
         }
 
+    /**
+     * Whether in-world scripted objects (via `llGetAgentLanguage()`) may read the viewer's active
+     * language. Matches Second Life's `LanguageIsPublic` setting (default `true`).
+     */
+    var shareLanguageWithObjects: Boolean
+        get() = sp.getBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, true)
+        set(v) = sp.edit { putBoolean(KEY_SHARE_LANGUAGE_WITH_OBJECTS, v) }
+
     /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
     val appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
@@ -873,6 +881,7 @@ class Prefs(
         const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
         const val DEFAULT_PALETTE_KEY = LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_SHARE_LANGUAGE_WITH_OBJECTS = "share_language_with_objects"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
         const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
@@ -4228,6 +4237,10 @@ class Prefs(
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
+
+    var savedGroupPosePresetsJson: String
+        get() = sp.getString("avatar_group_pose_presets_json", "[]") ?: "[]"
+        set(v) = sp.edit { putString("avatar_group_pose_presets_json", v) }
 
     var poseStandAutoStand: Boolean
         get() = sp.getBoolean(KEY_POSE_STAND_AUTO_STAND, false)

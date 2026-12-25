@@ -49,6 +49,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
@@ -61,8 +62,10 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
@@ -428,6 +431,7 @@ class WorldRenderer(
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
         var skinningBuffer: SkinningBuffer? = null,
+        val morphTargetBuffer: MorphTargetBuffer? = null,
         val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
@@ -487,6 +491,10 @@ class WorldRenderer(
         val appliedSheen = arrayOfNulls<UUID>(faces.size)
         val appliedAnisotropy = arrayOfNulls<UUID>(faces.size)
         val appliedExtPbrReady = BooleanArray(faces.size)
+        val appliedTransmission = arrayOfNulls<UUID>(faces.size)
+        val appliedThickness = arrayOfNulls<UUID>(faces.size)
+        val appliedTransmissionThicknessChannelMask = FloatArray(faces.size)
+        val appliedTransmissionThicknessPacked = BooleanArray(faces.size)
 
         /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
         val desiredBase = arrayOfNulls<UUID>(faces.size)
@@ -530,6 +538,9 @@ class WorldRenderer(
 
         /** [Materials.coreLitMaterialGeneration] active when face material instances were last applied. */
         val appliedCoreLitGeneration = IntArray(faces.size) { Int.MIN_VALUE }
+
+        /** Active local box reflection probe bucket (`0L` = none) last applied to this object. */
+        var appliedLocalProbeId: Long = 0L
 
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
@@ -719,6 +730,41 @@ class WorldRenderer(
         0L
     }
 
+    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
+        get() = sharedPool.splitTransmissionThicknessPackCache
+    internal val splitTransmissionThicknessGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
+        FilamentSplitTransmissionThicknessCache(
+            engine = engine,
+            textureDestroyer = textureDestroyer,
+            maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+            maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+            stagingPool = sharedPool.textureStagingPool,
+        ).also { cache ->
+            cache.onBeforeDestroyTexture = { oldTexture ->
+                materials.onBeforeDestroyTexture(
+                    oldTexture = oldTexture,
+                    replacement = null,
+                    replacementRequiresShaderSrgbDecode = false,
+                    replacementIsRg8 = false,
+                )
+                forceSync = true
+            }
+        }
+    }
+    internal val splitTransmissionThicknessGpuCache: FilamentSplitTransmissionThicknessCache
+        by splitTransmissionThicknessGpuCacheLazy
+
+    internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+        splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal data class FilamentTransmissionThicknessBinding(
+        val texture: Texture,
+        val isPreviewMip: Boolean,
+    )
+
     internal data class FilamentSpecularBinding(
         val texture: Texture,
         val requiresShaderSrgbDecode: Boolean,
@@ -754,12 +800,16 @@ class WorldRenderer(
     )
     internal val riggedCompactedActiveJoints = HashMap<RiggedMeshCacheKey, IntArray>()
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
+    internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
     internal val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
         onEvictKey = { key ->
             val _ = riggedCompactedActiveJoints.remove(key)
             val _ = riggedCompactedJointBounds.remove(key)
+            if (key.assetId == SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID) {
+                val _ = sharedAvatarMorphTargetBufferCache.evict()
+            }
         },
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
@@ -779,7 +829,14 @@ class WorldRenderer(
     internal val sceneRemoveBatch = EntityBatchBuffer()
     internal val pendingEvictedDrawn = ArrayList<Drawn>()
 
-    internal val environmentRenderer = EnvironmentRenderer(engine, scene, materials, gpuTextures, textureDestroyer)
+    internal val environmentRenderer = EnvironmentRenderer(
+        engine = engine,
+        scene = scene,
+        materials = materials,
+        gpuTextures = gpuTextures,
+        textureDestroyer = textureDestroyer,
+        deviceTier = deviceTier,
+    )
     internal val causticsTintScratch = FloatArray(3)
     internal val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     internal var studioSkybox: Skybox? = null
@@ -869,6 +926,8 @@ class WorldRenderer(
         gpuMipmapsSupported = gpuMipmapGenerationSupported,
     )
     internal var enclosingLocalProbeObj: SimObject? = null
+    internal var activeLocalProbes: List<SimObject> = emptyList()
+    internal var activeLocalProbeIds: LongArray = LongArray(0)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
     internal var planarMirrorTargetValid: Boolean = false
@@ -1077,7 +1136,9 @@ class WorldRenderer(
         val isGpuSkinned: Boolean,
         val boneCount: Int,
         val appliedHiddenMask: BooleanArray,
+        val morphTargetBuffer: MorphTargetBuffer?,
         var appliedPoseRevision: Long = Long.MIN_VALUE,
+        var appliedVertexMorphRevision: Long = Long.MIN_VALUE,
     )
 
     internal val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
@@ -1832,6 +1893,19 @@ class WorldRenderer(
             }
         }
 
+    /** Local-only multi-avatar poser bone and spatial alignment overrides. */
+    @Volatile override var multiAvatarPoseState: MultiAvatarPoseState = MultiAvatarPoseState.EMPTY
+        set(value) {
+            if (field != value) {
+                val offsetsChanged = field.spatialOffsets != value.spatialOffsets
+                field = value
+                avatarRenderer.avatarPoserOverrides = value.toQuaternionOverrideMap()
+                avatarRenderer.avatarPoserPositionOverrides = value.toPositionOverrideMap()
+                avatarRenderer.avatarSpatialOffsets = value.toSpatialOffsetMap()
+                if (offsetsChanged) forceSync = true
+            }
+        }
+
     /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
     @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
         app.linkpoint.core.scene.LiveFacialOverride.EMPTY
@@ -1855,6 +1929,14 @@ class WorldRenderer(
 
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = AvatarPoseState.INACTIVE
+        multiAvatarPoseState = if (ownAvatarId == null) {
+            MultiAvatarPoseState.EMPTY
+        } else {
+            multiAvatarPoseState.copy(
+                poses = multiAvatarPoseState.poses - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+                spatialOffsets = multiAvatarPoseState.spatialOffsets - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+            )
+        }
         avatarRenderer.resetAvatarSkeleton(ownAvatarId)
         forceSync = true
     }
@@ -2723,6 +2805,7 @@ class WorldRenderer(
     internal fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = sceneSyncDelegate.avatarFallbackAppearance(faceIndex)
     internal fun isLitBlendAllowed(): Boolean = sceneSyncDelegate.isLitBlendAllowed()
     internal fun isLitRefractionAllowed(): Boolean = sceneSyncDelegate.isLitRefractionAllowed()
+    internal fun isAvatarSkinSubsurfaceAllowed(masked: Boolean = false): Boolean = sceneSyncDelegate.isAvatarSkinSubsurfaceAllowed(masked)
     internal fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = sceneSyncDelegate.isTwoPassBlendAllowed(litBlendAllowed)
     internal fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
 
@@ -2748,12 +2831,16 @@ class WorldRenderer(
         specularKhrOverride: TextureTransform? = null,
         specularChannelMask: Float? = null,
         extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
+        transmissionThicknessTextureOverride: Texture? = null,
+        transmissionKhrOverride: TextureTransform? = null,
+        thicknessKhrOverride: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
-    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
+    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, transmissionThicknessTextureOverride, transmissionKhrOverride, thicknessKhrOverride, transmissionThicknessChannelMask, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
     internal fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)
 
     /**
@@ -3318,7 +3405,8 @@ class WorldRenderer(
         meshLod: String? = null,
         geometryKind: String = "Prim",
         pendingSceneAdditions: EntityBatchBuffer? = null,
-    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions)
+        morphTargetBuffer: MorphTargetBuffer? = null,
+    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions, morphTargetBuffer)
 
     internal fun totalTrackedGeometryBytes(): Long = primCache.totalEstimatedBytes +
         foliageCache.totalEstimatedBytes +
@@ -3598,7 +3686,9 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
-                recorder?.destroy()
+                if (recorder?.destroy() == false) {
+                    return@destroyFilamentRendererBounded false
+                }
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 ownedDrawnGeometryTracker.clear()
@@ -3642,6 +3732,7 @@ class WorldRenderer(
                 foliageCache.destroyAll { it.destroy(engine) }
                 meshCache.destroyAll { it.destroy(engine) }
                 riggedMeshCache.destroyAll { it.destroy(engine) }
+                sharedAvatarMorphTargetBufferCache.destroyAll { engine.destroyMorphTargetBuffer(it) }
                 riggedCompactedActiveJoints.clear()
                 riggedCompactedJointBounds.clear()
                 sculptCache.destroyAll { it.destroy(engine) }
@@ -3712,6 +3803,10 @@ class WorldRenderer(
                     splitSpecularGpuCache.onBeforeDestroyTexture = null
                     splitSpecularGpuCache.destroy()
                 }
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                    splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
+                    splitTransmissionThicknessGpuCache.destroy()
+                }
                 planarMirrorPass.destroy()
                 waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
@@ -3723,9 +3818,10 @@ class WorldRenderer(
                 inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
-                recorder?.destroy(abandonSwapChain = true)
+                val _ = recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },

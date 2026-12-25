@@ -1653,6 +1653,11 @@ class ViewerSession(
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
+    internal val groupNoticeDigestJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val _groupNoticeDigestRefresh = MutableStateFlow(GroupNoticeDigestRefreshState())
+
+    /** Progress and completion timestamp for cross-group notice digest refresh. */
+    val groupNoticeDigestRefresh: StateFlow<GroupNoticeDigestRefreshState> = _groupNoticeDigestRefresh.asStateFlow()
     internal val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
     val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
     internal val taskInventoriesBacking = SynchronizedLruMap<UUID, List<TaskInventoryItem>>(tierDefaults.taskInventoryCacheCap)
@@ -3792,6 +3797,8 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
+    @Volatile internal var agentLanguageJob: Job? = null
+
     @JvmName("selfAvatarBoundingSize")
     internal fun selfAvatarBoundingSize(visualParams: ByteArray? = null): app.linkpoint.core.scene.Vec3 = shapeAppearanceHandler.selfAvatarBoundingSize(visualParams)
     internal val appearanceDirtyLock = Any()
@@ -3944,6 +3951,7 @@ class ViewerSession(
         itemId: UUID? = null,
     ): WornWearable = shapeAppearanceHandler.saveWearableAsCopy(wearableType, wearable, newName, visualParams, targetFolderId, nextOwnerMask, itemId)
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = shapeAppearanceHandler.setLocalHoverHeight(zMeters, syncToGrid)
+    fun updateAgentLanguage(language: String, isPublic: Boolean) = shapeAppearanceHandler.updateAgentLanguage(language, isPublic)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = shapeAppearanceHandler.updateAccountMaturity(target)
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> = groupNotecardHandler.readNotecard(assetId)
     fun activateGroup(groupId: UUID?) = groupNotecardHandler.activateGroup(groupId)
@@ -3955,6 +3963,8 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
+    fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = groupNotecardHandler.refreshGroupNoticeDigest(throttleMs)
+    fun cancelGroupNoticeDigestRefresh() = groupNotecardHandler.cancelGroupNoticeDigestRefresh()
     fun requestGroupNoticeBody(noticeId: UUID) = groupNotecardHandler.requestGroupNoticeBody(noticeId)
     fun leaveGroup(groupId: UUID) = groupNotecardHandler.leaveGroup(groupId)
     fun setGroupAcceptNotices(groupId: UUID, acceptNotices: Boolean, listInProfile: Boolean) = groupNotecardHandler.setGroupAcceptNotices(groupId, acceptNotices, listInProfile)
@@ -4513,7 +4523,11 @@ class ViewerSession(
         nextOwnerMask: Int = 581632,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult = notificationMuteHandler.uploadScriptAsset(name, scriptBytes, description, targetFolderId, nextOwnerMask, quote)
-    suspend fun saveSettingsAsset(name: String, settingsXml: String): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml)
+    suspend fun saveSettingsAsset(
+        name: String,
+        settingsXml: String,
+        targetFolderId: UUID? = null,
+    ): UploadedAssetResult = notificationMuteHandler.saveSettingsAsset(name, settingsXml, targetFolderId)
     fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5) = notificationMuteHandler.setPreviewDayCycle(dayCycle, dayLength, scrubFraction)
     suspend fun applyEnvironmentToGrid(
         sky: Sky,

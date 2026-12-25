@@ -64,6 +64,8 @@ class TierFilteredMaterialLoadingTest {
         assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in prepared)
     }
 
@@ -107,6 +109,8 @@ class TierFilteredMaterialLoadingTest {
             assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, warmed)
             assertTrue("$tier must stage prim_mirror asynchronously", RenderTierPolicy.MATERIAL_PRIM_MIRROR in attached)
             assertTrue("$tier must stage prim_lit_refract asynchronously", RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in attached)
+            assertTrue("$tier must stage avatar_skin_sss asynchronously", RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in attached)
+            assertTrue("$tier must stage avatar_skin_sss_mask asynchronously", RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in attached)
             assertTrue("$tier must stage water_lit asynchronously", RenderTierPolicy.MATERIAL_WATER_LIT in attached)
         }
     }
@@ -159,6 +163,8 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             RenderTierPolicy.MATERIAL_WATER_LIT,
         )) {
             assertFalse("$disabled must not be prepared after downgrade", disabled in prepared)
@@ -274,7 +280,12 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -422,7 +433,12 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -480,7 +496,12 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             ),

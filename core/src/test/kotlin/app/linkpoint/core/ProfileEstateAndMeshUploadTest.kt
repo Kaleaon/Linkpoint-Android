@@ -308,11 +308,15 @@ class ProfileEstateAndMeshUploadTest {
         assertEquals(invisible, kept.flImageId)
 
         val update = Messages.avatarPropertiesUpdate(
-            agentId = agentId, sessionId = sessionId,
-            imageId = bomUpper, flImageId = invisible, aboutText = "",
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = bomUpper,
+            flImageId = invisible,
+            aboutText = "",
         )
         val ur = WireReader(update.body)
-        assertEquals(agentId, ur.uuid()); assertEquals(sessionId, ur.uuid())
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
         assertEquals(Messages.NULL_UUID, ur.uuid())
         assertEquals(invisible, ur.uuid())
     }
@@ -371,9 +375,16 @@ class ProfileEstateAndMeshUploadTest {
                 mediaUrl = "https://example.org/media", mediaId = media,
             )
             val r = WireReader(msg.body)
-            assertEquals(agentId, r.uuid()); assertEquals(sessionId, r.uuid())
-            r.s32(); r.u32(); r.u32(); r.s32()
-            r.str1(); r.str1(); r.str1(); r.str1()
+            assertEquals(agentId, r.uuid())
+            assertEquals(sessionId, r.uuid())
+            r.s32()
+            r.u32()
+            r.u32()
+            r.s32()
+            r.str1()
+            r.str1()
+            r.str1()
+            r.str1()
             return r.uuid()
         }
         assertEquals(Messages.NULL_UUID, encodedMedia(bomUpper))

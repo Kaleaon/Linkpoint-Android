@@ -357,7 +357,7 @@ fun BomLayerManagerTab(
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
@@ -378,13 +378,13 @@ fun BomLayerManagerTab(
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 stringResource(R.string.settings_outfit_bom_dialogs_rebaking),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -400,7 +400,7 @@ fun BomLayerManagerTab(
                 ) {
                     Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)

@@ -224,6 +224,22 @@ class CatalogFormFactorVisualSnapshotTest {
         bucket: String,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val deterministicZeroCacheOverview = app.host.cacheOverview.value.copy(
+            totalBytesUsed = 0L,
+            allGridsBytesUsed = 0L,
+            activeGridBytesUsed = 0L,
+            externalContributorBytes = emptyMap(),
+            externalContributorsTotalBytes = 0L,
+            sharedExternalBytesUsed = 0L,
+            sharedExternalContributorBytes = emptyMap(),
+            activeGridReclaimableBytes = 0L,
+            activeGridPreservedBytes = 0L,
+            allGridsReclaimableBytes = 0L,
+            allGridsPreservedBytes = 0L,
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = 0L,
+            clearAllReclaimableBytes = 0L,
+        )
         composeRule.mainClock.autoAdvance = false
 
         val invariantConfigName = CatalogVisualSnapshotSpec.invariantConfigNameForBucket(bucket)
@@ -255,7 +271,8 @@ class CatalogFormFactorVisualSnapshotTest {
                 kotlinx.coroutines.runBlocking {
                     app.host.lastCacheOverviewRefreshJob?.join()
                 }
-                advanceDeterministicFrames(2)
+                app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
+                advanceDeterministicFrames(frameCount = 2)
             }
             allViolations += VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
                 composeRule = composeRule,

@@ -87,6 +87,118 @@ object AvatarBodyMesh {
     }
 
     /**
+     * Precomputed static GPU morph target payload for one [ClassicVertexMorphWeights] slider,
+     * aligned vertex-for-vertex with the consolidated [COMPACTED_MESH] vertex buffer.
+     */
+    class MorphTargetData(
+        val targetIndex: Int,
+        val name: String,
+        /** Position displacement deltas (`totalVertices * 3` floats) added to neutral positions. */
+        val positionDeltas: FloatArray,
+        /** Target tangent-frame quaternions (`totalVertices * 4` SNORM16 shorts) at weight `1.0`. */
+        val morphedTangents: ShortArray,
+    )
+
+    /**
+     * Consolidated 7-target morph table aligned to [COMPACTED_MESH], shared across all GPU-skinned
+     * Filament classic avatars via one `MorphTargetBuffer`.
+     */
+    class MorphTargetTable(
+        val totalVertices: Int,
+        val faceVertexOffsets: IntArray,
+        val faceVertexCounts: IntArray,
+        val targets: List<MorphTargetData>,
+    ) {
+        val targetCount: Int get() = targets.size
+    }
+
+    /**
+     * Precomputed static morph target position deltas and morphed tangent-frame quaternions for all
+     * 7 weights in [ClassicVertexMorphWeights], aligned to [COMPACTED_MESH].
+     *
+     * `FACE_UPPER` and `FACE_LOWER` carry strictly zero position deltas and neutral tangent frames
+     * across all 7 targets.
+     */
+    val MORPH_TARGETS: MorphTargetTable by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildMorphTargetTable()
+    }
+
+    private fun buildMorphTargetTable(): MorphTargetTable {
+        val baseCompactedFaces = COMPACTED_MESH.faces
+        val baseBindFaces = FACES
+        val faceCount = baseCompactedFaces.size
+        val faceVertexOffsets = IntArray(faceCount)
+        val faceVertexCounts = IntArray(faceCount)
+        var totalVertices = 0
+        for (i in 0 until faceCount) {
+            faceVertexOffsets[i] = totalVertices
+            val count = baseCompactedFaces[i].vertexCount
+            faceVertexCounts[i] = count
+            totalVertices += count
+        }
+
+        val neutralFaceTangents = Array(faceCount) { i ->
+            ShortArray(faceVertexCounts[i] * 4).also { out ->
+                MeshTangentFrames.packFaceTangentsShort4Into(baseCompactedFaces[i], out)
+            }
+        }
+
+        val targetSpecs = listOf(
+            Triple(ClassicVertexMorphWeights.TARGET_EYELASH_LENGTH, "eyelashLength", ClassicVertexMorphWeights(eyelashLength = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EYE_POP, "eyePop", ClassicVertexMorphWeights(eyePop = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_EAR_ANGLE, "earAngle", ClassicVertexMorphWeights(earAngle = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_ATTACHED_EARLOBES, "attachedEarlobes", ClassicVertexMorphWeights(attachedEarlobes = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_CHIN_CLEFT, "chinCleft", ClassicVertexMorphWeights(chinCleft = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_JOWLS, "jowls", ClassicVertexMorphWeights(jowls = 1f)),
+            Triple(ClassicVertexMorphWeights.TARGET_UPPER_CHIN_CLEFT, "upperChinCleft", ClassicVertexMorphWeights(upperChinCleft = 1f)),
+        )
+
+        val targets = targetSpecs.map { (targetIndex, name, unitWeights) ->
+            val morphedFaces = bindFacesFor(unitWeights)
+            val positionDeltas = FloatArray(totalVertices * 3)
+            val morphedTangents = ShortArray(totalVertices * 4)
+            for (faceIdx in 0 until faceCount) {
+                val baseVert = faceVertexOffsets[faceIdx]
+                val vCount = faceVertexCounts[faceIdx]
+                val morphedFace = morphedFaces[faceIdx]
+                val baseFace = baseCompactedFaces[faceIdx]
+                if (!isMorphableFaceIndex(faceIdx) || morphedFace === baseBindFaces[faceIdx]) {
+                    neutralFaceTangents[faceIdx].copyInto(
+                        destination = morphedTangents,
+                        destinationOffset = baseVert * 4,
+                    )
+                } else {
+                    val basePos = baseFace.positions
+                    val morphPos = morphedFace.positions
+                    val dstPosBase = baseVert * 3
+                    val floatCount = vCount * 3
+                    for (k in 0 until floatCount) {
+                        positionDeltas[dstPosBase + k] = morphPos[k] - basePos[k]
+                    }
+                    MeshTangentFrames.packFaceTangentsShort4Into(
+                        face = morphedFace,
+                        out = morphedTangents,
+                        outOffset = baseVert * 4,
+                    )
+                }
+            }
+            MorphTargetData(
+                targetIndex = targetIndex,
+                name = name,
+                positionDeltas = positionDeltas,
+                morphedTangents = morphedTangents,
+            )
+        }
+
+        return MorphTargetTable(
+            totalVertices = totalVertices,
+            faceVertexOffsets = faceVertexOffsets,
+            faceVertexCounts = faceVertexCounts,
+            targets = targets,
+        )
+    }
+
+    /**
      * Return the five bind-pose system avatar faces with [vertexMorphs] applied to
      * [FACE_HEAD_LOWER], [FACE_HEAD_UPPER], and [FACE_EYES], recomputing smooth normals across
      * the shared head split ring (`splitRingIdx = 6`) so lower and upper head faces stay seamless.

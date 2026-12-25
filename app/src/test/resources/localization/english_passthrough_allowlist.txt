@@ -385,7 +385,6 @@ plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
 string:world_target_picker_type_avatar
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
@@ -568,7 +567,6 @@ plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
@@ -747,6 +745,7 @@ string:world_action_sheet_hit_face_uv_st
 string:world_area_search_avatars
 string:world_build_edit_kind_texture
 string:world_build_studio_face_indexed
+string:world_build_studio_hollow_shape_triangle
 string:world_build_studio_media_controls_mini
 string:world_build_studio_media_controls_standard
 string:world_build_studio_pbr_alpha_opaque
@@ -822,8 +821,6 @@ string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:shell_soft_key_options
 string:split_detail_label_distance
 string:split_detail_label_position
@@ -864,7 +861,6 @@ string:inventory_filter_section_date
 string:social_voice_captions_layout_spatial
 string:world_target_picker_type_avatar
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_control_movement_action_label
 string:cmd_palette_slot_send_local_chat_message_label
@@ -1003,6 +999,7 @@ string:offline_grid_oar_preview_prims
 string:offline_grid_oar_preview_region
 string:offline_grid_status_offline_pill
 string:offline_grid_status_online_pill
+string:outfits_color_swatch_gold
 string:parcel_audio_bar_badge_live
 string:parcel_audio_bar_badge_live
 string:parcel_audio_bar_badge_live
@@ -1181,6 +1178,7 @@ string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rotation
 string:world_build_studio_rotation
 string:world_build_studio_rotation
+string:world_build_studio_sculpt_stitching_torus
 string:world_gesture_editor_add_animation
 string:world_gesture_editor_add_animation
 string:world_gesture_editor_add_animation
@@ -1249,8 +1247,6 @@ string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
 string:offline_build_shape_torus
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:split_detail_label_position
 string:split_detail_label_prims
 string:split_detail_label_region
@@ -1289,7 +1285,6 @@ plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip
@@ -1647,6 +1642,8 @@ string:world_world_performance_pacing_percentiles_jank
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_cleaned_combined
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im
@@ -1656,6 +1653,7 @@ string:world_chat_channel_label
 
 string:diagnostics_sim_fps_label
 string:login_disconnect_chat_tab_im
+string:outfits_hygiene_confirm_combined_body
 string:presence_widget_unread_im_badge
 string:settings_graphics_xr_runtime_android_xr
 string:social_recent_filter_im

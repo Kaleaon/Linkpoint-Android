@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -504,6 +507,9 @@ fun AppearanceBottomSheet(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
+                        val density = LocalDensity.current
+                        val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                        val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -522,11 +528,16 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding, horizontal = 4.dp),
+                                modifier = Modifier.padding(
+                                    vertical = 8.dp,
+                                    horizontal = if (compactTabLayout) 2.dp else 4.dp,
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    if (compactTabLayout) 2.dp else LocalLinkpointLook.current.densityTokens.compactSpacing,
+                                ),
                             ) {
-                                if (!isCompactStudioViewport) {
+                                if (!compactTabLayout && !isCompactStudioViewport) {
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = null,
@@ -536,7 +547,11 @@ fun AppearanceBottomSheet(
                                 }
                                 Text(
                                     text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = if (compactTabLayout) {
+                                        MaterialTheme.typography.labelSmall
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = tabColor,
                                     maxLines = 1,
@@ -1038,9 +1053,10 @@ internal fun AppearanceStudioLauncherCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     SettingsAccentBadge(text = stringResource(activeGroup.labelRes), accent = cs.secondary)
                     SettingsAccentBadge(
@@ -1136,7 +1152,7 @@ internal fun previewCardAppliesBackdropInsideSurfaceClip(
 internal fun previewCardBorder(
     previewLook: ResolvedLook,
     colorScheme: androidx.compose.material3.ColorScheme,
-    activeLayout: LayoutPack,
+    @Suppress("UNUSED_PARAMETER") activeLayout: LayoutPack,
     glassEnabled: Boolean = true,
 ): BorderStroke? = when (previewLook.previewCardChrome) {
     PreviewCardChrome.LIQUID_GLASS -> if (glassEnabled) null else previewLook.cardBorder
@@ -1144,6 +1160,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1165,9 +1182,6 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.PSP_XMB_FROSTED ->
         previewLook.borderStroke(ColorContrast.resolveXmbFrostedCardBorder(colorScheme), width = 1.dp)
-
-    PreviewCardChrome.FRUTIGER_AERO_GLOSS ->
-        previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.65f), width = activeLayout.borderWidth.coerceAtLeast(1.dp))
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
@@ -2656,6 +2670,16 @@ internal fun computeTerminalWireframeGeometry(
     )
 }
 
+/** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
+private fun DrawScope.drawWireframeRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+) {
+    drawRoundRect(color = color, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 internal fun LayoutWireframePreview(
@@ -2679,8 +2703,8 @@ internal fun LayoutWireframePreview(
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
-                drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
-                drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawWireframeRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
+                drawWireframeRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
             }
 
             NavChrome.ORBITAL_HUD -> {

@@ -227,7 +227,8 @@ internal fun GesturesScreenContent(
     var filterMode by rememberSaveable { mutableStateOf(GestureFilterMode.ALL) }
     var sortOrder by rememberSaveable { mutableStateOf(GestureSortOrder.A_TO_Z) }
     var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    val selectedIdsState = remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var selectedIds by selectedIdsState
 
     var lastFilterQuery by remember { mutableStateOf("") }
     var hasFilteredOnce by remember { mutableStateOf(false) }
@@ -276,12 +277,15 @@ internal fun GesturesScreenContent(
     val visibleIds = remember(filtered) { filtered.visibleIds }
     val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
 
+    // Read/write through the state holder so row lambdas captured by
+    // LazyColumn items never act on a stale selectedIds snapshot.
     val toggleItemSelection: (UUID) -> Unit = { id ->
-        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        val current = selectedIdsState.value
+        selectedIdsState.value = if (id in current) current - id else current + id
     }
     val enterSelectionWith: (UUID) -> Unit = { id ->
         selectionMode = true
-        selectedIds = selectedIds + id
+        selectedIdsState.value = selectedIdsState.value + id
     }
     val exitSelection: () -> Unit = {
         selectionMode = false

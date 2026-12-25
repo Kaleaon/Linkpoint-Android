@@ -129,6 +129,7 @@ import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -1787,6 +1788,7 @@ private fun FriendListCard(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
                         active = friend.online == true,
+                        stateDescription = presenceLabel,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
@@ -2336,12 +2338,13 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, scrollableHeader ->
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
             val filterHeader: @Composable () -> Unit = {
                 RadarNearbyFilterHeader(
                     host = host,
                     uiState = uiState,
                     isPortrait = isPortrait,
+                    showFilterChips = showFilterChips,
                     nearby = nearby,
                     isObjectMode = isObjectMode,
                     refPos = refPos,
@@ -2469,10 +2472,10 @@ internal fun RadarScreenContent(
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < if (LocalDensity.current.fontScale >= 1.8f) 640.dp else 460.dp
+                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2504,7 +2507,7 @@ internal fun RadarScreenContent(
                                     }
                                 }
                             }
-                        } else {
+                        } else if (availH >= 260.dp) {
                             val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
                             val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
                                 RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
@@ -2582,7 +2585,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, isCompactHeight)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp, isCompactHeight)
                     }
                 }
             }
@@ -2797,7 +2800,7 @@ private fun RadarPlotPanel(
         if (portraitLayout) {
             val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
-            val isScaledText = LocalDensity.current.fontScale > 1.15f
+            val isScaledText = currentEffectiveFontScale() > 1.15f
             Column(
                 modifier = mod.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
@@ -2969,7 +2972,7 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
-                val fontScale = LocalDensity.current.fontScale
+                val fontScale = currentEffectiveFontScale()
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
@@ -3960,6 +3963,7 @@ private fun RadarNearbyFilterHeader(
     host: ViewerHost,
     uiState: RadarUiState,
     isPortrait: Boolean,
+    showFilterChips: Boolean = true,
     nearby: List<NearbyAvatar>,
     isObjectMode: Boolean,
     refPos: Vec3,
@@ -4337,24 +4341,27 @@ private fun RadarNearbyFilterHeader(
                     },
                 )
             }
-            if (isPortrait) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_filter_chip_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(chipItems.size) { index ->
-                        chipItems[index]()
+            if (showFilterChips) {
+                if (isPortrait) {
+                    LazyRow(
+                        state = remember { LazyListState() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
                     }
-                }
-            } else {
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    chipItems.forEach { it() }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
+                    }
                 }
             }
         }
@@ -5205,7 +5212,7 @@ private fun RadarAvatarCard(
                                 text = detail,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val showComplexityControls = complexityReport != null && a.id != host.session.selfId

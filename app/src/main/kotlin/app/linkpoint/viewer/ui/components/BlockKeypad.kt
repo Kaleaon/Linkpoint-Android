@@ -34,7 +34,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -395,8 +395,8 @@ object BlockKeypadLogic {
 }
 
 /**
- * General-purpose touch-friendly numeric keypad modal supporting configurable titles, optional
- * system codes, prefix/suffix units (such as `L$`), min/max bounds validation or clamping,
+ * General-purpose touch-friendly numeric keypad modal supporting configurable titles,
+ * prefix/suffix units (such as `L$`), min/max bounds validation or clamping,
  * quick presets, and a 3x4 numeric digit matrix.
  */
 @Composable
@@ -406,7 +406,6 @@ fun BlockKeypadDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    systemCode: String? = null,
     unit: String = "L$",
     unitPosition: BlockKeypadUnitPosition = BlockKeypadUnitPosition.PREFIX,
     minValue: Int = 0,
@@ -422,7 +421,6 @@ fun BlockKeypadDialog(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val monoFont = look.monoFontFamily
     val locale = Locale.getDefault()
     val keypadActive = LocalKeypadMode.current.isKeypadActive
 
@@ -557,18 +555,6 @@ fun BlockKeypadDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(bodySpacing),
         ) {
-            if (!systemCode.isNullOrBlank()) {
-                Text(
-                    text = systemCode,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = monoFont,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = cs.primary,
-                    modifier = Modifier.testTag("block_keypad_system_code"),
-                )
-            }
-
             BlockKeypadReadoutWell(
                 displayValue = BlockKeypadLogic.formatNumericDisplay(draft, locale),
                 unit = unit,
@@ -578,7 +564,7 @@ fun BlockKeypadDialog(
                 compact = keypadActive,
             )
 
-            if (presets.isNotEmpty()) {
+            if (presets.isNotEmpty() && !(keypadActive && showOnScreenKeypad)) {
                 BlockKeypadPresetRow(
                     presets = presets,
                     activeDraft = draft,
@@ -938,7 +924,7 @@ private fun BlockKeypadReadoutWell(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = displayValue,
@@ -1038,7 +1024,7 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenWidth = rememberWindowWidthDp()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
         density.listSpacing.coerceAtMost(4.dp)
     } else {
