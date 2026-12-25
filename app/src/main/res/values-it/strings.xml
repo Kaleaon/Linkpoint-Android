@@ -1133,8 +1133,10 @@
         <item quantity="many">Sposta %1$d elementi</item>
         <item quantity="other">Sposta %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copiati</string>
     <string name="inventory_bulk_past_deleted">Eliminati definitivamente</string>
     <string name="inventory_bulk_past_detached">Staccati</string>
+    <string name="inventory_bulk_past_linked">Collegati</string>
     <string name="inventory_bulk_past_moved">Spostati</string>
     <string name="inventory_bulk_past_permissions">Aggiornati</string>
     <string name="inventory_bulk_past_restored">Ripristinati</string>
@@ -1218,8 +1220,10 @@
         <item quantity="many">Condividi %1$d elementi</item>
         <item quantity="other">Condividi %1$d elementi</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copia</string>
     <string name="inventory_bulk_verb_deleting">Spostamento nel Cestino</string>
     <string name="inventory_bulk_verb_detaching">Distacco</string>
+    <string name="inventory_bulk_verb_linking">Collegamento</string>
     <string name="inventory_bulk_verb_moving">Spostamento</string>
     <string name="inventory_bulk_verb_permissions">Aggiornamento permessi</string>
     <string name="inventory_bulk_verb_purging">Eliminazione definitiva</string>
