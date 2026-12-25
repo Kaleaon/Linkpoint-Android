@@ -189,7 +189,12 @@ class LinkpointLoadingStateTest {
         assertTrue(infoScreens.contains("LinkpointLoadingState("))
         assertTrue(infoScreens.contains("R.string.loading_folder_contents"))
         assertTrue(infoScreens.contains("R.plurals.inventory_folder_item_count"))
-        assertTrue(infoScreens.contains("R.string.loading_profile"))
+        val profileScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
+        val profileExtras = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt").readText()
+        assertTrue(profileScreen.contains("R.string.loading_profile"))
+        assertTrue(profileScreen.contains("AsyncLoadState.Loading(loadingProfileLabel)"))
+        assertTrue(profileExtras.contains("R.string.loading_profile"))
+        assertTrue(profileExtras.contains("LinkpointLoadingState("))
         assertTrue(infoScreens.contains("LiveRegionMode.Polite"))
 
         val errorRecovery = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt").readText()
