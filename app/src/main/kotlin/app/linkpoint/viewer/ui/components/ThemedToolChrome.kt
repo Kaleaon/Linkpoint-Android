@@ -122,6 +122,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -5001,11 +5002,13 @@ fun resolveArtDecoMetallicStyle(
 }
 
 /**
- * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
- * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ * Returns `true` when [LocalHighContrastEnabled] is active or Android's system high-contrast mode
+ * (API 34+ `UiModeManager.contrast`) is active (`>= 0.5f`). Falls back safely to `false` on older
+ * APIs or preview/test hosts.
  */
 @Composable
 fun rememberHighContrastEnabled(): Boolean {
+    if (LocalHighContrastEnabled.current) return true
     if (LocalInspectionMode.current) return false
     val context = LocalContext.current
     return remember(context) {

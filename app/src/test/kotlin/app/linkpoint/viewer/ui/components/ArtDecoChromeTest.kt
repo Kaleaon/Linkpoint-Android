@@ -596,12 +596,14 @@ class ArtDecoChromeTest {
         var activePaletteKey by mutableStateOf("deco")
         var activeLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
         var collapseMotion by mutableStateOf(false)
+        var highContrastOverride by mutableStateOf(false)
         var observedStyle: ArtDecoMetallicStyle? = null
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.byKey(activePaletteKey),
                 layout = activeLayout,
+                highContrastOverride = highContrastOverride,
             ) {
                 val motion = if (collapseMotion) {
                     MotionResolver.collapsedFor(MotionProfile.EXPRESSIVE)
@@ -632,6 +634,19 @@ class ArtDecoChromeTest {
         assertEquals(1, decoReduced.gradientStops.size)
 
         collapseMotion = false
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        val decoHighContrast = observedStyle
+        assertNotNull("RULE_RAIL + deco high contrast must still resolve style", decoHighContrast)
+        assertFalse("RULE_RAIL + deco high contrast must degrade metallic gradient to solid", decoHighContrast!!.useGradient)
+        assertEquals(1, decoHighContrast.gradientStops.size)
+        assertEquals(
+            "High contrast subtle color must promote to opaque solidColor",
+            decoHighContrast.solidColor,
+            decoHighContrast.subtleColor,
+        )
+
+        highContrastOverride = false
         activePaletteKey = "ink"
         composeRule.waitForIdle()
         val inkNormal = observedStyle
