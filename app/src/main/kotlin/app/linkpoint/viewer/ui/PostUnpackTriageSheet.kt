@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -16,13 +15,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -60,25 +63,37 @@ import java.util.UUID
  * destination folder and move selected clutter items (and optional copyable spent boxes) to Trash
  * in a single reversible batch.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PostUnpackTriageSheet(
     host: ViewerHost,
     folderId: UUID,
     sourceBoxItemId: UUID?,
+    skippedItemCount: Int = 0,
     onDismiss: () -> Unit,
     onCompleted: (TriageBatchExecutionResult) -> Unit,
+    undoExecutor: InventoryUndoExecutor? = null,
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
-    val plan = remember(inv, folderId, sourceBoxItemId) {
+    val locales = LocalConfiguration.current.locales
+    val activeLocaleTags = locales.toLanguageTags()
+    val activeLocale = locales.get(0) ?: Locale.getDefault()
+    val plan = remember(inv, folderId, sourceBoxItemId, skippedItemCount, activeLocaleTags, activeLocale) {
         PostUnpackTriageLogic.buildTriagePlan(
             inv = inv,
             folderId = folderId,
             sourceBoxItemId = sourceBoxItemId,
+            skippedItemCount = skippedItemCount,
+            locale = activeLocale,
         )
     }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(plan == null) {
+        if (plan == null) {
+            currentOnDismiss()
+        }
+    }
     if (plan == null) {
-        onDismiss()
         return
     }
 
@@ -87,14 +102,38 @@ internal fun PostUnpackTriageSheet(
     val densityTokens = look.densityTokens
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
+    val activeUndoExecutor = undoExecutor ?: remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
 
     var selectedDestinationId by remember(folderId) { mutableStateOf<UUID?>(null) }
-    var selectedTrashItemIds by remember(folderId) { mutableStateOf(plan.defaultTrashItemIds) }
-    var trashSourceBox by remember(folderId, sourceBoxItemId) { mutableStateOf(plan.defaultTrashSourceBox) }
+    var manualTrashOverrides by remember(folderId) { mutableStateOf<Map<UUID, Boolean>>(emptyMap()) }
+    var manualTrashSourceBox by remember(folderId, sourceBoxItemId, skippedItemCount) { mutableStateOf<Boolean?>(null) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var isApplying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val currentPlanItemIds = remember(plan.groups) {
+        plan.groups.flatMapTo(LinkedHashSet()) { group -> group.items.map { it.item.id } }
+    }
+    LaunchedEffect(currentPlanItemIds) {
+        val pruned = manualTrashOverrides.filterKeys { it in currentPlanItemIds }
+        if (pruned.size != manualTrashOverrides.size) {
+            manualTrashOverrides = pruned
+        }
+    }
+    LaunchedEffect(plan.sourceBox == null) {
+        if (plan.sourceBox == null && manualTrashSourceBox != null) {
+            manualTrashSourceBox = null
+        }
+    }
+    val selectedTrashItemIds = remember(currentPlanItemIds, plan.defaultTrashItemIds, manualTrashOverrides) {
+        buildSet {
+            for (id in currentPlanItemIds) {
+                val selected = manualTrashOverrides[id] ?: (id in plan.defaultTrashItemIds)
+                if (selected) add(id)
+            }
+        }
+    }
+    val trashSourceBox = manualTrashSourceBox ?: plan.defaultTrashSourceBox
 
     val effectiveDestinationId = selectedDestinationId?.takeIf { it != plan.folder.parentId }
     val selectedDestinationName = effectiveDestinationId?.let { inv.folders[it]?.name }
@@ -279,7 +318,7 @@ internal fun PostUnpackTriageSheet(
                                         title = spentBox.name,
                                         summary = stringResource(R.string.unpack_triage_trash_spent_box_hint),
                                         checked = trashSourceBox,
-                                        onCheckedChange = { trashSourceBox = it },
+                                        onCheckedChange = { manualTrashSourceBox = it },
                                         enabled = !isApplying,
                                         modifier = Modifier
                                             .weight(1f)
@@ -343,11 +382,7 @@ internal fun PostUnpackTriageSheet(
                                                 title = entry.item.name,
                                                 checked = isChecked,
                                                 onCheckedChange = { checked ->
-                                                    selectedTrashItemIds = if (checked) {
-                                                        selectedTrashItemIds + entry.item.id
-                                                    } else {
-                                                        selectedTrashItemIds - entry.item.id
-                                                    }
+                                                    manualTrashOverrides = manualTrashOverrides + (entry.item.id to checked)
                                                 },
                                                 enabled = !isApplying,
                                                 modifier = Modifier
@@ -414,10 +449,16 @@ internal fun PostUnpackTriageSheet(
                                         folderId = folderId,
                                         destinationFolderId = effectiveDestinationId,
                                         trashItemIds = allTrashIds,
-                                        executor = undoExecutor,
+                                        executor = activeUndoExecutor,
                                         undoCoordinator = host.inventoryUndoCoordinator,
                                     )
-                                    onCompleted(result)
+                                    if (!result.hasChanges && (result.failedCount > 0 || result.failureDetails.isNotEmpty())) {
+                                        errorMessage = result.failureDetails.joinToString("\n").ifBlank {
+                                            host.app.getString(R.string.world_action_error_request_failed)
+                                        }
+                                    } else {
+                                        onCompleted(result)
+                                    }
                                 } catch (err: CancellationException) {
                                     throw err
                                 } catch (err: Exception) {
@@ -443,8 +484,12 @@ internal fun PostUnpackTriageSheet(
     }
 
     if (showFolderPicker) {
-        val candidateFolders = remember(inv, folderId) {
-            PostUnpackTriageLogic.eligibleWardrobeMoveTargets(inv, listOf(folderId))
+        val candidateFolders = remember(inv, folderId, activeLocaleTags, activeLocale) {
+            PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+                inv = inv,
+                movingFolderIds = listOf(folderId),
+                locale = activeLocale,
+            )
         }
         InventoryDestinationFolderPickerDialog(
             title = stringResource(R.string.unpack_triage_picker_title),
@@ -482,7 +527,8 @@ private fun NoCopyBadge(
             style = MaterialTheme.typography.labelSmall,
             color = warningColors.content,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }

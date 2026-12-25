@@ -29,6 +29,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -314,6 +315,7 @@ class LcarsVisualSnapshotTest {
                 onCycleShadowDetail = {},
                 onToggleBatterySaver = {},
                 modifier = Modifier.align(Alignment.BottomCenter),
+                telemetryVerbosity = TelemetryVerbosity.ADVANCED,
             )
         }
     }

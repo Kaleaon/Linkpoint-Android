@@ -39,6 +39,15 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             requireConnected()
             if (targetId == agentId) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
             if (resolveAvatarWorldPosition(targetId) == null) {
                 _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow", typedReason = SessionNoticeReason.ResidentNotNearbyToFollow))
@@ -79,6 +88,15 @@ internal class ViewerSessionAutopilotMovementHandler(
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val curPos = _agentPosition.value
             val myX = curPos?.x ?: 128f
             val myY = curPos?.y ?: 128f
@@ -463,6 +481,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     suspend fun logout() {
         with(session) {
             lovense.onSafetyStop("Logout")
+            releaseActiveTouchGrab()
             flushPendingObjectMetadata()
             if (_state.value == ConnectionState.DISCONNECTED) {
                 clearVoiceContinuity()
@@ -597,11 +616,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()
                 drainedSessionJobs.forEach { it.cancel() }
+                cancelGroupNoticeDigestRefresh()
                 cancelActiveCapsJob()
                 val drainedCircuitJobs = drainCircuitJobs()
                 drainedCircuitJobs.forEach { it.cancel() }
                 movementDone?.cancel()
                 movementDone = null
+                releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
                 circuit = null
                 closeChildren()
@@ -638,6 +659,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
+                agentLanguageJob?.cancel()
+                agentLanguageJob = null
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -759,6 +782,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 groupNoticeSummariesBacking.clear()
                 _groupNoticeSummaries.value = emptyMap()
             }
+            cancelGroupNoticeDigestRefresh()
+            _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState()
             _receivedGroupNotices.value = emptyList()
             synchronized(groupTitlesLock) {
                 groupTitlesBacking.clear()
@@ -1091,51 +1116,53 @@ internal class ViewerSessionAutopilotMovementHandler(
                 )
                 return
             }
-            synchronized(autoPilotLock) {
-                val cancelledAutoPilot = if (!enabled) {
-                    if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
-                        pendingSitRequest = null
-                    }
-                    if (_autoPilot.value !is AutoPilotState.Idle) {
-                        resetAutoPilotTrackingLocked()
-                        lastAutoPilotEmittedYaw = Float.NaN
-                        applySessionBodyYaw(bodyYaw)
-                        _autoPilot.value = AutoPilotState.Idle
-                        transientRunActive = false
-                        true
+            synchronized(sitStateLock) {
+                synchronized(autoPilotLock) {
+                    val cancelledAutoPilot = if (!enabled) {
+                        if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+                            pendingSitRequest = null
+                        }
+                        if (_autoPilot.value !is AutoPilotState.Idle) {
+                            resetAutoPilotTrackingLocked()
+                            lastAutoPilotEmittedYaw = Float.NaN
+                            applySessionBodyYaw(bodyYaw)
+                            _autoPilot.value = AutoPilotState.Idle
+                            transientRunActive = false
+                            true
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     }
-                } else {
-                    false
+                    pendingFlyState = enabled
+                    pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+                    controlFlags = when {
+                        enabled -> controlFlags or AgentControl.FLY
+                        cancelledAutoPilot -> controlFlags and (FLIGHT_EXIT_CONTROL_FLAGS_MASK or AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK).inv()
+                        else -> controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
+                    }
+                    _locomotion.update { cur ->
+                        cur.copy(
+                            forward = if (cancelledAutoPilot) 0 else cur.forward,
+                            strafe = if (cancelledAutoPilot) 0 else cur.strafe,
+                            up = if (enabled) cur.up else 0,
+                            turn = if (cancelledAutoPilot) 0 else cur.turn,
+                            isRunning = if (cancelledAutoPilot) false else cur.isRunning,
+                            isFlying = enabled,
+                            isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
+                            isFalling = if (enabled) false else cur.isFalling,
+                            isPreJumping = if (enabled) false else cur.isPreJumping,
+                            isJumping = if (enabled) false else cur.isJumping,
+                            isLanding = if (enabled) false else cur.isLanding,
+                            isSoftLanding = if (enabled) false else cur.isSoftLanding,
+                            isCrouching = if (enabled) false else cur.isCrouching,
+                            isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
+                        )
+                    }
+                    // Publish isFlying last (see applyReconciledFlightStateLocked).
+                    _isFlying.value = enabled
                 }
-                pendingFlyState = enabled
-                pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
-                controlFlags = when {
-                    enabled -> controlFlags or AgentControl.FLY
-                    cancelledAutoPilot -> controlFlags and (FLIGHT_EXIT_CONTROL_FLAGS_MASK or AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK).inv()
-                    else -> controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
-                }
-                _locomotion.update { cur ->
-                    cur.copy(
-                        forward = if (cancelledAutoPilot) 0 else cur.forward,
-                        strafe = if (cancelledAutoPilot) 0 else cur.strafe,
-                        up = if (enabled) cur.up else 0,
-                        turn = if (cancelledAutoPilot) 0 else cur.turn,
-                        isRunning = if (cancelledAutoPilot) false else cur.isRunning,
-                        isFlying = enabled,
-                        isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
-                        isFalling = if (enabled) false else cur.isFalling,
-                        isPreJumping = if (enabled) false else cur.isPreJumping,
-                        isJumping = if (enabled) false else cur.isJumping,
-                        isLanding = if (enabled) false else cur.isLanding,
-                        isSoftLanding = if (enabled) false else cur.isSoftLanding,
-                        isCrouching = if (enabled) false else cur.isCrouching,
-                        isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
-                    )
-                }
-                // Publish isFlying last (see applyReconciledFlightStateLocked).
-                _isFlying.value = enabled
             }
             lslBridge.onFlightStateChanged(
                 isFlying = enabled,
@@ -1143,7 +1170,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                 rlvaCanFly = rlva.canFly(),
                 altitudeMeters = _agentPosition.value?.z,
             )
-            if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+            if (_state.value == ConnectionState.CONNECTED) {
+                syncSimulatorAlwaysRun()
+                sendAgentUpdate()
+            }
         }
     }
 
@@ -1542,7 +1572,13 @@ internal class ViewerSessionAutopilotMovementHandler(
                 seated = _isSeated.value,
                 groundSitting = _isGroundSitting.value,
             )
-            val posture = AvatarAnimations.inferPostureState(animations)
+            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+            val posture = AvatarAnimations.inferPostureState(
+                activeAnimations = animations,
+                customTypingAnimationId = customTypingAnimId,
+            )
             if (posture == null) {
                 _locomotion.update { cur ->
                     val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&

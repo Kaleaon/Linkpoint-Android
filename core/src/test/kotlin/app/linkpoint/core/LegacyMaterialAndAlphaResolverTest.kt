@@ -272,17 +272,18 @@ class LegacyMaterialAndAlphaResolverTest {
     }
 
     @Test
-    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() {
+    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() = kotlinx.coroutines.test.runTest {
         val calls = AtomicInteger(0)
         val http = FakeHttp { _, _ ->
             calls.incrementAndGet()
             HttpResponse(200, ByteArray(0))
         }
-        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://example.invalid/cap" })
+        val fetcher = LegacyMaterialFetcher(http, this, { "https://example.invalid/cap" })
         val sentinels = listOf(
             FaceAppearance.NULL_ID,
             FaceAppearance.BLANK_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_DEFAULT_AVATAR,
             AvatarTextureSlots.BOM_HEAD,
         )
         for (id in sentinels) {

@@ -47,8 +47,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -312,6 +315,7 @@ internal data class LinkpointSnackbarStyle(
 internal fun resolveLinkpointSnackbarStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
+    pack: LayoutPack = LayoutPacks.byKey(look.layoutKey),
 ): LinkpointSnackbarStyle {
     val containerColor = colorScheme.inverseSurface
     val contrastBackgrounds = when (look.surfaceTreatment) {
@@ -358,7 +362,7 @@ internal fun resolveLinkpointSnackbarStyle(
         ColorContrast.WCAG_AA_TEXT,
     )
     val baseBorder = look.panelBorder ?: look.cardBorder ?: look.viewportOverlayBorder
-    val border = baseBorder?.let { stroke ->
+    val contrastSafeBorder = baseBorder?.let { stroke ->
         val rawColor = (stroke.brush as? SolidColor)?.value ?: colorScheme.outlineVariant
         val safeColor = ColorContrast.ensureMinContrastAgainstAll(
             rawColor,
@@ -367,6 +371,15 @@ internal fun resolveLinkpointSnackbarStyle(
         )
         look.borderStroke(color = safeColor, width = stroke.width)
     }
+    val border = resolveStargateChromeFramingSpec(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        border = contrastSafeBorder,
+        chamferSize = 8.dp,
+        strokeWidth = 1.25.dp,
+        showChevronNotches = false,
+    ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
         ShadowPolicy.BEVEL -> look.cardElevation
@@ -413,9 +426,10 @@ fun LinkpointSnackbarHost(
         }
     }
 
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val style = resolveLinkpointSnackbarStyle(look, cs)
+    val style = resolveLinkpointSnackbarStyle(look, cs, pack)
 
     val posture = LocalWindowPosture.current
     val layoutDirection = LocalLayoutDirection.current
@@ -487,7 +501,16 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding)
+                    // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
+                    .padding(12.dp)
+                    .stargateChromeSurfaceFrame(
+                        pack = pack,
+                        colorScheme = cs,
+                        containerColor = style.containerColor,
+                        chamferSize = 8.dp,
+                        strokeWidth = 1.25.dp,
+                        showChevronNotches = false,
+                    )
                     .testTag("linkpoint_snackbar_surface"),
             ) {
                 Row(

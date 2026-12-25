@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,7 +34,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
-import app.linkpoint.viewer.ui.components.ThemedTelemetryText
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.resolvePipBoyTelemetrySegments
@@ -50,7 +49,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Behavioral Robolectric Compose UI tests for shared Pip-Boy telemetry primitives
- * ([PipBoySegmentedPhosphorGauge], [ThemedTelemetryCard], [ThemedTelemetryText],
+ * ([PipBoySegmentedPhosphorGauge], [ThemedTelemetryCard],
  * [withTelemetryTabularMono]) and all four telemetry HUDs ([AvatarHealthSheet],
  * [WorldPerformanceMonitorOverlay], [WorldLagMeterOverlay], and [WorldStatsAndPerformanceOverlay]).
  */
@@ -108,7 +107,7 @@ class PipBoyTelemetryHudComposeRobolectricTest {
         }
         assertEquals(5, pipBoyPalettes.size)
 
-        var activePaletteIndex by mutableStateOf(0)
+        var activePaletteIndex by mutableIntStateOf(0)
         val checkedPalettes = mutableSetOf<String>()
 
         composeRule.setContent {
@@ -132,6 +131,8 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                         )
                         val borderRatio = ColorContrast.contrastRatio(colors.border, bg)
                         val filledRatio = ColorContrast.contrastRatio(colors.segmentFilled, bg)
+                        val emptyOverBg = ColorContrast.compositeOver(colors.segmentEmpty, bg)
+                        val emptyRatio = ColorContrast.contrastRatio(emptyOverBg, bg)
                         assertTrue(
                             "Palette ${palette.key} border contrast $borderRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             borderRatio >= ColorContrast.WCAG_AA_CHROME,
@@ -139,6 +140,10 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                         assertTrue(
                             "Palette ${palette.key} filled segment contrast $filledRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
                             filledRatio >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "Palette ${palette.key} empty segment contrast $emptyRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                            emptyRatio >= ColorContrast.WCAG_AA_CHROME,
                         )
                     }
                 }
@@ -196,10 +201,6 @@ class PipBoyTelemetryHudComposeRobolectricTest {
                                 .height(4.dp)
                                 .testTag("test_pipboy_gauge"),
                         )
-                        ThemedTelemetryText(
-                            text = "16.6 ms",
-                            modifier = Modifier.testTag("test_telemetry_text"),
-                        )
                     }
                 }
             }
@@ -207,9 +208,6 @@ class PipBoyTelemetryHudComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("test_telemetry_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_pipboy_gauge").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("test_telemetry_text")
-            .assertIsDisplayed()
-            .assertTextContains("16.6 ms")
         for (i in 0 until 5) {
             val _ = composeRule.onNodeWithTag("test_pipboy_seg_filled_$i").assertExists()
         }

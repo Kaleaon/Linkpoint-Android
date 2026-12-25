@@ -233,6 +233,18 @@ open class ViewerService : Service() {
     internal var lastCompanionCount: Int = 0
 
     @Volatile
+    internal var lastPerformanceDeckStatus: String? = null
+
+    @Volatile
+    internal var lastPrivacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED
+
+    internal open fun resolveEffectivePrivacyPolicy(
+        explicit: NotificationPrivacyPolicy? = null,
+    ): NotificationPrivacyPolicy = explicit
+        ?: resolveHost()?.currentNotificationPrivacyPolicy()
+        ?: lastPrivacyPolicy
+
+    @Volatile
     internal var lastTeleportState: TeleportLiveUpdateState? = null
 
     @Volatile
@@ -444,8 +456,10 @@ open class ViewerService : Service() {
         val _ = runCatching { unregisterReceiver(receiver) }
     }
 
-    internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
-        lastConnectionState != ConnectionState.LOGGING_OUT
+    internal fun isSessionActive(): Boolean = (
+        lastConnectionState != ConnectionState.DISCONNECTED &&
+            lastConnectionState != ConnectionState.LOGGING_OUT
+        ) || lastCompanionCount > 0
 
     private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
 
@@ -633,6 +647,8 @@ open class ViewerService : Service() {
 
     internal open fun hasLiveHost(): Boolean = resolveHost() != null
 
+    internal open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.hasActiveCompanionSessions() ?: (lastCompanionCount > 0)
+
     internal open fun invokeHostLogout() {
         resolveHost()?.logout()
     }
@@ -734,8 +750,10 @@ open class ViewerService : Service() {
         eventCountdownState = lastEventCountdownState,
         teleportRallyState = lastTeleportRallyState,
         companionCount = lastCompanionCount,
+        performanceDeckStatus = lastPerformanceDeckStatus,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
+        privacyPolicy = resolveEffectivePrivacyPolicy(),
     )
 
     internal fun applyForegroundNotification(
@@ -904,6 +922,7 @@ open class ViewerService : Service() {
         voiceMuted: Boolean = false,
         voiceSpeakerOn: Boolean = false,
         voiceCallLabel: String? = null,
+        privacyPolicy: NotificationPrivacyPolicy? = null,
     ) {
         val sdkInt = currentSdkInt()
         if (foregroundEligible) {
@@ -927,6 +946,9 @@ open class ViewerService : Service() {
         lastNowPlaying = effectiveNowPlaying
         if (masterMuted != null) {
             lastMasterMuted = masterMuted
+        }
+        if (privacyPolicy != null) {
+            lastPrivacyPolicy = privacyPolicy
         }
         syncWifiLock()
 
@@ -989,10 +1011,14 @@ open class ViewerService : Service() {
     }
 
     internal fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
+        val effectivePrivacyPolicy = resolveEffectivePrivacyPolicy()
         val snapshot = if (isRunning && lastConnectionState == ConnectionState.CONNECTED) {
             SessionPresenceSnapshot(
                 connected = true,
-                regionName = lastRegionName,
+                regionName = PrivacyShieldPolicy.redactLocation(
+                    rawLocation = lastRegionName,
+                    hideLocation = effectivePrivacyPolicy.hideLocation,
+                ),
                 onlineFriendsCount = lastOnlineFriendsCount,
                 unreadImCount = lastUnreadImCount,
                 voiceActive = lastVoiceActive,
@@ -1101,6 +1127,12 @@ open class ViewerService : Service() {
                 }
             }
             scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
+                if (hasActiveCompanionSessions()) {
+                    logWarning(
+                        "Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
+                    )
+                    return@scheduleDisconnectFallback
+                }
                 logWarning("Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
                 publishOfflinePresence()
                 releaseLocks()
@@ -1217,6 +1249,19 @@ open class ViewerService : Service() {
         } else {
             host?.companionSessionManager?.activeSessionCount() ?: lastCompanionCount
         }
+        val performanceDeckStatus = if (safeIntent.hasExtra(EXTRA_PERFORMANCE_DECK_STATUS)) {
+            safeIntent.getStringExtra(EXTRA_PERFORMANCE_DECK_STATUS)?.takeIf { it.isNotBlank() }
+        } else {
+            host?.performanceDeckNotificationSummary() ?: lastPerformanceDeckStatus
+        }
+        val privacyPolicy = if (safeIntent.hasExtra(EXTRA_HIDE_NAMES) || safeIntent.hasExtra(EXTRA_HIDE_LOCATION)) {
+            NotificationPrivacyPolicy(
+                hideNames = safeIntent.getBooleanExtra(EXTRA_HIDE_NAMES, false),
+                hideLocation = safeIntent.getBooleanExtra(EXTRA_HIDE_LOCATION, false),
+            )
+        } else {
+            host?.currentNotificationPrivacyPolicy() ?: lastPrivacyPolicy
+        }
 
         lastConnectionState = connectionState
         lastGridName = gridName
@@ -1233,6 +1278,8 @@ open class ViewerService : Service() {
         lastSpokenReadoutActive = spokenReadoutActive
         lastSpokenReadoutMuted = spokenReadoutMuted
         lastCompanionCount = companionCount
+        lastPerformanceDeckStatus = performanceDeckStatus
+        lastPrivacyPolicy = privacyPolicy
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
             lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
@@ -1309,6 +1356,9 @@ open class ViewerService : Service() {
         const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
         const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
         const val EXTRA_COMPANION_COUNT = "companion_count"
+        const val EXTRA_PERFORMANCE_DECK_STATUS = "performance_deck_status"
+        const val EXTRA_HIDE_NAMES = "privacy_hide_names"
+        const val EXTRA_HIDE_LOCATION = "privacy_hide_location"
         internal const val DEFAULT_STATUS = "Connected"
         internal const val DISCONNECTING_STATUS = "Disconnecting…"
         internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
@@ -1520,6 +1570,7 @@ open class ViewerService : Service() {
             speakerActionLabel: String = "Speaker",
             earpieceActionLabel: String = "Earpiece",
             companionStatusText: String? = null,
+            performanceDeckStatusText: String? = null,
         ): ViewerForegroundState {
             val fgsType = resolveForegroundServiceType(
                 sdkInt = sdkInt,
@@ -1530,6 +1581,7 @@ open class ViewerService : Service() {
             val micPromoted = sdkInt >= Build.VERSION_CODES.R &&
                 (fgsType and FGS_TYPE_MICROPHONE) != 0
             val cleanCompanionStatus = companionStatusText?.takeIf { it.isNotBlank() }
+            val cleanDeckStatus = performanceDeckStatusText?.takeIf { it.isNotBlank() }
             if (voiceActive) {
                 val title = voiceCallLabel?.takeIf { it.isNotBlank() } ?: defaultVoiceTitle
                 val parts = buildList {
@@ -1540,6 +1592,7 @@ open class ViewerService : Service() {
                         add(mutedText)
                     }
                     if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                    if (cleanDeckStatus != null) add(cleanDeckStatus)
                     if (cleanCompanionStatus != null) add(cleanCompanionStatus)
                 }
                 return ViewerForegroundState(
@@ -1555,6 +1608,7 @@ open class ViewerService : Service() {
             val statusParts = buildList {
                 add(statusText ?: connectedText)
                 if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                if (cleanDeckStatus != null) add(cleanDeckStatus)
                 if (cleanCompanionStatus != null) add(cleanCompanionStatus)
             }
             return ViewerForegroundState(
@@ -1738,6 +1792,8 @@ open class ViewerService : Service() {
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
             teleportRallyState: TeleportRallyLiveUpdateState? = null,
             companionCount: Int = 0,
+            performanceDeckStatus: String? = null,
+            privacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
@@ -1766,12 +1822,16 @@ open class ViewerService : Service() {
                 teleportRallyState = teleportRallyState,
             )
             if (voiceActive) {
+                val redactedVoiceCallLabel = PrivacyShieldPolicy.redactName(
+                    rawName = voiceCallLabel,
+                    hideNames = privacyPolicy.requiresPrivateVisibility,
+                )
                 val state = computeForegroundState(
                     sdkInt = sdkInt,
                     voiceActive = true,
                     voiceConnecting = voiceConnecting,
                     voiceMuted = voiceMuted,
-                    voiceCallLabel = voiceCallLabel,
+                    voiceCallLabel = redactedVoiceCallLabel,
                     mediaActive = mediaActive,
                     nowPlaying = nowPlaying,
                     statusText = statusText,
@@ -1789,6 +1849,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(R.string.voice_action_speaker),
                     earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
                     companionStatusText = companionStatusText,
+                    performanceDeckStatusText = performanceDeckStatus,
                 )
                 val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
@@ -1799,7 +1860,6 @@ open class ViewerService : Service() {
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setCategory(NotificationCompat.CATEGORY_CALL)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setStyle(
                         VoiceCallNotifications.buildOngoingCallStyle(
                             callerName = state.contentTitle,
@@ -1817,6 +1877,9 @@ open class ViewerService : Service() {
                         state.speakerActionLabel ?: localized.getString(R.string.voice_action_speaker),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_SPEAKER),
                     )
+                PrivacyShieldPolicy.resolveNotificationVisibility(
+                    shouldRedact = privacyPolicy.requiresPrivateVisibility,
+                )?.let { val _ = builder.setVisibility(it) }
                 LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
                 return builder.build()
             }
@@ -1866,22 +1929,48 @@ open class ViewerService : Service() {
                 nowPlaying = nowPlaying,
                 statusOverride = statusOverride,
                 masterMuted = masterMuted,
+                hideLocation = privacyPolicy.hideLocation,
             )
             val contentText = when (val payload = liveUpdateSpec.payload) {
-                is LiveUpdatePayload.RegionRestart -> payload.state.formatContentText(localized)
+                is LiveUpdatePayload.RegionRestart -> if (privacyPolicy.hideLocation) {
+                    info.formatContentText(connStrings)
+                } else {
+                    payload.state.formatContentText(localized)
+                }
 
-                is LiveUpdatePayload.Teleport -> payload.state.formatContentText(localized)
+                is LiveUpdatePayload.Teleport -> if (privacyPolicy.hideLocation) {
+                    info.formatContentText(connStrings)
+                } else {
+                    payload.state.formatContentText(localized)
+                }
 
-                is LiveUpdatePayload.TeleportRally -> payload.state.formatContentText(localized)
+                is LiveUpdatePayload.TeleportRally -> if (privacyPolicy.hideLocation) {
+                    info.formatContentText(connStrings)
+                } else {
+                    payload.state.formatContentText(localized)
+                }
 
                 is LiveUpdatePayload.BackgroundTask -> payload.state.formatContentText(localized)
 
-                is LiveUpdatePayload.EventCountdown -> payload.state.formatContentText(localized)
+                is LiveUpdatePayload.EventCountdown -> if (privacyPolicy.hideLocation) {
+                    info.formatContentText(connStrings)
+                } else {
+                    payload.state.formatContentText(localized)
+                }
 
                 is LiveUpdatePayload.Voice, null -> {
-                    val base = teleportState?.formatContentText(localized)
-                        ?: info.formatContentText(connStrings)
-                    if (companionStatusText != null) "$base • $companionStatusText" else base
+                    val base = if (privacyPolicy.hideLocation) {
+                        info.formatContentText(connStrings)
+                    } else {
+                        teleportState?.formatContentText(localized)
+                            ?: info.formatContentText(connStrings)
+                    }
+                    val withDeck = if (!performanceDeckStatus.isNullOrBlank()) {
+                        "$base • $performanceDeckStatus"
+                    } else {
+                        base
+                    }
+                    if (companionStatusText != null) "$withDeck • $companionStatusText" else withDeck
                 }
             }
             val builder = NotificationCompat.Builder(localized, CHANNEL)
@@ -1892,6 +1981,9 @@ open class ViewerService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            PrivacyShieldPolicy.resolveNotificationVisibility(
+                shouldRedact = privacyPolicy.requiresPrivateVisibility,
+            )?.let { val _ = builder.setVisibility(it) }
             when (val payload = liveUpdateSpec.payload) {
                 is LiveUpdatePayload.RegionRestart -> {
                     val evacuateIntent = Intent(context, MainActivity::class.java).apply {
@@ -2025,6 +2117,9 @@ open class ViewerService : Service() {
             clearNowPlaying: Boolean = false,
             clearVoiceCallLabel: Boolean = false,
             companionCount: Int? = null,
+            performanceDeckStatus: String? = null,
+            clearPerformanceDeckStatus: Boolean = false,
+            privacyPolicy: NotificationPrivacyPolicy? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -2053,6 +2148,15 @@ open class ViewerService : Service() {
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
             val resolvedCompanionCount = (companionCount ?: instance?.lastCompanionCount ?: 0).coerceAtLeast(0)
+            val resolvedPerformanceDeckStatus = when {
+                clearPerformanceDeckStatus -> null
+                performanceDeckStatus != null -> performanceDeckStatus.takeIf { it.isNotBlank() }
+                else -> instance?.lastPerformanceDeckStatus
+            }
+            val resolvedPrivacyPolicy = privacyPolicy
+                ?: instance?.resolveEffectivePrivacyPolicy()
+                ?: (context.applicationContext as? LinkpointApp)?.hostOrNull?.currentNotificationPrivacyPolicy()
+                ?: NotificationPrivacyPolicy.UNRESTRICTED
 
             if (instance != null) {
                 val micBlocked = instance.isMicrophoneTimedOut()
@@ -2090,6 +2194,15 @@ open class ViewerService : Service() {
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
                 instance.lastCompanionCount = resolvedCompanionCount
+                if (resolvedCompanionCount > 0 ||
+                    (resolvedState != ConnectionState.DISCONNECTED && resolvedState != ConnectionState.LOGGING_OUT)
+                ) {
+                    instance.cancelDisconnectFallback()
+                }
+                instance.lastPerformanceDeckStatus = resolvedPerformanceDeckStatus
+                if (privacyPolicy != null) {
+                    instance.lastPrivacyPolicy = privacyPolicy
+                }
                 instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
                     instance.publishCurrentPresenceSnapshot()
@@ -2122,6 +2235,7 @@ open class ViewerService : Service() {
                 voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
                 companionCount = resolvedCompanionCount,
+                privacyPolicy = resolvedPrivacyPolicy,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
@@ -2385,6 +2499,7 @@ open class ViewerService : Service() {
             voiceMuted: Boolean = false,
             voiceSpeakerOn: Boolean = false,
             voiceCallLabel: String? = null,
+            privacyPolicy: NotificationPrivacyPolicy? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -2406,6 +2521,7 @@ open class ViewerService : Service() {
                     voiceMuted = voiceMuted,
                     voiceSpeakerOn = voiceSpeakerOn,
                     voiceCallLabel = voiceCallLabel,
+                    privacyPolicy = privacyPolicy,
                 )
                 return true
             }
@@ -2423,6 +2539,7 @@ open class ViewerService : Service() {
                 voiceSpeakerOn = voiceSpeakerOn,
                 voiceCallLabel = voiceCallLabel,
                 clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
+                privacyPolicy = privacyPolicy,
             )
         }
 
@@ -2463,10 +2580,15 @@ open class ViewerService : Service() {
             voiceMuted: Boolean,
             presenceStatus: PresenceStatus,
             forceImmediate: Boolean = false,
+            privacyPolicy: NotificationPrivacyPolicy? = null,
         ): Boolean {
             val connected = isRunning && connectionState == ConnectionState.CONNECTED
             val instance = activeInstance
             val effectiveVoice = if (instance?.isMicrophoneTimedOut() == true) false else voiceActive
+            val effectivePrivacyPolicy = privacyPolicy
+                ?: instance?.resolveEffectivePrivacyPolicy()
+                ?: (context.applicationContext as? LinkpointApp)?.hostOrNull?.currentNotificationPrivacyPolicy()
+                ?: NotificationPrivacyPolicy.UNRESTRICTED
             if (instance != null) {
                 instance.lastConnectionState = resolveActionToggleMuteConnectionState(
                     hostEffectiveState = instance.resolveHostEffectiveConnectionState() ?: connectionState,
@@ -2478,12 +2600,19 @@ open class ViewerService : Service() {
                 instance.lastVoiceActive = effectiveVoice
                 instance.lastVoiceMuted = voiceMuted
                 instance.lastPresenceStatus = presenceStatus
+                if (privacyPolicy != null) {
+                    instance.lastPrivacyPolicy = privacyPolicy
+                }
                 instance.syncMicrophoneForegroundServiceState()
             }
+            val effectiveRegionName = PrivacyShieldPolicy.redactLocation(
+                rawLocation = regionName,
+                hideLocation = effectivePrivacyPolicy.hideLocation,
+            )
             val snapshot = if (connected) {
                 SessionPresenceSnapshot(
                     connected = true,
-                    regionName = regionName,
+                    regionName = effectiveRegionName,
                     onlineFriendsCount = onlineFriendsCount,
                     unreadImCount = unreadImCount,
                     voiceActive = effectiveVoice,

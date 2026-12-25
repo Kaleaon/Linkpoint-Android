@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -165,7 +166,7 @@ class ShellChromeSizingInsetsAndTouchTargetsRobolectricTest {
             app.host.errorRecoveryManager.setOnlineStatus(true)
         }
         val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.SWISS_GRID }
-        var currentFontScale by mutableStateOf(1.0f)
+        var currentFontScale by mutableFloatStateOf(1.0f)
         var observedTitleLineHeightDp by mutableStateOf(0.dp)
 
         composeRule.setContent {

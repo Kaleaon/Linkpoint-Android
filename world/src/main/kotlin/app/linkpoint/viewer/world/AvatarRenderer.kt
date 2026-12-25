@@ -69,6 +69,12 @@ internal class AvatarRenderer(
             coordinator.forceJellyDollNonSelf = value
         }
 
+    var avatarPhysicsDetail: Float
+        get() = coordinator.avatarPhysicsDetail
+        set(value) {
+            coordinator.avatarPhysicsDetail = value
+        }
+
     var selfPoserOverrides: Map<String, Quat>
         get() = coordinator.selfPoserOverrides
         set(value) {
@@ -80,6 +86,31 @@ internal class AvatarRenderer(
         set(value) {
             coordinator.selfPoserPositionOverrides = value
         }
+
+    var avatarPoserOverrides: Map<UUID, Map<String, Quat>>
+        get() = coordinator.avatarPoserOverrides
+        set(value) {
+            coordinator.avatarPoserOverrides = value
+        }
+
+    var avatarPoserPositionOverrides: Map<UUID, Map<String, Vec3>>
+        get() = coordinator.avatarPoserPositionOverrides
+        set(value) {
+            coordinator.avatarPoserPositionOverrides = value
+        }
+
+    var avatarSpatialOffsets: Map<UUID, AvatarSpatialOffset>
+        get() = coordinator.avatarSpatialOffsets
+        set(value) {
+            coordinator.avatarSpatialOffsets = value
+        }
+
+    fun applySpatialOffset(
+        avatarFullId: UUID?,
+        worldPos: Vec3,
+        worldRot: Quat,
+        isSelf: Boolean = false,
+    ): Pair<Vec3, Quat> = coordinator.applySpatialOffset(avatarFullId, worldPos, worldRot, isSelf)
 
     var selfLiveFaceOverrides: LiveFacialOverride
         get() = coordinator.selfLiveFaceOverrides
