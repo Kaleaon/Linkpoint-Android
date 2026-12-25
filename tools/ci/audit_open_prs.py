@@ -1401,6 +1401,9 @@ def detect_duplicate_prs(
             target_a = replaces_targets[pr_a.number]
             for j in range(i + 1, len(group_prs)):
                 pr_b = group_prs[j]
+                # Fork titles/files are untrusted and cannot suppress same-repository PRs.
+                if pr_a.is_cross_repository != pr_b.is_cross_repository:
+                    continue
                 title_b = norm_titles[pr_b.number]
                 target_b = replaces_targets[pr_b.number]
                 matched_by_title = bool(title_a) and title_a == title_b

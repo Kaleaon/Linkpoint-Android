@@ -6871,6 +6871,20 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(any(url.endswith("/102/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/105/cancel") for url in post_urls))
 
+    def test_fork_title_and_file_overlap_cannot_suppress_same_repo_pr(self) -> None:
+        files = ("app/A.kt", "app/B.kt", "app/C.kt")
+        fork = make_pr(number=3969, title="Fix inventory sync", changed_files=files, is_cross_repository=True)
+        target = make_pr(number=3970, title="Fix inventory sync", changed_files=files)
+        candidate = audit.DuplicatePrCandidate(
+            number=fork.number, title=fork.title, base_ref_name=fork.base_ref_name,
+            is_draft=False, in_merge_queue=False, changed_files=fork.changed_files,
+            files_complete=True, mergeable="MERGEABLE", is_cross_repository=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
+        self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
+        same_repo = make_pr(number=3971, title="Fix inventory sync", changed_files=files)
+        self.assertIn(same_repo.number, audit.detect_duplicate_prs([target, fork, same_repo]))
+
     def test_fork_replacement_title_cannot_supersede_unrelated_pr(self) -> None:
         target = make_pr(number=3970, title="Fix inventory sync", changed_files=("app/A.kt",))
         fork = make_pr(
