@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -38,12 +39,16 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -710,6 +715,129 @@ class FrostedHostScopeAndInkContrastTest {
         assertEquals(6, nonFrostedHosts.size)
         for ((name, value) in nonFrostedHosts) {
             assertFalse("$name must keep LocalFrostedBackdropHost=false on non-frosted Gloss pack", value)
+        }
+    }
+
+    @Test
+    fun standaloneInteractiveFrostedControlsPropagateFrostedHostAndBypassWhenDisabledOrNonFrosted() {
+        val palette = Palettes.byKey("noir")
+        val entries = listOf(
+            SubViewEntry(id = "one", label = "One"),
+            SubViewEntry(id = "two", label = "Two"),
+        )
+        val frostedObserved = mutableMapOf<String, Boolean>()
+        val disabledObserved = mutableMapOf<String, Boolean>()
+        val nonFrostedObserved = mutableMapOf<String, Boolean>()
+
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            ThemedClickableSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                            ) {
+                                frostedObserved["${pack.key}/ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                                Text("Clickable")
+                            }
+                            ThemedSurface(
+                                onClick = {},
+                                playInteractionSound = false,
+                            ) {
+                                frostedObserved["${pack.key}/ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                                Text("Clickable Surface")
+                            }
+                            ThemedTabRow(selectedTabIndex = 0) {
+                                frostedObserved["${pack.key}/ThemedTabRow"] = LocalFrostedBackdropHost.current
+                                ThemedTab(selected = true, onClick = {}, label = "First")
+                                ThemedTab(selected = false, onClick = {}, label = "Second")
+                            }
+                            ThemedSegmentedSubViewBar(
+                                entries = entries,
+                                selectedId = "one",
+                                onSelect = {},
+                                labelProvider = { entry ->
+                                    if (entry.id == "one") {
+                                        frostedObserved["${pack.key}/ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                    }
+                                    entry.label
+                                },
+                            )
+                        }
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                        ThemedClickableSurface(onClick = {}, playInteractionSound = false) {
+                            disabledObserved["ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                            Text("Disabled Glass Clickable")
+                        }
+                        ThemedSurface(onClick = {}, playInteractionSound = false) {
+                            disabledObserved["ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                            Text("Disabled Glass Clickable Surface")
+                        }
+                        ThemedTabRow(selectedTabIndex = 0) {
+                            disabledObserved["ThemedTabRow"] = LocalFrostedBackdropHost.current
+                            ThemedTab(selected = true, onClick = {}, label = "First")
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            labelProvider = { entry ->
+                                if (entry.id == "one") {
+                                    disabledObserved["ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                }
+                                entry.label
+                            },
+                        )
+                    }
+                }
+
+                LinkpointTheme(palette = palette, layout = LayoutPacks.FRUTIGER_AERO) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        ThemedClickableSurface(onClick = {}, playInteractionSound = false) {
+                            nonFrostedObserved["ThemedClickableSurface"] = LocalFrostedBackdropHost.current
+                            Text("Non-frosted Clickable")
+                        }
+                        ThemedSurface(onClick = {}, playInteractionSound = false) {
+                            nonFrostedObserved["ClickableThemedSurface"] = LocalFrostedBackdropHost.current
+                            Text("Non-frosted Clickable Surface")
+                        }
+                        ThemedTabRow(selectedTabIndex = 0) {
+                            nonFrostedObserved["ThemedTabRow"] = LocalFrostedBackdropHost.current
+                            ThemedTab(selected = true, onClick = {}, label = "First")
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = entries,
+                            selectedId = "one",
+                            onSelect = {},
+                            labelProvider = { entry ->
+                                if (entry.id == "one") {
+                                    nonFrostedObserved["ThemedSegmentedSubViewBar"] = LocalFrostedBackdropHost.current
+                                }
+                                entry.label
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(frostedPacks.size * 4, frostedObserved.size)
+        for ((key, value) in frostedObserved) {
+            assertTrue("$key must propagate LocalFrostedBackdropHost=true when glass is enabled", value)
+        }
+        assertEquals(4, disabledObserved.size)
+        for ((key, value) in disabledObserved) {
+            assertFalse("$key must keep LocalFrostedBackdropHost=false when glass is disabled", value)
+        }
+        assertEquals(4, nonFrostedObserved.size)
+        for ((key, value) in nonFrostedObserved) {
+            assertFalse("$key must keep LocalFrostedBackdropHost=false on non-frosted pack", value)
         }
     }
 
