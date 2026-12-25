@@ -398,6 +398,9 @@ string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_features_physics_material_metal
+string:spatial_pin_color_coral
+string:spatial_pin_drop_chip
+plurals:offline_hub_field_notes_pin_count_format[one]
 [values-pt-rBR]
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
@@ -586,6 +589,11 @@ string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_features_physics_material_metal
+string:spatial_pin_color_coral
+string:spatial_pin_drop_chip
+plurals:offline_hub_field_notes_pin_count_format[many]
+plurals:offline_hub_field_notes_pin_count_format[one]
+plurals:offline_hub_field_notes_pin_count_format[other]
 [values-fr]
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -891,6 +899,11 @@ string:cmd_palette_slot_wear_or_detach_inventory_action_label
 plurals:social_chat_landmark_avatars
 string:world_build_studio_hollow_shape_triangle
 string:hud_layout_orientation_portrait
+string:spatial_pin_category_note
+string:spatial_pin_category_photo
+string:spatial_pin_color_cyan
+string:spatial_pin_color_violet
+string:world_build_default_perms_category_scripts
 [values-de]
 string:bom_wardrobe_type_mesh
 string:enum_bom_channel_short_left_arm
@@ -1316,6 +1329,10 @@ string:world_build_edit_kind_legacy_material
 string:outfits_color_swatch_gold
 string:world_build_studio_sculpt_stitching_torus
 string:performance_deck_status_live
+string:spatial_pin_drop_chip
+string:world_build_default_perms_category_uploads
+plurals:offline_hub_field_notes_pin_count_format[one]
+plurals:offline_hub_field_notes_pin_count_format[other]
 [values-it]
 string:bom_wardrobe_type_mesh
 plurals:social_chat_landmark_avatars

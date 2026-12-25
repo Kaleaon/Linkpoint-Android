@@ -1845,8 +1845,10 @@
     <string name="offline_grid_stop_grid_btn">STOP GRID</string>
     <string name="offline_hub_field_notes_empty">No saved spatial pins yet. Drop a 3D pin in-world or import a pin SLURL to see it here.</string>
     <string name="offline_hub_field_notes_empty_search">No field notes match your search.</string>
-    <string name="offline_hub_field_notes_pin_count_format">%1$d pins</string>
-    <string name="offline_hub_field_notes_pin_count_single">1 pin</string>
+    <plurals name="offline_hub_field_notes_pin_count_format">
+        <item quantity="one">%1$d pin</item>
+        <item quantity="other">%1$d pins</item>
+    </plurals>
     <string name="offline_hub_inventory_badge_cached">Cached</string>
     <string name="offline_hub_inventory_badge_metadata_only">Metadata only</string>
     <string name="offline_hub_inventory_clear_search_cd">Clear inventory search</string>
@@ -2487,7 +2489,6 @@
     <string name="spatial_pin_category_build">Build</string>
     <string name="spatial_pin_category_explore">Explore</string>
     <string name="spatial_pin_category_label">Category</string>
-    <string name="spatial_pin_category_meet">Meetup</string>
     <string name="spatial_pin_category_note">Note</string>
     <string name="spatial_pin_category_photo">Photo</string>
     <string name="spatial_pin_color_amber">Amber</string>
@@ -2502,7 +2503,6 @@
     <string name="spatial_pin_delete_cd">Delete pin</string>
     <string name="spatial_pin_delete_confirm_body">Remove \"%1$s\" from your local field notes?</string>
     <string name="spatial_pin_delete_confirm_title">Delete spatial pin?</string>
-    <string name="spatial_pin_drop_cd">Drop spatial pin here</string>
     <string name="spatial_pin_drop_chip">Pin</string>
     <string name="spatial_pin_edit_cd">Edit pin</string>
     <string name="spatial_pin_edit_title">Edit Spatial Pin</string>
@@ -2514,7 +2514,10 @@
         <item quantity="one">Imported %1$d spatial pin</item>
         <item quantity="other">Imported %1$d spatial pins</item>
     </plurals>
-    <string name="spatial_pin_import_title_pack">Import %1$d Spatial Pins</string>
+    <plurals name="spatial_pin_import_title_pack">
+        <item quantity="one">Import %1$d Spatial Pin</item>
+        <item quantity="other">Import %1$d Spatial Pins</item>
+    </plurals>
     <string name="spatial_pin_import_title_single">Import Spatial Pin</string>
     <string name="spatial_pin_minimap_drop_here">Drop Pin Here</string>
     <string name="spatial_pin_minimap_teleport_here">Teleport Here</string>

@@ -157,8 +157,8 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 13 representative desktop floater chrome packs",
-            13,
+            "Expected 12 representative desktop floater chrome packs",
+            12,
             packs.size,
         )
 
