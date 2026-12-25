@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -1086,7 +1087,7 @@ internal fun DesktopMenuTelemetryStrip(
                     surfaceBackground = surfaceBackground,
                     modifier = Modifier
                         .width(resolvedStargateLayout.stripWidth)
-                        .heightIn(min = 10.dp),
+                        .height(10.dp),
                 )
             }
             if (resolvedStargateLayout.showReadout && resolvedStargateLayout.readoutMaxWidth > 0.dp) {

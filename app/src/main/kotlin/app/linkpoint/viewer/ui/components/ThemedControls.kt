@@ -39,7 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -5652,7 +5652,7 @@ fun ThemedCircularProgressIndicator(
             strokeWidth = strokeWidth,
         )
     } else {
-        CircularProgressIndicator(
+        MaterialCircularProgressIndicator(
             modifier = modifier,
             color = color,
             trackColor = trackColor,
@@ -5686,7 +5686,7 @@ fun ThemedCircularProgressIndicator(
             strokeWidth = strokeWidth,
         )
     } else {
-        CircularProgressIndicator(
+        MaterialCircularProgressIndicator(
             progress = progress,
             modifier = modifier,
             color = color,
