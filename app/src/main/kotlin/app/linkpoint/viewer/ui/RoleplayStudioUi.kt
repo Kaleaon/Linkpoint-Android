@@ -428,7 +428,7 @@ internal fun PersonaStudioSheet(
         paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("persona_studio_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         ViewportBoundedSheetBody(
             modifier = Modifier.padding(bottom = density.sectionSpacing),
