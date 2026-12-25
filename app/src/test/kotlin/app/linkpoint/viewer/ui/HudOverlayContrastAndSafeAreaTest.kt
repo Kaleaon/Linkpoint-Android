@@ -291,10 +291,12 @@ class HudOverlayContrastAndSafeAreaTest {
             extra = extra,
             look = look,
         )
+        // Packed sRGB Color alpha quantizes to 8 bits (0.45f -> 115/255), so
+        // tolerance is half an alpha step, still far from the 0.65f HC token.
         assertEquals(
             ThemedControlStateTokens.DISABLED_ALPHA,
             standard.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
         )
 
         val highContrast = resolveViewportOverlayScrimColors(
@@ -306,7 +308,7 @@ class HudOverlayContrastAndSafeAreaTest {
         assertEquals(
             ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
             highContrast.shutterPhotoCapturingFill.alpha,
-            0.0001f,
+            0.002f,
         )
     }
 

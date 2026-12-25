@@ -1828,7 +1828,7 @@ internal fun TelemetryVerbositySettingsCard(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
@@ -1887,16 +1887,16 @@ internal fun TelemetryVerbositySettingsCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    containerColor = cs.surfaceContainerLowest,
                     contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
@@ -1988,14 +1988,14 @@ private fun TelemetryPreviewTile(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = label,
