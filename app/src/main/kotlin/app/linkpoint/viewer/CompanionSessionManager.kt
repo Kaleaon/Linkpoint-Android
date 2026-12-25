@@ -628,13 +628,13 @@ class CompanionSessionManager(
         }
 
         val _ = entry.sessionScope.launch {
-            var lastLiveChatId = Long.MIN_VALUE
+            var previousLiveTailId: Long? = null
             var historicalPrefixCount = 0
             var firstHistoricalId = Long.MIN_VALUE
             var lastHistoricalId = Long.MIN_VALUE
             entry.session.chat.collect { entries ->
                 if (entries.isEmpty()) {
-                    lastLiveChatId = Long.MIN_VALUE
+                    previousLiveTailId = null
                     historicalPrefixCount = 0
                     firstHistoricalId = Long.MIN_VALUE
                     lastHistoricalId = Long.MIN_VALUE
@@ -680,12 +680,8 @@ class CompanionSessionManager(
                     lastHistoricalId = Long.MIN_VALUE
                 }
 
-                // 2. Scan live tail entries in O(1) amortized time.
-                val tailLiveId = entries.latestLiveChatId()
-                if (tailLiveId != null && tailLiveId < lastLiveChatId) {
-                    lastLiveChatId = Long.MIN_VALUE
-                }
-                lastLiveChatId = entries.forEachNewLiveChatEntry(lastLiveChatId) { chat ->
+                // 2. Scan the append suffix by previous tail identity, not allocation order.
+                previousLiveTailId = entries.forEachLiveChatAfterTail(previousLiveTailId) { chat ->
                     if (chat.kind == ChatKind.IM || chat.kind == ChatKind.OBJECT_IM) {
                         val list = candidates ?: ArrayList<ChatEntry>(1).also { candidates = it }
                         val _ = list.add(chat)

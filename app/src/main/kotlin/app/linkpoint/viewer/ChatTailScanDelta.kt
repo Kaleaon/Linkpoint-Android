@@ -123,3 +123,29 @@ internal inline fun List<ConferenceChatEntry>.forEachNewConferenceChatEntry(
     }
     return tail.id
 }
+
+/**
+ * Companion inboxes deduplicate exact IDs rather than use a numeric watermark. IDs are allocated
+ * before append, so concurrent producers can publish a larger ID ahead of an earlier one.
+ * Find the previous visible live tail by identity instead; if it was evicted, replay retained live
+ * candidates to the caller's bounded dedup set. Normal appends still visit only the new suffix.
+ */
+internal inline fun List<ChatEntry>.forEachLiveChatAfterTail(
+    previousTailId: Long?,
+    onEntry: (ChatEntry) -> Unit,
+): Long? {
+    if (isEmpty()) return null
+    val tail = this[lastIndex]
+    if (tail.isHistorical) return null
+    val tailId = tail.id
+    var firstNewIndex = size
+    for (i in lastIndex downTo 0) {
+        val entry = this[i]
+        if (entry.isHistorical || entry.id == previousTailId) break
+        firstNewIndex = i
+    }
+    for (i in firstNewIndex..lastIndex) {
+        onEntry(this[i])
+    }
+    return tailId
+}
