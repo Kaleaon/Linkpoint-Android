@@ -3028,6 +3028,30 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 reservedLeadingWidthDp = 81.4f,
             ),
         )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.0x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.5x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.5f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 2.0x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 2.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
 
         val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
         var activeChrome by mutableStateOf(cases.first())
