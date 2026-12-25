@@ -235,7 +235,7 @@ class DrawerMuteAndControlCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(host.audioSettings.value.masterMuted)
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)

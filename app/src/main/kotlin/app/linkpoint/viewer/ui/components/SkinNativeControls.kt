@@ -387,11 +387,7 @@ fun SkinSwitchIndicator(
     dragged: Boolean = false,
 ) {
     val resolved = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
+    val stateTokens = rememberThemedControlStateTokens()
     SkinSwitchIndicatorContent(
         checked = checked,
         enabled = enabled,
@@ -1443,11 +1439,7 @@ fun SkinCheckboxIndicator(
     dragged: Boolean = false,
 ) {
     val resolved = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
+    val stateTokens = rememberThemedControlStateTokens()
     SkinCheckboxIndicatorContent(
         checked = checked,
         enabled = enabled,
@@ -1972,11 +1964,7 @@ fun SkinRadioIndicator(
     dragged: Boolean = false,
 ) {
     val resolved = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
+    val stateTokens = rememberThemedControlStateTokens()
     SkinRadioIndicatorContent(
         selected = selected,
         enabled = enabled,
@@ -2560,9 +2548,7 @@ fun SkinSlider(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val stateTokens = remember(resolved, cs, lp.trackFill) {
-        ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
-    }
+    val stateTokens = rememberThemedControlStateTokens()
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val isDragged by interactionSource.collectIsDraggedAsState()
@@ -2581,6 +2567,7 @@ fun SkinSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             modifier = modifier
+                .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),

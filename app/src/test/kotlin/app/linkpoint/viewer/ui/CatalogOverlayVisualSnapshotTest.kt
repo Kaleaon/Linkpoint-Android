@@ -79,6 +79,9 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "outfit_lookbook_sheet",
         "world_camera_controls_sheet",
         "my_environments_picker_sheet",
+        "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
     )
 
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
@@ -101,6 +104,9 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "phototools_drawer",
         "sell_land_modal",
         "lsl_script_editor",
+        "estate_top_objects_sheet",
+        "teleport_rally_detail_sheet",
+        "world_target_picker_sheet",
     ) + BASELINE_CONCRETE_OVERLAY_SURFACE_IDS
 
     val STRESS_BUCKETS: List<String> = listOf(

@@ -345,7 +345,9 @@ internal fun OfflineCompanionHubScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            )
                             .testTag("offline_hub_no_accounts"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -823,7 +825,9 @@ private fun OfflineChatLogsTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
@@ -834,7 +838,9 @@ private fun OfflineChatLogsTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            )
                             .testTag("offline_hub_chat_empty"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1669,7 +1675,10 @@ private fun OfflineOutfitCard(
                             .testTag("offline_hub_outfit_pinned_${entry.folderId}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+                            modifier = Modifier.padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = 3.dp,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -1691,7 +1700,11 @@ private fun OfflineOutfitCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                    .padding(
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = LocalLinkpointDensity.current.listSpacing,
+                        bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
