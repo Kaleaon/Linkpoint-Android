@@ -915,7 +915,7 @@ class UiSemanticTokenGuardrailTest {
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 15,
+        "components/LiquidGlassShaders.kt" to 13,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
         "components/ThemedControls.kt" to 1,
