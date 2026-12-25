@@ -2143,7 +2143,7 @@ class Win95ControlBevelComposeRobolectricTest {
     fun win95NativeSwitchCheckboxAndSliderConsumeRetroControlBevelTokensAcrossStates() {
         var checked by mutableStateOf(false)
         var enabled by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             LinkpointTheme(
