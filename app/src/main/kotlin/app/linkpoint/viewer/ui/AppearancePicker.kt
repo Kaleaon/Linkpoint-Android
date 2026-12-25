@@ -2490,11 +2490,12 @@ internal fun wireframeOuterCornerRadius(
     NavChrome.STARGATE_COMMAND,
     NavChrome.WIN95_CLASSIC,
     NavChrome.WINAMP_CLASSIC,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.PIP_BOY,
     -> CornerRadius(0f, 0f)
 
-    NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(
