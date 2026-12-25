@@ -248,6 +248,14 @@ internal class ViewerSessionInventoryRlvaHandler(
         with(session) {
             val resolvedNextOwnerMask = nextOwnerMask
                 ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
+            val expectedAgentId = agentId
+            val expectedSessionId = sessionId
+            fun requireCreationSession() {
+                if (session.circuit !== circuit || agentIdBacking != expectedAgentId || sessionIdBacking != expectedSessionId) {
+                    throw CancellationException("Inventory creation session changed")
+                }
+            }
+            requireCreationSession()
             val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
             val callbackId = nextInventoryCallbackId()
             val txId = UUID.randomUUID()
@@ -269,8 +277,8 @@ internal class ViewerSessionInventoryRlvaHandler(
             try {
                 circuit.send(
                     Messages.createInventoryItem(
-                        agentId = agentId,
-                        sessionId = sessionId,
+                        agentId = expectedAgentId,
+                        sessionId = expectedSessionId,
                         folderId = folderId,
                         transactionId = txId,
                         callbackId = callbackId,
@@ -283,6 +291,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                     ),
                 )
                 created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+                requireCreationSession()
                 // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
                 if (created == null) {
                     for (attempt in 0 until udpInventoryFallbackPollAttempts) {
@@ -307,6 +316,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                             }
                             if (created != null) break
                         }
+                        requireCreationSession()
                         try {
                             fetchInventoryFolder(folderId, force = true)
                         } catch (e: CancellationException) {
@@ -314,16 +324,42 @@ internal class ViewerSessionInventoryRlvaHandler(
                         } catch (_: Exception) {
                             // Retry on the next polling attempt.
                         }
+                        requireCreationSession()
+                        // A correlated callback can arrive during the final folder fetch; prefer it
+                        // to a possibly stale snapshot and do not silently discard it.
+                        if (replyDeferred.isCompleted) {
+                            created = try {
+                                replyDeferred.await()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (created != null) break
+                        }
                         val candidates = _inventory.value.items[folderId].orEmpty()
                             .filter { it.assetType == assetType && it.id !in beforeIds && (!rejectNullItemId || it.id != Messages.NULL_UUID) }
-                        created = candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                            ?: candidates.firstOrNull()
+                        created = if (rejectNullItemId && invType == 18) {
+                            // Wearable persistence will upload into the returned ID. Never bind a
+                            // different clothing item just because it arrived while polling.
+                            candidates.singleOrNull {
+                                it.parentId == folderId &&
+                                    it.ownerId == expectedAgentId &&
+                                    it.invType == invType &&
+                                    (it.flags and 0xFF) == wearableType &&
+                                    it.name.equals(name, ignoreCase = true)
+                            }
+                        } else {
+                            candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                                ?: candidates.firstOrNull()
+                        }
                         if (created != null) break
                     }
                 }
             } finally {
                 val _ = pendingCreations.remove(pending)
             }
+            requireCreationSession()
             val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
             if (finalItem != null) {
                 recordLocalInventoryIds(finalItem.id)
