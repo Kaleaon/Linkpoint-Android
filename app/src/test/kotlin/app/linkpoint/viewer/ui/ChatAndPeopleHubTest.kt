@@ -516,8 +516,12 @@ class ChatAndPeopleHubTest {
         assertTrue(
             "GroupRosterPanel must expose profile and block actions",
             richSrc.contains("group_roster_sheet") &&
-                richSrc.contains("group_roster_profile_") &&
-                richSrc.contains("group_roster_block_"),
+                richSrc.contains(".testTagForPersonId(\"group_roster_profile\", p.id)") &&
+                richSrc.contains("personIdTestTag(\"group_roster_profile\", p.id)") &&
+                richSrc.contains(".testTagForPersonId(\"group_roster_block\", p.id)") &&
+                richSrc.contains("personIdTestTag(\"group_roster_block\", p.id)") &&
+                richSrc.contains("onClick = { onOpenProfile(p.id, p.name) }") &&
+                richSrc.contains("onClick = { onToggleBlock(p.id, p.name, p.isBlocked) }"),
         )
     }
 

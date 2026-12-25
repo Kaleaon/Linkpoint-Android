@@ -21,9 +21,10 @@ import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.search.LandmarkIndexEntry
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -376,6 +377,7 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         assertTrue(aditiRefreshErr is IllegalArgumentException)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun updateCustomGridPurgesOldGridCacheKeyStorageWhilePreservingCredentialsAndLegacyChatLogs() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -388,7 +390,9 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         val searchBackend = SimpleInMemorySearchBackend()
         val testSearchManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            // In-memory backend has no Binder or network suspension. Its work can
+            // run eagerly on the test scheduler while the real grid HTTP jobs complete.
+            ioDispatcher = UnconfinedTestDispatcher(),
             backendFactory = { searchBackend },
         )
         val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
@@ -529,6 +533,7 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun refreshCustomGridWithChangedUrlPurgesOldGridCacheKeyStorage() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -541,7 +546,9 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         val searchBackend = SimpleInMemorySearchBackend()
         val testSearchManager = AppSearchIndexManager(
             context = app,
-            ioDispatcher = Dispatchers.IO,
+            // In-memory backend has no Binder or network suspension. Its work can
+            // run eagerly on the test scheduler while the real grid HTTP jobs complete.
+            ioDispatcher = UnconfinedTestDispatcher(),
             backendFactory = { searchBackend },
         )
         val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
