@@ -1581,6 +1581,18 @@ class Prefs(
             )
         }
 
+    /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
+    var avatarPhysicsDetail: Float
+        get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
+            sp.getFloat("avatar_physics_detail", deviceTierDefaults.avatarPhysicsDetail),
+        )
+        set(v) = sp.edit {
+            putFloat(
+                "avatar_physics_detail",
+                app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(v),
+            )
+        }
+
     /** Filament GPU-timed dynamic resolution scaling (on by default for smoother mobile framerates). */
     var dynamicResolutionEnabled: Boolean
         get() = sp.getBoolean("dynamic_resolution_enabled", true)
@@ -1639,6 +1651,7 @@ class Prefs(
             putBoolean("aurora_god_rays_enabled", s.auroraGodRaysEnabled)
             putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
             putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
+            putFloat("avatar_physics_detail", s.avatarPhysicsDetail)
         }
     }
 

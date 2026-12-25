@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -125,6 +127,7 @@ internal fun resolveInspectedAttachments(
     hideNames: Boolean,
     fallbackUnnamedLabel: String,
     hiddenResidentLabel: String,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
 ): List<InspectedAttachmentItem> {
     val byRootLocalId = LinkedHashMap<Long, AttachmentComplexity>()
 
@@ -197,7 +200,7 @@ internal fun resolveInspectedAttachments(
             else -> knownNames[ownerId]?.takeIf { it.isNotBlank() }
         }
         val pointLabel = if (entry.attachmentPoint > 0) {
-            AttachmentPoints.nameOf(entry.attachmentPoint)
+            pointLabelResolver(entry.attachmentPoint)
         } else {
             "—"
         }
@@ -314,6 +317,8 @@ internal fun InspectAvatarAttachmentsSheet(
         rlvaEnabled && !session.rlva.canShowNames()
     }
 
+    val context = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val unnamedLabel = stringResource(R.string.world_unnamed_object)
     val hiddenResidentLabel = stringResource(R.string.world_nearby_resident)
 
@@ -336,6 +341,7 @@ internal fun InspectAvatarAttachmentsSheet(
         hideNames,
         unnamedLabel,
         hiddenResidentLabel,
+        activeLocaleTags,
     ) {
         resolveInspectedAttachments(
             avatarLocalId = target.avatarLocalId,
@@ -348,6 +354,7 @@ internal fun InspectAvatarAttachmentsSheet(
             hideNames = hideNames,
             fallbackUnnamedLabel = unnamedLabel,
             hiddenResidentLabel = hiddenResidentLabel,
+            pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(context) },
         )
     }
 
@@ -882,7 +889,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                                 modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
                             ) {
                                 Text(
@@ -1040,7 +1047,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),
