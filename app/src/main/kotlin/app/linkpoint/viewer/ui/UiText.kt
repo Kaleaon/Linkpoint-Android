@@ -8,7 +8,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.viewer.data.CachedGroupNoticeEntry
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.Instant
 import java.time.ZoneId
@@ -151,13 +155,196 @@ enum class GroupNoticeSortMode {
 }
 
 /**
- * Pure filtering, sorting, and timestamp-formatting helper for archived group notices
- * displayed in `GroupDetailTab.NOTICES`.
+ * Unified cross-group notice digest item merging live [GroupNotice], archived [GroupNoticeSummary],
+ * and cached [CachedGroupNoticeEntry] records by `noticeId`.
+ */
+data class GroupNoticeDigestItem(
+    val noticeId: UUID,
+    val groupId: UUID,
+    val groupName: String,
+    val subject: String,
+    val fromName: String,
+    val timestampMs: Long,
+    val hasAttachment: Boolean,
+    val attachmentAssetType: Int? = null,
+    val attachmentName: String? = null,
+    val attachmentState: NoticeAttachmentState = NoticeAttachmentState.AVAILABLE,
+    val isRead: Boolean = false,
+    val liveNotice: GroupNotice? = null,
+    val fromCache: Boolean = false,
+) {
+    val attachmentTypeLabel: String?
+        get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(attachmentAssetType ?: -1) else null
+}
+
+/**
+ * Pure filtering, sorting, merging, and timestamp-formatting helper for group notices
+ * displayed in `GroupDetailTab.NOTICES` and the cross-group Notices digest sub-view.
  */
 object GroupNoticeSortFilter {
 
     private val shortDateTimeFmt: DateTimeFormatter =
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+
+    /**
+     * Merge live [GroupNotice], archived [GroupNoticeSummary], and persisted
+     * [CachedGroupNoticeEntry] records by `noticeId` into a single deduplicated list.
+     *
+     * Live notices supply full body/attachment metadata when present; local [readNoticeIds] and
+     * [attachmentStates] markers overlay any `AVAILABLE` state so claimed/declined attachments
+     * remain accurately marked across reconnects and on-demand body re-fetches.
+     */
+    fun mergeDigest(
+        liveNotices: List<GroupNotice>,
+        archivedByGroup: Map<UUID, List<GroupNoticeSummary>>,
+        cachedNotices: List<CachedGroupNoticeEntry> = emptyList(),
+        groupNames: Map<UUID, String> = emptyMap(),
+        readNoticeIds: Set<UUID> = emptySet(),
+        attachmentStates: Map<UUID, NoticeAttachmentState> = emptyMap(),
+    ): List<GroupNoticeDigestItem> {
+        val merged = LinkedHashMap<UUID, GroupNoticeDigestItem>()
+
+        fun resolveGroupName(groupId: UUID, vararg fallbacks: String?): String {
+            groupNames[groupId]?.takeIf { it.isNotBlank() && it != "—" }?.let { return it }
+            for (fb in fallbacks) {
+                if (!fb.isNullOrBlank() && fb != "—") return fb
+            }
+            return "—"
+        }
+
+        // 1. Seed with cached entries (available immediately after reconnect before network fetch completes).
+        for (cached in cachedNotices) {
+            val noticeId = runCatching { UUID.fromString(cached.noticeId) }.getOrNull() ?: continue
+            val groupId = runCatching { UUID.fromString(cached.groupId) }.getOrNull() ?: continue
+            val persistedState = attachmentStates[noticeId] ?: NoticeAttachmentState.AVAILABLE
+            merged[noticeId] = GroupNoticeDigestItem(
+                noticeId = noticeId,
+                groupId = groupId,
+                groupName = resolveGroupName(groupId, cached.groupName),
+                subject = cached.subject,
+                fromName = cached.fromName,
+                timestampMs = cached.timestampMs,
+                hasAttachment = cached.hasAttachment,
+                attachmentAssetType = cached.attachmentAssetType,
+                attachmentName = cached.attachmentName,
+                attachmentState = persistedState,
+                isRead = noticeId in readNoticeIds,
+                liveNotice = null,
+                fromCache = true,
+            )
+        }
+
+        // 2. Overlay archived summaries fetched during the current session.
+        for ((groupId, summaries) in archivedByGroup) {
+            for (summary in summaries) {
+                val prev = merged[summary.noticeId]
+                val tsMs = if (summary.timestamp > 0L) summary.timestamp * 1000L else (prev?.timestampMs ?: 0L)
+                val persistedState = attachmentStates[summary.noticeId]
+                    ?: prev?.attachmentState
+                    ?: NoticeAttachmentState.AVAILABLE
+                merged[summary.noticeId] = GroupNoticeDigestItem(
+                    noticeId = summary.noticeId,
+                    groupId = summary.groupId,
+                    groupName = resolveGroupName(summary.groupId, groupNames[groupId], prev?.groupName),
+                    subject = summary.subject.ifBlank { prev?.subject.orEmpty() },
+                    fromName = summary.fromName.ifBlank { prev?.fromName.orEmpty() },
+                    timestampMs = tsMs,
+                    hasAttachment = summary.hasAttachment || (prev?.hasAttachment == true),
+                    attachmentAssetType = if (summary.hasAttachment) summary.assetType else prev?.attachmentAssetType,
+                    attachmentName = prev?.attachmentName,
+                    attachmentState = persistedState,
+                    isRead = summary.noticeId in readNoticeIds,
+                    liveNotice = prev?.liveNotice,
+                    fromCache = false,
+                )
+            }
+        }
+
+        // 3. Overlay live notices (richest payload: body, attachment name, live state).
+        for (live in liveNotices) {
+            val prev = merged[live.id]
+            val resolvedState = when {
+                live.attachmentState != NoticeAttachmentState.AVAILABLE -> live.attachmentState
+                attachmentStates[live.id] != null -> attachmentStates.getValue(live.id)
+                prev != null && prev.attachmentState != NoticeAttachmentState.AVAILABLE -> prev.attachmentState
+                else -> NoticeAttachmentState.AVAILABLE
+            }
+            val effectiveGroupName = resolveGroupName(live.groupId, live.groupName, prev?.groupName)
+            val effectiveLive = if (live.attachmentState != resolvedState || live.groupName != effectiveGroupName) {
+                live.copy(attachmentState = resolvedState, groupName = effectiveGroupName)
+            } else {
+                live
+            }
+            merged[live.id] = GroupNoticeDigestItem(
+                noticeId = live.id,
+                groupId = live.groupId,
+                groupName = effectiveGroupName,
+                subject = live.subject.ifBlank { prev?.subject.orEmpty() },
+                fromName = live.senderName.ifBlank { prev?.fromName.orEmpty() },
+                timestampMs = if (live.timestampMs > 0L) live.timestampMs else (prev?.timestampMs ?: 0L),
+                hasAttachment = live.hasAttachment || (prev?.hasAttachment == true),
+                attachmentAssetType = live.attachmentAssetType ?: prev?.attachmentAssetType,
+                attachmentName = live.attachmentName ?: prev?.attachmentName,
+                attachmentState = resolvedState,
+                isRead = live.id in readNoticeIds,
+                liveNotice = effectiveLive,
+                fromCache = false,
+            )
+        }
+
+        return merged.values.sortedWith(
+            compareByDescending<GroupNoticeDigestItem> { it.timestampMs }
+                .thenBy { it.noticeId.toString() },
+        )
+    }
+
+    fun filterAndSortDigest(
+        items: List<GroupNoticeDigestItem>,
+        query: String = "",
+        groupIdFilter: UUID? = null,
+        attachmentsOnly: Boolean = false,
+        unreadOnly: Boolean = false,
+        sortMode: GroupNoticeSortMode = GroupNoticeSortMode.DATE_DESC,
+        locale: Locale = Locale.getDefault(),
+    ): List<GroupNoticeDigestItem> {
+        val normalizedQuery = query.trim()
+        val filtered = items.filter { item ->
+            val matchesGroup = groupIdFilter == null || item.groupId == groupIdFilter
+            val matchesAttachment = !attachmentsOnly || item.hasAttachment
+            val matchesUnread = !unreadOnly || !item.isRead
+            val matchesQuery = normalizedQuery.isEmpty() ||
+                item.subject.contains(normalizedQuery, ignoreCase = true) ||
+                item.fromName.contains(normalizedQuery, ignoreCase = true) ||
+                item.groupName.contains(normalizedQuery, ignoreCase = true) ||
+                (item.liveNotice?.body?.contains(normalizedQuery, ignoreCase = true) == true)
+            matchesGroup && matchesAttachment && matchesUnread && matchesQuery
+        }
+        if (filtered.size <= 1) return filtered
+
+        val textComparator = LocaleFormatters.stringComparator(locale = locale)
+        val comparator = Comparator<GroupNoticeDigestItem> { a, b ->
+            val primary = when (sortMode) {
+                GroupNoticeSortMode.DATE_DESC -> b.timestampMs.compareTo(a.timestampMs)
+                GroupNoticeSortMode.DATE_ASC -> a.timestampMs.compareTo(b.timestampMs)
+                GroupNoticeSortMode.SUBJECT_ASC -> textComparator.compare(a.subject, b.subject)
+                GroupNoticeSortMode.SENDER_ASC -> textComparator.compare(a.fromName, b.fromName)
+            }
+            if (primary != 0) return@Comparator primary
+
+            val tsTie = b.timestampMs.compareTo(a.timestampMs)
+            if (tsTie != 0) return@Comparator tsTie
+
+            val subjectTie = textComparator.compare(a.subject, b.subject)
+            if (subjectTie != 0) return@Comparator subjectTie
+
+            val senderTie = textComparator.compare(a.fromName, b.fromName)
+            if (senderTie != 0) return@Comparator senderTie
+
+            a.noticeId.toString().compareTo(b.noticeId.toString())
+        }
+
+        return filtered.sortedWith(comparator)
+    }
 
     fun filterAndSort(
         notices: List<GroupNoticeSummary>,
@@ -212,6 +399,21 @@ object GroupNoticeSortFilter {
     ): String? {
         if (timestampSec <= 0L) return null
         return Instant.ofEpochSecond(timestampSec)
+            .atZone(zoneId)
+            .format(shortDateTimeFmt.withLocale(locale))
+    }
+
+    /**
+     * Formats Unix epoch milliseconds for display on a digest row or refresh banner, returning
+     * `null` when [timestampMs] is non-positive.
+     */
+    fun formatTimestampMs(
+        timestampMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String? {
+        if (timestampMs <= 0L) return null
+        return Instant.ofEpochMilli(timestampMs)
             .atZone(zoneId)
             .format(shortDateTimeFmt.withLocale(locale))
     }

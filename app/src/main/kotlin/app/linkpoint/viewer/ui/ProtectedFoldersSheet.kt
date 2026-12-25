@@ -3,16 +3,18 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -58,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import java.util.Locale
 
 /**
@@ -77,14 +81,25 @@ internal fun ProtectedFoldersSheet(
     val activeLocaleTags = config.locales.toLanguageTags()
     val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     var query by rememberSaveable { mutableStateOf("") }
-    val allProtected = remember(inv, activeLocaleTags, activeLocale) {
-        InventoryActionLogic.filterProtectedFolders(inv, query = "", locale = activeLocale)
+    val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+    val allProtected = remember(inv, activeLocaleTags, activeLocale, folderFallback) {
+        InventoryActionLogic.filterProtectedFolders(
+            inv,
+            query = "",
+            locale = activeLocale,
+            folderFallback = folderFallback,
+        )
     }
-    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale) {
+    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale, folderFallback) {
         if (query.isBlank()) {
             allProtected
         } else {
-            InventoryActionLogic.filterProtectedFolders(inv, query = query, locale = activeLocale)
+            InventoryActionLogic.filterProtectedFolders(
+                inv,
+                query = query,
+                locale = activeLocale,
+                folderFallback = folderFallback,
+            )
         }
     }
 
@@ -120,163 +135,202 @@ internal fun ProtectedFoldersSheetContent(
 ) {
     val headerFocusRequester = LocalPanelHeaderFocusRequester.current
     val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
-            .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-    ) {
-        // Sheet header: title, dynamic count subtitle, close button
-        Row(
-            modifier = Modifier
+    val parentUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val availableMaxHeight = maxHeight
+        val useUnifiedScroll =
+            parentUnifiedScroll || (constraints.hasBoundedHeight && availableMaxHeight < 260.dp)
+        // Reserve header + search + helper caption space so the weighted list
+        // cannot push the caption below the fold at compact heights.
+        val listMaxHeight = if (constraints.hasBoundedHeight) {
+            minOf(360.dp, (availableMaxHeight - 220.dp).coerceAtLeast(48.dp))
+        } else {
+            360.dp
+        }
+        val containerModifier = if (useUnifiedScroll && !parentUnifiedScroll) {
+            Modifier
                 .fillMaxWidth()
-                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxWidth()
+        }
+        Column(
+            modifier = containerModifier
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
         ) {
-            Column(
+            // Sheet header: title, dynamic count subtitle, close button
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                    .fillMaxWidth()
+                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = stringResource(R.string.inventory_protected_folders_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = if (headerFocusRequester != null) {
-                        Modifier.linkpointFocusableHeader(headerFocusRequester)
-                    } else {
-                        Modifier.linkpointHeading()
-                    },
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_protected_folders_count,
-                        entries.size,
-                        entries.size,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
                     modifier = Modifier
-                        .padding(top = 2.dp)
-                        .testTag("protected_folders_count"),
-                )
+                        .weight(1f)
+                        .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                ) {
+                    Text(
+                        text = stringResource(R.string.inventory_protected_folders_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = if (headerFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(headerFocusRequester)
+                        } else {
+                            Modifier.linkpointHeading()
+                        },
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.inventory_protected_folders_count,
+                            entries.size,
+                            entries.size,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .testTag("protected_folders_count"),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("protected_folders_close"),
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.inventory_protected_folders_close_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            ThemedIconButton(
-                onClick = {
-                    emitModalCloseAudio?.invoke()
-                    onDismiss()
+
+            // Filter search field
+            ThemedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.inventory_protected_folders_search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("protected_folders_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    null
                 },
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("protected_folders_close"),
-                playInteractionSound = false,
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.inventory_protected_folders_close_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+                    .fillMaxWidth()
+                    .padding(bottom = LocalLinkpointDensity.current.cardPadding)
+                    .testTag("protected_folders_search_input"),
+            )
 
-        // Filter search field
-        ThemedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.inventory_protected_folders_search_placeholder),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { onQueryChange("") },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("protected_folders_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Protected folders list or empty state
+            if (entries.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
+                        .testTag("protected_folders_empty_state"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (totalProtectedCount == 0) {
+                                R.string.inventory_protected_folders_empty
+                            } else {
+                                R.string.inventory_protected_folders_empty_search
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else if (useUnifiedScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("protected_folders_list"),
+                ) {
+                    entries.forEachIndexed { index, entry ->
+                        if (index > 0) {
+                            ThemedHorizontalDivider()
+                        }
+                        ProtectedFolderRow(
+                            entry = entry,
+                            onOpen = { onOpenFolder(entry.folder) },
+                            onUnprotect = { onUnprotectFolder(entry.folder) },
                         )
                     }
                 }
             } else {
-                null
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = LocalLinkpointDensity.current.cardPadding)
-                .testTag("protected_folders_search_input"),
-        )
-
-        // Protected folders list or empty state
-        if (entries.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing, horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
-                    .testTag("protected_folders_empty_state"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (totalProtectedCount == 0) {
-                            R.string.inventory_protected_folders_empty
-                        } else {
-                            R.string.inventory_protected_folders_empty_search
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 360.dp)
-                    .testTag("protected_folders_list"),
-            ) {
-                itemsIndexed(
-                    items = entries,
-                    key = { _, entry -> entry.folder.id },
-                ) { index, entry ->
-                    if (index > 0) {
-                        ThemedHorizontalDivider()
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .viewportBoundedHeightIn(
+                            availableMaxHeight = availableMaxHeight,
+                            maxHeight = listMaxHeight,
+                        )
+                        .testTag("protected_folders_list"),
+                ) {
+                    itemsIndexed(
+                        items = entries,
+                        key = { _, entry -> entry.folder.id },
+                    ) { index, entry ->
+                        if (index > 0) {
+                            ThemedHorizontalDivider()
+                        }
+                        ProtectedFolderRow(
+                            entry = entry,
+                            onOpen = { onOpenFolder(entry.folder) },
+                            onUnprotect = { onUnprotectFolder(entry.folder) },
+                        )
                     }
-                    ProtectedFolderRow(
-                        entry = entry,
-                        onOpen = { onOpenFolder(entry.folder) },
-                        onUnprotect = { onUnprotectFolder(entry.folder) },
-                    )
                 }
             }
+
+            Spacer(Modifier.size(LocalLinkpointDensity.current.sectionSpacing))
+
+            // Bottom helper caption
+            Text(
+                text = stringResource(R.string.inventory_protected_folders_helper),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("protected_folders_helper_caption"),
+            )
         }
-
-        Spacer(Modifier.size(LocalLinkpointDensity.current.sectionSpacing))
-
-        // Bottom helper caption
-        Text(
-            text = stringResource(R.string.inventory_protected_folders_helper),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("protected_folders_helper_caption"),
-        )
     }
 }
 

@@ -240,6 +240,21 @@ internal class ViewerSessionInventoryMutationHandler(
                             break
                         }
                     }
+                    if (!outfitsChanged) {
+                        for (starter in current.starterOutfitFolders) {
+                            val fid = starter.folder.id
+                            val prevItems = current.starterOutfitFolderItems[fid].orEmpty()
+                            val nextItems = effective.items[fid].orEmpty()
+                            if (prevItems !== nextItems && prevItems != nextItems) {
+                                outfitsChanged = true
+                                break
+                            }
+                            if ((fid in current.loadedStarterFolderIds) != (fid in effective.loaded)) {
+                                outfitsChanged = true
+                                break
+                            }
+                        }
+                    }
                     var linkTargetsChanged = false
                     if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                         for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
@@ -273,21 +288,18 @@ internal class ViewerSessionInventoryMutationHandler(
                     effective.personalSystemFolderId(48)
                 }
                 val cofItems = cofId?.let { effective.items[it] }.orEmpty()
-                var activeBaseOutfitId: UUID? = null
-                for (item in cofItems) {
-                    if (item.assetType != AT_LINK_FOLDER) continue
-                    val resolvedFolderId = effective.resolveLinkedFolderId(item)
-                    if (resolvedFolderId != null) {
-                        activeBaseOutfitId = resolvedFolderId
-                        break
-                    }
-                }
+                val activeBaseOutfitId = effective.activeBaseOutfitFolderId(cofId)
                 val activeOutfitTitle =
                     activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
                 val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
                     current.savedOutfitFolders
                 } else {
                     myOutfitsId?.let { effective.children(it) }.orEmpty()
+                }
+                val (starterOutfitsRootId, starterOutfitFolders) = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                    current.starterOutfitsRootId to current.starterOutfitFolders
+                } else {
+                    effective.collectStarterOutfitEntries()
                 }
                 val outfitFolderItems = if (savedOutfitFolders.isEmpty()) {
                     emptyMap()
@@ -305,6 +317,26 @@ internal class ViewerSessionInventoryMutationHandler(
                         for (folder in savedOutfitFolders) {
                             if (folder.id in effective.loaded) {
                                 val _ = add(folder.id)
+                            }
+                        }
+                    }
+                }
+                val starterOutfitFolderItems = if (starterOutfitFolders.isEmpty()) {
+                    emptyMap()
+                } else {
+                    LinkedHashMap<UUID, List<InventoryItem>>(starterOutfitFolders.size).apply {
+                        for (starter in starterOutfitFolders) {
+                            effective.items[starter.folder.id]?.let { put(starter.folder.id, it) }
+                        }
+                    }
+                }
+                val loadedStarterFolderIds = if (starterOutfitFolders.isEmpty()) {
+                    emptySet()
+                } else {
+                    LinkedHashSet<UUID>(starterOutfitFolders.size).apply {
+                        for (starter in starterOutfitFolders) {
+                            if (starter.folder.id in effective.loaded) {
+                                val _ = add(starter.folder.id)
                             }
                         }
                     }
@@ -335,6 +367,10 @@ internal class ViewerSessionInventoryMutationHandler(
                     myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
                     loadedOutfitFolderIds = loadedOutfitFolderIds,
                     linkTargetRevision = nextLinkTargetRevision,
+                    starterOutfitsRootId = starterOutfitsRootId,
+                    starterOutfitFolders = starterOutfitFolders,
+                    starterOutfitFolderItems = starterOutfitFolderItems,
+                    loadedStarterFolderIds = loadedStarterFolderIds,
                 )
                 lastOutfitsInventoryState = effective
                 lastOutfitsFoldersRef = effective.folders
@@ -2195,6 +2231,7 @@ internal class ViewerSessionInventoryMutationHandler(
         newFolderId: UUID,
         newName: String = "",
         allowTrash: Boolean,
+        deferredActiveRefreshes: MutableSet<UUID>? = null,
     ) {
         with(session) {
             requireConnected()
@@ -2237,6 +2274,7 @@ internal class ViewerSessionInventoryMutationHandler(
                 newName = cleanName,
                 sourceParentFolderId = source?.parentId?.toString(),
             )
+            var shouldRefreshActiveDestination = false
             updateInventoryState { st, index ->
                 var moved: InventoryItem? = null
                 val stripped = st.items.mapValues { (_, list) ->
@@ -2253,10 +2291,39 @@ internal class ViewerSessionInventoryMutationHandler(
                     index[itemId] = newFolderId
                     val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
                     st.copy(items = stripped + (newFolderId to dest))
+                } else if (newFolderId in st.loaded) {
+                    shouldRefreshActiveDestination = lastOpenedFolderId == newFolderId
+                    st.copy(loaded = st.loaded - newFolderId)
                 } else {
                     st
                 }
             }
+            if (shouldRefreshActiveDestination) {
+                if (deferredActiveRefreshes != null) {
+                    val _ = deferredActiveRefreshes.add(newFolderId)
+                } else {
+                    scheduleActiveInventoryFolderRefresh(newFolderId)
+                }
+            }
+        }
+    }
+
+    private fun scheduleActiveInventoryFolderRefresh(folderId: UUID) {
+        with(session) {
+            val job = scope.launch {
+                try {
+                    val shouldRefresh = synchronized(inventoryLock) {
+                        lastOpenedFolderId == folderId && folderId !in _inventory.value.loaded
+                    }
+                    if (!shouldRefresh) return@launch
+                    fetchInventoryFolder(folderId, force = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort background refresh; destination remains invalidated in st.loaded for retry.
+                }
+            }
+            trackSessionJob(job)
         }
     }
 
@@ -3501,15 +3568,29 @@ internal class ViewerSessionInventoryMutationHandler(
         with(session) {
             requireConnected()
             requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
-            return runBulkInventoryTargetsAsync(
-                folderIds = folderIds,
-                itemIds = itemIds,
-                onProgress = onProgress,
-                folderErrorFallback = "Could not move folder",
-                itemErrorFallback = "Could not move item",
-                folderAction = { folderId -> moveInventoryFolderAsync(folderId, destinationFolderId) },
-                itemAction = { itemId -> moveInventoryItemAsync(itemId, destinationFolderId) },
-            )
+            val deferredActiveRefreshes = ConcurrentHashMap.newKeySet<UUID>()
+            return try {
+                runBulkInventoryTargetsAsync(
+                    folderIds = folderIds,
+                    itemIds = itemIds,
+                    onProgress = onProgress,
+                    folderErrorFallback = "Could not move folder",
+                    itemErrorFallback = "Could not move item",
+                    folderAction = { folderId -> moveInventoryFolderAsync(folderId, destinationFolderId) },
+                    itemAction = { itemId ->
+                        moveInventoryItemInternal(
+                            itemId = itemId,
+                            newFolderId = destinationFolderId,
+                            allowTrash = false,
+                            deferredActiveRefreshes = deferredActiveRefreshes,
+                        )
+                    },
+                )
+            } finally {
+                for (folderId in deferredActiveRefreshes) {
+                    scheduleActiveInventoryFolderRefresh(folderId)
+                }
+            }
         }
     }
 
@@ -3528,52 +3609,66 @@ internal class ViewerSessionInventoryMutationHandler(
             val trash = trashFolderId()
                 ?: throw IllegalStateException("This grid has no Trash folder.")
             val trashedFolderIds = ConcurrentHashMap.newKeySet<UUID>()
-            val result = runBulkInventoryTargetsAsync(
-                folderIds = folderIds,
-                itemIds = itemIds,
-                onProgress = onProgress,
-                folderErrorFallback = "Could not move folder to Trash",
-                itemErrorFallback = "Could not move item to Trash",
-                folderAction = { folderId ->
-                    val state = _inventory.value
-                    val folder = state.folders[folderId]
-                    if (folder == null || state.isSystemProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
-                        throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
-                    }
-                    if (state.isUserProtectedFolder(folderId)) {
-                        val msg = "Protected folder \"${folder.name}\" cannot be moved to Trash. Unprotect it first."
-                        val _ = _notices.tryEmit(
-                            ViewerNotice.Error(
-                                text = msg,
-                                typedReason = SessionNoticeReason.UserFolderProtected(folder.name),
-                            ),
-                        )
-                        throw IllegalArgumentException(msg)
-                    }
-                    val protectedDescendant = state.firstProtectedDescendant(folderId)
-                    if (protectedDescendant != null) {
-                        val msg = "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be moved to Trash."
-                        val _ = _notices.tryEmit(
-                            ViewerNotice.Error(
-                                text = msg,
-                                typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
-                                    folderName = folder.name,
-                                    protectedChildName = protectedDescendant.name,
+            val deferredActiveRefreshes = ConcurrentHashMap.newKeySet<UUID>()
+            val result = try {
+                runBulkInventoryTargetsAsync(
+                    folderIds = folderIds,
+                    itemIds = itemIds,
+                    onProgress = onProgress,
+                    folderErrorFallback = "Could not move folder to Trash",
+                    itemErrorFallback = "Could not move item to Trash",
+                    folderAction = { folderId ->
+                        val state = _inventory.value
+                        val folder = state.folders[folderId]
+                        if (folder == null || state.isSystemProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
+                            throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
+                        }
+                        if (state.isUserProtectedFolder(folderId)) {
+                            val msg = "Protected folder \"${folder.name}\" cannot be moved to Trash. Unprotect it first."
+                            val _ = _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = msg,
+                                    typedReason = SessionNoticeReason.UserFolderProtected(folder.name),
                                 ),
-                            ),
+                            )
+                            throw IllegalArgumentException(msg)
+                        }
+                        val protectedDescendant = state.firstProtectedDescendant(folderId)
+                        if (protectedDescendant != null) {
+                            val msg = "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be moved to Trash."
+                            val _ = _notices.tryEmit(
+                                ViewerNotice.Error(
+                                    text = msg,
+                                    typedReason = SessionNoticeReason.AncestorContainsProtectedFolder(
+                                        folderName = folder.name,
+                                        protectedChildName = protectedDescendant.name,
+                                    ),
+                                ),
+                            )
+                            throw IllegalArgumentException(msg)
+                        }
+                        val affectedIds = moveInventoryFolderInternal(
+                            folderId = folderId,
+                            newParentId = trash,
+                            allowTrash = true,
+                            reconcileCofLinks = false,
                         )
-                        throw IllegalArgumentException(msg)
-                    }
-                    val affectedIds = moveInventoryFolderInternal(
-                        folderId = folderId,
-                        newParentId = trash,
-                        allowTrash = true,
-                        reconcileCofLinks = false,
-                    )
-                    val _ = trashedFolderIds.addAll(affectedIds)
-                },
-                itemAction = { itemId -> moveInventoryItemInternal(itemId, trash, allowTrash = true) },
-            )
+                        val _ = trashedFolderIds.addAll(affectedIds)
+                    },
+                    itemAction = { itemId ->
+                        moveInventoryItemInternal(
+                            itemId = itemId,
+                            newFolderId = trash,
+                            allowTrash = true,
+                            deferredActiveRefreshes = deferredActiveRefreshes,
+                        )
+                    },
+                )
+            } finally {
+                for (folderId in deferredActiveRefreshes) {
+                    scheduleActiveInventoryFolderRefresh(folderId)
+                }
+            }
             reconcileCofFolderLinksForRemovedFolders(trashedFolderIds)
             return result
         }

@@ -6,7 +6,165 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
+import kotlin.math.roundToInt
+
+/** Tabs displayed inside `ImComposeResidentSheet`. */
+enum class ImComposeTab(val id: String) {
+    FRIENDS("friends"),
+    NEARBY("nearby"),
+    SEARCH("search"),
+}
+
+/** Inline friendship control state for a resident row in `ImComposeResidentSheet`. */
+internal enum class ImComposeFriendActionState {
+    FRIEND,
+    PENDING,
+    OFFERED,
+    ADD,
+    NONE,
+}
+
+/** Resident row model for the tabbed `ImComposeResidentSheet` picker. */
+data class ImComposeResidentItem(
+    val agentId: UUID,
+    val name: String,
+    val online: Boolean? = null,
+    val distanceMeters: Double? = null,
+    val isFriend: Boolean = false,
+    val isDirectUuid: Boolean = false,
+)
+
+internal fun resolveImComposeFriendActionState(
+    relationship: PeopleSearchRelationship,
+    isSending: Boolean,
+    showFriendBadge: Boolean = true,
+): ImComposeFriendActionState = when {
+    relationship == PeopleSearchRelationship.SELF -> ImComposeFriendActionState.NONE
+
+    relationship == PeopleSearchRelationship.FRIEND -> {
+        if (showFriendBadge) ImComposeFriendActionState.FRIEND else ImComposeFriendActionState.NONE
+    }
+
+    isSending -> ImComposeFriendActionState.PENDING
+
+    relationship == PeopleSearchRelationship.OFFERED -> ImComposeFriendActionState.OFFERED
+
+    else -> ImComposeFriendActionState.ADD
+}
+
+/** Formats a finite non-negative distance in meters for bordered nearby pills (e.g. `"8m"`). */
+fun formatImComposeDistancePill(distanceMeters: Double?): String? {
+    val distance = distanceMeters ?: return null
+    if (!distance.isFinite() || distance < 0.0) return null
+    return "${distance.roundToInt()}m"
+}
+
+/**
+ * Builds the `FRIENDS` tab rows for `ImComposeResidentSheet`.
+ * Excludes [selfId] and [Messages.NULL_UUID], resolves names via [knownNames] fallback
+ * (never exposing raw UUIDs), filters by [query], and sorts online friends ahead of offline friends.
+ */
+fun buildImComposeFriends(
+    query: String,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+    selfId: UUID?,
+    context: android.content.Context? = null,
+): List<ImComposeResidentItem> {
+    val q = query.trim()
+    val seen = HashSet<UUID>()
+    val items = ArrayList<ImComposeResidentItem>()
+    for (friend in friends) {
+        if (friend.id == selfId || friend.id == Messages.NULL_UUID || !seen.add(friend.id)) continue
+        val resolvedName = resolveResidentDisplayName(friend.name, knownNames[friend.id], context)
+        if (q.isEmpty() || resolvedName.contains(q, ignoreCase = true)) {
+            items += ImComposeResidentItem(
+                agentId = friend.id,
+                name = resolvedName,
+                online = friend.online,
+                isFriend = true,
+            )
+        }
+    }
+    return items.sortedWith(
+        compareByDescending<ImComposeResidentItem> { it.online == true }
+            .thenBy(LocaleCollation.stringComparator()) { it.name },
+    )
+}
+
+/**
+ * Builds the `NEARBY` tab rows for `ImComposeResidentSheet`.
+ * Excludes [selfId] and [Messages.NULL_UUID], resolves names via [knownNames] and [friends],
+ * filters by [query], and sorts by ascending [NearbyAvatar.distance] with null distances last.
+ */
+fun buildImComposeNearby(
+    query: String,
+    nearbyAvatars: List<NearbyAvatar>,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+    selfId: UUID?,
+    context: android.content.Context? = null,
+): List<ImComposeResidentItem> {
+    val q = query.trim()
+    val friendsById = friends.associateBy { it.id }
+    val seen = HashSet<UUID>()
+    val items = ArrayList<ImComposeResidentItem>()
+    for (avatar in nearbyAvatars) {
+        if (avatar.id == selfId || avatar.id == Messages.NULL_UUID || !seen.add(avatar.id)) continue
+        val friend = friendsById[avatar.id]
+        val primary = avatar.name?.takeIf { it.isNotBlank() } ?: knownNames[avatar.id]
+        val resolvedName = resolveResidentDisplayName(primary, friend?.name, context)
+        if (q.isEmpty() || resolvedName.contains(q, ignoreCase = true)) {
+            items += ImComposeResidentItem(
+                agentId = avatar.id,
+                name = resolvedName,
+                online = friend?.online,
+                distanceMeters = avatar.distance,
+                isFriend = friend != null,
+            )
+        }
+    }
+    return items.sortedWith(
+        compareBy<ImComposeResidentItem> { it.distanceMeters == null }
+            .thenBy { it.distanceMeters ?: Double.POSITIVE_INFINITY }
+            .thenBy(LocaleCollation.stringComparator()) { it.name },
+    )
+}
+
+/**
+ * Builds the `SEARCH` tab rows for `ImComposeResidentSheet` from directory people results.
+ * Requires at least 2 characters in [query], excludes [selfId] and [Messages.NULL_UUID],
+ * and filters by [query].
+ */
+fun buildImComposeSearchResults(
+    query: String,
+    directoryPeople: List<DirPeopleResult>,
+    friends: List<Friend>,
+    selfId: UUID?,
+    context: android.content.Context? = null,
+): List<ImComposeResidentItem> {
+    val q = query.trim()
+    if (q.length < 2) return emptyList()
+    val friendIds = friends.mapTo(HashSet()) { it.id }
+    val seen = HashSet<UUID>()
+    val items = ArrayList<ImComposeResidentItem>()
+    for (person in directoryPeople) {
+        if (person.agentId == selfId || person.agentId == Messages.NULL_UUID || !seen.add(person.agentId)) continue
+        val rawName = "${person.firstName} ${person.lastName}".trim()
+        val resolvedName = resolveResidentDisplayName(rawName, null, context)
+        if (rawName.contains(q, ignoreCase = true)) {
+            items += ImComposeResidentItem(
+                agentId = person.agentId,
+                name = resolvedName,
+                online = person.online,
+                isFriend = person.agentId in friendIds,
+            )
+        }
+    }
+    return items
+}
 
 /** A resident suggestion for pickers (parcel access, etc.), merged across sources. */
 data class ResidentSuggestion(

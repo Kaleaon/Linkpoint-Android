@@ -233,6 +233,61 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
+    internal data class UdpInventoryCreationOutcome(
+        val item: InventoryItem?,
+        val elapsedMs: Long,
+        val pollAttempts: Int,
+        val retriesSent: Int,
+        val lastFolderFetchError: Throwable? = null,
+    ) {
+        fun formatTimeoutContext(): String = buildString {
+            append("waited ").append(elapsedMs).append("ms")
+            append(", polls=").append(pollAttempts)
+            append(", retries=").append(retriesSent)
+            lastFolderFetchError?.let { err ->
+                val detail = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
+                append(", lastFolderFetchError=").append(err::class.java.simpleName).append(": ").append(detail)
+            }
+        }
+    }
+
+    internal fun matchCreatedInventoryCandidate(
+        items: List<InventoryItem>,
+        beforeIds: Set<UUID>,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int,
+        name: String,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? {
+        val baseCandidates = items.filter { candidate ->
+            candidate.id !in beforeIds &&
+                (!rejectNullItemId || candidate.id != Messages.NULL_UUID) &&
+                candidate.assetType == assetType &&
+                candidate.invType == invType
+        }
+        if (baseCandidates.isEmpty()) return null
+        val expectedWearableFlag = wearableType and 0xFF
+        val typeFiltered = if (expectedWearableFlag != 0) {
+            val exactFlags = baseCandidates.filter { (it.flags and 0xFF) == expectedWearableFlag }
+            if (exactFlags.isNotEmpty()) {
+                exactFlags
+            } else {
+                baseCandidates.filter { (it.flags and 0xFF) == 0 }
+            }
+        } else if (invType == 18) {
+            // WearableType.SHAPE uses code 0; reject non-zero body-part/clothing slots (e.g. SKIN=1, HAIR=2).
+            baseCandidates.filter { (it.flags and 0xFF) == 0 }
+        } else {
+            baseCandidates
+        }
+        if (typeFiltered.isEmpty()) return null
+        if (name.isNotBlank()) {
+            return typeFiltered.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
+        return typeFiltered.firstOrNull()
+    }
+
     suspend fun createInventoryItemViaUdp(
         circuit: Circuit,
         folderId: UUID,
@@ -241,30 +296,61 @@ internal class ViewerSessionInventoryRlvaHandler(
         wearableType: Int = 0,
         name: String,
         description: String,
-        nextOwnerMask: Long = 0x0008E000L,
+        nextOwnerMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): InventoryItem? {
+    ): InventoryItem? = createInventoryItemViaUdpWithDiagnostics(
+        circuit = circuit,
+        folderId = folderId,
+        assetType = assetType,
+        invType = invType,
+        wearableType = wearableType,
+        name = name,
+        description = description,
+        nextOwnerMask = nextOwnerMask,
+        recordSyntheticItemId = recordSyntheticItemId,
+        rejectNullItemId = rejectNullItemId,
+    ).item
+
+    internal suspend fun createInventoryItemViaUdpWithDiagnostics(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long? = null,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): UdpInventoryCreationOutcome {
         with(session) {
+            val startNanos = System.nanoTime()
+            val resolvedNextOwnerMask = nextOwnerMask
+                ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
             val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
-            val callbackId = nextInventoryCallbackId()
-            val txId = UUID.randomUUID()
             val replyDeferred = CompletableDeferred<InventoryItem>()
-            val pending = PendingInventoryCreation(
-                callbackId = callbackId,
-                transactionId = txId,
-                syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
-                folderId = folderId,
-                deferred = replyDeferred,
-            )
-            registerPendingCreation(pending)
-            recordLocalInventoryTransaction(txId)
-            if (recordSyntheticItemId) {
-                recordLocalInventoryIds(txId)
-            }
-            // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
-            var created: InventoryItem? = null
-            try {
+            val registeredPending = ArrayList<PendingInventoryCreation>(2)
+            var pollAttemptsExecuted = 0
+            var retriesSent = 0
+            var lastFolderFetchError: Throwable? = null
+
+            fun sendCreateRequest() {
+                val callbackId = nextInventoryCallbackId()
+                val txId = UUID.randomUUID()
+                val pending = PendingInventoryCreation(
+                    callbackId = callbackId,
+                    transactionId = txId,
+                    syntheticItemId = if (recordSyntheticItemId) txId else Messages.NULL_UUID,
+                    folderId = folderId,
+                    deferred = replyDeferred,
+                )
+                registeredPending += pending
+                registerPendingCreation(pending)
+                recordLocalInventoryTransaction(txId)
+                if (recordSyntheticItemId) {
+                    recordLocalInventoryIds(txId)
+                }
                 circuit.send(
                     Messages.createInventoryItem(
                         agentId = agentId,
@@ -272,7 +358,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                         folderId = folderId,
                         transactionId = txId,
                         callbackId = callbackId,
-                        nextOwnerMask = nextOwnerMask,
+                        nextOwnerMask = resolvedNextOwnerMask,
                         assetType = assetType,
                         invType = invType,
                         wearableType = wearableType,
@@ -280,53 +366,125 @@ internal class ViewerSessionInventoryRlvaHandler(
                         description = description,
                     ),
                 )
+            }
+
+            suspend fun awaitCompletedReplyOrNull(): InventoryItem? {
+                if (!replyDeferred.isCompleted) return null
+                return try {
+                    replyDeferred.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+
+            suspend fun raceReplyAgainstDelay(delayMs: Long): InventoryItem? {
+                val boundedDelay = delayMs.coerceAtLeast(1L)
+                if (replyDeferred.isCompleted) {
+                    val resolved = awaitCompletedReplyOrNull()
+                    if (resolved != null) return resolved
+                    delay(boundedDelay)
+                    return null
+                }
+                return try {
+                    withTimeoutOrNull(boundedDelay) { replyDeferred.await() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+
+            fun findInFolder(): InventoryItem? = matchCreatedInventoryCandidate(
+                items = _inventory.value.items[folderId].orEmpty(),
+                beforeIds = beforeIds,
+                assetType = assetType,
+                invType = invType,
+                wearableType = wearableType,
+                name = name,
+                rejectNullItemId = rejectNullItemId,
+            )
+
+            // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
+            var created: InventoryItem? = null
+            try {
+                sendCreateRequest()
                 created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
                 // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
                 if (created == null) {
-                    for (attempt in 0 until udpInventoryFallbackPollAttempts) {
-                        if (replyDeferred.isCompleted) {
-                            created = try {
-                                replyDeferred.await()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (created != null) break
-                        }
-                        delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
-                        if (replyDeferred.isCompleted) {
-                            created = try {
-                                replyDeferred.await()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (created != null) break
-                        }
+                    val totalPolls = udpInventoryFallbackPollAttempts.coerceAtLeast(0)
+                    val maxRetries = udpInventoryCreateMaxRetries.coerceAtLeast(0).coerceAtMost(1)
+                    val retryTriggerPolls = if (totalPolls >= 2) {
+                        (totalPolls - 1).coerceAtMost(((totalPolls * 2) / 3).coerceAtLeast(1))
+                    } else {
+                        Int.MAX_VALUE
+                    }
+                    val baseDelayMs = udpInventoryFallbackPollDelayMs.coerceAtLeast(1L)
+                    val maxDelayMs = udpInventoryFallbackPollMaxDelayMs.coerceAtLeast(baseDelayMs)
+                    var lastFolderFetchSucceeded = false
+                    var passAttemptIndex = 0
+                    for (attempt in 0 until totalPolls) {
+                        val backoffDelayMs = (baseDelayMs * (1L shl passAttemptIndex.coerceAtMost(10)))
+                            .coerceIn(1L, maxDelayMs)
+                        passAttemptIndex++
+                        created = raceReplyAgainstDelay(backoffDelayMs)
+                        if (created != null) break
+                        pollAttemptsExecuted++
                         try {
                             fetchInventoryFolder(folderId, force = true)
+                            lastFolderFetchSucceeded = true
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Exception) {
-                            // Retry on the next polling attempt.
+                        } catch (e: Exception) {
+                            lastFolderFetchSucceeded = false
+                            lastFolderFetchError = e
                         }
-                        val candidates = _inventory.value.items[folderId].orEmpty()
-                            .filter { it.assetType == assetType && it.id !in beforeIds && (!rejectNullItemId || it.id != Messages.NULL_UUID) }
-                        created = candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                            ?: candidates.firstOrNull()
+                        created = awaitCompletedReplyOrNull() ?: findInFolder()
                         if (created != null) break
+
+                        // Allow at most one idempotent retry only after folder reconciliation confirms absence
+                        // and only when at least one poll remains to observe the retried creation.
+                        val canRetry = retriesSent < maxRetries &&
+                            attempt + 1 >= retryTriggerPolls &&
+                            attempt < totalPolls - 1 &&
+                            lastFolderFetchSucceeded &&
+                            !replyDeferred.isCompleted
+                        if (canRetry) {
+                            // Double-check local folder state right before resending to avoid duplicates.
+                            created = awaitCompletedReplyOrNull() ?: findInFolder()
+                            if (created != null) break
+                            retriesSent++
+                            passAttemptIndex = 0
+                            sendCreateRequest()
+                            created = try {
+                                withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (created != null) break
+                        }
                     }
                 }
             } finally {
-                val _ = pendingCreations.remove(pending)
+                for (pending in registeredPending) {
+                    val _ = pendingCreations.remove(pending)
+                }
             }
             val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
             if (finalItem != null) {
                 recordLocalInventoryIds(finalItem.id)
             }
-            return finalItem
+            val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
+            return UdpInventoryCreationOutcome(
+                item = finalItem,
+                elapsedMs = elapsedMs,
+                pollAttempts = pollAttemptsExecuted,
+                retriesSent = retriesSent,
+                lastFolderFetchError = lastFolderFetchError,
+            )
         }
     }
 
@@ -352,7 +510,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
             val cleanName = name.trim().ifBlank { "New Note" }.take(63)
             val cleanDesc = description.trim().take(127)
-            val finalItem = createInventoryItemViaUdp(
+            val outcome = createInventoryItemViaUdpWithDiagnostics(
                 circuit = circuit!!,
                 folderId = folderId,
                 assetType = 7,
@@ -362,8 +520,10 @@ internal class ViewerSessionInventoryRlvaHandler(
                 description = cleanDesc,
                 recordSyntheticItemId = true,
                 rejectNullItemId = false,
-            ) ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create notecard \"$cleanName\". Please try again.",
+            )
+            val finalItem = outcome.item ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create notecard \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
+                outcome.lastFolderFetchError,
             )
             if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
                 val newAsset = saveNotecardText(
@@ -409,7 +569,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.SCRIPT))
             val cleanName = name.trim().ifBlank { "New Script" }.take(63)
             val cleanDesc = description.trim().take(127)
-            return createInventoryItemViaUdp(
+            val outcome = createInventoryItemViaUdpWithDiagnostics(
                 circuit = circuit!!,
                 folderId = folderId,
                 assetType = 10,
@@ -419,8 +579,10 @@ internal class ViewerSessionInventoryRlvaHandler(
                 description = cleanDesc,
                 recordSyntheticItemId = true,
                 rejectNullItemId = false,
-            ) ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create script \"$cleanName\". Please try again.",
+            )
+            return outcome.item ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create script \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
+                outcome.lastFolderFetchError,
             )
         }
     }
@@ -2851,18 +3013,24 @@ internal class ViewerSessionInventoryRlvaHandler(
             } else {
                 null
             }
-            circuit!!.send(
-                Messages.objectBuy(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    localId = prepared.targetLocalId,
-                    saleType = saleType,
-                    salePrice = salePrice,
-                    categoryId = destFolderId,
-                    groupId = activeGroup,
-                ),
-            )
-            markInventoryFolderStale(destFolderId)
+            val reconciliationFolders = when (saleType) {
+                2 -> listOf(destFolderId)
+                3 -> listOf(destFolderId, prepared.baseFolder)
+                else -> emptyList()
+            }
+            sendAcceptAndAwaitInventoryDelivery(targetFolders = reconciliationFolders) {
+                circuit!!.send(
+                    Messages.objectBuy(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localId = prepared.targetLocalId,
+                        saleType = saleType,
+                        salePrice = salePrice,
+                        categoryId = destFolderId,
+                        groupId = activeGroup,
+                    ),
+                )
+            }
             circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
             system("Purchase request sent for ${prepared.resolvedName} (L$$salePrice)")
             return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
@@ -2891,7 +3059,22 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val destFolderId = if (saleType == 3) {
                 if (prepared.baseFolder != UUID(0, 0)) {
-                    runCatching { createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName) }.getOrElse { prepared.baseFolder }
+                    try {
+                        createInventoryFolderAsync(prepared.baseFolder, prepared.resolvedName)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        _notices.tryEmit(
+                            ViewerNotice.Error(
+                                "Could not create purchase folder for ${prepared.resolvedName}; delivering to Received Items.",
+                                typedReason = SessionNoticeReason.InventoryMutationFailed(
+                                    InventoryMutationOp.CREATE_FOLDER,
+                                    e.message,
+                                ),
+                            ),
+                        )
+                        prepared.baseFolder
+                    }
                 } else {
                     prepared.baseFolder
                 }
@@ -2914,11 +3097,27 @@ internal class ViewerSessionInventoryRlvaHandler(
                 is PreparedObjectPurchase.Ready -> result
             }
             if (saleType == 3) {
-                markInventoryFolderStale(prepared.baseFolder)
-                scope.launch {
-                    val _ = runCatching { buyObjectAsync(prepared.targetLocalId, saleType, salePrice, objectName, prepared.resolvedObjectId) }
+                return try {
+                    runBlocking {
+                        buyObjectAsync(
+                            localId = prepared.targetLocalId,
+                            saleType = saleType,
+                            salePrice = salePrice,
+                            objectName = objectName,
+                            objectId = prepared.resolvedObjectId,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            "Object purchase failed for ${prepared.resolvedName}: ${e.message ?: e::class.simpleName}",
+                            typedReason = SessionNoticeReason.PaymentFailed(e.message),
+                        ),
+                    )
+                    throw e
                 }
-                return BuyObjectResult.Sent(destinationFolderId = prepared.baseFolder, notice = null)
             }
             val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
             return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)

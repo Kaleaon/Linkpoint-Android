@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -34,6 +35,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +69,6 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -120,8 +122,10 @@ enum class AdaptiveSheetArchetype {
     CONTENT_READER,
 
     /**
-     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, `720.dp` two-column
-     * trailing sheet `600..1023.dp`, `860.dp` centered wide modal `>= 1024.dp`.
+     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, single-column
+     * centered modal capped at `min(640.dp, 85% viewport)` for `600..839.dp`, two-column trailing
+     * side sheet capped at `min(680.dp, 75% viewport)` for `840..1023.dp`, and `860.dp` two-column
+     * centered modal `>= 1024.dp`.
      */
     CREATIVE_STUDIO,
 }
@@ -141,6 +145,7 @@ data class AdaptiveSheetSpec(
 )
 
 internal val ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP: Dp = 600.dp
+internal val ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP: Dp = 840.dp
 internal val ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP: Dp = 1024.dp
 
 /** Current [AdaptiveSheetSpec] exposed to [ThemedBottomSheet] content. */
@@ -232,9 +237,15 @@ fun resolveAdaptiveSheetSpec(
                 twoColumn = false,
             )
 
+            windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
+                twoColumn = false,
+            )
+
             windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 720.dp,
+                maxWidth = (windowWidthDp * 0.75f).coerceAtMost(680.dp),
                 twoColumn = true,
             )
 
@@ -554,7 +565,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = accentColor,
                     colorScheme = cs,
@@ -593,14 +604,13 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            if (isFrostedHost) {
-                CompositionLocalProvider(
-                    LocalFrostedBackdropHost provides true,
-                    LocalContentColor provides resolvedLook.liquidGlassForeground,
-                ) {
-                    content()
-                }
-            } else {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = resolvedLook.liquidGlassForeground,
+                glassAlpha = 0.88f,
+                refractionStrength = 0.95f,
+            ) {
                 content()
             }
         }
@@ -630,6 +640,8 @@ fun ThemedBottomSheet(
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = true,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -656,6 +668,8 @@ fun ThemedBottomSheet(
         closeContentDescription = closeContentDescription,
         headerActions = headerActions,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        compactMinBodyHeight = compactMinBodyHeight,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -690,6 +704,7 @@ fun ThemedBottomSheet(
     sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     scrollableBody: Boolean = false,
+    compactHeightScrollAdaptive: Boolean = true,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -714,6 +729,8 @@ fun ThemedBottomSheet(
         closeContentDescription = null,
         headerActions = null,
         scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -731,6 +748,14 @@ fun ThemedBottomSheet(
     )
 }
 
+private data class SheetSurfaceSlotParams(
+    val surfaceModifier: Modifier,
+    val displayDragHandle: Boolean,
+    val surfaceInsetsModifier: Modifier?,
+    val applySurfaceImePadding: Boolean,
+    val applyPaneTitle: Boolean,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemedBottomSheetImpl(
@@ -745,6 +770,8 @@ private fun ThemedBottomSheetImpl(
     closeContentDescription: String?,
     headerActions: (@Composable () -> Unit)?,
     scrollableBody: Boolean,
+    compactHeightScrollAdaptive: Boolean,
+    compactMinBodyHeight: Dp,
     showDragHandle: Boolean,
     paneTitleText: String,
     playTransitionSound: Boolean,
@@ -819,31 +846,59 @@ private fun ThemedBottomSheetImpl(
 
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
     val sheetCloseSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
-    val sheetSurfaceContent: @Composable (Modifier, Boolean, Modifier?, Boolean, Boolean) -> Unit =
-        { surfaceModifier, displayDragHandle, surfaceInsetsModifier, applySurfaceImePadding, applyPaneTitle ->
+
+    val currentHandleDismissRequest by rememberUpdatedState(handleDismissRequest)
+    val currentHandleClose by rememberUpdatedState(handleClose)
+    val currentTitle by rememberUpdatedState(title)
+    val currentSubtitle by rememberUpdatedState(subtitle)
+    val currentAccentColor by rememberUpdatedState(accentColor)
+    val currentCloseTestTag by rememberUpdatedState(closeTestTag)
+    val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
+    val currentHeaderActions by rememberUpdatedState(headerActions)
+    val currentScrollableBody by rememberUpdatedState(scrollableBody)
+    val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
+    val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
+    val currentPaneTitleText by rememberUpdatedState(paneTitleText)
+    val currentPlayHeaderCloseSound by rememberUpdatedState(playHeaderCloseSound)
+    val currentDelegateHeaderFocus by rememberUpdatedState(delegateHeaderFocus)
+    val currentHeaderFocusRequester by rememberUpdatedState(headerFocusRequester)
+    val currentRestoreFocusRequester by rememberUpdatedState(restoreFocusRequester)
+    val currentFocusKey by rememberUpdatedState(focusKey)
+    val currentArchetype by rememberUpdatedState(archetype)
+    val currentFooter by rememberUpdatedState(footer)
+    val currentContent by rememberUpdatedState(content)
+    val currentAdaptiveSpec by rememberUpdatedState(adaptiveSpec)
+    val currentAdaptiveSheetShape by rememberUpdatedState(adaptiveSheetShape)
+    val currentTransitionAudio by rememberUpdatedState(transitionAudio)
+    val currentSoftKeyRegistry by rememberUpdatedState(softKeyRegistry)
+    val currentSheetCloseSoftKeyLabel by rememberUpdatedState(sheetCloseSoftKeyLabel)
+    val currentResolvedLook by rememberUpdatedState(resolvedLook)
+
+    val movableSheetSurfaceContent = remember {
+        movableContentOf<SheetSurfaceSlotParams> { params ->
             app.linkpoint.viewer.ui.RegisterSoftKeys(
-                right = if (canDismiss) {
+                right = if (currentCanDismiss) {
                     app.linkpoint.viewer.ui.SoftKeyAction(
-                        label = sheetCloseSoftKeyLabel,
+                        label = currentSheetCloseSoftKeyLabel,
                         sound = null,
-                        onInvoke = handleDismissRequest,
+                        onInvoke = currentHandleDismissRequest,
                     )
                 } else {
                     null
                 },
             )
-            CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSpec) {
+            CompositionLocalProvider(LocalAdaptiveSheetSpec provides currentAdaptiveSpec) {
                 NonModalPanelFocusEffect(
-                    panelFocusRequester = headerFocusRequester,
-                    restoreFocusRequester = restoreFocusRequester,
-                    focusKey = focusKey,
+                    panelFocusRequester = currentHeaderFocusRequester,
+                    restoreFocusRequester = currentRestoreFocusRequester,
+                    focusKey = currentFocusKey,
                 )
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 val sheetView = LocalView.current
                 ThemedDockedSheetSurface(
-                    modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
+                    modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
+                        if (currentSoftKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -857,87 +912,92 @@ private fun ThemedBottomSheetImpl(
                                 currentCanDismiss || currentOnDismissBlocked != null,
                             )
                         ) {
-                            handleDismissRequest()
+                            currentHandleDismissRequest()
                             true
                         } else {
                             false
                         }
                     },
-                    contentModifier = if (title == null && !delegateHeaderFocus) {
+                    contentModifier = if (currentTitle == null && !currentDelegateHeaderFocus) {
                         Modifier
-                            .focusRequester(headerFocusRequester)
+                            .focusRequester(currentHeaderFocusRequester)
                             .linkpointFocusable()
                     } else {
                         Modifier
                     },
-                    accentColor = accentColor,
-                    paneTitleText = if (applyPaneTitle) paneTitleText else null,
-                    showDragHandle = displayDragHandle,
+                    accentColor = currentAccentColor,
+                    paneTitleText = if (params.applyPaneTitle) currentPaneTitleText else null,
+                    showDragHandle = params.displayDragHandle,
                     applyNavigationBarsPadding = true,
-                    applyImePadding = applySurfaceImePadding,
-                    shape = adaptiveSheetShape,
-                    insetsModifier = surfaceInsetsModifier,
+                    applyImePadding = params.applySurfaceImePadding,
+                    shape = currentAdaptiveSheetShape,
+                    insetsModifier = params.surfaceInsetsModifier,
                 ) {
-                    ProvideModalTransitionAudioScope(transitionAudio) {
-                        val applyReadingMeasure = !(archetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && adaptiveSpec.twoColumn)
-                        if (title != null) {
+                    ProvideModalTransitionAudioScope(currentTransitionAudio) {
+                        val applyReadingMeasure =
+                            !(currentArchetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && currentAdaptiveSpec.twoColumn)
+                        val activeTitle = currentTitle
+                        if (activeTitle != null) {
                             ThemedToolPanel(
-                                title = title,
-                                subtitle = subtitle,
-                                accentColor = accentColor,
-                                onClose = handleClose,
-                                playCloseSound = playHeaderCloseSound,
-                                closeTestTag = closeTestTag,
-                                closeContentDescription = closeContentDescription,
-                                headerActions = headerActions,
-                                headerFocusRequester = headerFocusRequester,
-                                scrollableBody = scrollableBody,
+                                title = activeTitle,
+                                subtitle = currentSubtitle,
+                                accentColor = currentAccentColor,
+                                onClose = currentHandleClose,
+                                playCloseSound = currentPlayHeaderCloseSound,
+                                closeTestTag = currentCloseTestTag,
+                                closeContentDescription = currentCloseContentDescription,
+                                headerActions = currentHeaderActions,
+                                headerFocusRequester = currentHeaderFocusRequester,
+                                scrollableBody = currentScrollableBody,
+                                compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
+                                compactMinBodyHeight = currentCompactMinBodyHeight,
                                 embeddedInSheet = true,
                                 applyReadingMeasure = applyReadingMeasure,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false),
-                                footer = footer,
-                                content = content,
+                                footer = currentFooter,
+                                content = currentContent,
                             )
                         } else {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides currentHeaderFocusRequester) {
                                 val maxMeasure = if (applyReadingMeasure) {
-                                    resolvedLook.measure
+                                    currentResolvedLook.measure
                                 } else {
                                     null
                                 }
-                                if (maxMeasure != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f, fill = false),
-                                        contentAlignment = Alignment.TopCenter,
+                                val bodyScrollState = rememberScrollState()
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f, fill = false),
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                        constraints.hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
+                                    CompositionLocalProvider(
+                                        LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
                                     ) {
                                         Column(
                                             modifier = Modifier
-                                                .widthIn(max = maxMeasure)
+                                                .then(
+                                                    if (maxMeasure != null) {
+                                                        Modifier.widthIn(max = maxMeasure)
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
                                                 .fillMaxWidth()
                                                 .then(
-                                                    if (scrollableBody) {
-                                                        Modifier.verticalScroll(rememberScrollState())
+                                                    if (currentScrollableBody || useCompactUnifiedScroll) {
+                                                        Modifier.verticalScroll(bodyScrollState)
                                                     } else {
                                                         Modifier
                                                     },
                                                 ),
-                                            content = content,
+                                            content = currentContent,
                                         )
                                     }
-                                } else if (scrollableBody) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f, fill = false)
-                                            .verticalScroll(rememberScrollState()),
-                                        content = content,
-                                    )
-                                } else {
-                                    content()
                                 }
                             }
                         }
@@ -946,272 +1006,291 @@ private fun ThemedBottomSheetImpl(
                 }
             }
         }
+    }
 
-    when (adaptiveSpec.presentation) {
-        AdaptiveSheetPresentation.BOTTOM_SHEET -> {
-            if (!safePane.isConstrained) {
-                RegisterBackdropBlurOverlay()
-                val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
-                val coroutineScope = rememberCoroutineScope()
-                val blockedByConfirmGuard = remember { booleanArrayOf(false) }
-                val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
-                    skipPartiallyExpanded = true,
-                    confirmValueChange = { targetValue ->
-                        if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
-                            blockedByConfirmGuard[0] = true
-                            currentOnDismissBlocked?.invoke()
-                            val _ = coroutineScope.launch {
-                                yield()
-                                blockedByConfirmGuard[0] = false
-                            }
-                            false
-                        } else {
-                            true
-                        }
-                    },
-                )
-                var hasBeenVisible by remember(effectiveSheetState) {
-                    mutableStateOf(effectiveSheetState.isVisible)
-                }
-                LaunchedEffect(effectiveSheetState, canDismiss) {
-                    snapshotFlow { effectiveSheetState.currentValue to effectiveSheetState.targetValue }
-                        .collect { (currentValue, targetValue) ->
-                            if (currentValue != SheetValue.Hidden) {
-                                hasBeenVisible = true
-                            } else if (hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
-                                effectiveSheetState.show()
-                            }
-                        }
-                }
-                ModalBottomSheet(
-                    onDismissRequest = {
-                        if (dpadCaptureCoordinator.tryExitActiveCapture()) {
-                            val _ = coroutineScope.launch {
-                                effectiveSheetState.show()
-                            }
-                            return@ModalBottomSheet
-                        }
-                        val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
+    val wantModalBottomSheet =
+        adaptiveSpec.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET && !safePane.isConstrained
+    var slotInModalBottomSheet by remember { mutableStateOf(wantModalBottomSheet) }
+    var mountModalBottomSheet by remember { mutableStateOf(wantModalBottomSheet) }
+    var mountDialogHost by remember { mutableStateOf(!wantModalBottomSheet) }
+
+    LaunchedEffect(wantModalBottomSheet, slotInModalBottomSheet) {
+        if (wantModalBottomSheet) {
+            if (!mountModalBottomSheet) {
+                mountModalBottomSheet = true
+            }
+            if (slotInModalBottomSheet && mountDialogHost) {
+                mountDialogHost = false
+            }
+        } else {
+            if (!mountDialogHost) {
+                mountDialogHost = true
+            }
+            if (!slotInModalBottomSheet && mountModalBottomSheet) {
+                mountModalBottomSheet = false
+            }
+        }
+    }
+
+    if (mountModalBottomSheet) {
+        RegisterBackdropBlurOverlay()
+        val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
+        val coroutineScope = rememberCoroutineScope()
+        val blockedByConfirmGuard = remember { booleanArrayOf(false) }
+        val effectiveSheetState = sheetState ?: rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { targetValue ->
+                if (targetValue == SheetValue.Hidden && !currentCanDismiss) {
+                    blockedByConfirmGuard[0] = true
+                    currentOnDismissBlocked?.invoke()
+                    val _ = coroutineScope.launch {
+                        yield()
                         blockedByConfirmGuard[0] = false
-                        if (!alreadyReportedBlocked) {
-                            handleDismissRequest()
-                        }
-                        if (
-                            !currentCanDismiss &&
-                            (
-                                effectiveSheetState.currentValue == SheetValue.Hidden ||
-                                    effectiveSheetState.targetValue == SheetValue.Hidden
-                                )
-                        ) {
-                            val _ = coroutineScope.launch {
-                                effectiveSheetState.show()
-                            }
-                        }
-                    },
-                    sheetState = effectiveSheetState,
-                    shape = RectangleShape,
-                    containerColor = Color.Transparent,
-                    contentColor = tokens.contentColor,
-                    dragHandle = null,
-                    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
-                    modifier = modifier,
+                    }
+                    false
+                } else {
+                    true
+                }
+            },
+        )
+        var hasBeenVisible by remember(effectiveSheetState) {
+            mutableStateOf(effectiveSheetState.isVisible)
+        }
+        LaunchedEffect(effectiveSheetState, canDismiss) {
+            snapshotFlow { effectiveSheetState.currentValue to effectiveSheetState.targetValue }
+                .collect { (currentValue, targetValue) ->
+                    if (currentValue != SheetValue.Hidden) {
+                        hasBeenVisible = true
+                    } else if (hasBeenVisible && !currentCanDismiss && targetValue == SheetValue.Hidden) {
+                        effectiveSheetState.show()
+                    }
+                }
+        }
+        ModalBottomSheet(
+            onDismissRequest = {
+                if (dpadCaptureCoordinator.tryExitActiveCapture()) {
+                    val _ = coroutineScope.launch {
+                        effectiveSheetState.show()
+                    }
+                    return@ModalBottomSheet
+                }
+                val alreadyReportedBlocked = !currentCanDismiss && blockedByConfirmGuard[0]
+                blockedByConfirmGuard[0] = false
+                if (!alreadyReportedBlocked) {
+                    handleDismissRequest()
+                }
+                if (
+                    !currentCanDismiss &&
+                    (
+                        effectiveSheetState.currentValue == SheetValue.Hidden ||
+                            effectiveSheetState.targetValue == SheetValue.Hidden
+                        )
                 ) {
-                    SyncDialogWindowSystemBars()
-                    val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
-                        Modifier.heightIn(max = windowHeightDp)
-                    } else {
-                        Modifier
-                    }
-                    CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
-                        sheetSurfaceContent(
-                            bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
-                            showDragHandle,
-                            null,
-                            true,
-                            true,
-                        )
+                    val _ = coroutineScope.launch {
+                        effectiveSheetState.show()
                     }
                 }
-            } else {
-                ThemedModalDialog(
-                    onDismissRequest = handleDismissRequest,
-                    paneTitle = paneTitleText.orEmpty(),
-                    properties = DialogProperties(
-                        usePlatformDefaultWidth = false,
-                        decorFitsSystemWindows = false,
-                        dismissOnBackPress = canDismiss || onDismissBlocked != null,
-                        dismissOnClickOutside = canDismiss || onDismissBlocked != null,
-                    ),
-                    playTransitionSound = false,
-                    canDismiss = canDismiss,
-                    onDismissBlocked = onDismissBlocked,
-                    hingeSafe = false,
-                    registerSoftKeys = false,
-                    showSoftKeyBar = false,
-                ) { _ ->
-                    HingeSafeModalFrame(
-                        paneContentAlignment = Alignment.BottomCenter,
-                        fillWindowWhenUnconstrained = true,
-                        scrimColor = cs.scrim.copy(alpha = 0.55f),
-                        scrimTestTag = scrimTestTag ?: "adaptive_bottom_sheet_scrim",
-                        onScrimClick = {
-                            if (currentCanDismiss || currentOnDismissBlocked != null) {
-                                handleDismissRequest()
-                            }
-                        },
-                        paneTestTag = "hinge_safe_bottom_sheet_pane",
-                    ) { activePane ->
-                        Box(
-                            modifier = modifier
-                                .widthIn(max = activePane.paneWidthDp)
-                                .fillMaxWidth()
-                                .heightIn(max = activePane.paneHeightDp)
-                                .pointerInput(Unit) {
-                                    detectTapGestures {}
-                                },
-                        ) {
-                            sheetSurfaceContent(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("adaptive_bottom_sheet"),
-                                showDragHandle,
-                                null,
-                                true,
-                                false,
-                            )
-                        }
-                    }
+            },
+            sheetState = effectiveSheetState,
+            shape = RectangleShape,
+            containerColor = Color.Transparent,
+            contentColor = tokens.contentColor,
+            dragHandle = null,
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss || onDismissBlocked != null),
+            modifier = modifier,
+        ) {
+            SyncDialogWindowSystemBars()
+            LaunchedEffect(wantModalBottomSheet) {
+                if (wantModalBottomSheet && !slotInModalBottomSheet) {
+                    slotInModalBottomSheet = true
                 }
             }
-        }
-
-        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> {
-            val trailingScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
-            ThemedModalDialog(
-                onDismissRequest = handleDismissRequest,
-                paneTitle = paneTitleText.orEmpty(),
-                properties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    decorFitsSystemWindows = false,
-                    dismissOnBackPress = canDismiss || onDismissBlocked != null,
-                    dismissOnClickOutside = canDismiss || onDismissBlocked != null,
-                ),
-                playTransitionSound = false,
-                canDismiss = canDismiss,
-                onDismissBlocked = onDismissBlocked,
-                hingeSafe = false,
-                dimBehind = trailingScrimColor != Color.Transparent,
-                registerSoftKeys = false,
-                showSoftKeyBar = false,
-            ) { _ ->
-                HingeSafeModalFrame(
-                    paneContentAlignment = Alignment.CenterEnd,
-                    fillWindowWhenUnconstrained = true,
-                    scrimColor = trailingScrimColor,
-                    scrimTestTag = scrimTestTag ?: "adaptive_trailing_side_sheet_scrim",
-                    onScrimClick = {
-                        if (currentCanDismiss || currentOnDismissBlocked != null) {
-                            handleDismissRequest()
-                        }
-                    },
-                    paneTestTag = "hinge_safe_trailing_side_sheet_pane",
-                ) { activePane ->
-                    val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
-                        adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
-                    } else {
-                        adaptiveSpec.maxWidth
-                    }
-                    Box(
-                        modifier = modifier
-                            .widthIn(max = sheetMaxWidth)
-                            .fillMaxWidth()
-                            .fillMaxHeight()
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
-                            },
-                    ) {
-                        sheetSurfaceContent(
-                            Modifier
-                                .fillMaxSize()
-                                .testTag("adaptive_trailing_side_sheet"),
-                            false,
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.End + WindowInsetsSides.Vertical),
-                            true,
-                            false,
-                        )
-                    }
+            if (slotInModalBottomSheet) {
+                val topSafeInsetDp = with(density) { safeAreaChromeInsets().getTop(density).toDp() }
+                val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
+                    Modifier.heightIn(max = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp))
+                } else {
+                    Modifier
                 }
-            }
-        }
-
-        AdaptiveSheetPresentation.CENTERED_MODAL -> {
-            val centeredScrimColor = adaptiveSheetScrimColorFor(archetype, cs.scrim)
-            ThemedModalDialog(
-                onDismissRequest = handleDismissRequest,
-                paneTitle = paneTitleText.orEmpty(),
-                properties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    decorFitsSystemWindows = false,
-                    dismissOnBackPress = canDismiss || onDismissBlocked != null,
-                    dismissOnClickOutside = canDismiss || onDismissBlocked != null,
-                ),
-                playTransitionSound = false,
-                canDismiss = canDismiss,
-                onDismissBlocked = onDismissBlocked,
-                hingeSafe = false,
-                dimBehind = centeredScrimColor != Color.Transparent,
-                registerSoftKeys = false,
-                showSoftKeyBar = false,
-            ) { _ ->
-                HingeSafeModalFrame(
-                    paneContentAlignment = Alignment.Center,
-                    fillWindowWhenUnconstrained = true,
-                    scrimColor = centeredScrimColor,
-                    scrimTestTag = scrimTestTag ?: "adaptive_centered_modal_scrim",
-                    onScrimClick = {
-                        if (currentCanDismiss || currentOnDismissBlocked != null) {
-                            handleDismissRequest()
-                        }
-                    },
-                    paneTestTag = "hinge_safe_centered_modal_pane",
-                ) { activePane ->
-                    val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
-                        activePane.paneHeightDp
-                    } else {
-                        windowHeightDp
-                    }
-                    val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
-                    val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
-                        adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
-                    } else {
-                        adaptiveSpec.maxWidth
-                    }
+                CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
                     Box(
                         modifier = Modifier
+                            .fillMaxWidth()
+                            .safeAreaChromePadding(WindowInsetsSides.Top),
+                    ) {
+                        movableSheetSurfaceContent(
+                            SheetSurfaceSlotParams(
+                                surfaceModifier = bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                                displayDragHandle = showDragHandle,
+                                surfaceInsetsModifier = null,
+                                applySurfaceImePadding = true,
+                                applyPaneTitle = true,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (mountDialogHost) {
+        val presentation = adaptiveSpec.presentation
+        val dialogScrimColor = when (presentation) {
+            AdaptiveSheetPresentation.BOTTOM_SHEET -> cs.scrim.copy(alpha = 0.55f)
+
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+            AdaptiveSheetPresentation.CENTERED_MODAL,
+            -> adaptiveSheetScrimColorFor(archetype, cs.scrim)
+        }
+        val paneContentAlignment = when (presentation) {
+            AdaptiveSheetPresentation.BOTTOM_SHEET -> Alignment.BottomCenter
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> Alignment.CenterEnd
+            AdaptiveSheetPresentation.CENTERED_MODAL -> Alignment.Center
+        }
+        val resolvedScrimTestTag = scrimTestTag ?: when (presentation) {
+            AdaptiveSheetPresentation.BOTTOM_SHEET -> "adaptive_bottom_sheet_scrim"
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> "adaptive_trailing_side_sheet_scrim"
+            AdaptiveSheetPresentation.CENTERED_MODAL -> "adaptive_centered_modal_scrim"
+        }
+        val resolvedPaneTestTag = when (presentation) {
+            AdaptiveSheetPresentation.BOTTOM_SHEET -> "hinge_safe_bottom_sheet_pane"
+            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> "hinge_safe_trailing_side_sheet_pane"
+            AdaptiveSheetPresentation.CENTERED_MODAL -> "hinge_safe_centered_modal_pane"
+        }
+
+        ThemedModalDialog(
+            onDismissRequest = handleDismissRequest,
+            paneTitle = paneTitleText.orEmpty(),
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                dismissOnBackPress = canDismiss || onDismissBlocked != null,
+                dismissOnClickOutside = canDismiss || onDismissBlocked != null,
+            ),
+            playTransitionSound = false,
+            canDismiss = canDismiss,
+            onDismissBlocked = onDismissBlocked,
+            hingeSafe = false,
+            dimBehind = dialogScrimColor != Color.Transparent,
+            registerSoftKeys = false,
+            showSoftKeyBar = false,
+        ) { _ ->
+            LaunchedEffect(wantModalBottomSheet) {
+                if (!wantModalBottomSheet && slotInModalBottomSheet) {
+                    slotInModalBottomSheet = false
+                }
+            }
+            HingeSafeModalFrame(
+                paneContentAlignment = paneContentAlignment,
+                fillWindowWhenUnconstrained = true,
+                scrimColor = dialogScrimColor,
+                scrimTestTag = resolvedScrimTestTag,
+                onScrimClick = {
+                    if (currentCanDismiss || currentOnDismissBlocked != null) {
+                        handleDismissRequest()
+                    }
+                },
+                paneTestTag = resolvedPaneTestTag,
+            ) { activePane ->
+                if (!slotInModalBottomSheet) {
+                    val outerBoxModifier = if (presentation == AdaptiveSheetPresentation.CENTERED_MODAL) {
+                        Modifier
                             .fillMaxSize()
                             .safeAreaChromePadding()
                             .imePadding()
-                            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = modifier
+                            .padding(LocalLinkpointDensity.current.controlHorizontalPadding)
+                    } else {
+                        Modifier
+                    }
+                    val innerBoxModifier = when (presentation) {
+                        AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+                            val topSafeInsetPx = safeAreaChromeInsets().getTop(density)
+                            val remainingTopClearanceDp = with(density) {
+                                (topSafeInsetPx - activePane.safePanePx.topPx).coerceAtLeast(0f).toDp()
+                            }
+                            val foldableMaxHeightDp =
+                                (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
+                            modifier
+                                .widthIn(max = activePane.paneWidthDp)
+                                .fillMaxWidth()
+                                .heightIn(max = foldableMaxHeightDp)
+                        }
+
+                        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> {
+                            val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
+                                adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                            } else {
+                                adaptiveSpec.maxWidth
+                            }
+                            modifier
+                                .widthIn(max = sheetMaxWidth)
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                        }
+
+                        AdaptiveSheetPresentation.CENTERED_MODAL -> {
+                            val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
+                                activePane.paneHeightDp
+                            } else {
+                                windowHeightDp
+                            }
+                            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
+                            val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
+                                adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                            } else {
+                                adaptiveSpec.maxWidth
+                            }
+                            modifier
                                 .widthIn(max = sheetMaxWidth)
                                 .fillMaxWidth()
                                 .heightIn(max = centeredMaxHeight)
-                                .pointerInput(Unit) {
-                                    detectTapGestures {}
-                                },
+                        }
+                    }
+                    val slotParams = when (presentation) {
+                        AdaptiveSheetPresentation.BOTTOM_SHEET -> SheetSurfaceSlotParams(
+                            surfaceModifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("adaptive_bottom_sheet"),
+                            displayDragHandle = showDragHandle,
+                            surfaceInsetsModifier = null,
+                            applySurfaceImePadding = true,
+                            applyPaneTitle = false,
+                        )
+
+                        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> SheetSurfaceSlotParams(
+                            surfaceModifier = Modifier
+                                .fillMaxSize()
+                                .testTag("adaptive_trailing_side_sheet"),
+                            displayDragHandle = false,
+                            surfaceInsetsModifier = Modifier.safeAreaChromePadding(
+                                WindowInsetsSides.End + WindowInsetsSides.Vertical,
+                            ),
+                            applySurfaceImePadding = true,
+                            applyPaneTitle = false,
+                        )
+
+                        AdaptiveSheetPresentation.CENTERED_MODAL -> SheetSurfaceSlotParams(
+                            surfaceModifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("adaptive_centered_modal"),
+                            displayDragHandle = false,
+                            surfaceInsetsModifier = Modifier,
+                            applySurfaceImePadding = false,
+                            applyPaneTitle = false,
+                        )
+                    }
+
+                    Box(
+                        modifier = outerBoxModifier,
+                        contentAlignment = paneContentAlignment,
+                    ) {
+                        Box(
+                            modifier = innerBoxModifier.pointerInput(Unit) {
+                                detectTapGestures {}
+                            },
                         ) {
-                            sheetSurfaceContent(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("adaptive_centered_modal"),
-                                false,
-                                Modifier,
-                                false,
-                                false,
-                            )
+                            movableSheetSurfaceContent(slotParams)
                         }
                     }
                 }

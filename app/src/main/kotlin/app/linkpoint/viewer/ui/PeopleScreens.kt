@@ -9,11 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -47,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,10 +56,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -81,7 +74,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AutoPilotState
@@ -117,7 +109,6 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
-import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -128,7 +119,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -143,10 +134,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
-import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -162,6 +151,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -169,13 +160,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
@@ -305,7 +293,7 @@ fun AutoPilotStatusBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -347,7 +335,7 @@ fun AutoPilotStatusBanner(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
         }
@@ -526,241 +514,32 @@ internal fun PeopleSubScreenFilterStrip(
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubId = subViewSelections[screenKey] ?: entries.first().id
     val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = look.densityTokens
-    val density = LocalDensity.current
-    val adaptiveScroll = rememberShouldScrollCompactNavBar()
-    var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
-    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-    val isPivot = look.look.seg == SegStyle.PIVOT
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
-    val pipBoyContrastTokens = if (isPipBoy) {
-        val lp = LocalLinkpoint.current
-        resolvePipBoyRuntimeContrastTokens(
-            colorScheme = cs,
-            isLight = lp.isLight,
-            trackOutline = lp.trackOutline,
+    val options = entries.map { entry ->
+        ThemedSegmentedOption(
+            value = entry.id,
+            label = entry.labelRes?.let { stringResource(it) } ?: entry.label,
+            testTag = peopleSubScreenFilterTabTag(screenKey, entry.id),
         )
-    } else {
-        null
     }
-    val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
-    val trackColor = when {
-        isPipBoy -> cs.surface
-        isPivot -> Color.Transparent
-        else -> cs.surfaceContainerLow
-    }
-    val trackBorder = when {
-        isPipBoy -> look.borderStroke(
-            color = pipBoyContrastTokens?.inactiveBorder ?: cs.primary,
-            width = pipBoyRuleWidth,
-        )
 
-        isPivot -> null
-
-        else -> look.borderStroke(
-            color = cs.outlineVariant,
-            width = look.controlBorderWidth,
-        )
-    }
-    val selectedBg = if (isPipBoy) {
-        cs.primary
-    } else {
-        cs.subtleContainerTint(ContainerTone.PRIMARY).compositeOver(trackColor)
-    }
-    val selectedFg = when {
-        isPipBoy -> ColorContrast.ensureMinContrast(
-            fg = cs.onPrimary,
-            bg = selectedBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-
-        isPivot -> look.segActiveContent
-
-        else -> ColorContrast.ensureMinContrast(
-            fg = cs.primary,
-            bg = selectedBg,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val selectedBorderColor = if (isPipBoy) {
-        cs.primary
-    } else {
-        ColorContrast.ensureMinContrast(
-            fg = cs.primary.copy(alpha = 0.55f).compositeOver(trackColor),
-            bg = trackColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-    }
-    val inactiveFg = if (isPivot && !isPipBoy) {
-        look.segInactiveContent
-    } else {
-        ColorContrast.ensureMinContrast(
-            fg = cs.onSurfaceVariant,
-            bg = trackColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val trackShape = if (isPipBoy || isPivot) RectangleShape else look.segShape
-    val segmentShape = if (isPipBoy || isPivot) RectangleShape else look.segShape
-
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = densityTokens.listSpacing,
-                vertical = 2.dp,
-            )
-            .testTag("people_subscreen_filter_strip_${screenKey.lowercase()}"),
-        role = ThemedSurfaceRole.BADGE,
-        shape = trackShape,
-        containerColor = trackColor,
-        border = trackBorder,
-        useDefaultBorder = false,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { size ->
-                    measuredWidthDp = with(density) { size.width.toDp() }
-                },
-        ) {
-            val useScroll = isPivot ||
-                entries.size > 3 ||
-                adaptiveScroll ||
-                (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
-            val scrollState = rememberScrollState()
-            val rowInnerPadding = if (isPivot) 0.dp else 2.dp
-            val rowModifier = if (useScroll) {
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState)
-                    .selectableGroup()
-                    .padding(rowInnerPadding)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .padding(rowInnerPadding)
-            }
-            Row(
-                modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                entries.forEach { entry ->
-                    val selected = entry.id == activeSubId
-                    val rawLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
-                    val baseLabel = when {
-                        isPipBoy -> rawLabel.uppercase(currentLocale)
-                        isPivot -> rawLabel.lowercase(currentLocale)
-                        look.uppercaseLabels -> rawLabel.uppercase(currentLocale)
-                        else -> rawLabel
-                    }
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val minTouchHeight = if (isPipBoy) {
-                        densityTokens.minTouchTarget.coerceAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
-                    } else {
-                        densityTokens.minTouchTarget
-                    }
-                    val itemBaseModifier = if (useScroll) {
-                        Modifier
-                            .defaultMinSize(minWidth = 72.dp, minHeight = minTouchHeight)
-                            .linkpointBringIntoViewOnFocus()
-                    } else {
-                        Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = minTouchHeight)
-                    }
-                    val showSelectedChip = selected && (!isPivot || isPipBoy)
-                    val pivotIndicatorModifier = if (selected && isPivot && !isPipBoy) {
-                        Modifier.drawBehind {
-                            val barPx = 2.dp.toPx()
-                            drawRect(
-                                color = selectedFg,
-                                topLeft = Offset(0f, size.height - barPx),
-                                size = Size(size.width, barPx),
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-                    CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = segmentShape,
-                            containerColor = if (showSelectedChip) selectedBg else Color.Transparent,
-                            contentColor = if (selected) selectedFg else inactiveFg,
-                            border = if (showSelectedChip) {
-                                look.borderStroke(selectedBorderColor, if (isPipBoy) pipBoyRuleWidth else 1.dp)
-                            } else {
-                                null
-                            },
-                            useDefaultBorder = false,
-                            applySurfaceTreatment = false,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = itemBaseModifier
-                                .clip(segmentShape)
-                                .then(pivotIndicatorModifier)
-                                .audioSelectable(
-                                    selected = selected,
-                                    interactionSource = interactionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Tab,
-                                    sound = UiInteractionSound.TAB_SWITCH,
-                                    hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
-                                    onClick = { host.subViews.select(screenKey, entry.id) },
-                                )
-                                .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val labelWeight = if (selected) {
-                                    if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
-                                } else {
-                                    FontWeight.Medium
-                                }
-                                val labelLetterSpacing = if (isPipBoy) {
-                                    0.8.sp
-                                } else {
-                                    MaterialTheme.typography.labelMedium.letterSpacing
-                                }
-                                val labelColor = if (selected) selectedFg else inactiveFg
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isPipBoy && selected) {
-                                        PipBoyTerminalPromptPrefix(
-                                            glyph = "> ",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = labelWeight,
-                                            letterSpacing = labelLetterSpacing,
-                                            color = labelColor,
-                                            testTagValue = "${peopleSubScreenFilterTabTag(screenKey, entry.id)}_pipboy_prompt",
-                                        )
-                                    }
-                                    Text(
-                                        text = baseLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = labelWeight,
-                                        letterSpacing = labelLetterSpacing,
-                                        color = labelColor,
-                                        maxLines = 1,
-                                        softWrap = !useScroll,
-                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = activeSubId,
+        onSelect = { host.subViews.select(screenKey, it) },
+        modifier = modifier.padding(
+            horizontal = densityTokens.listSpacing,
+            vertical = 2.dp,
+        ),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = entries.size > 3,
+        compact = true,
+        minTouchTargetHeight = if (isPipBoy) PIP_BOY_MIN_TOUCH_TARGET else 48.dp,
+        containerTestTag = "people_subscreen_filter_strip_${screenKey.lowercase()}",
+        hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -957,7 +736,7 @@ fun FriendsScreen(
                                 Column(Modifier.fillMaxWidth()) {
                                     if (!isConnected) {
                                         SimulatorReconnectingBanner(
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                             testTag = "people_friends_reconnecting_banner",
                                         )
                                     }
@@ -1253,6 +1032,7 @@ fun FriendsScreen(
                         paneTitleText = friendPaneTitle,
                         sheetState = sheetState,
                         delegateHeaderFocus = true,
+                        compactHeightScrollAdaptive = false,
                         archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     ) {
                         friendDetailContent(
@@ -1336,7 +1116,7 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.PRIMARY,
             ) {
                 Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_add_friend))
             }
             ThemedHudChip(
@@ -1404,7 +1184,7 @@ private fun FriendsHeaderSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Avatar.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.social_people_my_profile))
             }
         }
@@ -1518,7 +1298,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_accept_${offer.id}"),
                         ) {
                             Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(acceptLabel)
                         }
                         ThemedButton(
@@ -1531,7 +1311,7 @@ private fun PendingFriendRequestsBanner(
                                 .testTag("friends_pending_decline_${offer.id}"),
                         ) {
                             Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(declineLabel)
                         }
                     }
@@ -1787,6 +1567,7 @@ private fun FriendListCard(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
                         active = friend.online == true,
+                        stateDescription = presenceLabel,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
@@ -2336,122 +2117,123 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
-            val filterHeader: @Composable () -> Unit = {
-                RadarNearbyFilterHeader(
-                    host = host,
-                    uiState = uiState,
-                    isPortrait = isPortrait,
-                    showFilterChips = showFilterChips,
-                    nearby = nearby,
-                    isObjectMode = isObjectMode,
-                    refPos = refPos,
-                    nearbyObjects = nearbyObjects,
-                    isConnected = isConnected,
-                    autoPilot = autoPilot,
-                    hideNames = hideNames,
-                    hideLocation = hideLocation,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    avatarFilter = avatarFilter,
-                    onAvatarFilterChange = { avatarFilter = it },
-                    avatarSort = avatarSort,
-                    onAvatarSortChange = { avatarSort = it },
-                    objectFilter = objectFilter,
-                    onObjectFilterChange = { objectFilter = it },
-                    objectSort = objectSort,
-                    onObjectSortChange = { objectSort = it },
-                    radarAlertsActive = radarAlertsActive,
-                    freezeOrder = freezeOrder,
-                    onFreezeOrderChange = { freezeOrder = it },
-                    effectiveAvatarFilter = effectiveAvatarFilter,
-                    effectiveAvatarSort = effectiveAvatarSort,
-                    effectiveObjectSort = effectiveObjectSort,
-                    hasActiveAvatarFilter = hasActiveAvatarFilter,
-                    hasActiveObjectFilter = hasActiveObjectFilter,
-                    displayedNearby = displayedNearby,
-                    displayedObjects = displayedObjects,
-                    horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
-                )
-            }
-            Column(mod) {
-                if (!scrollableHeader) {
-                    filterHeader()
-                }
-                if (isObjectMode) {
-                    RadarObjectListSection(
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, showFilterChips, scrollableHeader ->
+                val filterHeader: @Composable () -> Unit = {
+                    RadarNearbyFilterHeader(
                         host = host,
                         uiState = uiState,
+                        isPortrait = isPortrait,
+                        showFilterChips = showFilterChips,
+                        nearby = nearby,
+                        isObjectMode = isObjectMode,
                         refPos = refPos,
-                        isConnected = isConnected,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        hideLocation = hideLocation,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        objectFilter = objectFilter,
-                        onObjectFilterChange = { objectFilter = it },
-                        objectListState = objectListState,
-                        hasActiveObjectFilter = hasActiveObjectFilter,
-                        displayedObjects = displayedObjects,
-                        headerContent = if (scrollableHeader) filterHeader else null,
-                    )
-                } else {
-                    RadarAvatarListSection(
-                        host = host,
-                        uiState = uiState,
-                        friends = friends,
-                        contactSetState = contactSetState,
-                        avatarMarkColors = avatarMarkColors,
-                        refPos = refPos,
-                        mutedIds = mutedIds,
+                        nearbyObjects = nearbyObjects,
                         isConnected = isConnected,
                         autoPilot = autoPilot,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        canModerateParcelAvatars = canModerateParcelAvatars,
-                        canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
                         onAvatarFilterChange = { avatarFilter = it },
-                        listState = listState,
-                        friendIdSet = friendIdSet,
+                        avatarSort = avatarSort,
+                        onAvatarSortChange = { avatarSort = it },
+                        objectFilter = objectFilter,
+                        onObjectFilterChange = { objectFilter = it },
+                        objectSort = objectSort,
+                        onObjectSortChange = { objectSort = it },
+                        radarAlertsActive = radarAlertsActive,
+                        freezeOrder = freezeOrder,
+                        onFreezeOrderChange = { freezeOrder = it },
+                        effectiveAvatarFilter = effectiveAvatarFilter,
+                        effectiveAvatarSort = effectiveAvatarSort,
+                        effectiveObjectSort = effectiveObjectSort,
                         hasActiveAvatarFilter = hasActiveAvatarFilter,
+                        hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedNearby = displayedNearby,
-                        selectedAvatar = selectedAvatar,
-                        nearbyComplexity = nearbyComplexity,
-                        avatarOverrides = avatarOverrides,
-                        maxAvatarComplexity = maxAvatarComplexity,
-                        headerContent = if (scrollableHeader) filterHeader else null,
+                        displayedObjects = displayedObjects,
+                        horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                     )
                 }
-                if (!isObjectMode && conferenceSelectMode) {
-                    ConferenceSelectionActionBar(
-                        selectedCount = selectedConferenceIds.size,
-                        onStart = {
-                            val sid = runCatching {
-                                host.session.startConferenceSession(selectedConferenceIds)
-                            }.getOrNull()
-                            if (sid != null) {
-                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                Column(mod) {
+                    if (!scrollableHeader) {
+                        filterHeader()
+                    }
+                    if (isObjectMode) {
+                        RadarObjectListSection(
+                            host = host,
+                            uiState = uiState,
+                            refPos = refPos,
+                            isConnected = isConnected,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            objectFilter = objectFilter,
+                            onObjectFilterChange = { objectFilter = it },
+                            objectListState = objectListState,
+                            hasActiveObjectFilter = hasActiveObjectFilter,
+                            displayedObjects = displayedObjects,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    } else {
+                        RadarAvatarListSection(
+                            host = host,
+                            uiState = uiState,
+                            friends = friends,
+                            contactSetState = contactSetState,
+                            avatarMarkColors = avatarMarkColors,
+                            refPos = refPos,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            autoPilot = autoPilot,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            avatarFilter = avatarFilter,
+                            onAvatarFilterChange = { avatarFilter = it },
+                            listState = listState,
+                            friendIdSet = friendIdSet,
+                            hasActiveAvatarFilter = hasActiveAvatarFilter,
+                            displayedNearby = displayedNearby,
+                            selectedAvatar = selectedAvatar,
+                            nearbyComplexity = nearbyComplexity,
+                            avatarOverrides = avatarOverrides,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    }
+                    if (!isObjectMode && conferenceSelectMode) {
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
                                 conferenceSelectMode = false
                                 selectedConferenceIds = emptySet()
-                                host.conferenceTarget.value = sid to title
-                            }
-                        },
-                        onCancel = {
-                            conferenceSelectMode = false
-                            selectedConferenceIds = emptySet()
-                        },
-                        barTestTag = "radar_conference_action_bar",
-                        buttonTestTag = "radar_conference_start_btn",
-                    )
+                            },
+                            barTestTag = "radar_conference_action_bar",
+                            buttonTestTag = "radar_conference_start_btn",
+                        )
+                    }
                 }
             }
-        }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
@@ -2473,7 +2255,7 @@ internal fun RadarScreenContent(
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
-                    val isCompactHeight = availH < if (LocalDensity.current.fontScale >= 1.8f) 640.dp else 460.dp
+                    val isCompactHeight = availH < if (currentEffectiveFontScale() >= 1.8f) 640.dp else 460.dp
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2554,7 +2336,7 @@ internal fun RadarScreenContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -2798,7 +2580,7 @@ private fun RadarPlotPanel(
         if (portraitLayout) {
             val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
-            val isScaledText = LocalDensity.current.fontScale > 1.15f
+            val isScaledText = currentEffectiveFontScale() > 1.15f
             Column(
                 modifier = mod.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
@@ -2830,7 +2612,7 @@ private fun RadarPlotPanel(
                                     borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                         verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                     ) {
@@ -2863,7 +2645,7 @@ private fun RadarPlotPanel(
                                 borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                     verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                 ) {
@@ -2897,7 +2679,7 @@ private fun RadarPlotPanel(
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                             )
                         }
                         if (!isObjectMode && !chipBelowScope) {
@@ -2970,7 +2752,7 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
-                val fontScale = LocalDensity.current.fontScale
+                val fontScale = currentEffectiveFontScale()
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
@@ -3034,7 +2816,7 @@ private fun RadarPlotPanel(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
                                 verticalArrangement = Arrangement.spacedBy(metadataGap),
                             ) {
@@ -3279,7 +3061,7 @@ internal fun RadarScope(
         border = look.cardBorder,
         borderColor = outline,
     ) {
-        Box(Modifier.fillMaxSize().padding(if (compact) 4.dp else 6.dp)) {
+        Box(Modifier.fillMaxSize().padding(if (compact) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing)) {
             RadarPlotCanvas(
                 host = host,
                 radarSurfaceColor = radarSurfaceColor,
@@ -3313,14 +3095,14 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
                     borderColor = cs.outlineVariant,
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     ) {
@@ -3346,7 +3128,7 @@ internal fun RadarScope(
                     role = ThemedSurfaceRole.BADGE,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(if (compact) 2.dp else 4.dp)
+                        .padding(if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing)
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
@@ -3359,8 +3141,8 @@ internal fun RadarScope(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            horizontal = if (compact) 6.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = if (compact) 2.dp else 4.dp,
+                            horizontal = if (compact) LocalLinkpointDensity.current.compactSpacing else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = if (compact) 2.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
                     )
                 }
@@ -3996,8 +3778,8 @@ private fun RadarNearbyFilterHeader(
         if (!isConnected) {
             SimulatorReconnectingBanner(
                 modifier = Modifier.padding(
-                    horizontal = (horizontalPadding - 4.dp).coerceAtLeast(0.dp),
-                    vertical = 6.dp,
+                    horizontal = (horizontalPadding - LocalLinkpointDensity.current.microSpacing).coerceAtLeast(0.dp),
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
                 ),
                 testTag = "people_radar_reconnecting_banner",
             )
@@ -4048,7 +3830,7 @@ private fun RadarNearbyFilterHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else 4.dp),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else LocalLinkpointDensity.current.microSpacing),
             verticalArrangement = Arrangement.spacedBy(
                 if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
             ),
@@ -4381,7 +4163,7 @@ internal fun resolveRadarCardBorderStyle(
 ): RadarCardBorderStyle {
     val selectedColor = when {
         isConferenceSelected -> colorScheme.primary
-        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        isSelected -> colorScheme.primary
         else -> null
     }
     if (look.look.card == CardStyle.QUIET) {
@@ -4490,9 +4272,9 @@ private fun ColumnScope.RadarObjectListSection(
                 listModifier = Modifier.testTag("radar_object_list"),
                 contentPadding = PaddingValues(
                     start = LocalLinkpointDensity.current.screenPadding,
-                    top = if (headerContent != null) 0.dp else 6.dp,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                     end = LocalLinkpointDensity.current.screenPadding,
-                    bottom = 6.dp,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
@@ -4980,9 +4762,9 @@ private fun ColumnScope.RadarAvatarListSection(
                 listModifier = Modifier.onFocusChanged { focusState -> listHasFocus = focusState.hasFocus },
                 contentPadding = PaddingValues(
                     start = LocalLinkpointDensity.current.screenPadding,
-                    top = if (headerContent != null) 0.dp else 6.dp,
+                    top = if (headerContent != null) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                     end = LocalLinkpointDensity.current.screenPadding,
-                    bottom = 6.dp,
+                    bottom = LocalLinkpointDensity.current.compactSpacing,
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),

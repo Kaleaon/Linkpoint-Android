@@ -13,16 +13,23 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PresetGroupHeaderStrip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -203,5 +210,158 @@ class PackChromeModalSheetBadgeRobolectricTest {
         val _ = composeRule.onNodeWithTag("cyberpunk_settings_group_header").assertIsDisplayed()
         // Decorative telemetry marker "[//]" uses clearAndSetSemantics {} so screen readers do not announce it.
         composeRule.onNodeWithText("[//]").assertDoesNotExist()
+    }
+
+    @Test
+    fun masterAudioMuteButtonUsesRetroBevelPolarityOnWinampAndWin95AndFlatBorderOnNonRetroPacks() {
+        var activePack by mutableStateOf("winamp")
+        var muted by mutableStateOf(false)
+
+        composeRule.setContent {
+            val paletteKey = when (activePack) {
+                "winamp" -> "winamp_classic"
+                "win95" -> "win95_classic"
+                else -> "cyber_ice"
+            }
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePack),
+            ) {
+                MasterAudioMuteButton(
+                    muted = muted,
+                    onToggle = { muted = !muted },
+                    modifier = Modifier.testTag("bevel_master_mute"),
+                )
+            }
+        }
+
+        for (retroPack in listOf("winamp", "win95")) {
+            activePack = retroPack
+            muted = false
+            composeRule.waitForIdle()
+
+            val raisedNode = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val raisedModifiers = raisedNode.layoutInfo.getModifierInfo().map { it.modifier }
+            val raisedBevels = raisedModifiers.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals(
+                "$retroPack unmuted MasterAudioMuteButton must attach one Bevel3DFrameElement",
+                1,
+                raisedBevels.size,
+            )
+            assertFalse(
+                "$retroPack unmuted MasterAudioMuteButton must render raised bevel",
+                raisedBevels.single().sunken,
+            )
+            assertTrue(
+                "$retroPack MasterAudioMuteButton must not attach a flat border modifier",
+                raisedModifiers.none { it.javaClass.simpleName.contains("Border") },
+            )
+
+            val _ = composeRule.onNodeWithTag("bevel_master_mute").performClick()
+            composeRule.waitForIdle()
+            assertTrue("$retroPack MasterAudioMuteButton click must toggle muted=true", muted)
+
+            val sunkenNode = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val sunkenBevels = sunkenNode.layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertEquals(
+                "$retroPack muted MasterAudioMuteButton must attach one Bevel3DFrameElement",
+                1,
+                sunkenBevels.size,
+            )
+            assertTrue(
+                "$retroPack muted MasterAudioMuteButton must render sunken bevel",
+                sunkenBevels.single().sunken,
+            )
+        }
+
+        for (flatPack in listOf("firestorm", "metro", "cyberpunk")) {
+            activePack = flatPack
+            muted = false
+            composeRule.waitForIdle()
+
+            val node = composeRule.onNodeWithTag("bevel_master_mute", useUnmergedTree = true).fetchSemanticsNode()
+            val modifiers = node.layoutInfo.getModifierInfo().map { it.modifier }
+            assertTrue(
+                "$flatPack MasterAudioMuteButton must not attach Bevel3DFrameElement",
+                modifiers.none { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "$flatPack MasterAudioMuteButton must keep a flat border modifier",
+                modifiers.any { it.javaClass.simpleName.contains("Border") },
+            )
+        }
+    }
+
+    @Test
+    fun masterAudioMuteButtonUsesSkeuomorphTactileBevelAndFlipsRaisedOnPressAndMute() {
+        var muted by mutableStateOf(false)
+        var tonalFloating by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                MasterAudioMuteButton(
+                    muted = muted,
+                    onToggle = { muted = !muted },
+                    tonalFloating = tonalFloating,
+                    modifier = Modifier.testTag("skeuo_master_mute"),
+                )
+            }
+        }
+
+        for (floating in listOf(false, true)) {
+            muted = false
+            tonalFloating = floating
+            composeRule.waitForIdle()
+
+            val nodeInteraction = composeRule.onNodeWithTag("skeuo_master_mute")
+            val bounds = nodeInteraction.getUnclippedBoundsInRoot()
+            assertTrue("MasterAudioMuteButton width ${bounds.width} must be >= 48.dp (floating=$floating)", bounds.width >= 47.5.dp)
+            assertTrue("MasterAudioMuteButton height ${bounds.height} must be >= 48.dp (floating=$floating)", bounds.height >= 47.5.dp)
+
+            val idleModifiers = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val idleBevels = idleModifiers.filterIsInstance<RoundedTactileBevelElement>()
+            assertEquals("Skeuomorph MasterAudioMuteButton must attach one RoundedTactileBevelElement (floating=$floating)", 1, idleBevels.size)
+            assertTrue("Skeuomorph MasterAudioMuteButton must not attach Bevel3DFrameElement (floating=$floating)", idleModifiers.none { it is Bevel3DFrameElement })
+            assertTrue("Skeuomorph MasterAudioMuteButton must not attach a flat Border modifier (floating=$floating)", idleModifiers.none { it.javaClass.simpleName.contains("Border") })
+            assertTrue("Unmuted idle Skeuomorph MasterAudioMuteButton must be raised (floating=$floating)", idleBevels.single().raised)
+            assertTrue("Skeuomorph MasterAudioMuteButton must enable drawRim (floating=$floating)", idleBevels.single().drawRim)
+            assertNotNull("Skeuomorph MasterAudioMuteButton must set rimColor (floating=$floating)", idleBevels.single().rimColor)
+
+            val _ = nodeInteraction.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Pressed Skeuomorph MasterAudioMuteButton must depress (floating=$floating)", pressedBevel.raised)
+
+            val _ = nodeInteraction.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertTrue("Releasing Skeuomorph MasterAudioMuteButton must toggle muted=true (floating=$floating)", muted)
+            val mutedBevel = composeRule
+                .onNodeWithTag("skeuo_master_mute", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Muted Skeuomorph MasterAudioMuteButton must render sunken (floating=$floating)", mutedBevel.raised)
+        }
     }
 }

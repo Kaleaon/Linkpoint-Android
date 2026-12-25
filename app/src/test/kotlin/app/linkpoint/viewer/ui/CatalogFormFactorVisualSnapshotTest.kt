@@ -110,6 +110,19 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "map",
         "groups",
         "world",
+        "asset_upload",
+        "avatar_render_settings",
+        "offline_build_studio",
+        "destinations",
+        "gestures",
+        "offline_companion_hub",
+        "asset_blacklist",
+        "sound",
+        "calendar",
+        "routines_and_rules",
+        "mcp_agent",
+        "performance_deck",
+        "outfits",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(
@@ -201,6 +214,7 @@ class CatalogFormFactorVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -294,8 +308,8 @@ class CatalogFormFactorVisualSnapshotTest {
     }
 
     private fun representativeEntries(): List<CatalogScreenEntry> = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.map { id ->
-        val entry = CatalogScreenRegistry.BY_ID[id]
-        assertNotNull("Representative screen '$id' missing from CatalogScreenRegistry.BY_ID", entry)
+        val entry = CatalogScreenRegistry.ALL_BY_ID[id]
+        assertNotNull("Representative screen '$id' missing from CatalogScreenRegistry.ALL_BY_ID", entry)
         entry!!
     }
 
@@ -303,7 +317,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w320dp-h533dp")
     fun flipPhone320dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -324,7 +338,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -344,7 +358,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpLightAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -365,7 +379,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w600dp-h900dp-port")
     fun foldableBook600dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -385,7 +399,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w600dp-h800dp-port")
     fun foldableTabletop600dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(
@@ -405,7 +419,7 @@ class CatalogFormFactorVisualSnapshotTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpAll23CanonicalScreensSnapshots() {
         val entries = CatalogScreenRegistry.ALL_ENTRIES
-        assertEquals("Expected 44 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 44, entries.size)
+        assertEquals("Expected 45 catalog screens in CatalogScreenRegistry.ALL_ENTRIES", 45, entries.size)
         captureCatalogEntries(
             entries = entries,
             config = FormFactorMatrixConfig(

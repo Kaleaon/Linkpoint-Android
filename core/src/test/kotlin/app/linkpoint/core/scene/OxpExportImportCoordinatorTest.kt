@@ -528,6 +528,7 @@ class OxpExportImportCoordinatorTest {
             FaceAppearance.NULL_ID,
             FaceAppearance.BLANK_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_DEFAULT_AVATAR,
             AvatarTextureSlots.BOM_HEAD,
         )
         scene.process(
@@ -876,6 +877,479 @@ class OxpExportImportCoordinatorTest {
         assertFalse(thirdPartyNormId in decoded.assets)
         assertEquals(permittedLegacyMatId, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.face(1)?.materialId)
+    }
+
+    @Test
+    fun `import rejects malformed face indices before upload or rez`() = runTest {
+        val legacyId = UUID.randomUUID()
+        val face = FaceAppearance(
+            textureId = permittedTexId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = legacyId,
+        )
+        val root = OxpPrim(
+            linkNumber = 1,
+            isRoot = true,
+            name = "Malformed Mesh",
+            position = Vec3(128f, 128f, 30f),
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(default = face, faces = emptyMap()),
+        )
+        val invalidPrims = listOf(-1, 64, 100_000_000, Int.MAX_VALUE).map { index ->
+            root.copy(textures = TextureEntry(default = face, faces = mapOf(index to face)))
+        } + root.copy(pbrMaterialIds = List(65) { Llsd.NIL_UUID })
+        for (prim in invalidPrims) {
+            val archive = OxpArchive(
+                name = "Malformed Face Archive",
+                linkset = listOf(prim),
+                assets = mapOf(
+                    permittedTexId to OxpBundledAsset(
+                        assetId = permittedTexId,
+                        assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                        name = "Diffuse",
+                        extension = "j2c",
+                        bytes = byteArrayOf(1, 2, 3),
+                    ),
+                ),
+                legacyMaterials = mapOf(legacyId to LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK)),
+            )
+            val session = FakeOxpImportSession(selfId = creatorId)
+            val coordinator = OxpImportCoordinator(session, rezObjectTimeoutMs = 500L)
+            val quote = coordinator.quoteAssetUploads(archive)
+            val outcome = coordinator.importArchive(archive, prequotedUploads = quote.quotesByAssetId)
+            assertTrue("Expected Failed, got $outcome", outcome is OxpImportOutcome.Failed)
+            assertTrue((outcome as OxpImportOutcome.Failed).cause.message.orEmpty().contains("face indices"))
+            assertEquals(0, session.uploadCount)
+            assertTrue(session.sentAddFlags.isEmpty())
+            assertTrue(session.committedLegacyMaterials.isEmpty())
+        }
+    }
+
+    @Test
+    fun `import round-trip restores remapped legacy materials to default and explicit faces`() = runTest {
+        val rootFullId = UUID.randomUUID()
+        val normTexId = UUID.randomUUID()
+        val specTexId = UUID.randomUUID()
+        val face2NormTexId = UUID.randomUUID()
+        val defaultLegacyMatId = UUID.randomUUID()
+        val face2LegacyMatId = UUID.randomUUID()
+
+        val defaultLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = normTexId,
+            normTransform = TextureTransform(scaleU = 2f, scaleV = 3f, offsetU = 0.25f, offsetV = -0.1f, rotation = 0.5f),
+            specMap = specTexId,
+            specTransform = TextureTransform(scaleU = 1.5f, scaleV = 1.5f, offsetU = 0.1f, offsetV = 0.2f, rotation = 0.25f),
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specColorA = 1.0f,
+            specExp = 110,
+            envIntensity = 42,
+        )
+        val face2LegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            alphaMaskCutoff = 0,
+            normMap = face2NormTexId,
+            specMap = null,
+            specExp = 200,
+            envIntensity = 80,
+        )
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 510L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(510L) { obj ->
+            obj.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = permittedTexId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = defaultLegacyMatId,
+                    ),
+                    faces = mapOf(
+                        2 to FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = face2LegacyMatId,
+                        ),
+                        4 to FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = FaceAppearance.NULL_ID,
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val invItems = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Diffuse Tex",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = permittedTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Default Norm",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = normTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Default Spec",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = specTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Face2 Norm",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = face2NormTexId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val exportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Legacy Surface Box",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            textureBytes = mapOf(
+                permittedTexId to byteArrayOf(1, 2, 3),
+                normTexId to byteArrayOf(4, 5, 6),
+                specTexId to byteArrayOf(7, 8, 9),
+                face2NormTexId to byteArrayOf(10, 11, 12),
+            ),
+            legacyMaterials = mapOf(
+                defaultLegacyMatId to defaultLegacyMat,
+                face2LegacyMatId to face2LegacyMat,
+            ),
+        )
+
+        val exportCoordinator = OxpExportCoordinator(exportSession, metadataTimeoutMs = 200L)
+        val audit = exportCoordinator.auditLinkset(510L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        assertTrue(exportCoordinator.exportLinkset(audit, includeContents = false, output = out) is OxpExportOutcome.Completed)
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+
+        val remappedNormId = UUID.randomUUID()
+        val remappedSpecId = UUID.randomUUID()
+        val remappedFace2NormId = UUID.randomUUID()
+        val importSession = FakeOxpImportSession(
+            selfId = creatorId,
+            supportsLegacyMaterials = true,
+            uploadedAssetIdOverrides = mapOf(
+                "Default Norm" to remappedNormId,
+                "Default Spec" to remappedSpecId,
+                "Face2 Norm" to remappedFace2NormId,
+            ),
+        )
+        val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = importCoordinator.quoteAssetUploads(decoded, uploadBundledAssets = true)
+        assertEquals(4, quote.quotedAssetsCount)
+        assertEquals(40, quote.totalUploadPrice)
+        assertEquals(0, quote.skippedUnsupportedCount)
+
+        val outcome = importCoordinator.importArchive(
+            archive = decoded,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(0, completed.skippedUnsupportedAssetsCount)
+        assertTrue("Expected no warnings, got ${completed.warnings}", completed.warnings.isEmpty())
+
+        assertEquals(2, importSession.committedLegacyMaterials.size)
+        val defaultCommit = importSession.committedLegacyMaterials[0]
+        assertEquals(500L, defaultCommit.localId)
+        assertEquals(listOf(0, 1, 3, 5), defaultCommit.faceIndices)
+        assertEquals(
+            defaultLegacyMat.copy(normMap = remappedNormId, specMap = remappedSpecId),
+            defaultCommit.material,
+        )
+
+        val face2Commit = importSession.committedLegacyMaterials[1]
+        assertEquals(500L, face2Commit.localId)
+        assertEquals(listOf(2), face2Commit.faceIndices)
+        assertEquals(
+            face2LegacyMat.copy(normMap = remappedFace2NormId),
+            face2Commit.material,
+        )
+    }
+
+    @Test
+    fun `import without bundled uploads applies legacy materials using original texture UUIDs`() = runTest {
+        val normTexId = UUID.randomUUID()
+        val specTexId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+        val legacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 96,
+            normMap = normTexId,
+            specMap = specTexId,
+            specExp = 150,
+            envIntensity = 25,
+        )
+        val archive = OxpArchive(
+            name = "SameGrid Backup",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Origin Prim",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                normTexId to OxpBundledAsset(normTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Norm", "j2c", byteArrayOf(1, 2)),
+                specTexId to OxpBundledAsset(specTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Spec", "j2c", byteArrayOf(3, 4)),
+            ),
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(0, completed.uploadedAssetsCount)
+        assertEquals(0, importSession.uploadCount)
+        assertTrue(completed.warnings.isEmpty())
+        assertEquals(1, importSession.committedLegacyMaterials.size)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), importSession.committedLegacyMaterials[0].faceIndices)
+        assertEquals(legacyMat, importSession.committedLegacyMaterials[0].material)
+    }
+
+    @Test
+    fun `import excludes legacy-only textures when RenderMaterials capability is absent while keeping shared textures`() = runTest {
+        val diffuseTexId = UUID.randomUUID()
+        val legacyOnlyNormId = UUID.randomUUID()
+        val legacyOnlySpecId = UUID.randomUUID()
+        val sharedDiffuseNormId = UUID.randomUUID()
+        val sharedSculptSpecId = UUID.randomUUID()
+        val sharedLightNormId = UUID.randomUUID()
+        val sharedPbrSpecId = UUID.randomUUID()
+        val sharedInvNormId = UUID.randomUUID()
+        val pbrMatId = UUID.randomUUID()
+        val legacyMat1Id = UUID.randomUUID()
+        val legacyMat2Id = UUID.randomUUID()
+        val legacyMat3Id = UUID.randomUUID()
+
+        val pbrJson = """{"asset":{"version":"2.0"},"images":[{"uri":"$sharedPbrSpecId"}],"materials":[{"name":"SharedPbr"}]}"""
+        val archive = OxpArchive(
+            name = "OpenSim Legacy Fallback",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = diffuseTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMat1Id,
+                        ),
+                        faces = mapOf(
+                            1 to FaceAppearance(
+                                textureId = sharedDiffuseNormId,
+                                color = floatArrayOf(1f, 1f, 1f, 1f),
+                                repeatU = 1f,
+                                repeatV = 1f,
+                                glow = 0f,
+                                materialId = legacyMat2Id,
+                            ),
+                        ),
+                    ),
+                    sculpt = SculptInfo(assetId = sharedSculptSpecId, type = 1),
+                    lightImage = LightImageParams(texture = sharedLightNormId, fov = 1.5f, focus = 0f, ambiance = 0f),
+                    pbrMaterialIds = listOf(pbrMatId),
+                    contents = listOf(
+                        OxpInventoryItem(
+                            itemId = UUID.randomUUID(),
+                            assetId = sharedInvNormId,
+                            name = "Shared Inv Tex",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                            invType = 0,
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                diffuseTexId to OxpBundledAsset(diffuseTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Diffuse", "j2c", byteArrayOf(1)),
+                legacyOnlyNormId to OxpBundledAsset(legacyOnlyNormId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "LegacyOnlyNorm", "j2c", byteArrayOf(2)),
+                legacyOnlySpecId to OxpBundledAsset(legacyOnlySpecId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "LegacyOnlySpec", "j2c", byteArrayOf(3)),
+                sharedDiffuseNormId to OxpBundledAsset(sharedDiffuseNormId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SharedDiffuseNorm", "j2c", byteArrayOf(4)),
+                sharedSculptSpecId to OxpBundledAsset(sharedSculptSpecId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SharedSculptSpec", "j2c", byteArrayOf(5)),
+                sharedLightNormId to OxpBundledAsset(sharedLightNormId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SharedLightNorm", "j2c", byteArrayOf(6)),
+                sharedPbrSpecId to OxpBundledAsset(sharedPbrSpecId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SharedPbrSpec", "j2c", byteArrayOf(7)),
+                sharedInvNormId to OxpBundledAsset(sharedInvNormId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "SharedInvNorm", "j2c", byteArrayOf(8)),
+                pbrMatId to OxpBundledAsset(pbrMatId, OxpArchiveCodec.ASSET_TYPE_MATERIAL, "SharedPbr", "gltf", pbrJson.toByteArray(Charsets.UTF_8)),
+            ),
+            legacyMaterials = mapOf(
+                legacyMat1Id to LegacyMaterial(normMap = legacyOnlyNormId, specMap = legacyOnlySpecId),
+                legacyMat2Id to LegacyMaterial(normMap = sharedDiffuseNormId, specMap = sharedSculptSpecId),
+                legacyMat3Id to LegacyMaterial(normMap = sharedLightNormId, specMap = sharedPbrSpecId),
+                UUID.randomUUID() to LegacyMaterial(normMap = sharedInvNormId),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = false)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        assertEquals(7, quote.quotedAssetsCount) // 6 non-legacy-only textures + 1 PBR material
+        assertEquals(60, quote.totalUploadPrice) // 6 textures * L$10 + 1 PBR material * L$0 (0 L$ for 2 legacy-only textures)
+        assertEquals(2, quote.skippedUnsupportedCount)
+        assertFalse(legacyOnlyNormId in quote.quotesByAssetId)
+        assertFalse(legacyOnlySpecId in quote.quotesByAssetId)
+        assertTrue(sharedDiffuseNormId in quote.quotesByAssetId)
+        assertTrue(sharedSculptSpecId in quote.quotesByAssetId)
+        assertTrue(sharedLightNormId in quote.quotesByAssetId)
+        assertTrue(sharedPbrSpecId in quote.quotesByAssetId)
+        assertTrue(sharedInvNormId in quote.quotesByAssetId)
+
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(7, completed.uploadedAssetsCount)
+        assertEquals(2, completed.skippedUnsupportedAssetsCount)
+        assertTrue(importSession.committedLegacyMaterials.isEmpty())
+        assertFalse(importSession.uploadOrder.any { it.contains("LegacyOnlyNorm") || it.contains("LegacyOnlySpec") })
+        assertTrue(
+            "Expected RenderMaterials warning, got ${completed.warnings}",
+            completed.warnings.any { it.contains("RenderMaterials") && it.contains("2") },
+        )
+    }
+
+    @Test
+    fun `import completes with warning naming affected prim when RenderMaterials PUT fails`() = runTest {
+        val normTexId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Put Failure Test",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Legacy Brick Prim",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                normTexId to OxpBundledAsset(normTexId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "BrickNorm", "j2c", byteArrayOf(1, 2, 3)),
+            ),
+            legacyMaterials = mapOf(
+                legacyMatId to LegacyMaterial(normMap = normTexId, specExp = 90),
+            ),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true).apply {
+            commitLegacyMaterialsResult = false
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val quote = coordinator.quoteAssetUploads(archive, uploadBundledAssets = true)
+        val outcome = coordinator.importArchive(
+            archive = archive,
+            uploadBundledAssets = true,
+            prequotedUploads = quote.quotesByAssetId,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(1, completed.rezzedPrimsCount)
+        assertEquals(1, importSession.committedLegacyMaterials.size)
+        assertTrue(
+            "Expected warning naming affected prim, got ${completed.warnings}",
+            completed.warnings.any { it.contains("Legacy Brick Prim") },
+        )
     }
 
     @Test
@@ -3874,6 +4348,12 @@ class OxpExportImportCoordinatorTest {
         val castShadows: Boolean,
     )
 
+    private data class LegacyMaterialCommit(
+        val localId: Long,
+        val faceIndices: List<Int>,
+        val material: LegacyMaterial?,
+    )
+
     private class FakeOxpImportSession(
         override val selfId: UUID?,
         private val disconnectAfterRezzes: Int = Int.MAX_VALUE,
@@ -3883,6 +4363,7 @@ class OxpExportImportCoordinatorTest {
         private val uploadedAssetIdOverrides: Map<String, UUID> = emptyMap(),
         override val regionSizeX: Float = 256f,
         override val regionSizeY: Float = 256f,
+        override val supportsLegacyMaterials: Boolean = true,
     ) : OxpImportSession {
         private var nextLocalId = 500L
         private var rezCount = 0
@@ -3935,6 +4416,8 @@ class OxpExportImportCoordinatorTest {
         val uploadedMaterials: MutableList<Pair<String, ByteArray>> = Collections.synchronizedList(mutableListOf())
         val uploadedAssetIdByName: MutableMap<String, UUID> = Collections.synchronizedMap(LinkedHashMap())
         val queuedMaterialApplies = mutableListOf<Triple<UUID, Int, UUID>>()
+        val committedLegacyMaterials = mutableListOf<LegacyMaterialCommit>()
+        var commitLegacyMaterialsResult = true
         val uploadCount: Int get() = uploadCounter.get()
         var autoEmitObjectUpdate: Boolean = true
         var rezTargetOverride: Vec3? = null
@@ -4137,6 +4620,14 @@ class OxpExportImportCoordinatorTest {
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
             updatedTextureEntries += localId to textureEntry
+        }
+        override suspend fun commitLegacyFaceMaterials(
+            localId: Long,
+            faceIndices: Collection<Int>,
+            material: LegacyMaterial?,
+        ): Boolean {
+            committedLegacyMaterials += LegacyMaterialCommit(localId, faceIndices.toList(), material)
+            return commitLegacyMaterialsResult
         }
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
             queuedMaterialApplies += Triple(objectId, side, assetId)

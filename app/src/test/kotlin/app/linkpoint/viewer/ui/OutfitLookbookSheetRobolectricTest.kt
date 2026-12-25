@@ -2,32 +2,45 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -266,7 +279,7 @@ class OutfitLookbookSheetRobolectricTest {
                 thumbnailId = remoteAssetA,
             ),
         )
-        var revision by mutableStateOf(0L)
+        var revision by mutableLongStateOf(0L)
 
         try {
             assertTrue(
@@ -513,6 +526,48 @@ class OutfitLookbookSheetRobolectricTest {
     }
 
     @Test
+    fun lookbookPanelHeaderWrapsActionsBelowTitleAt360dpAndLargeFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2.0f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        OutfitLookbookSheet(
+                            host = app.host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val closeBounds = composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val saveAsBounds = composeRule.onNodeWithTag("outfit_lookbook_save_as")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("outfit_lookbook_search_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val collapseBounds = composeRule.onNodeWithTag("outfit_lookbook_collapse_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Expected Save As action below header close row", saveAsBounds.top >= closeBounds.bottom - 1.dp)
+        assertTrue("Expected non-zero search toggle width", searchBounds.width >= 48.dp)
+        assertTrue("Expected non-zero collapse toggle width", collapseBounds.width >= 48.dp)
+        assertTrue("Expected non-zero close button width", closeBounds.width >= 48.dp)
+        assertTrue("Expected non-zero close button height", closeBounds.height >= 48.dp)
+    }
+
+    @Test
     fun lookbookSheetColorSwatchFilterRanksMatchingOutfitsAndMatchColorFallsBackGracefully() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000c01")
@@ -646,6 +701,126 @@ class OutfitLookbookSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_ok").performClick()
         composeRule.waitForIdle()
         assertEquals(1, deleteEmptyCount)
+    }
+
+    @Test
+    fun wardrobeHygieneDrawerRendersUnderPressWithBadgeRowsAndConfirmationFlow() {
+        val emptyOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000e03")
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000e02")
+        val emptyFolder = InventoryFolder(emptyOutfitId, myOutfitsId, "Press Empty Draft", 47, 1)
+        var deleteEmptyCount = 0
+        var closed = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+            ) {
+                WardrobeHygieneDrawer(
+                    report = app.linkpoint.viewer.data.WardrobeHygieneReport(
+                        emptyFolders = listOf(emptyFolder),
+                        isCrawlComplete = true,
+                    ),
+                    isConnected = true,
+                    isCleaning = false,
+                    onClose = { closed = true },
+                    onConfirmCleanBrokenLinks = {},
+                    onConfirmDeleteEmptyFolders = { deleteEmptyCount += it.size },
+                    onConfirmCleanAll = { _, folders -> deleteEmptyCount += folders.size },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_drawer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_issue_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_broken").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_duplicates").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_unworn").assertIsDisplayed()
+
+        // Expanding Empty Folders reveals the per-category cleanup button and confirmation flow
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_empty").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_empty_btn").performScrollTo()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_empty_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_body").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, deleteEmptyCount)
+
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_empty_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, deleteEmptyCount)
+
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_close").performClick()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun resolveOutfitRemoteTextureIdSkipsBomSentinelsButKeepsBlankAndInvisible() {
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000d01")
+        val legacyAssetId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        fun folder(thumbnailId: UUID?) = InventoryFolder(
+            id = outfitId,
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000d02"),
+            name = "Sentinel Outfit",
+            typeDefault = 47,
+            version = 1,
+            thumbnailId = thumbnailId,
+        )
+        fun inventoryWithLegacy(assetId: UUID) = InventoryState(
+            rootId = UUID.fromString("00000000-0000-4000-8000-000000000d03"),
+            folders = mapOf(outfitId to folder(null)),
+            items = mapOf(
+                outfitId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("00000000-0000-4000-8000-000000000d10"),
+                        parentId = outfitId,
+                        name = "Legacy Snapshot",
+                        description = "",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        flags = 0,
+                        assetId = assetId,
+                    ),
+                ),
+            ),
+            loaded = setOf(outfitId),
+        )
+
+        // A BoM synced thumbnail names no texture (parseLlsdThumbnailId
+        // semantics): resolution falls through to the legacy texture.
+        assertEquals(
+            legacyAssetId,
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.BOM_HEAD),
+                inventoryWithLegacy(legacyAssetId),
+            ),
+        )
+        // BoM in both slots resolves to no remote texture, never a fetch
+        // or synced-cache save under the sentinel id.
+        assertNull(
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.BOM_UPPER),
+                inventoryWithLegacy(AvatarTextureSlots.BOM_AUX3),
+            ),
+        )
+        // Blank/invisible stay real thumbnail textures.
+        assertEquals(
+            FaceAppearance.BLANK_ID,
+            resolveOutfitRemoteTextureId(folder(FaceAppearance.BLANK_ID), inventoryWithLegacy(legacyAssetId)),
+        )
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            resolveOutfitRemoteTextureId(
+                folder(AvatarTextureSlots.IMG_INVISIBLE),
+                inventoryWithLegacy(legacyAssetId),
+            ),
+        )
     }
 
     private fun solidRgbaTexture(

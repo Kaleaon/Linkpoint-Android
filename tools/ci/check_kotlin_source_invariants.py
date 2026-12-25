@@ -64,6 +64,17 @@ under app/src/test/kotlin/:
      ActiveWorldTool branch embedded in the non-menu WorldModalToolSheet host
      must explicitly declare a vertical scroll strategy (ThemedToolPanel
      scrollableBody = true, verticalScroll(...), or a weighted LazyColumn).
+ 17. Filament delegate effectiveDrawDistanceMeters() wiring:
+     WorldRendererParticleDelegate.kt, WorldRendererSceneSyncDelegate.kt, and
+     WorldRendererEnvironmentDelegate.kt must pass effectiveDrawDistanceMeters()
+     (directly or via a local binding) rather than raw drawDistanceMeters to
+     particleStepCoordinator.step(), gizmoController.updateFrame(),
+     predictivePreloadCoordinator.scheduleAsync()/run(), and
+     FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
+ 18. CREATIVE_STUDIO ThemedBottomSheet(...) calls under app/src/main/kotlin/
+     must either read LocalAdaptiveSheetSpec.current or appear on the explicit
+     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
+     action pickers like ChangeThumbnailSheet from stretching to studio widths).
 """
 
 from __future__ import annotations
@@ -312,6 +323,20 @@ _THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s
 _ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=\s*([^,]+)")
 _DEFAULT_ARCHETYPE_VALUE_RE = re.compile(
     r"(?:\bAdaptiveSheetArchetype\s*\.\s*DEFAULT\b|\bDEFAULT\b)"
+)
+_CREATIVE_STUDIO_ARCHETYPE_VALUE_RE = re.compile(
+    r"(?:\bAdaptiveSheetArchetype\s*\.\s*CREATIVE_STUDIO\b|\bCREATIVE_STUDIO\b)"
+)
+_LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\s*current\b")
+
+# Explicit allowlist of wide CREATIVE_STUDIO sheets that do not yet read
+# LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
+# Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
+# or WORLD_HUD_DRAWER instead of being added here.
+CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+    }
 )
 
 _PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
@@ -808,6 +833,86 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
                 f"ThemedBottomSheet(...) must not use AdaptiveSheetArchetype.DEFAULT "
                 f"(use WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
             )
+
+    return violations
+
+
+def find_creative_studio_sheet_spec_usage_violations(
+    main_sources: Mapping[str, str],
+    allowlist: frozenset[str] = CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+) -> list[str]:
+    """Ensure CREATIVE_STUDIO ThemedBottomSheet files read LocalAdaptiveSheetSpec or are allowlisted."""
+    violations: list[str] = []
+    observed_allowlisted: set[str] = set()
+    app_prefix = f"{MAIN_KOTLIN_REL_PATH.as_posix()}/"
+
+    for rel_repo in sorted(main_sources):
+        if not rel_repo.startswith(app_prefix):
+            continue
+        source = main_sources[rel_repo]
+        masked = mask_kotlin_strings_and_comments(source)
+        n = len(masked)
+        search_from = 0
+        creative_studio_lines: list[int] = []
+
+        while search_from < n:
+            match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
+            if match is None:
+                break
+            search_from = match.end()
+            prefix_start = max(0, match.start() - 12)
+            if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+                continue
+
+            open_paren_idx = match.end() - 1
+            call_end = _skip_balanced_parens(masked, open_paren_idx)
+            args = (
+                masked[open_paren_idx + 1 : call_end - 1]
+                if call_end > open_paren_idx
+                else masked[open_paren_idx + 1 :]
+            )
+            top_level_args = _strip_nested_groups(args)
+            archetype_match = _ARCHETYPE_ARG_RE.search(top_level_args)
+            if (
+                archetype_match is not None
+                and _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE.search(archetype_match.group(1))
+                is not None
+            ):
+                creative_studio_lines.append(source.count("\n", 0, match.start()) + 1)
+
+        if not creative_studio_lines:
+            continue
+
+        reads_spec = _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search(masked) is not None
+        if reads_spec:
+            if rel_repo in allowlist:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(file now reads LocalAdaptiveSheetSpec.current; remove it from the allowlist)"
+                )
+            continue
+
+        if rel_repo in allowlist:
+            observed_allowlisted.add(rel_repo)
+            continue
+
+        for line in creative_studio_lines:
+            violations.append(
+                f"{rel_repo}:{line}: ThemedBottomSheet(..., archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) "
+                f"does not read LocalAdaptiveSheetSpec.current and is not in "
+                f"CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST "
+                f"(use AdaptiveSheetArchetype.CONTENT_READER for single-column pickers/readers, "
+                f"adapt via LocalAdaptiveSheetSpec.current, or explicitly allowlist wide studios)"
+            )
+
+    for rel_repo in sorted(allowlist):
+        if rel_repo in main_sources and rel_repo not in observed_allowlisted:
+            already_reported = any(v.startswith(f"{rel_repo}: stale ") for v in violations)
+            if not already_reported:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
+                )
 
     return violations
 
@@ -1770,6 +1875,91 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
     return violations
 
 
+_FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] = (
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt",
+        "particleStepCoordinator.step",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "gizmoController.updateFrame",
+        "farPlane",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.scheduleAsync",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.run",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveViewFog",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveAerialFog",
+        "drawDistanceMeters",
+    ),
+)
+
+_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*effectiveDrawDistanceMeters\s*\(\s*\)"
+)
+
+
+def find_filament_effective_draw_distance_violations(
+    main_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify Filament delegates pass effectiveDrawDistanceMeters() instead of raw drawDistanceMeters."""
+    violations: list[str] = []
+    for rel_path, call_name, arg_name in _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments(source)
+        effective_locals = set(_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE.findall(masked))
+        call_re = re.compile(rf"\b{re.escape(call_name)}\s*\(")
+        matches = list(call_re.finditer(masked))
+        if not matches:
+            violations.append(
+                f"{rel_path}: expected call to {call_name}(...) passing "
+                f"{arg_name} = effectiveDrawDistanceMeters()"
+            )
+            continue
+        arg_re = re.compile(
+            rf"\b{re.escape(arg_name)}\s*=\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*\(\s*\))?)"
+        )
+        for match in matches:
+            open_idx = match.end() - 1
+            close_idx = _skip_balanced_parens(masked, open_idx)
+            raw_args = masked[open_idx + 1 : close_idx - 1]
+            top_level_args = _strip_nested_groups(raw_args)
+            arg_match = arg_re.search(top_level_args)
+            line = source.count("\n", 0, match.start()) + 1
+            if arg_match is None:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) must pass "
+                    f"{arg_name} = effectiveDrawDistanceMeters()"
+                )
+                continue
+            rhs_raw = raw_args[arg_match.start(1) :]
+            if re.match(r"effectiveDrawDistanceMeters\s*\(\s*\)", rhs_raw):
+                continue
+            rhs = re.sub(r"\s+", "", arg_match.group(1))
+            if rhs not in effective_locals:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) passes {arg_name} = {rhs} "
+                    "instead of effectiveDrawDistanceMeters() (breaks AdaptiveFrameGovernor scaling)"
+                )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -1777,7 +1967,7 @@ def check_repo(
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all fourteen static Kotlin source invariants.
+    """Run all static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -1907,6 +2097,8 @@ def check_repo(
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
+    violations.extend(find_filament_effective_draw_distance_violations(main_sources))
+    violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -1931,7 +2123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 16 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 18 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

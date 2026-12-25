@@ -2,15 +2,17 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
@@ -24,15 +26,15 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -46,24 +48,23 @@ internal fun GroupsListAndNoticesView(
     activeSessions: Set<UUID>,
     groupChat: Map<UUID, List<GroupChatEntry>>,
     liveNotices: List<GroupNotice>,
-    filteredLiveNotices: List<GroupNotice>,
     chatUnread: ChatUnreadState,
     unreadGroupNotices: Map<UUID, Int>,
     activeGroupId: UUID?,
     profiles: Map<UUID, GroupProfile>,
     titlesMap: Map<UUID, List<GroupTitle>>,
-    activeSubView: String,
     groupSearchQuery: String,
     onGroupSearchQueryChange: (String) -> Unit,
     groupSortMode: GroupListSortMode,
     onGroupSortModeChange: (GroupListSortMode) -> Unit,
-    selectedGroupFilter: UUID?,
-    onSelectedGroupFilterIdChange: (String?) -> Unit,
     onSelectGroup: (GroupInfo) -> Unit,
     onOpenGroupRoles: (GroupInfo) -> Unit,
+    digestTotalCount: Int,
+    digestUnreadCount: Int,
+    digestAttachmentCount: Int,
+    onOpenNoticesDigest: () -> Unit,
     prefUpdateFailedMsg: String,
     runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
-    uiScope: CoroutineScope,
     modals: GroupsModalState,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -163,54 +164,59 @@ internal fun GroupsListAndNoticesView(
             }
         }
 
-        item(key = "notices_section_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.social_info_group_notices_count, liveNotices.size),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                )
-                if (groups.size > 1 && liveNotices.isNotEmpty()) {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
+        item(key = "notices_digest_banner") {
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("groups_notices_digest_banner")
+                    .audioClickable(role = Role.Button, onClick = onOpenNoticesDigest),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Comms.GroupNotice,
+                        contentDescription = null,
+                        tint = cs.primary,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        ThemedChip(
-                            selected = selectedGroupFilter == null,
-                            onClick = { onSelectedGroupFilterIdChange(null) },
-                            label = { Text(stringResource(R.string.social_info_all)) },
+                        Text(
+                            text = stringResource(R.string.group_notices_digest_banner_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
                         )
-                        groups.forEach { g ->
-                            val count = liveNotices.count { it.groupId == g.id }
-                            if (count > 0 || selectedGroupFilter == g.id) {
-                                ThemedChip(
-                                    selected = selectedGroupFilter == g.id,
-                                    onClick = {
-                                        onSelectedGroupFilterIdChange(if (selectedGroupFilter == g.id) null else g.id.toString())
-                                    },
-                                    label = { Text("${g.name} ($count)") },
+                        Text(
+                            text = if (digestTotalCount > 0) {
+                                pluralStringResource(
+                                    R.plurals.group_notices_digest_banner_summary,
+                                    digestTotalCount,
+                                    digestTotalCount,
+                                    digestUnreadCount,
+                                    digestAttachmentCount,
                                 )
-                            }
-                        }
+                            } else {
+                                stringResource(R.string.group_notices_digest_banner_empty)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onOpenNoticesDigest,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("groups_open_notices_digest_button"),
+                    ) {
+                        Text(stringResource(R.string.group_notices_digest_banner_action))
                     }
                 }
-            }
-        }
-
-        if (filteredLiveNotices.isEmpty()) {
-            item(key = "notices_empty") {
-                Text(
-                    stringResource(R.string.social_info_no_group_notices_received_during),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                )
-            }
-        } else {
-            items(filteredLiveNotices, key = { "notice_${it.id}" }) { notice ->
-                GroupNoticeCard(notice = notice, host = host, exportScope = uiScope, showGroupName = true)
             }
         }
     }

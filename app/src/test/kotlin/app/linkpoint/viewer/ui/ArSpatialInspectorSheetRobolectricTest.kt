@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
 import app.linkpoint.core.scene.ColladaToGltfOptions
@@ -38,6 +41,7 @@ import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
@@ -46,6 +50,7 @@ import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialInspectorViewportRenderer
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import org.junit.Assert.assertEquals
@@ -747,5 +752,160 @@ class ArSpatialInspectorSheetRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+    }
+
+    private class FakeArSpatialInspectorRenderer : ArSpatialInspectorViewportRenderer {
+        val appliedTiers = ArrayList<DeviceTier>()
+        val selectedLods = ArrayList<ArSpatialMeshLod>()
+        var destroyCount: Int = 0
+            private set
+
+        override fun attach(surfaceView: SurfaceView) = Unit
+
+        override fun setPaused(paused: Boolean) = Unit
+
+        override fun setArModeEnabled(enabled: Boolean) = Unit
+
+        override fun setSubjectScale(scale: Float) = Unit
+
+        override fun setSelectedLod(lod: ArSpatialMeshLod) {
+            val _ = selectedLods.add(lod)
+        }
+
+        override fun setLiveLightMatchEnabled(enabled: Boolean) = Unit
+
+        override fun setShowBoundsOverlay(visible: Boolean) = Unit
+
+        override fun requestTapAnchor(screenX: Float, screenY: Float) = Unit
+
+        override fun adjustAnchorYaw(deltaYawRad: Float) = Unit
+
+        override fun orbit3dCamera(deltaX: Float, deltaY: Float) = Unit
+
+        override fun zoom3dCamera(pinchRatio: Float) = Unit
+
+        override fun reset3dCamera() = Unit
+
+        override fun requestReanchor() = Unit
+
+        override fun trimMemory(tier: MemoryTrimTier) = Unit
+
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) = Unit
+
+        override fun applyDeviceTier(tier: DeviceTier) {
+            val _ = appliedTiers.add(tier)
+        }
+
+        override fun destroy() {
+            destroyCount++
+        }
+    }
+
+    @Test
+    fun constrainedDeviceTierInitializesMeshUploadAtMediumLodAndAllowsManualOverride() {
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Constrained Vase",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(0.8f, 0.8f, 1.2f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 1200,
+                ArSpatialMeshLod.MEDIUM to 600,
+                ArSpatialMeshLod.LOW to 250,
+                ArSpatialMeshLod.LOWEST to 80,
+            ),
+            landImpact = 2,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = {},
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val medChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_medium")
+        val highChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_high")
+        val _ = medChip.assertIsSelected()
+        val _ = highChip.performClick()
+        composeRule.waitForIdle()
+        val _ = highChip.assertIsSelected()
+    }
+
+    @Test
+    fun runtimeDeviceTierChangeCallsApplyDeviceTierInPlaceWithoutEngineTeardown() {
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Live Tier Crate",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(1.0f, 1.0f, 1.0f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 800,
+                ArSpatialMeshLod.MEDIUM to 400,
+                ArSpatialMeshLod.LOW to 160,
+                ArSpatialMeshLod.LOWEST to 60,
+            ),
+            landImpact = 2,
+        )
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
+        var currentTier by mutableStateOf(DeviceTier.STANDARD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = {},
+                    deviceTier = currentTier,
+                    memoryBudgetProfile = budget,
+                    availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                    rendererFactory = { _, _ ->
+                        FakeArSpatialInspectorRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, createdRenderers.size)
+        val renderer = createdRenderers.single()
+        assertEquals(0, renderer.destroyCount)
+        assertEquals(listOf(DeviceTier.STANDARD), renderer.appliedTiers)
+
+        // Manual LOD selection must survive runtime tier updates
+        val lowChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_low")
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+        val _ = lowChip.assertIsSelected()
+
+        // Runtime tier transitions update in place with zero teardown or recreation
+        currentTier = DeviceTier.CONSTRAINED
+        composeRule.waitForIdle()
+        currentTier = DeviceTier.HIGH_END
+        composeRule.waitForIdle()
+
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, renderer.destroyCount)
+        assertEquals(
+            listOf(DeviceTier.STANDARD, DeviceTier.CONSTRAINED, DeviceTier.HIGH_END),
+            renderer.appliedTiers,
+        )
+        val _ = lowChip.assertIsSelected()
     }
 }

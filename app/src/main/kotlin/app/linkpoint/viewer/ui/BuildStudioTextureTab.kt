@@ -559,6 +559,7 @@ internal fun BuildStudioTextureTab(
                                 modifier =
                                 Modifier
                                     .weight(1f)
+                                    .preserveBuildStudioFocus(focusKey = "build_repeat_u")
                                     .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("build_repeat_u"),
                             )
@@ -582,6 +583,7 @@ internal fun BuildStudioTextureTab(
                                 modifier =
                                 Modifier
                                     .weight(1f)
+                                    .preserveBuildStudioFocus(focusKey = "build_repeat_v")
                                     .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("build_repeat_v"),
                             )
@@ -1379,7 +1381,7 @@ private fun BuildStudioLegacyTextureCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (isLocalLegacyTexture) cs.tertiary.copy(alpha = 0.65f) else cs.outlineVariant,
+        borderColor = if (isLocalLegacyTexture) cs.tertiary else cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
     ) {
         Column(
@@ -1473,7 +1475,7 @@ private fun BuildStudioLegacyTextureCard(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
                     shape = MaterialTheme.shapes.small,
-                    borderColor = cs.tertiary.copy(alpha = 0.45f),
+                    borderColor = cs.tertiary,
                     modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
                 ) {
                     Column(
