@@ -200,6 +200,52 @@ class PhototoolsTabsAndCaptureBarComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscapeTabsAndCaptureActionRemainReachableWhenChromeUnpins() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var captureClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = app.host,
+                    cameraRig = null,
+                    captureMode = PhototoolsCaptureMode.PHOTO,
+                    onCapture2d = { captureClicks++ },
+                )
+            }
+        }
+
+        // A short, wide viewport may unpin the footer; it must not crush the tab body.
+        for (tab in listOf("capture", "environment", "look")) {
+            val _ = composeRule.onNodeWithTag("phototools_tab_$tab")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("phototools_tab_capture").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("phototools_mode_photo")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("phototools_tab_environment")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_weather_clear")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // The capture action still works from another tab after scrolling.
+        val _ = composeRule.onNodeWithTag("phototools_capture_2d")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, captureClicks)
+    }
+
+    @Test
     fun pinnedVideoCaptureBarAndTimerStayReachableFromCameraTab() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
