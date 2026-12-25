@@ -910,10 +910,11 @@ class SharedViewportPickCoordinator(
 
     private fun isLiveResolvedHit(hit: PickHit): Boolean {
         if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return false
-        val source = hit.sourceAttachmentHit ?: return true
-        val liveSource = AttachmentPickResolver.liveObjectForHit(source, scene) ?: return false
+        val source = hit.sourceAttachmentHit
+        val expectedWearer = if (source != null) hit.obj else hit.wearingAvatar ?: return true
+        val liveSource = AttachmentPickResolver.liveObjectForHit(source ?: hit, scene) ?: return false
         val wearer = scene.wearingAvatar(liveSource) ?: return false
-        return wearer.localId == hit.obj.localId && wearer.fullId == hit.obj.fullId
+        return wearer.localId == expectedWearer.localId && wearer.fullId == expectedWearer.fullId
     }
 
     private fun resolveStereoEyes(viewWidth: Int): Pair<CameraPose, CameraPose>? = if (isStereoPreviewEnabled() && viewWidth >= 2) {
