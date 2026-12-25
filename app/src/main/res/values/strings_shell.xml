@@ -2137,7 +2137,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_transactions">Select a transaction to inspect its receipt and actions.</string>
     <string name="split_detail_inventory_rename_failed">Could not rename \"%1$s\"</string>
     <string name="split_detail_inventory_renamed_notice">Renamed to \"%1$s\"</string>
-    <string name="split_detail_inventory_restore_failed">Could not restore \"%1$s\"</string>
     <string name="split_detail_inventory_restored_notice">Restored \"%1$s\"</string>
     <string name="split_detail_inventory_rez_failed">Could not rez \"%1$s\"</string>
     <string name="split_detail_inventory_rezzed_notice">Rezzed \"%1$s\"</string>
