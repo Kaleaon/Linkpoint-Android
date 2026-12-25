@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -797,6 +798,192 @@ class ThemedControlStateTokensTest {
             tokens.filledTonalIconButtonDisabledContentColor,
             calibratedNonFilledTonalIcon.disabledContentColor,
         )
+    }
+
+    @Test
+    fun resolveThemedTabRowStyleHonorsFrostedHostAndMeetsWcagAaAcrossAll64PalettesAnd4FrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+                val ctx = "${palette.key}/${pack.key}"
+
+                val nestedStyle = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = true,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                )
+                if (pack == LayoutPacks.PSP_XMB) {
+                    assertEquals("$ctx SegStyle.TEXT tab row remains transparent", Color.Transparent, nestedStyle.containerColor)
+                    assertTrue("$ctx SegStyle.TEXT tab row keeps divider", nestedStyle.showDivider)
+                    continue
+                }
+                val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                assertEquals("$ctx nested tab row container must use tonal inset fill", expectedInset, nestedStyle.containerColor)
+                assertTrue("$ctx nested tab row must keep divider visible", nestedStyle.showDivider)
+
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = look.specularHighlight,
+                    isLight = look.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                )
+                val nestedEnvelope = hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(expectedInset, it) }
+                for (bg in nestedEnvelope) {
+                    assertTrue(
+                        "$ctx nested tab contentColor contrast < 4.5",
+                        ColorContrast.contrastRatio(nestedStyle.contentColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$ctx nested tab unselectedContentColor contrast < 4.5",
+                        ColorContrast.contrastRatio(nestedStyle.unselectedContentColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$ctx nested tab dividerColor contrast < 3.0",
+                        ColorContrast.contrastRatio(nestedStyle.dividerColor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                // When glass is disabled, nested flag falls back to standalone style.
+                val disabledGlassStyle = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = true,
+                    glassEnabled = false,
+                    colorScheme = cs,
+                )
+                assertEquals("$ctx disabled glass must match standalone style", resolveThemedTabRowStyle(look), disabledGlassStyle)
+            }
+        }
+
+        // Non-frosted packs are unaffected by inFrostedHost.
+        val samplePalette = Palettes.ALL.first()
+        val nonFrostedPacks = listOf(
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.SWISS,
+            LayoutPacks.METRO,
+            LayoutPacks.PIP_BOY,
+        )
+        for (pack in nonFrostedPacks) {
+            val cs = buildLinkpointColorScheme(samplePalette, pack)
+            val lp = buildLinkpointExtraColors(samplePalette, pack)
+            val look = LookResolver.resolve(pack, cs, lp, samplePalette.effects)
+            assertEquals(
+                "${pack.key} tab row style must be unchanged when inFrostedHost=true",
+                resolveThemedTabRowStyle(look),
+                resolveThemedTabRowStyle(look, inFrostedHost = true, glassEnabled = true, colorScheme = cs),
+            )
+        }
+    }
+
+    @Test
+    fun resolveFrostedSegmentedPillStyleMeetsWcagAaAcrossAll64PalettesAnd4FrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+                val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+
+                for (inFrostedHost in listOf(false, true)) {
+                    val ctx = "${palette.key}/${pack.key}/inHost=$inFrostedHost"
+                    val pillStyle = resolveFrostedSegmentedPillStyle(
+                        look = look,
+                        colorScheme = cs,
+                        inFrostedHost = inFrostedHost,
+                    )
+                    assertEquals(
+                        "$ctx activeFill must preserve segmented active RGB",
+                        look.segActiveContainer.copy(alpha = 1f),
+                        pillStyle.activeFill.copy(alpha = 1f),
+                    )
+                    assertTrue(
+                        "$ctx activeFill alpha must be in [LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA, 1f], was ${pillStyle.activeFill.alpha}",
+                        pillStyle.activeFill.alpha in ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA..1f,
+                    )
+                    val trackEnvelope = if (inFrostedHost) {
+                        val insetOverlay = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                        val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                            baseSurface = cs.surfaceContainerHigh,
+                            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                            highlight = look.specularHighlight,
+                            isLight = look.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                            overlayColor = overlayColor,
+                            overlayOpacity = overlayOpacity,
+                            overlayBlendMode = overlayBlendMode,
+                        )
+                        hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) }
+                    } else {
+                        val standaloneBaseSurface = if (
+                            look.segInactiveContainer == Color.Transparent ||
+                            look.segInactiveContainer.alpha == 0f
+                        ) {
+                            cs.surfaceContainerHigh
+                        } else {
+                            look.segInactiveContainer
+                        }
+                        ColorContrast.frostedControlCompositeEnvelope(
+                            baseSurface = standaloneBaseSurface,
+                            alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                            highlight = look.specularHighlight,
+                            isLight = look.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                            overlayColor = overlayColor,
+                            overlayOpacity = overlayOpacity,
+                            overlayBlendMode = overlayBlendMode,
+                        )
+                    }
+                    val activePillEnvelope = listOf(look.segActiveContainer.copy(alpha = 1f)) +
+                        trackEnvelope.map { ColorContrast.compositeOver(pillStyle.activeFill, it) }
+
+                    for (bg in activePillEnvelope) {
+                        assertTrue(
+                            "$ctx activeContent contrast < 4.5",
+                            ColorContrast.contrastRatio(pillStyle.activeContent, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "$ctx activeBorder contrast < 3.0",
+                            ColorContrast.contrastRatio(pillStyle.activeBorder, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                    for (bg in trackEnvelope) {
+                        assertTrue(
+                            "$ctx inactiveContent contrast < 4.5",
+                            ColorContrast.contrastRatio(pillStyle.inactiveContent, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test

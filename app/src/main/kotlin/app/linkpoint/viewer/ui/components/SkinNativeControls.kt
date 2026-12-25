@@ -2524,6 +2524,10 @@ internal fun resolveChamferedSliderInactiveStrokeColor(
     ColorContrast.WCAG_AA_CHROME,
 )
 
+// Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
+// inset the Slider horizontally so its thumb, track, and semantics bounds stay inside parent bounds.
+private val SKIN_SLIDER_HORIZONTAL_INSET = 10.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkinSlider(
@@ -2562,6 +2566,7 @@ fun SkinSlider(
             enabled = enabled,
             interactionSource = interactionSource,
             modifier = modifier
+                .padding(horizontal = SKIN_SLIDER_HORIZONTAL_INSET)
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .themedPointerHoverIcon(enabled = enabled, icon = PointerIcon.Hand),
             thumb = {

@@ -77,6 +77,8 @@ class UiSemanticTokenGuardrailTest {
     private val hudOverlaySurfaceTokenCopyAlphaRegex = Regex(
         """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)""",
     )
+    private val simpleIdentifierRegex = Regex("""^[A-Za-z_][A-Za-z0-9_]*$""")
+    private val floatLiteralRegex = Regex("""\b([0-9]+(?:\.[0-9]+)?)[fF]\b""")
 
     /**
      * Scoped per-file allowlist of verified non-container translucent (`< 1.0f`)
@@ -552,7 +554,7 @@ class UiSemanticTokenGuardrailTest {
     private val drawRoundRectNonChamferAllowlist = mapOf(
         "AppearancePicker.kt" to 24,
         "ControllerMappingDiagram.kt" to 1,
-        "HudOverlayLayoutControls.kt" to 3,
+        "HudOverlayLayoutControls.kt" to 1,
         "ProjectedWorldLabelOverlay.kt" to 1,
         "components/LiquidGlassShaders.kt" to 16,
         "components/SegmentedMeter.kt" to 1,
@@ -1932,6 +1934,125 @@ class UiSemanticTokenGuardrailTest {
                 "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = 0.97f)",
                 "SampleOverlay.kt:25: val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
                 "SampleOverlay.kt:26: val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            ),
+            violations,
+        )
+    }
+
+    private val liveHudOverlayFileRegex = Regex(
+        """^(?:World.*|.*(?:Hud|Overlay).*|GroupsActiveTitleBanner\.kt|PrivacyShieldBanner\.kt|VirtualTouchJoystick\.kt|VoiceActionCoordinator\.kt)$""",
+    )
+    private val modifierAlphaInlineArgRegex = Regex("""\.alpha\s*\(([^()]*+(?:\([^()]*\)[^()]*)*)\)""")
+
+    private fun isLiveHudOverlayFile(relPath: String): Boolean = '/' !in relPath && liveHudOverlayFileRegex.matches(relPath)
+
+    private fun isVerifiedTransientAlphaAnimation(
+        code: String,
+        argExpr: String,
+    ): Boolean {
+        if (!simpleIdentifierRegex.matches(argExpr)) return false
+        val candidates = linkedSetOf(argExpr)
+        val aliasRegex = Regex("""\bval\s+${Regex.escape(argExpr)}\s*=\s*if\s*\([^)]*\)\s*1(?:\.0+)?[fF]?\s*else\s+([A-Za-z_][A-Za-z0-9_]*)""")
+        aliasRegex.find(code)?.groupValues?.getOrNull(1)?.let { candidates += it }
+        for (candidate in candidates) {
+            val animDeclRegex = Regex("""\bval\s+${Regex.escape(candidate)}\s+by\s+animateFloatAsState\s*\(([^()]*+(?:\([^()]*\)[^()]*)*)\)""")
+            generateSequence(animDeclRegex.find(code)) { it.next() }.forEach { match ->
+                val animArgs = match.groupValues[1]
+                val targetValueRegex = Regex("""\btargetValue\s*=\s*([^,\n()]*+(?:\([^()]*\)[^,\n()]*)*)""")
+                val firstArgRegex = Regex("""^\s*([^,\n()]*+(?:\([^()]*\)[^,\n()]*)*)""")
+                val targetExpr = targetValueRegex.find(animArgs)?.groupValues?.getOrNull(1)
+                    ?: firstArgRegex.find(animArgs)?.groupValues?.getOrNull(1)
+                    ?: ""
+                val hasSteadyStateSubOneTarget = generateSequence(floatLiteralRegex.find(targetExpr)) { it.next() }
+                    .mapNotNull { it.groupValues[1].toFloatOrNull() }
+                    .any { it > 0.0f && it < 1.0f }
+                if (!hasSteadyStateSubOneTarget) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findLiveHudContainerAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+        generateSequence(modifierAlphaInlineArgRegex.find(code)) { it.next() }.forEach { match ->
+            val rawArg = match.groupValues[1].trim()
+            val literalAlpha = rawArg.removeSuffix("f").removeSuffix("F").toFloatOrNull()
+            if (literalAlpha != null && literalAlpha >= 1.0f) return@forEach
+            if (isVerifiedTransientAlphaAnimation(code, rawArg)) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noLiveHudOverlayUsesSteadyStateContainerAlpha() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (!isLiveHudOverlayFile(relPath)) continue
+            violations += findLiveHudContainerAlphaViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found steady-state whole-container Modifier.alpha(...) dimming below 1.0f in live " +
+                "3D HUD overlay files (replace with ColorScheme.hudRecessedOverlayColors(look) / " +
+                "hudRecessedOverlaySurface(look) so all 128 canonical palette modes preserve >= 4.5:1 " +
+                "WCAG 2.1 AA text contrast and Brutalist mode preserves 1.0f surface opacity; only " +
+                "verified transient 0f<->1f spring animations like WorldRadialPieMenu are permitted):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun liveHudContainerAlphaGuardrailRejectsSteadyStateDimmingAndAllowsTransientSpringAnimation() {
+        val sampleLines = listOf(
+            "val alphaAnim by animateFloatAsState(",
+            "    targetValue = if (visible) 1f else 0f,",
+            "    animationSpec = spring(stiffness = 400f),",
+            ")",
+            "val effectiveAlpha = if (reducedMotion) 1f else alphaAnim",
+            "val dimAnim by animateFloatAsState(targetValue = if (recessed) 0.45f else 1f)",
+            "val padAlpha = if (expanded) 0.3f else 1f",
+            "val a = Modifier.alpha(0.45f)",
+            "val b = Modifier.alpha(0.3f)",
+            "val c = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f)",
+            "val d = Modifier.alpha(padAlpha)",
+            "val e = Modifier.alpha(dimAnim)",
+            "val f = Modifier.alpha(1f)",
+            "val g = Modifier.alpha(1.0f)",
+            "val h = Modifier.alpha(effectiveAlpha)",
+            "// Modifier.alpha(0.45f) in comment",
+        )
+        val violations = findLiveHudContainerAlphaViolations("WorldSampleOverlay.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 5 steady-state container alpha violations, got: $violations",
+            listOf(
+                "WorldSampleOverlay.kt:8: val a = Modifier.alpha(0.45f)",
+                "WorldSampleOverlay.kt:9: val b = Modifier.alpha(0.3f)",
+                "WorldSampleOverlay.kt:10: val c = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f)",
+                "WorldSampleOverlay.kt:11: val d = Modifier.alpha(padAlpha)",
+                "WorldSampleOverlay.kt:12: val e = Modifier.alpha(dimAnim)",
             ),
             violations,
         )
