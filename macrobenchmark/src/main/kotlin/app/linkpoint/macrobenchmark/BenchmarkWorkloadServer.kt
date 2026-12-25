@@ -304,6 +304,13 @@ internal class BenchmarkWorkloadServer(
     private val loginRequestCount = AtomicInteger(0)
     private val seedRequestCounter = AtomicInteger(0)
     private val completedTeleportCounter = AtomicInteger(0)
+    private val mapNameRequests = AtomicInteger(0)
+    private val mapNameExactMatches = AtomicInteger(0)
+    private val mapNamePartialMatches = AtomicInteger(0)
+    private val mapNameMisses = AtomicInteger(0)
+    private val teleportLocationRequests = AtomicInteger(0)
+    private val teleportKnownTargets = AtomicInteger(0)
+    private val teleportUnknownTargets = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
     private val environmentTextureRequestCount = AtomicInteger(0)
@@ -347,6 +354,16 @@ internal class BenchmarkWorkloadServer(
 
     val seedRequestCount: Int
         get() = seedRequestCounter.get()
+
+    internal fun teleportRouteDiagnostics(): Map<String, Int> = mapOf(
+        "mapNameReceived" to mapNameRequests.get(),
+        "mapNameExact" to mapNameExactMatches.get(),
+        "mapNamePartial" to mapNamePartialMatches.get(),
+        "mapNameMiss" to mapNameMisses.get(),
+        "locationReceived" to teleportLocationRequests.get(),
+        "locationKnown" to teleportKnownTargets.get(),
+        "locationUnknownFallback" to teleportUnknownTargets.get(),
+    )
 
     val completedTeleportCount: Int
         get() = completedTeleportCounter.get()
@@ -815,6 +832,7 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.MapNameRequest -> {
+                        val _ = mapNameRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
@@ -824,6 +842,11 @@ internal class BenchmarkWorkloadServer(
                         val query = r.str1().trim().lowercase()
                         val matches = regionByLowerName[query]?.let(::listOf)
                             ?: regions.filter { it.name.lowercase().contains(query) }.take(255)
+                        val _ = when {
+                            query in regionByLowerName -> mapNameExactMatches.incrementAndGet()
+                            matches.isNotEmpty() -> mapNamePartialMatches.incrementAndGet()
+                            else -> mapNameMisses.incrementAndGet()
+                        }
                         val w = WireWriter().uuid(agentId).u32(0L).u8(matches.size)
                         for (region in matches) {
                             val _ = w.u16(region.gridX)
@@ -839,11 +862,15 @@ internal class BenchmarkWorkloadServer(
                     }
 
                     Msg.TeleportLocationRequest -> {
+                        val _ = teleportLocationRequests.incrementAndGet()
                         val r = WireReader(packet.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
                         val handle = r.u64()
-                        val target = regionByHandle[handle] ?: activeRegion
+                        val knownTarget = regionByHandle[handle]
+                        val _ = if (knownTarget != null) teleportKnownTargets.incrementAndGet() else teleportUnknownTargets.incrementAndGet()
+                        // Preserve the fixture's existing unknown-handle fallback; count it separately.
+                        val target = knownTarget ?: activeRegion
                         activeRegionIndex = target.index
                         pendingTeleportTargetRegion.set(target.index)
                         send(Outgoing(Msg.TeleportStart, WireWriter().u32(0L).toByteArray(), true), sender)
