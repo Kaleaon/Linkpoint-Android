@@ -6545,6 +6545,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Area temporanea di esportazione COLLADA</string>
     <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Riepilogo avvisi di gruppo</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Immagini condivise in ingresso</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>

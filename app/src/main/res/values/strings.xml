@@ -6379,6 +6379,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">COLLADA Export Staging</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Group notice digest</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>

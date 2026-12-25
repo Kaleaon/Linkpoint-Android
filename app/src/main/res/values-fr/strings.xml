@@ -6545,6 +6545,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Zone de préparation d\'export COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exports partagés</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Résumé des avis de groupe</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
     <string name="settings_cache_shared_inbound_shares_label">Images partagées reçues</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Instantanés d\'inventaire hors ligne</string>

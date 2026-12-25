@@ -7118,6 +7118,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">ملفات التجهيز المؤقتة لتصدير COLLADA</string>
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
+    <string name="settings_cache_shared_group_notice_digest_label">ملخص إشعارات المجموعات</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_inventory_snapshots_label">لقطات المخزون دون اتصال</string>

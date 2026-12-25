@@ -6736,6 +6736,7 @@
     <string name="settings_cache_shared_collada_export_stage_label">Временные файлы экспорта COLLADA</string>
     <string name="settings_cache_shared_exports_label">Общие экспорты</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Сводка уведомлений групп</string>
     <string name="settings_cache_shared_hop_itineraries_label">Маршруты переходов</string>
     <string name="settings_cache_shared_inbound_shares_label">Входящие общие изображения</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Офлайн-снимки инвентаря</string>
