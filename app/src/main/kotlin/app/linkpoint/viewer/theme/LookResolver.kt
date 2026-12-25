@@ -3802,7 +3802,7 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = if (
+        val rawDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
@@ -3811,6 +3811,32 @@ object LookResolver {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
+        }
+        val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+            rawDesktopAdaptation
+        } else {
+            val sanitizedWindowChrome = if (rawDesktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) {
+                rawDesktopAdaptation.windowChrome.copy(
+                    headerStyle = layout.desktopAdaptation.windowChrome.headerStyle.takeUnless {
+                        it == DesktopHeaderStyle.LCARS_ELBOW
+                    } ?: DesktopHeaderStyle.STANDARD,
+                )
+            } else {
+                rawDesktopAdaptation.windowChrome
+            }
+            val sanitizedSweep = if (rawDesktopAdaptation.sweep.showElbowBar) {
+                rawDesktopAdaptation.sweep.copy(showElbowBar = false)
+            } else {
+                rawDesktopAdaptation.sweep
+            }
+            if (sanitizedWindowChrome == rawDesktopAdaptation.windowChrome && sanitizedSweep == rawDesktopAdaptation.sweep) {
+                rawDesktopAdaptation
+            } else {
+                rawDesktopAdaptation.copy(
+                    windowChrome = sanitizedWindowChrome,
+                    sweep = sanitizedSweep,
+                )
+            }
         }
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
