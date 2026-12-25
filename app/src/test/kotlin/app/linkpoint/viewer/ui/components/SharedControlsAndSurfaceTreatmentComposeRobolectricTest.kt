@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -627,6 +629,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
         var assistClickCount by mutableIntStateOf(0)
         var selectedSegment by mutableStateOf("eq")
         var selectedTab by mutableIntStateOf(0)
+        var selectedScrollableTab by mutableIntStateOf(0)
         var iconClickCount by mutableIntStateOf(0)
         var iconChecked by mutableStateOf(false)
         var tonalIconClickCount by mutableIntStateOf(0)
@@ -719,6 +722,20 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
                             )
                         }
                     }
+                    ThemedTabRow(
+                        selectedTabIndex = selectedScrollableTab,
+                        scrollable = true,
+                        modifier = Modifier.testTag("winamp_scrollable_tab_row"),
+                    ) {
+                        listOf("Estate", "Region", "Covenant").forEachIndexed { idx, title ->
+                            ThemedTab(
+                                selected = selectedScrollableTab == idx,
+                                onClick = { selectedScrollableTab = idx },
+                                modifier = Modifier.testTag("winamp_scrollable_tab_$idx"),
+                                text = { Text(title) },
+                            )
+                        }
+                    }
                     Row {
                         ThemedIconButton(
                             onClick = { iconClickCount++ },
@@ -753,6 +770,7 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             assistClickCount = 0
             selectedSegment = "eq"
             selectedTab = 0
+            selectedScrollableTab = 0
             iconClickCount = 0
             iconChecked = false
             tonalIconClickCount = 0
@@ -822,14 +840,35 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             composeRule.waitForIdle()
             assertEquals("${pack.key} segmented bar must switch selection", "pl", selectedSegment)
 
-            // Tabs
+            // Tabs (fixed and scrollable)
+            val isRetroBevelPack = pack == LayoutPacks.WINAMP || pack == LayoutPacks.WIN95
             val _ = composeRule.onNodeWithTag("winamp_tab_row").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("winamp_scrollable_tab_row").assertIsDisplayed()
             assertEquals("${pack.key} tab focus shape", expectedTabShape, observedTabFocusShape)
+            val fixedIndicator = composeRule.onNode(
+                hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("winamp_tab_row")),
+                useUnmergedTree = true,
+            )
+            val scrollableIndicator = composeRule.onNode(
+                hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("winamp_scrollable_tab_row")),
+                useUnmergedTree = true,
+            )
+            if (isRetroBevelPack) {
+                fixedIndicator.assertDoesNotExist()
+                scrollableIndicator.assertDoesNotExist()
+            } else {
+                val _ = fixedIndicator.assertExists()
+                val _ = scrollableIndicator.assertExists()
+            }
             val tab0Bounds = composeRule.onNodeWithTag("winamp_tab_0").getUnclippedBoundsInRoot()
             assertTrue("${pack.key} tab height >= 48dp", tab0Bounds.height >= 48.dp)
             val _ = composeRule.onNodeWithTag("winamp_tab_1").performClick()
+            val scrollableTab0Bounds = composeRule.onNodeWithTag("winamp_scrollable_tab_0").getUnclippedBoundsInRoot()
+            assertTrue("${pack.key} scrollable tab height >= 48dp", scrollableTab0Bounds.height >= 48.dp)
+            val _ = composeRule.onNodeWithTag("winamp_scrollable_tab_1").performClick()
             composeRule.waitForIdle()
             assertEquals("${pack.key} tab click must update selection", 1, selectedTab)
+            assertEquals("${pack.key} scrollable tab click must update selection", 1, selectedScrollableTab)
 
             // Icon buttons (standard, toggleable, and filled tonal)
             assertEquals("${pack.key} icon button focus shape", expectedButtonShape, observedIconFocusShape)
