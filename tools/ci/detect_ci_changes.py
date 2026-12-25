@@ -674,11 +674,6 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and app unit tests.")
         else:
             lines.append("Running Android SDK setup, Filament matc setup, and Android app unit tests.")
-    elif job == "lib-lint-debug":
-        if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
-        else:
-            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-debug":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
@@ -960,7 +955,6 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "app-checks",
             "app-unit-tests",
-            "lib-lint-debug",
             "app-lint-debug",
             "app-lint-release",
             "app-build",

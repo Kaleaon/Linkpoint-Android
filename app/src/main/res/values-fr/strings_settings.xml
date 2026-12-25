@@ -2675,6 +2675,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Autoriser en mode NPD</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorer Ne pas déranger : Désactivé — activer dans les paramètres de canal Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorer Ne pas déranger : Activé</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorer Ne pas déranger : —</string>
     <string name="sound_ui_categories_section">Catégories sonores</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_category_camera_title">Caméra et interface</string>

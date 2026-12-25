@@ -140,6 +140,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -152,9 +153,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -3640,6 +3643,40 @@ internal fun HeaderActionIcons(
                     }
                 }
             },
+            onReconnectAlt = { profile, onResult ->
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                    enabled = biometricUnlockEnabled,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(rootContext),
+                )
+                when (decision) {
+                    GateDecision.AllowDirectly,
+                    is GateDecision.FallbackUnavailable,
+                    -> onResult(host.reconnectCompanionAccount(profile))
+
+                    GateDecision.RequirePrompt -> {
+                        BiometricGate.authenticate(
+                            context = rootContext,
+                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = rootContext.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                        ) { authResult ->
+                            when (authResult) {
+                                BiometricAuthResult.Succeeded,
+                                is BiometricAuthResult.NotAvailable,
+                                -> onResult(host.reconnectCompanionAccount(profile))
+
+                                BiometricAuthResult.Cancelled,
+                                is BiometricAuthResult.Failed,
+                                -> Unit
+                            }
+                        }
+                    }
+                }
+            },
             onDismiss = host::closeAltMonitorSheet,
         )
     }
@@ -4714,10 +4751,12 @@ internal fun resolveLcarsWorldChromePolicy(
     isWorldMode: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
     lcarsViewportWidth: Dp,
+    bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
 ): LcarsWorldChromePolicy {
     val mergeHeaderIntoRail = compactPolicy.useStartRail &&
         (compactPolicy.isCompactHeight || (isWorldMode && lcarsViewportWidth < LCARS_WORLD_RAIL_MERGE_MAX_WIDTH))
-    val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail && compactPolicy.isCompactHeight
+    val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail &&
+        compactPolicy.isCompactHeight && bottomBarAvailable
     return LcarsWorldChromePolicy(
         mergeHeaderIntoRail = mergeHeaderIntoRail,
         collapseTopBarIntoBottomBar = collapseTopBarIntoBottomBar,
@@ -4839,10 +4878,12 @@ private fun LcarsSplitFrameShell(
             posture = posture,
         )
         val useWideLcarsFrame = state.isWide && !isTabletop
+        val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
             compactPolicy = compactPolicy,
             lcarsViewportWidth = lcarsViewportWidth,
+            bottomBarAvailable = showCompactBottomBar,
         )
         val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
         val omitTopBar = worldChromePolicy.omitTopBar
@@ -4851,7 +4892,6 @@ private fun LcarsSplitFrameShell(
         } else {
             lcars.headerHorizontalPadding
         }
-        val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
         CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
             Scaffold(
                 containerColor = cs.background,
@@ -6667,6 +6707,42 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
 }
 
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [OrbitalHudShell]'s
+ * wide start rail.
+ *
+ * Inside the rail (`onBackground = false`), returns [ResolvedLook.liquidGlassRimBorder] when
+ * frosted glass is enabled and clamps [ColorScheme.outlineVariant] against opaque
+ * [ColorScheme.surfaceContainer] when glass is disabled. For the non-World vertical divider
+ * drawn over [ColorScheme.background] (`onBackground = true`), clamps the resolved divider
+ * color against opaque [ColorScheme.background] so both dividers pass 3.0:1 on all palettes.
+ */
+internal fun resolveOrbitalRailDividerColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    glassEnabled: Boolean,
+    onBackground: Boolean = false,
+): Color {
+    val railDivider = if (glassEnabled) {
+        look.liquidGlassRimBorder
+    } else {
+        ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = colorScheme.surfaceContainer.copy(alpha = 1f),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return if (onBackground) {
+        ColorContrast.ensureMinContrast(
+            fg = railDivider,
+            bg = colorScheme.background.copy(alpha = 1f),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        railDivider
+    }
+}
+
 private val ORBITAL_RAIL_BEACON_HEIGHT = 10.dp
 
 /**
@@ -6865,7 +6941,14 @@ private fun OrbitalHudShell(
             val isCompressed = fitMetrics.compressionPass > 0
             if (compactPolicy.mergeHeaderIntoRail) {
                 ShellCompactRailHeaderSection(state = state)
-                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(
+                    thickness = chromeRuleWidth,
+                    color = resolveOrbitalRailDividerColor(
+                        colorScheme = cs,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    ),
+                )
             }
             Box(
                 Modifier
@@ -6889,7 +6972,7 @@ private fun OrbitalHudShell(
                         inactiveColor = inactivePillBorderColor,
                         shape = navShape,
                     ).background(
-                        if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
+                        if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent,
                     ).shellTabSelectable(
                         selected = active,
                         shape = navShape,
@@ -7044,7 +7127,7 @@ private fun OrbitalHudShell(
                                 activeColor = accentBorderColor,
                                 inactiveColor = inactivePillBorderColor,
                                 shape = navShape,
-                            ).background(if (active) cs.primaryContainer else Color.Transparent)
+                            ).background(if (active) cs.opaqueContainerColors(ContainerTone.PRIMARY).container else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
                                 shape = navShape,
@@ -7211,7 +7294,15 @@ private fun OrbitalHudShell(
         Row(Modifier.fillMaxSize().background(cs.background)) {
             if (compactPolicy.useStartRail) {
                 orbitalRail(Modifier)
-                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.25f))
+                ThemedVerticalDivider(
+                    thickness = chromeRuleWidth,
+                    color = resolveOrbitalRailDividerColor(
+                        colorScheme = cs,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        onBackground = true,
+                    ),
+                )
             }
 
             ShellScaffoldFrame(
