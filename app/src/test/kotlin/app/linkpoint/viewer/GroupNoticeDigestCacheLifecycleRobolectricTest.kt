@@ -33,7 +33,7 @@ class GroupNoticeDigestCacheLifecycleRobolectricTest {
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         // awaitGridCacheIdle() only joins host-scope jobs and takes the grid-cache
         // mutex, so awaiting it directly is a suspending gate; no real IO dispatcher.
-        val _ = runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {
