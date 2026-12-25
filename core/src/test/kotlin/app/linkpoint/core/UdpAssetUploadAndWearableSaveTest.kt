@@ -1451,17 +1451,18 @@ class UdpAssetUploadAndWearableSaveTest {
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
-            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val legacyFetchActivity = TestSignal()
             val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
                     if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
                     val _ = activeLegacyFetches.incrementAndGet()
-                    legacyFetchStarted.complete(Unit)
+                    legacyFetchActivity.signal()
                     try {
                         kotlinx.coroutines.awaitCancellation()
                     } finally {
                         val _ = activeLegacyFetches.decrementAndGet()
+                        legacyFetchActivity.signal()
                     }
                 }
 
@@ -1547,8 +1548,9 @@ class UdpAssetUploadAndWearableSaveTest {
 
                 // An already-running legacy bake must not overwrite this save's terminal failure.
                 session.syncAppearanceToGrid()
-                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
-                assertTrue(activeLegacyFetches.get() > 0)
+                legacyFetchActivity.awaitCondition(timeoutMs = 5_000L, what = "active legacy wearable fetch") {
+                    activeLegacyFetches.get() > 0
+                }
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
                 assertEquals(0, activeLegacyFetches.get())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
