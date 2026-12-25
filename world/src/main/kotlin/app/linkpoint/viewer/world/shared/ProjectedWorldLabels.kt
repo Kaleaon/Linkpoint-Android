@@ -741,6 +741,8 @@ object WorldLabelProjector {
         if (includeObjectBudget) {
             for ((localId, badge) in objectBudgetBadges) {
                 val obj = scene.get(localId) ?: continue
+                val fullId = badge.fullId ?: continue
+                if (badge.localId != localId || obj.fullId != fullId || obj.parentId != 0L) continue
                 if (obj.isAvatar) continue
                 if (obj.localId == selfLocalId) continue
                 if (AssetBlacklistStore.isObjectDerendered(obj, scene, derenderedIds, selfAvatarId)) continue
@@ -797,7 +799,7 @@ object WorldLabelProjector {
                     screenX = projected.x,
                     screenY = projected.y,
                     distanceMeters = sqrt(distSq),
-                    objectFullId = badge.fullId ?: obj.fullId,
+                    objectFullId = fullId,
                     budgetSeverity = badge.severity,
                     budgetMetric = badge.metric,
                     budgetMetricLabel = badge.badgeText,

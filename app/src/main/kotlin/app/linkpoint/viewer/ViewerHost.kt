@@ -4034,13 +4034,15 @@ class ViewerHost(
         _objectBudgetMetric.value = entries[nextIndex]
     }
 
-    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+    private val _parcelLandResourcesReport = MutableStateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>(null)
 
     /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
-    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+    val parcelLandResourcesReport = _parcelLandResourcesReport.asStateFlow()
 
-    internal fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
-        _parcelLandResourcesReport.value = report
+    internal fun updateParcelLandResourcesReport(scope: app.linkpoint.core.model.ParcelBudgetScope, report: LandResourcesReport?) {
+        if (session.currentParcelBudgetScope() == scope) {
+            _parcelLandResourcesReport.value = report?.let { scope to it }
+        }
     }
 
     private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)

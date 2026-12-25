@@ -4770,6 +4770,8 @@ data class ParcelInfo(
     val category: Int = 0,
     /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
     val snapshotId: UUID? = null,
+    /** Exact parcel cells from the simulator; absent when membership cannot be established. */
+    val budgetFootprint: ParcelBudgetFootprint? = null,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */

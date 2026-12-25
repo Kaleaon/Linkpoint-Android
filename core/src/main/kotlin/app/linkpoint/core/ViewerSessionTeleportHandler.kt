@@ -3011,6 +3011,7 @@ internal class ViewerSessionTeleportHandler(
                         category = int("Category") ?: 0,
                         snapshotId = (d["SnapshotID"] as? UUID)
                             ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                        budgetFootprint = ParcelBudgetFootprint.fromBitmap(d["Bitmap"] as? ByteArray),
                     )
                     _parcel.value = info
                     _parcelPropertiesRevision.update { it + 1L }

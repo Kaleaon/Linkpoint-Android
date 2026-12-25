@@ -1898,8 +1898,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             }
                                         },
                                         onInspectObject = { row ->
-                                            val sceneObj = host.session.scene.get(row.localId)
-                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            val scope = host.session.currentParcelBudgetScope()
+                                            val sceneObj = host.session.scene.get(row.localId)?.takeIf {
+                                                row.fullId != null && it.fullId == row.fullId && scope?.containsRoot(it) == true
+                                            }
                                             if (sceneObj != null) {
                                                 val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
                                                 openPick(
