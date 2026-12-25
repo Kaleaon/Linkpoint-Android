@@ -850,12 +850,14 @@ class ArSpatialInspectorSheetRobolectricTest {
             ),
             landImpact = 2,
         )
-        val budget = MemoryBudgetProfile.forDevice(
+        fun budgetForTier(tier: DeviceTier) = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 512L * 1024L * 1024L,
             totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
             isLowRamDevice = false,
-            deviceTier = DeviceTier.STANDARD,
+            deviceTier = tier,
         )
+        // Production ViewerHost recomputes this data class as the tier changes.
+        assertTrue(budgetForTier(DeviceTier.STANDARD) != budgetForTier(DeviceTier.CONSTRAINED))
         val createdRenderers = ArrayList<FakeArSpatialInspectorRenderer>()
         var currentTier by mutableStateOf(DeviceTier.STANDARD)
 
@@ -865,7 +867,7 @@ class ArSpatialInspectorSheetRobolectricTest {
                     subject = subject,
                     onDismiss = {},
                     deviceTier = currentTier,
-                    memoryBudgetProfile = budget,
+                    memoryBudgetProfile = remember(currentTier) { budgetForTier(currentTier) },
                     availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
                     initialPermissionGranted = true,
                     enableNativeRenderer = false,
