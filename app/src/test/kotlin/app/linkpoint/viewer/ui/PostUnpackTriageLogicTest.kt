@@ -239,6 +239,22 @@ class PostUnpackTriageLogicTest {
     }
 
     @Test
+    fun buildTriagePlanNeverPreSelectsCopyableSpentBoxWhenItemsWereSkipped() {
+        val copyableBox = item("Mixed Box", 6, parentId = receivedId, canCopy = true)
+        val inv = sampleInventory(receivedItems = listOf(copyableBox))
+
+        val plan = PostUnpackTriageLogic.buildTriagePlan(
+            inv = inv,
+            folderId = unpackedFolderId,
+            sourceBoxItemId = copyableBox.id,
+            skippedItemCount = 1,
+        )
+        assertNotNull(plan)
+        assertFalse(plan!!.sourceBoxIsNoCopy)
+        assertFalse("Must never pre-select trashing source box when items were skipped", plan.defaultTrashSourceBox)
+    }
+
+    @Test
     fun executePostUnpackTriageBatchMovesFolderAndTrashesClutterAndRollsBackInOneTap() = runTest {
         val landmark = item("Store LM", 3, canCopy = true)
         val notecard = item("Credits", 7, canCopy = true)

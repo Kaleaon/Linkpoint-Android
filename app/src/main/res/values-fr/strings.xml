@@ -485,6 +485,7 @@
     <string name="desktop_taskbar_cam_hud">CAMÉRA</string>
     <string name="desktop_taskbar_cam_hud_cd">Afficher ou masquer le HUD flottant de la caméra</string>
     <string name="diagnostics_active_agents_label">Agents actifs</string>
+    <string name="diagnostics_active_objects_label">Objets actifs / IPS</string>
     <string name="diagnostics_active_scripts_label">Scripts actifs</string>
     <string name="diagnostics_copy_system_info">Copier les infos système</string>
     <string name="diagnostics_copy_telemetry">Copier l\'instantané de télémétrie</string>
@@ -510,6 +511,8 @@
     <string name="diagnostics_sim_fps_meter_cd">IPS du sim : %1$s sur %2$s</string>
     <string name="diagnostics_sim_fps_target">Cible : %1$s IPS</string>
     <string name="diagnostics_sim_host_label">Hôte du simulateur</string>
+    <string name="diagnostics_sim_pps_label">PPS du simulateur</string>
+    <string name="diagnostics_spare_time_label">Temps libre / veille</string>
     <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
     <string name="diagnostics_telemetry_age_days">il y a %1$d j</string>
     <string name="diagnostics_telemetry_age_hours">il y a %1$d h</string>
