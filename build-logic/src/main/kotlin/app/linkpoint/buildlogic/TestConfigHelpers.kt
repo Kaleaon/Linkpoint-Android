@@ -31,6 +31,15 @@ const val DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE = "512m"
 const val TEST_SHARD_INDEX_PROPERTY = "linkpoint.testShardIndex"
 const val TEST_SHARD_COUNT_PROPERTY = "linkpoint.testShardCount"
 const val ROBORAZZI_ONLY_PROPERTY = "linkpoint.roborazziOnly"
+const val EXCLUDE_ROBORAZZI_PROPERTY = "linkpoint.excludeRoborazzi"
+
+val ROBORAZZI_TEST_CLASS_PATTERNS: List<String> =
+    listOf(
+        "**/*VisualSnapshotTest.class",
+        "**/*VisualSnapshotTest\$*.class",
+        "**/CatalogVisualSnapshotCompletenessTest.class",
+        "**/CatalogVisualSnapshotCompletenessTest\$*.class",
+    )
 
 private const val FNV1A_64_OFFSET_BASIS = -3750763034362895579L // 0xcbf29ce484222325
 private const val FNV1A_64_PRIME = 1099511628211L // 0x100000001b3
@@ -81,9 +90,9 @@ fun resolveConfiguredTestShard(
     return TestShardConfig(index = parsedIndex, count = parsedCount)
 }
 
-fun resolveConfiguredRoborazziOnly(
+private fun resolveConfiguredBooleanProperty(
     providers: ProviderFactory,
-    prop: String = ROBORAZZI_ONLY_PROPERTY,
+    prop: String,
 ): Boolean {
     val raw = providers.gradleProperty(prop).orNull ?: return false
     return when (raw.trim().lowercase()) {
@@ -92,6 +101,16 @@ fun resolveConfiguredRoborazziOnly(
         else -> throw GradleException("Invalid boolean value '$raw' for $prop (expected 'true' or 'false').")
     }
 }
+
+fun resolveConfiguredRoborazziOnly(
+    providers: ProviderFactory,
+    prop: String = ROBORAZZI_ONLY_PROPERTY,
+): Boolean = resolveConfiguredBooleanProperty(providers, prop)
+
+fun resolveConfiguredExcludeRoborazzi(
+    providers: ProviderFactory,
+    prop: String = EXCLUDE_ROBORAZZI_PROPERTY,
+): Boolean = resolveConfiguredBooleanProperty(providers, prop)
 
 fun canonicalTestShardKey(relativeClassPath: String): String {
     val normalized = relativeClassPath.replace('\\', '/').trimStart('/')
@@ -157,14 +176,19 @@ fun configureTestSharding(
 fun configureRoborazziOnlyFiltering(
     test: Test,
     roborazziOnly: Boolean,
+    excludeRoborazzi: Boolean = false,
 ) {
-    test.inputs.property(ROBORAZZI_ONLY_PROPERTY, roborazziOnly)
-    if (roborazziOnly) {
-        test.include(
-            "**/*VisualSnapshotTest.class",
-            "**/*VisualSnapshotTest\$*.class",
-            "**/CatalogVisualSnapshotCompletenessTest.class",
+    if (roborazziOnly && excludeRoborazzi) {
+        throw GradleException(
+            "$ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY cannot both be true.",
         )
+    }
+    test.inputs.property(ROBORAZZI_ONLY_PROPERTY, roborazziOnly)
+    test.inputs.property(EXCLUDE_ROBORAZZI_PROPERTY, excludeRoborazzi)
+    if (roborazziOnly) {
+        test.include(ROBORAZZI_TEST_CLASS_PATTERNS)
+    } else if (excludeRoborazzi) {
+        test.exclude(ROBORAZZI_TEST_CLASS_PATTERNS)
     }
 }
 
@@ -344,6 +368,15 @@ class BenchmarkReportDirArgProvider(
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> = listOf(
         "-Dlinkpoint.benchmark.reportDir=${reportDir.get().asFile.absolutePath}",
+    )
+}
+
+class LiveLatencyReportDirArgProvider(
+    @get:Internal
+    val reportDir: Provider<Directory>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.liveLatency.reportDir=${reportDir.get().asFile.absolutePath}",
     )
 }
 

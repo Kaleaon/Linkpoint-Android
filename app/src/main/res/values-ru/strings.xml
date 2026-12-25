@@ -370,6 +370,7 @@
     <string name="core_notice_no_copy_permission">Нельзя скопировать «%1$s», так как предмет не подлежит копированию.</string>
     <string name="core_notice_no_modify_object">У вас нет прав на изменение этого объекта.</string>
     <string name="core_notice_no_modify_script">У вас нет прав на изменение этого скрипта.</string>
+    <string name="core_notice_no_transfer_object_drop">Нельзя добавить «%1$s» в чужой объект, так как предмет не подлежит передаче.</string>
     <string name="core_notice_not_connected">Нет подключения к симулятору.</string>
     <string name="core_notice_outfit_folder_load_failed">Не удалось загрузить папку наряда.</string>
     <string name="core_notice_outfit_op_in_progress">Другая смена наряда уже выполняется.</string>
@@ -499,6 +500,7 @@
     <string name="desktop_taskbar_cam_hud">КАМЕРА</string>
     <string name="desktop_taskbar_cam_hud_cd">Переключить плавающую панель управления камерой</string>
     <string name="diagnostics_active_agents_label">Активные агенты</string>
+    <string name="diagnostics_active_objects_label">Активные объекты / IPS</string>
     <string name="diagnostics_active_scripts_label">Активные скрипты</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
@@ -524,6 +526,8 @@
     <string name="diagnostics_sim_fps_meter_cd">FPS сима: %1$s из %2$s</string>
     <string name="diagnostics_sim_fps_target">Цель: %1$s FPS</string>
     <string name="diagnostics_sim_host_label">Узел симулятора</string>
+    <string name="diagnostics_sim_pps_label">PPS симулятора</string>
+    <string name="diagnostics_spare_time_label">Запас / Ожидание</string>
     <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
     <string name="diagnostics_telemetry_age_days">%1$d д назад</string>
     <string name="diagnostics_telemetry_age_hours">%1$d ч назад</string>
@@ -1162,8 +1166,10 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
+    <string name="inventory_bulk_past_linked">Связано</string>
     <string name="inventory_bulk_past_moved">Перемещено</string>
     <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
@@ -1256,8 +1262,10 @@
         <item quantity="many">Поделиться %1$d предметами</item>
         <item quantity="other">Поделиться %1$d предметами</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Копирование</string>
     <string name="inventory_bulk_verb_deleting">Перемещение в Корзину</string>
     <string name="inventory_bulk_verb_detaching">Снятие</string>
+    <string name="inventory_bulk_verb_linking">Создание ссылок</string>
     <string name="inventory_bulk_verb_moving">Перемещение</string>
     <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
@@ -2512,6 +2520,7 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_cache_shared_group_notice_digest_label">Сводка уведомлений групп</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Офлайн-снимки инвентаря</string>
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_title">Максимальное разрешение текстур</string>

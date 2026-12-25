@@ -417,7 +417,13 @@
     <string name="hud_layout_cluster_action_cluster_label">操作按钮组</string>
     <string name="hud_layout_cluster_chat_bar">聊天栏</string>
     <string name="hud_layout_cluster_chat_bar_label">聊天栏</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">桌面镜头 HUD</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">桌面镜头 HUD</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s（已隐藏）</string>
+    <string name="hud_layout_cluster_hop_itinerary">跳转行程</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">跳转行程</string>
+    <string name="hud_layout_cluster_macro_strip">宏快捷条</string>
+    <string name="hud_layout_cluster_macro_strip_label">宏快捷条</string>
     <string name="hud_layout_cluster_minimap">小地图</string>
     <string name="hud_layout_cluster_minimap_label">小地图</string>
     <string name="hud_layout_cluster_movement_pad">移动控制盘</string>
@@ -425,8 +431,11 @@
     <string name="hud_layout_cluster_perf_lag">性能与延迟</string>
     <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_sound_radar_label">声音雷达</string>
     <string name="hud_layout_cluster_top_essentials">顶部常用栏</string>
     <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>
+    <string name="hud_layout_cluster_voice_captions">语音字幕</string>
+    <string name="hud_layout_cluster_voice_captions_label">语音字幕</string>
     <string name="hud_layout_edit_2d_banner_announce">正在编辑 2D HUD 布局。拖动任意分组手柄以吸附到安全区网格，或使用无障碍操作微调位置。</string>
     <string name="hud_layout_edit_2d_banner_hint">拖动任意手柄以吸附到网格</string>
     <string name="hud_layout_edit_2d_banner_title">编辑 2D HUD 布局</string>
@@ -467,8 +476,14 @@
     <string name="hud_visibility_action_cluster_title">动作控制区</string>
     <string name="hud_visibility_bottom_chat_bar_summary">本地聊天输入与快捷历史</string>
     <string name="hud_visibility_bottom_chat_bar_title">底部聊天栏</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">悬浮式桌面环绕与观察镜头控制盘</string>
+    <string name="hud_visibility_desktop_camera_hud_title">桌面镜头 HUD</string>
+    <string name="hud_visibility_hop_itinerary_summary">进行中的多站区域游览进度胶囊</string>
+    <string name="hud_visibility_hop_itinerary_title">跳转行程胶囊</string>
     <string name="hud_visibility_inline_cam_gfx_summary">快捷镜头预设与图形读数控制条</string>
     <string name="hud_visibility_inline_cam_gfx_title">内嵌镜头与图形控制条</string>
+    <string name="hud_visibility_macro_strip_summary">固定的一键式已穿戴 HUD 宏快捷按钮</string>
+    <string name="hud_visibility_macro_strip_title">HUD 宏快捷条</string>
     <string name="hud_visibility_minimap_summary">悬浮 3D 区域小地图叠加层</string>
     <string name="hud_visibility_minimap_title">小地图</string>
     <string name="hud_visibility_movement_pad_summary">屏幕摇杆或方向按钮</string>
@@ -477,8 +492,12 @@
     <string name="hud_visibility_performance_title">性能叠加层</string>
     <string name="hud_visibility_section_title">2D HUD 可见性</string>
     <string name="hud_visibility_show_all_button">显示主要 HUD</string>
+    <string name="hud_visibility_sound_radar_summary">全视口定向声音雷达环与边缘字幕</string>
+    <string name="hud_visibility_sound_radar_title">声音雷达浮层</string>
     <string name="hud_visibility_top_bar_summary">音频、语音、快捷偏好与工具按钮</string>
     <string name="hud_visibility_top_bar_title">顶部快捷栏</string>
+    <string name="hud_visibility_voice_captions_summary">语音会话期间的屏幕实时语音字幕</string>
+    <string name="hud_visibility_voice_captions_title">语音实时字幕</string>
     <string name="land_watchdog_action_calendar">日历</string>
     <string name="land_watchdog_action_delete">删除</string>
     <string name="land_watchdog_action_edit">编辑</string>
@@ -878,6 +897,9 @@
     <string name="unpack_banner_working_label">正在解包盒子…</string>
     <string name="unpack_banner_working_title">正在解包 %1$s</string>
     <string name="unpack_box_did_not_rez">盒子未能在此生成。请确认该地块允许建造/生成物体，或前往沙盒区域。</string>
+    <string name="unpack_copied_and_moved_into_folder">已将 %1$s 复制并移动 %2$s 到“%3$s”。</string>
+    <string name="unpack_copied_and_moved_returned">已将 %1$s 复制并移动 %2$s 到“%3$s”，并将盒子退回库存。</string>
+    <string name="unpack_copied_and_moved_wearing">已将 %1$s 复制并移动 %2$s 到“%3$s”，并正在穿戴 %4$s。</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">已将 %1$d 个项目复制到“%2$s”，并将盒子退回库存。</item>
     </plurals>
@@ -904,6 +926,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">已将 %1$s 移动到“%2$s”，并正在穿戴 %3$s。</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">已将 %1$d 个项目移动到“%2$s”。</item>
+    </plurals>
     <string name="unpack_no_copyable">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试在世界中点击它）。</string>
     <string name="unpack_no_copyable_returned">在“%1$s”中未找到可复制的项目（可能使用点击解包脚本，请尝试穿戴或在世界中点击它）。盒子已退回库存。</string>
     <plurals name="unpack_no_items_arrived">
@@ -918,6 +947,10 @@
     <string name="unpack_reading_named_box_contents">正在读取“%1$s”中的内容…</string>
     <string name="unpack_returning_box">正在将盒子退回库存…</string>
     <string name="unpack_rezzing_box">正在化身前方生成盒子…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">已跳过 %1$d 个项目</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s（%2$s。）</string>
     <string name="unpack_timeout_reading">读取“%1$s”内容超时。</string>
     <string name="unpack_timeout_reading_returned">读取“%1$s”内容超时。盒子已退回库存。</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1599,8 +1632,10 @@
     <string name="world_build_section_target_face">目标面</string>
     <string name="world_build_studio_add_item">添加项目</string>
     <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
+    <string name="world_build_studio_add_item_empty_transferable">没有匹配的已加载可转让库存项目。请在库存中打开文件夹以加载项目。</string>
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
     <string name="world_build_studio_add_item_title">向对象添加目录项目</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">只能向非本人拥有的对象添加可转让项目。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">已对齐 %1$d 个对象的平面贴图</item>
     </plurals>
@@ -1679,9 +1714,11 @@
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
+    <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">正在复制 %1$s、移动 %2$s 并穿戴…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">正在复制并穿戴 %1$d 个项目…</item>
     </plurals>
@@ -1928,6 +1965,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" 不可复制。将其移入此物体会将其从您的库存中移除。</string>
     <string name="world_build_studio_move_no_copy_confirm">移入物体</string>
     <string name="world_build_studio_move_no_copy_title">移动不可复制物品？</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">正在将 %1$d 个项目移动到库存…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">正在移动并穿戴 %1$d 个项目…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">多选择</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_new_script">新建脚本</string>
@@ -2782,9 +2825,19 @@
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>
     <string name="world_inspector_card_geometry">变换与几何</string>
+    <string name="world_inspector_card_linkset_parts">链接组部件（%1$d）</string>
     <string name="world_inspector_card_ownership">所有权与创建信息</string>
     <string name="world_inspector_card_permissions">权限矩阵</string>
     <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_linkset_created_value">创建时间：%1$s</string>
+    <string name="world_inspector_linkset_creator_value">创作者：%1$s</string>
+    <string name="world_inspector_linkset_empty">链接组中没有子图元</string>
+    <string name="world_inspector_linkset_owner_value">所有者：%1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">根部</string>
+    <string name="world_inspector_linkset_show_more">显示更多（剩余 %1$d 项）</string>
+    <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
     <string name="world_inspector_perm_copy_short">复制</string>
     <string name="world_inspector_perm_mod_short">修改</string>
     <string name="world_inspector_perm_trans_short">转移</string>

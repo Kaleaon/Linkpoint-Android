@@ -586,7 +586,7 @@ private fun PersonaCard(
 
     ThemedCard(
         border = if (isActive) {
-            look.borderStroke(cs.primary, width = borderWidth.coerceAtLeast(1.5.dp))
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth(borderWidth.coerceAtLeast(1.5.dp)))
         } else {
             look.borderStroke(cs.outlineVariant, width = borderWidth)
         },
