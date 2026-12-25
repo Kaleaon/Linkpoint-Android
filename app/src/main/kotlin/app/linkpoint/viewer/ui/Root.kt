@@ -230,6 +230,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun LinkpointApp(
@@ -1588,22 +1589,11 @@ internal fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val shellWindowClass = classifyLinkpointWindowClass(
-                        widthDp = maxWidth.value,
-                        heightDp = maxHeight.value,
-                        posture = windowClass.posture,
-                        desktopFloatersEnabled = desktopFloatersEnabled,
-                    )
+                    val shellWindowClass = currentLinkpointWindowClass()
                     val isWide = shellWindowClass.useWideRail
-                    val effectiveShellPostRailWidthDp =
-                        if (activePostRailSplitState.windowClass == shellWindowClass) {
-                            activePostRailSplitState.containerWidthDp
-                        } else {
-                            shellWindowClass.widthDp
-                        }
-                    val shellPostRailSplitState = resolveRootPostRailSplitState(
+                    val shellPostRailSplitState = resolveShellRootPostRailSplitState(
                         windowClass = shellWindowClass,
-                        containerWidthDp = effectiveShellPostRailWidthDp,
+                        activePostRailSplitState = activePostRailSplitState,
                         desktopFloatersEnabled = desktopFloatersEnabled,
                     )
                     val shellSplitMode = shellPostRailSplitState.worldSplitMode
@@ -3367,6 +3357,7 @@ internal fun HeaderActionIcons(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
             paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("account_hub_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -3762,6 +3753,7 @@ internal fun HeaderActionIcons(
             paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -6878,6 +6870,8 @@ internal fun resolveOrbitalRailChromeBudget(
     }
 }
 
+private const val POST_RAIL_GEOMETRY_WIDTH_TOLERANCE_DP = 0.5f
+
 /**
  * Single root-published split state derived from the active [LinkpointWindowClass] and measured
  * post-rail [containerWidthDp], feeding shell chrome, shortcuts, and mounted split hosts uniformly.
@@ -6887,6 +6881,49 @@ internal data class RootPostRailSplitState(
     val containerWidthDp: Float,
     val worldSplitMode: SplitCockpitMode,
     val nonWorldSplitMode: SplitCockpitMode,
+)
+
+/**
+ * Returns whether [measured] and [current] share the same horizontal shell geometry (width,
+ * orientation, and foldable posture) so a previously measured post-rail width remains valid
+ * across font-scale, Large Type, Desktop Floaters, or vertical IME height changes.
+ */
+internal fun hasMatchingPostRailGeometry(
+    measured: LinkpointWindowClass,
+    current: LinkpointWindowClass,
+): Boolean = abs(measured.widthDp - current.widthDp) <= POST_RAIL_GEOMETRY_WIDTH_TOLERANCE_DP &&
+    measured.orientation == current.orientation &&
+    measured.posture == current.posture
+
+/**
+ * Resolves the effective post-rail width for [windowClass], reusing
+ * [activePostRailSplitState]'s measured width when its structural geometry matches and falling
+ * back to [windowClass.widthDp] when width, orientation, or foldable posture has changed.
+ */
+internal fun resolveEffectiveShellPostRailWidthDp(
+    windowClass: LinkpointWindowClass,
+    activePostRailSplitState: RootPostRailSplitState,
+): Float = if (hasMatchingPostRailGeometry(activePostRailSplitState.windowClass, windowClass)) {
+    activePostRailSplitState.containerWidthDp
+} else {
+    windowClass.widthDp
+}
+
+/**
+ * Resolves the outer shell's [RootPostRailSplitState] from the canonical [windowClass] and the
+ * latest body-measured [activePostRailSplitState].
+ */
+internal fun resolveShellRootPostRailSplitState(
+    windowClass: LinkpointWindowClass,
+    activePostRailSplitState: RootPostRailSplitState,
+    desktopFloatersEnabled: Boolean = false,
+): RootPostRailSplitState = resolveRootPostRailSplitState(
+    windowClass = windowClass,
+    containerWidthDp = resolveEffectiveShellPostRailWidthDp(
+        windowClass = windowClass,
+        activePostRailSplitState = activePostRailSplitState,
+    ),
+    desktopFloatersEnabled = desktopFloatersEnabled,
 )
 
 internal fun resolveRootPostRailSplitState(

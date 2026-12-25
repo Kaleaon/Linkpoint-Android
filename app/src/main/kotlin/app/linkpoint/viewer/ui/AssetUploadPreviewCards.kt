@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -960,7 +960,7 @@ internal fun UploadReceiptsCard(
 @Composable
 internal fun TelemetryStatRow(label: String, value: String) {
     val cs = MaterialTheme.colorScheme
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val valueStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = LocalLinkpointLook.current.monoFontFamily,
         fontFeatureSettings = "tnum",

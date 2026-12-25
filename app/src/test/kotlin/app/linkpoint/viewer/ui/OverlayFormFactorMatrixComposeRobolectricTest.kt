@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.After
@@ -18,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 
@@ -26,24 +30,40 @@ import java.util.TimeZone
  * [CatalogFormFactorMatrixComposeRobolectricTest]'s known-config guardrail.
  */
 object OverlayFormFactorMatrixSpec {
+    const val CONFIG_PHONE_320DP = "overlay_matrix_phone_320dp"
     const val CONFIG_FLIP_PHONE_320DP = "overlay_matrix_flip_phone_sc3218_320dp"
     const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
+    const val CONFIG_PHONE_360DP_IME_OPEN = "overlay_matrix_phone_360dp_ime_open"
     const val CONFIG_LANDSCAPE_640X360DP = "overlay_matrix_landscape_640x360dp"
     const val CONFIG_TABLET_768DP = "overlay_matrix_tablet_768dp"
+    const val CONFIG_TABLET_PORTRAIT_840DP = "overlay_matrix_tablet_portrait_840dp"
+    const val CONFIG_TABLET_1024DP = "overlay_matrix_tablet_1024dp"
+    const val CONFIG_TABLET_1280DP = "overlay_matrix_tablet_1280dp"
     const val CONFIG_RTL_360DP = "overlay_matrix_rtl_360dp"
+    const val CONFIG_RTL_TABLET_1024DP = "overlay_matrix_rtl_tablet_1024dp"
     const val CONFIG_FONT_SCALE_1_5X_360DP = "overlay_matrix_font_scale_1.5x_360dp"
     const val CONFIG_FONT_SCALE_2_0X_360DP = "overlay_matrix_font_scale_2.0x_360dp"
+    const val CONFIG_FONT_SCALE_1_5X_TABLET_1024DP = "overlay_matrix_font_scale_1.5x_tablet_1024dp"
+    const val CONFIG_FONT_SCALE_2_0X_TABLET_1024DP = "overlay_matrix_font_scale_2.0x_tablet_1024dp"
     const val CONFIG_FOLDABLE_BOOK_600DP = "overlay_matrix_foldable_book_600dp"
     const val CONFIG_FOLDABLE_TABLETOP_600DP = "overlay_matrix_foldable_tabletop_600dp"
 
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
+        CONFIG_PHONE_320DP,
         CONFIG_FLIP_PHONE_320DP,
         CONFIG_PHONE_360DP,
+        CONFIG_PHONE_360DP_IME_OPEN,
         CONFIG_LANDSCAPE_640X360DP,
         CONFIG_TABLET_768DP,
+        CONFIG_TABLET_PORTRAIT_840DP,
+        CONFIG_TABLET_1024DP,
+        CONFIG_TABLET_1280DP,
         CONFIG_RTL_360DP,
+        CONFIG_RTL_TABLET_1024DP,
         CONFIG_FONT_SCALE_1_5X_360DP,
         CONFIG_FONT_SCALE_2_0X_360DP,
+        CONFIG_FONT_SCALE_1_5X_TABLET_1024DP,
+        CONFIG_FONT_SCALE_2_0X_TABLET_1024DP,
         CONFIG_FOLDABLE_BOOK_600DP,
         CONFIG_FOLDABLE_TABLETOP_600DP,
     )
@@ -59,9 +79,9 @@ object OverlayFormFactorMatrixSpec {
  * - Flip phone (`w320dp-h533dp`, `keypadActive = true`)
  * - Phone (`w360dp-h800dp`)
  * - Compact-height landscape (`w640dp-h360dp-land`)
- * - Tablet (`w768dp-h1024dp-port`)
- * - RTL (`ldrtl-w360dp-h800dp`)
- * - `1.5x` and `2.0x` font scales via `LocalDensity`
+ * - Tablets (`w768dp-h1024dp-port`, `w840dp-h1200dp-port`, `w1024dp-h768dp-land`, `w1280dp-h800dp-land`)
+ * - RTL (`ldrtl-w360dp-h800dp` and `ldrtl-w1024dp-h768dp-land`)
+ * - `1.5x` and `2.0x` font scales via `LocalDensity` at `360dp` phone and `1024dp` tablet
  * - Foldable `BOOK` (`w600dp-h900dp-port`) and `TABLETOP` (`w600dp-h800dp-port`) postures
  */
 @RunWith(RobolectricTestRunner::class)
@@ -139,6 +159,22 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     activeEntry = entry
                 }
                 advanceDeterministicFrames()
+                if (config.imeBottomDp > 0f) {
+                    val imeBottomPx = (config.imeBottomDp * composeRule.density.density).toInt()
+                    val imeInsets = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                        .build()
+                    composeRule.runOnUiThread {
+                        for (dialog in ShadowDialog.getShownDialogs()) {
+                            if (dialog.isShowing) {
+                                dialog.window?.decorView?.let { decor ->
+                                    val _ = ViewCompat.dispatchApplyWindowInsets(decor, imeInsets)
+                                }
+                            }
+                        }
+                    }
+                    advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
+                }
                 OverlayRegistry.assertOverlayShellContract(
                     composeRule = composeRule,
                     entry = entry,
@@ -152,6 +188,10 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     viewportWidthDp = config.viewportWidthDp,
                     viewportHeightDp = config.viewportHeightDp,
                     useDialogRootIfPresent = true,
+                    fontScale = config.fontScale,
+                    postureKind = config.postureKind,
+                    layoutDirection = config.layoutDirection,
+                    checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
                 )
             } catch (t: Throwable) {
                 throw AssertionError(
@@ -169,6 +209,18 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
         assertTrue(
             evaluation.formatFailureReport(),
             evaluation.isClean,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone320dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_320DP,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+            ),
         )
     }
 
@@ -198,6 +250,19 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_IME_OPEN,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun allConcreteOverlaysPassLayoutInvariantsOnCompactLandscape640x360dp() {
         assertAllConcreteOverlaysPassInvariants(
@@ -222,6 +287,42 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTabletPortrait840dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_PORTRAIT_840DP,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1280dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1280DP,
+                viewportWidthDp = 1280f,
+                viewportHeightDp = 800f,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun allConcreteOverlaysPassLayoutInvariantsOnRtl360dp() {
         RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
@@ -230,6 +331,20 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_RTL_360DP,
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnRtlTablet1024dp() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w1024dp-h768dp-land")
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_RTL_TABLET_1024DP,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
                 layoutDirection = LayoutDirection.Rtl,
             ),
         )
@@ -256,6 +371,32 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_2_0X_360DP,
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_1_5X_TABLET_1024DP,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FONT_SCALE_2_0X_TABLET_1024DP,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
                 fontScale = 2.0f,
             ),
         )

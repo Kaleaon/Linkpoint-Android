@@ -580,8 +580,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
     val minRatio = ColorContrast.WCAG_AA_TEXT + 0.05
 
     fun bestAnchorContrast(backgrounds: List<Color>): Double {
-        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.White, it) }
-        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(Color.Black, it) }
+        val whiteMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
+        val blackMin = backgrounds.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
         return maxOf(whiteMin, blackMin)
     }
 
@@ -590,8 +590,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
         val translucent = opaqueBase.copy(alpha = alpha)
         return listOf(
             opaqueBase,
-            ColorContrast.compositeOver(translucent, Color.Black),
-            ColorContrast.compositeOver(translucent, Color.White),
+            ColorContrast.compositeOver(translucent, ColorContrast.BLACK),
+            ColorContrast.compositeOver(translucent, ColorContrast.WHITE),
         )
     }
 
@@ -623,8 +623,8 @@ internal fun resolveNearbyChatToastAquaGelStyle(
             add(opaqueBase)
             add(peakSurface)
             if (resolvedAlpha < 1f) {
-                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, Color.Black)
-                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, Color.White)
+                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, ColorContrast.BLACK)
+                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, ColorContrast.WHITE)
                 add(baseOverBlack)
                 add(baseOverWhite)
                 add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
@@ -684,8 +684,8 @@ internal fun resolveNearbyChatToastAquaGelEnvelope(
         add(opaqueBase)
         add(gel.specularPeakSurface)
         if (baseAlpha < 1f) {
-            val baseOverBlack = ColorContrast.compositeOver(gel.base, Color.Black)
-            val baseOverWhite = ColorContrast.compositeOver(gel.base, Color.White)
+            val baseOverBlack = ColorContrast.compositeOver(gel.base, ColorContrast.BLACK)
+            val baseOverWhite = ColorContrast.compositeOver(gel.base, ColorContrast.WHITE)
             add(baseOverBlack)
             add(baseOverWhite)
             add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
