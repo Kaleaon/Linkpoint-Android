@@ -1900,7 +1900,7 @@
     <string name="world_build_studio_features_physics_material_current">Material actual: %1$s</string>
     <string name="world_build_studio_features_physics_material_flesh">Carne</string>
     <string name="world_build_studio_features_physics_material_glass">Vidrio</string>
-    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_metal">Metálico</string>
     <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
     <string name="world_build_studio_features_physics_material_rubber">Caucho</string>
     <string name="world_build_studio_features_physics_material_stone">Piedra</string>
