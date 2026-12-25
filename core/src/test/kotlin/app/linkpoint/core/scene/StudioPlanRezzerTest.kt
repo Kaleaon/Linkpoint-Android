@@ -2782,6 +2782,147 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun preflightBlocksLinksetExceeding54mAndAllowsValidOrUnlinkedBuilds() {
+        // Linked child placed 56 m from root in region coordinates -> blocked with LinksetDistanceExceeded.
+        val wideProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-wide-linkset", projectName = "Wide Linkset"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Far Child",
+                    x = 184f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+        val blocked = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = wideProject,
+        )
+        assertFalse("Expected >54m linkset to block preflight", blocked.canRez)
+        val distanceBlocker = blocked.blockers.filterIsInstance<StudioPlanPreflightBlocker.LinksetDistanceExceeded>()
+            .singleOrNull()
+        assertNotNull("Expected LinksetDistanceExceeded blocker, got ${blocked.blockers}", distanceBlocker)
+        assertEquals(56f, distanceBlocker!!.maxDistanceMeters, 1e-3f)
+        assertEquals(LinksetRules.MAX_LINK_DISTANCE_METERS, distanceBlocker.maxAllowedMeters, 0f)
+
+        // Parent-local project with two children at -30 m and +30 m from root (60 m span) -> blocked.
+        val oppositeChildrenProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-wide-children", projectName = "Wide Children"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "West Wing",
+                    x = -30f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+                LocalScenePrim(
+                    localId = 3L,
+                    name = "East Wing",
+                    x = 30f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+        val oppositeBlocked = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = oppositeChildrenProject,
+        )
+        assertFalse("Expected 60m child-to-child span to block preflight", oppositeBlocked.canRez)
+        val oppositeBlocker = oppositeBlocked.blockers
+            .filterIsInstance<StudioPlanPreflightBlocker.LinksetDistanceExceeded>()
+            .singleOrNull()
+        assertNotNull("Expected LinksetDistanceExceeded blocker, got ${oppositeBlocked.blockers}", oppositeBlocker)
+        assertEquals(60f, oppositeBlocker!!.maxDistanceMeters, 1e-3f)
+
+        // Two UNLINKED prims 100 m apart are separate objects and must pass preflight.
+        val unlinkedFarProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-unlinked-far", projectName = "Unlinked Far"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Pillar A",
+                    x = 50f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Pillar B",
+                    x = 150f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+            ),
+        )
+        val unlinkedAllowed = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(maxPrims = 1000, totalPrims = 0),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = unlinkedFarProject,
+        )
+        assertTrue("Expected unlinked prims >54m apart to pass preflight, got ${unlinkedAllowed.blockers}", unlinkedAllowed.canRez)
+    }
+
+    @Test
     fun planReconciliationSurfacesRemovedManifestPrimsWithSceneMetadata() = runTest {
         val session = FakeStudioPlanRezSession()
         val manifestStore = InMemoryStudioBuildSyncManifestStore()
