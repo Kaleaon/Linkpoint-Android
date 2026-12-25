@@ -268,6 +268,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
+import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.SoundRadarVoiceCaption
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
@@ -11946,6 +11947,9 @@ class ViewerHost(
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         prefs.environmentAcousticsEnabled = n.environmentAcousticsEnabled
         prefs.soundRadarMode = n.soundRadarMode
+        if (_hudClusterVisibility.value.soundRadarMode != n.soundRadarMode) {
+            _hudClusterVisibility.update { it.copy(soundRadarMode = n.soundRadarMode) }
+        }
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
         prefs.spokenReadoutRate = n.spokenReadoutRate
@@ -16583,6 +16587,9 @@ class ViewerHost(
     fun setHudMacroStripVisible(visible: Boolean) {
         prefs.hudMacroStripVisible = visible
         _hudMacroStripVisible.value = visible
+        if (_hudClusterVisibility.value.showMacroStrip != visible) {
+            _hudClusterVisibility.update { it.copy(showMacroStrip = visible) }
+        }
     }
 
     fun addHudTapMacro(macro: HudTapMacro): Boolean {
@@ -16763,6 +16770,26 @@ class ViewerHost(
         updateHudOverlayLayoutSettings { it.copy(perfOverlayScale = scale) }
     }
 
+    fun setHudDesktopCameraHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(desktopCameraHudScale = scale) }
+    }
+
+    fun setHudMacroStripScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(macroStripScale = scale) }
+    }
+
+    fun setHudVoiceCaptionsScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(voiceCaptionsScale = scale) }
+    }
+
+    fun setHudHopItineraryScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(hopItineraryScale = scale) }
+    }
+
+    fun setHudSoundRadarScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(soundRadarScale = scale) }
+    }
+
     fun setHudHorizontalPadding(padding: Float) {
         updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
     }
@@ -16880,18 +16907,51 @@ class ViewerHost(
     }
 
     fun setDesktopCameraHudVisible(visible: Boolean) {
-        if (_desktopCameraHudVisible.value == visible) return
+        if (_desktopCameraHudVisible.value == visible && _hudClusterVisibility.value.showDesktopCameraHud == visible) return
         prefs.hudShowDesktopCameraHud = visible
         _desktopCameraHudVisible.value = visible
+        _hudClusterVisibility.update { it.copy(showDesktopCameraHud = visible) }
     }
 
     fun toggleDesktopCameraHudVisible() {
         setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
     }
 
+    fun setHudHopItineraryVisible(visible: Boolean) {
+        if (_hudClusterVisibility.value.showHopItinerary == visible) return
+        prefs.hudShowHopItinerary = visible
+        _hudClusterVisibility.update { it.copy(showHopItinerary = visible) }
+    }
+
+    fun setSoundRadarVisible(visible: Boolean) {
+        val currentMode = audioSettings.value.soundRadarMode
+        val nextMode = if (visible) {
+            if (currentMode == SoundRadarMode.OFF) {
+                SoundRadarMode.ALWAYS_ON
+            } else {
+                currentMode
+            }
+        } else {
+            SoundRadarMode.OFF
+        }
+        if (nextMode != currentMode) {
+            setAudio { it.copy(soundRadarMode = nextMode) }
+        } else if (_hudClusterVisibility.value.soundRadarMode != nextMode) {
+            _hudClusterVisibility.update { it.copy(soundRadarMode = nextMode) }
+        }
+    }
+
+    internal fun syncVoiceLiveCaptionsVisibility(enabled: Boolean) {
+        if (_hudClusterVisibility.value.showVoiceCaptions != enabled) {
+            _hudClusterVisibility.update { it.copy(showVoiceCaptions = enabled) }
+        }
+    }
+
     internal fun reloadHudClusterVisibilityFromPrefs() {
-        _hudClusterVisibility.value = prefs.hudClusterVisibilitySettings
-        _desktopCameraHudVisible.value = prefs.hudShowDesktopCameraHud
+        val loaded = prefs.hudClusterVisibilitySettings
+        _hudClusterVisibility.value = loaded
+        _desktopCameraHudVisible.value = loaded.showDesktopCameraHud
+        _hudMacroStripVisible.value = loaded.showMacroStrip
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
