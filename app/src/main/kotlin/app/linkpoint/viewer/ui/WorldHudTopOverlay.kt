@@ -136,7 +136,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val singleRowTopEssentials = maxWidth < 360.dp ||
             maxHeight < 520.dp ||
-            density.fontScale > 1.3f ||
+            currentEffectiveFontScale() > 1.3f ||
             (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
@@ -681,6 +681,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
                                     maxOverlayHeight = perfLagMaxHeightDp,
+                                    telemetryVerbosity = telemetryVerbosity,
                                 )
                             }
                         } else {
@@ -1096,6 +1097,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
                     hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
+                    active2dOrientation = active2dOrientation,
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         resetHud2dClusterPositionsWithUndo(

@@ -26,11 +26,11 @@ import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,10 +56,13 @@ class OfflineBuildStudioViewportRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val attachedSurfaces = ArrayList<SurfaceView>()
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) = Unit
+        override fun attach(surfaceView: SurfaceView) {
+            val _ = attachedSurfaces.add(surfaceView)
+        }
 
         override fun setPaused(paused: Boolean) = Unit
 
@@ -168,7 +173,7 @@ class OfflineBuildStudioViewportRobolectricTest {
         val host = ViewerHost(app, prefs)
 
         val primaryEngineTrims = ArrayList<MemoryTrimTier>()
-        val primaryEngine = object : RenderMemoryTrimmable {
+        val primaryEngine = object : FakeWorldRenderEngine(RenderEngineBackend.FILAMENT) {
             override fun trimMemory(tier: MemoryTrimTier) {
                 val _ = primaryEngineTrims.add(tier)
             }
@@ -213,6 +218,8 @@ class OfflineBuildStudioViewportRobolectricTest {
                         onPickHit = {},
                         viewportContentDescription = "Build Studio 3D viewport",
                         trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = host::registerActiveRenderEngine,
+                        unregisterAsActiveEngine = host::unregisterActiveRenderEngine,
                         preFlightEvaluator = preFlightEvaluator,
                         rendererFactory = rendererFactory,
                         fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
@@ -224,6 +231,11 @@ class OfflineBuildStudioViewportRobolectricTest {
             assertEquals(1, createdRenderers.size)
             val renderer = createdRenderers.first()
             composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+            assertSame(
+                "ViewerHost.currentActiveWorldRenderEngine must still resolve primaryEngine while Build Studio viewport is registered",
+                primaryEngine,
+                host.currentActiveWorldRenderEngine(),
+            )
 
             composeRule.runOnUiThread {
                 host.trimMemory(MemoryTrimTier.NORMAL)
@@ -245,6 +257,24 @@ class OfflineBuildStudioViewportRobolectricTest {
             composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
             composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
             composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+
+            // After Build Studio viewport disposes and unregisters, primaryEngine must still receive trims.
+            val rendererTrimsAfterDispose = renderer.trimmedTiers.toList()
+            composeRule.runOnUiThread {
+                host.trimMemory(MemoryTrimTier.MODERATE)
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE, MemoryTrimTier.MODERATE),
+                primaryEngineTrims,
+            )
+            assertEquals(
+                "Disposed Build Studio renderer must not receive trims after unregistration",
+                rendererTrimsAfterDispose,
+                renderer.trimmedTiers,
+            )
+            assertSame(primaryEngine, host.currentActiveWorldRenderEngine())
         } finally {
             host.unregisterActiveRenderEngine(primaryEngine)
         }
@@ -308,6 +338,11 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(1, createdRenderers.size)
         assertEquals(FilamentBackendApi.VULKAN, createdRenderers[0].first)
         assertFalse(createdRenderers[0].second.destroyCount > 0)
+        assertTrue(
+            "Initial Build Studio renderer must attach to a SurfaceView",
+            createdRenderers[0].second.attachedSurfaces.isNotEmpty(),
+        )
+        val firstSurface = createdRenderers[0].second.attachedSurfaces.last()
 
         composeRule.runOnUiThread {
             apiPreference = FilamentGraphicsApi.OPENGL_ES
@@ -317,6 +352,16 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(2, createdRenderers.size)
         assertEquals(1, createdRenderers[0].second.destroyCount)
         assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
+        assertTrue(
+            "Recreated Build Studio renderer must attach to a SurfaceView",
+            createdRenderers[1].second.attachedSurfaces.isNotEmpty(),
+        )
+        val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
+        assertNotSame(
+            "Toggling filamentApiPreference must attach recreated renderer to a distinct SurfaceView",
+            firstSurface,
+            secondSurface,
+        )
 
         composeRule.runOnUiThread {
             requestedBackend = RenderEngineBackend.OPENGL_ES

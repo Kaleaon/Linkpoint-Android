@@ -770,6 +770,13 @@ fun PresenceSettingsDialog(
  * Searchable, per-account app-private Chat & IM log history sheet with channel filters,
  * SAF plain-text export (`CreateDocument`), and Android Share sheet support.
  */
+private enum class ChatLogTimeWindow(val durationMs: Long?) {
+    ALL(null),
+    LAST_HOUR(60L * 60L * 1000L),
+    LAST_3_HOURS(3L * 60L * 60L * 1000L),
+    LAST_24_HOURS(24L * 60L * 60L * 1000L),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatLogHistorySheet(
@@ -780,6 +787,7 @@ fun ChatLogHistorySheet(
     onOpenGroup: ((groupId: UUID, groupName: String) -> Unit)? = null,
     initialChannelKey: String = ChatLogStore.CHANNEL_ALL,
     initialQuery: String = "",
+    initialIcOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -794,7 +802,7 @@ fun ChatLogHistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
-    var displayLimit by remember { mutableStateOf(initialDisplayLimit) }
+    var displayLimit by remember { mutableIntStateOf(initialDisplayLimit) }
     var window by remember {
         mutableStateOf(
             ChatLogWindow(
@@ -810,6 +818,8 @@ fun ChatLogHistorySheet(
     var searchQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var debouncedQuery by remember(initialQuery) { mutableStateOf(initialQuery) }
     var selectedChannel by remember(initialChannelKey) { mutableStateOf(initialChannelKey) }
+    var icOnly by remember(initialIcOnly) { mutableStateOf(initialIcOnly) }
+    var timeWindow by remember { mutableStateOf(ChatLogTimeWindow.ALL) }
     var filtered by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -841,17 +851,26 @@ fun ChatLogHistorySheet(
         }
     }
 
-    LaunchedEffect(debouncedQuery, selectedChannel, displayLimit, reloadRevision) {
+    LaunchedEffect(debouncedQuery, selectedChannel, icOnly, timeWindow, displayLimit, reloadRevision) {
         loading = true
+        val startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it }
         val loaded =
             host.loadChatLogWindow(
                 query = debouncedQuery,
                 channelKey = selectedChannel,
                 limit = displayLimit,
+                icOnly = icOnly,
+                startTimestampMs = startTimestampMs,
             )
         val refined =
             withContext(Dispatchers.Default) {
-                ChatLogStore.filter(loaded.records, debouncedQuery, selectedChannel)
+                ChatLogStore.filter(
+                    records = loaded.records,
+                    query = debouncedQuery,
+                    channelKey = selectedChannel,
+                    icOnly = icOnly,
+                    startTimestampMs = startTimestampMs,
+                )
             }
         window = loaded
         filtered = refined
@@ -871,11 +890,14 @@ fun ChatLogHistorySheet(
                             uri = uri,
                             openErrorMessage = context.getString(R.string.social_logs_export_open_failed),
                         ) { out ->
+                            val startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it }
                             host.exportChatLogsToStream(
                                 output = out,
                                 query = debouncedQuery,
                                 channelKey = selectedChannel,
                                 channelLabel = selectedChannelLabel,
+                                icOnly = icOnly,
+                                startTimestampMs = startTimestampMs,
                             )
                         }
                     }
@@ -971,6 +993,7 @@ fun ChatLogHistorySheet(
                                     runCatching {
                                         val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                         val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
+                                        val startTimestampMs = timeWindow.durationMs?.let { System.currentTimeMillis() - it }
                                         val exportedCount =
                                             FileOutputStream(shareFile).use { out ->
                                                 host.exportChatLogsToStream(
@@ -978,6 +1001,8 @@ fun ChatLogHistorySheet(
                                                     query = debouncedQuery,
                                                     channelKey = selectedChannel,
                                                     channelLabel = selectedChannelLabel,
+                                                    icOnly = icOnly,
+                                                    startTimestampMs = startTimestampMs,
                                                 )
                                             }
                                         val uri =
@@ -1051,6 +1076,37 @@ fun ChatLogHistorySheet(
                 onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
                 modifier = Modifier.testTag("server_dm_history_sync_switch"),
             )
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_logs_ic_only_title),
+                summary = stringResource(R.string.social_logs_ic_only_summary),
+                checked = icOnly,
+                onCheckedChange = {
+                    icOnly = it
+                    displayLimit = initialDisplayLimit
+                },
+                modifier = Modifier.testTag("chat_logs_ic_only_switch"),
+            )
+
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                for (option in ChatLogTimeWindow.entries) {
+                    val labelRes = when (option) {
+                        ChatLogTimeWindow.ALL -> R.string.social_logs_range_all
+                        ChatLogTimeWindow.LAST_HOUR -> R.string.social_logs_range_1h
+                        ChatLogTimeWindow.LAST_3_HOURS -> R.string.social_logs_range_3h
+                        ChatLogTimeWindow.LAST_24_HOURS -> R.string.social_logs_range_24h
+                    }
+                    ThemedHudChip(
+                        label = stringResource(labelRes),
+                        selected = timeWindow == option,
+                        onClick = {
+                            timeWindow = option
+                            displayLimit = initialDisplayLimit
+                        },
+                        modifier = Modifier.testTag("chat_logs_range_${option.name.lowercase()}"),
+                    )
+                }
+            }
 
             ThemedTextField(
                 value = searchQuery,
@@ -1635,7 +1691,7 @@ private fun SavedAccountRow(
         containerColor = when {
             isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-            else -> cs.surfaceContainerHigh.copy(alpha = 0.7f)
+            else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(
             color = when {

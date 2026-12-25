@@ -399,7 +399,7 @@ jobs:
             "${BUDGET_FLAGS[@]}"
 
       - name: Save OpenSim 0.9.3.0 distribution
-        if: success() && steps.select.outputs.run_profile == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
+        if: success() && steps.select.outputs.run_profile == 'true' && matrix.profile == 'sparse-baseline' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-opensim-dist.outcome == 'success' && steps.restore-opensim-dist.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/linkpoint-opensim/opensim-0.9.3.0.zip

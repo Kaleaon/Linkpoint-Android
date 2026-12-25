@@ -145,8 +145,9 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
           restore_keys: |
+            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
@@ -191,7 +192,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   build-benchmark-apks:
     name: Build ARM64 Benchmark APKs
@@ -254,8 +255,10 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
           restore_keys: |
+            ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-debug-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
 
@@ -300,7 +303,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-app-benchmark-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   ftl-instrumentation:
     name: Physical ARM64 Instrumentation Dispatch (FTL)
@@ -444,7 +447,7 @@ jobs:
             --test "${TEST_APK}" \
             --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
             --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
             --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
             --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
             --results-bucket "gs://${FTL_RESULTS_BUCKET}" \

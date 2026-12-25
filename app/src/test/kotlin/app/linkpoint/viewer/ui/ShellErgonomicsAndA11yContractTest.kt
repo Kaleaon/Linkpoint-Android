@@ -541,7 +541,6 @@ class ShellErgonomicsAndA11yContractTest {
                 "val packGeometry: LpPackGeometry",
                 "val destinationBadges: Map<NavDestination, Int> = emptyMap()",
                 "internal fun resolvePackRailBaseWidth(",
-                "internal fun rememberPackRailWidth(",
                 "internal fun resolveShellChromeElevation(",
                 "internal fun resolveShellRuleWidth(",
                 "internal fun ShellTabBadge(",
@@ -931,7 +930,7 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "PspXmbShell compact crossbar must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and non-zero horizontal padding",
             Regex(
-                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*10\.dp\s*else\s*2\.dp""",
+                """shell_psp_xmb_crossbar[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?horizontal\s*=\s*if\s*\(isScrollable\)\s*LocalLinkpointDensity\.current\.listSpacing\s*else\s*2\.dp""",
             ).find(pspBody) != null,
         )
         assertNull(

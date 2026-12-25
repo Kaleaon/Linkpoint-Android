@@ -53,6 +53,7 @@ open class FakeWorldRenderEngine(
     override var drawDistanceMeters: Float = 128f
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
+    override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false
@@ -79,6 +80,7 @@ open class FakeWorldRenderEngine(
     override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
     override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
+    override var buildModeSelectionActive: Boolean = false
     override var onHudMediaPick: ((PickHit) -> Unit)? = null
     override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
     override var diagnosticPickMode: Boolean = false

@@ -179,8 +179,15 @@ internal fun TryOnSandboxBannerHost(
 
     when (val handoff = tryOnHandoff) {
         is TryOnPostSessionHandoff.KeepAndFile -> {
-            val candidateFolders = remember(inv, handoff.folderIds) {
-                PostUnpackTriageLogic.eligibleWardrobeMoveTargets(inv, handoff.folderIds)
+            val locales = LocalConfiguration.current.locales
+            val activeLocaleTags = locales.toLanguageTags()
+            val activeLocale = locales.get(0) ?: Locale.getDefault()
+            val candidateFolders = remember(inv, handoff.folderIds, activeLocaleTags, activeLocale) {
+                PostUnpackTriageLogic.eligibleWardrobeMoveTargets(
+                    inv = inv,
+                    movingFolderIds = handoff.folderIds,
+                    locale = activeLocale,
+                )
             }
             InventoryDestinationFolderPickerDialog(
                 title = stringResource(R.string.try_on_keep_and_file_picker_title),
@@ -329,8 +336,8 @@ internal fun TryOnFloatingBar(
     onExpandDiff: () -> Unit,
     onRevert: () -> Unit,
     onKeep: () -> Unit,
-    onKeepAndFile: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onKeepAndFile: (() -> Unit)? = null,
     maxWidth: Dp = 560.dp,
 ) {
     val cs = MaterialTheme.colorScheme

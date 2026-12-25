@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -125,6 +127,7 @@ internal fun resolveInspectedAttachments(
     hideNames: Boolean,
     fallbackUnnamedLabel: String,
     hiddenResidentLabel: String,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
 ): List<InspectedAttachmentItem> {
     val byRootLocalId = LinkedHashMap<Long, AttachmentComplexity>()
 
@@ -197,7 +200,7 @@ internal fun resolveInspectedAttachments(
             else -> knownNames[ownerId]?.takeIf { it.isNotBlank() }
         }
         val pointLabel = if (entry.attachmentPoint > 0) {
-            AttachmentPoints.nameOf(entry.attachmentPoint)
+            pointLabelResolver(entry.attachmentPoint)
         } else {
             "—"
         }
@@ -314,6 +317,8 @@ internal fun InspectAvatarAttachmentsSheet(
         rlvaEnabled && !session.rlva.canShowNames()
     }
 
+    val context = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val unnamedLabel = stringResource(R.string.world_unnamed_object)
     val hiddenResidentLabel = stringResource(R.string.world_nearby_resident)
 
@@ -336,6 +341,7 @@ internal fun InspectAvatarAttachmentsSheet(
         hideNames,
         unnamedLabel,
         hiddenResidentLabel,
+        activeLocaleTags,
     ) {
         resolveInspectedAttachments(
             avatarLocalId = target.avatarLocalId,
@@ -348,6 +354,7 @@ internal fun InspectAvatarAttachmentsSheet(
             hideNames = hideNames,
             fallbackUnnamedLabel = unnamedLabel,
             hiddenResidentLabel = hiddenResidentLabel,
+            pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(context) },
         )
     }
 
@@ -562,7 +569,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(bottom = density.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
@@ -577,11 +584,11 @@ internal fun InspectAvatarAttachmentsSheetContent(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.world_inspect_attachments_title),
@@ -606,7 +613,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                                             vertical = 2.dp,
                                         ),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Warning,
@@ -710,7 +717,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     for ((mode, labelRes, tag) in listOf(
                         Triple(
@@ -837,7 +844,7 @@ private fun InspectedAttachmentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -846,11 +853,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -882,7 +889,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                                 modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
                             ) {
                                 Text(
@@ -902,7 +909,7 @@ private fun InspectedAttachmentCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_creator_label, creatorDisplay),
                         style = MaterialTheme.typography.bodySmall,
@@ -1011,7 +1018,7 @@ private fun InspectedAttachmentCard(
                     .fillMaxWidth()
                     .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -1020,11 +1027,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -1040,7 +1047,7 @@ private fun InspectedAttachmentCard(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = look.badgeShape,
                                 containerColor = cs.errorContainer,
-                                borderColor = cs.error.copy(alpha = 0.4f),
+                                borderColor = cs.error,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_inspect_attachments_hidden_badge),

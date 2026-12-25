@@ -432,6 +432,8 @@
     <string name="more_outfits_subtitle">Образы, аксессуары и фигура</string>
     <string name="more_parcel_label">Земля и управление участком</string>
     <string name="more_parcel_subtitle">Сведения об участке, медиа и права доступа</string>
+    <string name="more_performance_deck_label">Пульт выступления</string>
+    <string name="more_performance_deck_subtitle">Анонсы DJ, банка чаевых, реплики ведущего и поток площадки</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
     <string name="more_section_social_and_grid">Общение и грид</string>
@@ -487,6 +489,7 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Недостаточно свободного места для экспорта COLLADA (требуется не менее %1$s, доступно %2$s). Освободите место на устройстве или очистите кеш приложения и повторите попытку.</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -546,13 +549,9 @@
     <string name="offline_build_shape_prism">Призма</string>
     <string name="offline_build_shape_sphere">Сфера</string>
     <string name="offline_build_shape_torus">Тор</string>
-    <string name="offline_build_studio_alpha">Альфа</string>
-    <string name="offline_build_studio_blank_texture">Пустая</string>
-    <string name="offline_build_studio_clear_texture">Очистить</string>
     <string name="offline_build_studio_create_prim">Создать прим</string>
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
-    <string name="offline_build_studio_position_section">Позиция (м)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d прим · %2$d выбрано</item>
         <item quantity="few">%1$d прима · %2$d выбрано</item>
@@ -561,7 +560,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
-    <string name="offline_build_studio_texture_label">Текстура: %1$s</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_build_studio_viewport_cd">3D-окно автономной студии строительства</string>
     <string name="offline_build_studio_viewport_fallback_body">3D-предпросмотр приостановлен или недоступен на этом устройстве. Числовые элементы управления объектом, текстурой и выравниванием полностью активны.</string>
@@ -617,6 +615,8 @@
     <string name="offline_grid_iar_limit_entries">Архив превышает лимит записей (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Запись архива превышает лимит размера (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">Архив превышает лимит папок (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Достигнут предел объёма локального хранилища ресурсов (%1$s); существующие ресурсы сохранены</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Достигнут предел количества локальных ресурсов (%1$s); существующие ресурсы сохранены</string>
     <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
@@ -1405,6 +1405,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d к/с</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Не в сети</string>
+    <string name="shell_cyberpunk_telemetry_status_online">В сети</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Переподключение</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Задержка симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Симулятор стабилен</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Предупреждение симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Подключение</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Частота кадров: %1$s, Состояние: %2$s, Регион: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Недоступно</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
@@ -1699,6 +1709,11 @@
     <string name="shell_login_biometric_failed_lockout">слишком много попыток. Подождите немного или введите пароль вручную.</string>
     <string name="shell_login_biometric_failed_timeout">время запроса истекло. Попробуйте снова или введите пароль вручную.</string>
     <string name="shell_login_biometric_not_found">Сохранённый пароль для этого аккаунта не найден. Введите пароль вручную.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Биометрическая разблокировка не настроена</string>
+    <string name="shell_login_biometric_readiness_off">Биометрическая разблокировка отключена</string>
+    <string name="shell_login_biometric_readiness_ready">Биометрическая разблокировка готова</string>
+    <string name="shell_login_biometric_readiness_security_update">Требуется обновление безопасности биометрии</string>
+    <string name="shell_login_biometric_readiness_unavailable">Биометрическая разблокировка недоступна</string>
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_title">Разблокировка сохранённого аккаунта</string>
     <string name="shell_login_biometric_unavailable">Биометрическая разблокировка недоступна. Введите пароль вручную.</string>
@@ -1745,6 +1760,7 @@
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_home">Дом</string>
+    <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
     <string name="shell_login_language_cd">Язык: %1$s</string>
     <string name="shell_login_last_location">Последнее место</string>
@@ -1793,6 +1809,9 @@
     <string name="shell_login_remove_profile">Удалить</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
+    <string name="shell_login_save_profile">Сохранить профиль</string>
+    <string name="shell_login_save_profile_name_required">Введите имя резидента перед сохранением профиля.</string>
+    <string name="shell_login_save_profile_saved">Профиль для %1$s на %2$s сохранён.</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
     <string name="shell_login_send_bug_report_cd">Отправить отчёт об ошибке на GitHub или открыть сохранённые отчёты о сбоях</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1909,6 +1928,12 @@
     <string name="shell_more_username_id_or_address">Имя пользователя, ID или адрес</string>
     <string name="shell_more_visual_game_controller_key_mapping">Визуальная раскладка геймпада и клавиш (по умолчанию SL)</string>
     <string name="shell_more_where_region_slurl">Где (регион / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s рядом</item>
+        <item quantity="few">%1$s рядом</item>
+        <item quantity="many">%1$s рядом</item>
+        <item quantity="other">%1$s рядом</item>
+    </plurals>
     <string name="shell_notification_badge_new">НОВОЕ</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Не беспокоить включён</string>
     <string name="shell_notification_bell_security_warning_cd">ожидает предупреждение безопасности</string>
@@ -2111,6 +2136,7 @@
     <string name="shell_subview_people_offline_short">ОФФ</string>
     <string name="shell_subview_people_online_short">СЕТЬ</string>
     <string name="shell_subview_search_classifieds_short">ОБЪЯ</string>
+    <string name="shell_subview_search_destinations_short">ГИД</string>
     <string name="shell_subview_search_events_short">СОБ</string>
     <string name="shell_subview_search_people_short">ЛЮДИ</string>
     <string name="shell_subview_search_places_short">МЕСТ</string>

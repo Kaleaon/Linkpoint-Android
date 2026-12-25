@@ -289,6 +289,12 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.Media.VolumeOn,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    PERFORMANCE_DECK(
+        labelRes = R.string.more_performance_deck_label,
+        subtitleRes = R.string.more_performance_deck_subtitle,
+        icon = LinkpointIcons.Media.AudioStream,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     ASSET_BLACKLIST(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
@@ -1220,6 +1226,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.SOUND -> SoundScreen(host)
 
+        MoreScreen.PERFORMANCE_DECK -> PerformanceDeckScreen(host)
+
         MoreScreen.BLOCKED -> BlockedListScreen(host)
 
         MoreScreen.EXPERIENCES -> ExperiencesScreen(host)
@@ -2034,7 +2042,6 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.WIN95_CLASSIC,
     NavChrome.BRUTALIST,
     NavChrome.SWISS_GRID,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.CYBERPUNK,
     NavChrome.TOP_PIVOT,
     -> RectangleShape
@@ -2043,6 +2050,7 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
     NavChrome.PIP_BOY,
     NavChrome.STARGATE_COMMAND,

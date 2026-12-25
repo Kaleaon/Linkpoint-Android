@@ -483,6 +483,7 @@ private fun decodePickedImage(
     headerBytes: ByteArray,
     reportedSize: Long?,
     maxBytes: Long,
+    options: J2kEncodeOptions = J2kEncodeOptions(),
 ): Pair<AssetInspection.Image, Bitmap?> = decodeAndEncodeImageFromUri(
     contentResolver = ctx.contentResolver,
     uri = uri,
@@ -490,6 +491,7 @@ private fun decodePickedImage(
     headerBytes = headerBytes,
     reportedByteSize = reportedSize,
     maxBytes = maxBytes,
+    options = options,
     emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
     openImageError = { name ->
         ctx.getString(R.string.commerce_upload_error_open_image_file, name)
@@ -576,12 +578,6 @@ fun AssetUploadScreen(
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
 
-    LaunchedEffect(host, bulkController) {
-        host.bulkUploadTrimEvent.drop(1).collect { event ->
-            bulkController.trimMemory(event.tier)
-        }
-    }
-
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
     var permCopy by remember { mutableStateOf(true) }
@@ -632,6 +628,14 @@ fun AssetUploadScreen(
             if (activePack.quotedMaps.isNotEmpty() || activePack.quotedMaterial != null) {
                 pbrPackSession = activePack.invalidateQuotes()
             }
+        }
+    }
+
+    // Single-asset state may contain a partially paid pack or an in-flight quote/conversion.
+    // Only the bulk queue has a recoverable spool, so trim must not discard single-asset state.
+    LaunchedEffect(host, bulkController) {
+        host.bulkUploadTrimEvent.drop(1).collect { event ->
+            bulkController.trimMemory(event.tier)
         }
     }
 
@@ -769,10 +773,11 @@ fun AssetUploadScreen(
                     val resolvedName = metadata.displayName
                     val reportedSize = metadata.reportedSizeBytes
 
+                    val activeTier = host.deviceTierState.value
                     val preReadLimit = if (preferredKind != null) {
-                        AssetUploadLogic.maxIngestionBytes(preferredKind)
+                        AssetUploadLogic.maxIngestionBytes(preferredKind, activeTier)
                     } else {
-                        AssetUploadLogic.MAX_ANY_INGESTION_BYTES
+                        AssetUploadLogic.maxAnyIngestionBytes(activeTier)
                     }
                     if (reportedSize != null && reportedSize > preReadLimit) {
                         val errKind = preferredKind ?: UploadAssetKind.MESH
@@ -800,7 +805,7 @@ fun AssetUploadScreen(
                     }
                     resolvedKindForError = resolvedKind
 
-                    val maxBytes = AssetUploadLogic.maxIngestionBytes(resolvedKind)
+                    val maxBytes = AssetUploadLogic.maxIngestionBytes(resolvedKind, activeTier)
                     if (reportedSize != null && reportedSize > maxBytes) {
                         return@withContext PickedUriIngestion.Failure(
                             AssetUploadLogic.formatTooLargeError(resolvedKind, maxBytes),
@@ -808,7 +813,16 @@ fun AssetUploadScreen(
                     }
 
                     if (resolvedKind == UploadAssetKind.IMAGE) {
-                        val (info, preview) = decodePickedImage(ctx, uri, resolvedName, headerBytes, reportedSize, maxBytes)
+                        val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
+                        val (info, preview) = decodePickedImage(
+                            ctx = ctx,
+                            uri = uri,
+                            fileName = resolvedName,
+                            headerBytes = headerBytes,
+                            reportedSize = reportedSize,
+                            maxBytes = maxBytes,
+                            options = imageOpts,
+                        )
                         PickedUriIngestion.ImageReady(
                             fileName = resolvedName,
                             inspection = info,
@@ -918,6 +932,7 @@ fun AssetUploadScreen(
                                 }
                                 result.onSuccess { mesh ->
                                     inspection = mesh
+                                    rawBytes = null
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
                                     statusNotice = ctx.resources.getQuantityString(
                                         R.plurals.commerce_upload_notice_packaged_mesh,
@@ -927,6 +942,7 @@ fun AssetUploadScreen(
                                     )
                                 }.onFailure { err ->
                                     inspection = null
+                                    rawBytes = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
                                     parseError = err.toUserFacingError(
                                         context = ctx,
@@ -956,6 +972,7 @@ fun AssetUploadScreen(
                                 onBusyChange = { transcodingBusy = it },
                                 onOutcome = { soundInspection, notice, error ->
                                     inspection = soundInspection
+                                    rawBytes = null
                                     statusNotice = notice
                                     parseError = error
                                 },
@@ -1123,8 +1140,15 @@ fun AssetUploadScreen(
         resetBeforePbrStaging()
         scope.launch {
             transcodingBusy = true
+            val maxDim = host.session.localTextures.maxDimension
             val staged = withContext(Dispatchers.Default) {
-                runCatching { PbrPackUploadSession.fromSynthesizedMaps(packName = displayName, maps = maps) }
+                runCatching {
+                    PbrPackUploadSession.fromSynthesizedMaps(
+                        packName = displayName,
+                        maps = maps,
+                        maxDimension = maxDim,
+                    )
+                }
             }
             transcodingBusy = false
             applyStagedPbrPack(staged)
@@ -1156,11 +1180,13 @@ fun AssetUploadScreen(
         invalidateQuote()
         scope.launch {
             transcodingBusy = true
+            val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
             val encodedResult = withContext(Dispatchers.Default) {
                 runCatching {
                     decodeAndEncodeImageForUpload(
                         pngBytes,
                         displayName,
+                        options = imageOpts,
                         decodeImageError = { name ->
                             ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
                         },
@@ -1226,6 +1252,7 @@ fun AssetUploadScreen(
                 onBusyChange = { transcodingBusy = it },
                 onOutcome = { soundInspection, notice, error ->
                     inspection = soundInspection
+                    rawBytes = null
                     statusNotice = notice
                     parseError = error
                 },
@@ -1364,7 +1391,8 @@ fun AssetUploadScreen(
                         contentResolver = ctx.contentResolver,
                         uri = uri,
                     )
-                    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.MESH)
+                    val activeTier = host.deviceTierState.value
+                    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.MESH, activeTier)
                     val reported = metadata.reportedSizeBytes
                     if (reported != null && reported > maxBytes) {
                         return@withContext Result.failure(
@@ -1407,6 +1435,7 @@ fun AssetUploadScreen(
                                 bytes = bytes,
                                 fileName = pickedName,
                                 colladaOptions = colladaOptions,
+                                deviceTier = host.deviceTierState.value,
                             ),
                         )
                     } catch (ce: CancellationException) {
@@ -1500,7 +1529,7 @@ fun AssetUploadScreen(
 
     val activePbrPack = if (kind == UploadAssetKind.MATERIAL) pbrPackSession else null
     val payloadReadyForQuote = !transcodingBusy && (
-        activePbrPack != null ||
+        activePbrPack?.hasAllRemainingPayloads == true ||
             AssetUploadLogic.isPayloadReadyForQuote(kind, meshStage, inspection, rawBytes, parseError)
         )
 
@@ -1816,7 +1845,7 @@ fun AssetUploadScreen(
             if (kind == UploadAssetKind.MESH) {
                 ColladaToGltfPipelineCard(
                     fileName = fileName,
-                    rawByteSize = rawBytes?.size ?: 0,
+                    rawByteSize = rawBytes?.size ?: (inspection as? AssetInspection.Mesh)?.glbBytes?.size ?: 0,
                     stage = meshStage,
                     options = colladaOptions,
                     meshInspection = inspection as? AssetInspection.Mesh,
@@ -2504,7 +2533,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -2552,7 +2581,7 @@ private fun UploadStudioSharedSourceBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.3f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),

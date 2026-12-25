@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
@@ -60,46 +59,8 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import java.util.UUID
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
-
-@Composable
-internal fun InventoryQuickRecentsHost(
-    host: ViewerHost,
-    inv: InventoryState,
-    knownNames: Map<UUID, String>,
-    tab: InventoryTab,
-    isGlobalSearch: Boolean,
-    minCreationDateSec: Int,
-    collapsed: Boolean,
-    busy: Boolean,
-    onToggleCollapsed: () -> Unit,
-    onItemTap: (InventoryItem) -> Unit,
-) {
-    val quickRecentItems = remember(inv, knownNames, tab, isGlobalSearch, minCreationDateSec) {
-        if (tab == InventoryTab.ALL && !isGlobalSearch) {
-            inv.recentItems(
-                minCreationDateSec = minCreationDateSec,
-                sortOrder = InventorySortOrder.NEWEST_FIRST,
-                knownNames = knownNames,
-            ).take(INVENTORY_QUICK_RECENTS_LIMIT)
-        } else {
-            emptyList()
-        }
-    }
-    if (quickRecentItems.isNotEmpty()) {
-        InventoryQuickRecentsStrip(
-            host = host,
-            inv = inv,
-            recentItems = quickRecentItems,
-            collapsed = collapsed,
-            busy = busy,
-            onToggleCollapsed = onToggleCollapsed,
-            onItemTap = onItemTap,
-        )
-    }
-}
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place

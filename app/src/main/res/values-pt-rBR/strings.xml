@@ -438,6 +438,7 @@
     <string name="core_notice_save_shape_failed">Não foi possível salvar a forma.</string>
     <string name="core_notice_some_stale_outfit_links_failed">Alguns links antigos do traje não puderam ser removidos.</string>
     <string name="core_notice_stand_up_before_flying">Levante-se antes de voar</string>
+    <string name="core_notice_stand_up_before_moving">Levante-se antes de se mover</string>
     <string name="core_notice_system_folder_cannot_empty">Não é possível esvaziar a pasta do sistema %1$s.</string>
     <string name="core_notice_system_folder_protected">A pasta do sistema %1$s não pode ser modificada.</string>
     <string name="core_notice_teleport_failed">Falha no teleporte</string>
@@ -487,6 +488,7 @@
     <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantâneo de telemetria</string>
     <string name="diagnostics_frame_time_label">Tempo de quadro</string>
+    <string name="diagnostics_http_asset_inbound_label">Recursos HTTP recebidos</string>
     <string name="diagnostics_live_telemetry_title">Telemetria ao vivo do simulador</string>
     <string name="diagnostics_network_panel_subtitle">Tráfego UDP e host do simulador</string>
     <string name="diagnostics_network_panel_title">Rede e pilha de protocolos</string>
@@ -583,6 +585,28 @@
     <string name="enum_attachment_point_tail_base">Base da cauda</string>
     <string name="enum_attachment_point_tail_tip">Ponta da cauda</string>
     <string name="enum_attachment_point_tongue">Língua</string>
+    <string name="enum_bom_channel_aux1">Auxiliar 1</string>
+    <string name="enum_bom_channel_aux2">Auxiliar 2</string>
+    <string name="enum_bom_channel_aux3">Auxiliar 3</string>
+    <string name="enum_bom_channel_eyes">Olhos</string>
+    <string name="enum_bom_channel_hair">Cabelo</string>
+    <string name="enum_bom_channel_head">Cabeça</string>
+    <string name="enum_bom_channel_left_arm">Braço esquerdo</string>
+    <string name="enum_bom_channel_left_leg">Perna esquerda</string>
+    <string name="enum_bom_channel_lower_body">Parte inferior</string>
+    <string name="enum_bom_channel_short_aux1">Aux. 1</string>
+    <string name="enum_bom_channel_short_aux2">Aux. 2</string>
+    <string name="enum_bom_channel_short_aux3">Aux. 3</string>
+    <string name="enum_bom_channel_short_eyes">Olhos</string>
+    <string name="enum_bom_channel_short_hair">Cabelo</string>
+    <string name="enum_bom_channel_short_head">Cabeça</string>
+    <string name="enum_bom_channel_short_left_arm">Br. esq.</string>
+    <string name="enum_bom_channel_short_left_leg">P. esq.</string>
+    <string name="enum_bom_channel_short_lower_body">Inferior</string>
+    <string name="enum_bom_channel_short_skirt">Saia</string>
+    <string name="enum_bom_channel_short_upper_body">Superior</string>
+    <string name="enum_bom_channel_skirt">Saia</string>
+    <string name="enum_bom_channel_upper_body">Parte superior</string>
     <string name="error_recovery_reconnecting">Rede desconectada, reconectando automaticamente…</string>
     <string name="error_recovery_reconnecting_attempt">Reconectando (tentativa %1$d de %2$d)…</string>
     <string name="error_recovery_retrying">Tentando novamente pedidos fracassados…</string>
@@ -872,13 +896,25 @@
     <string name="group_preferences_subtitle">Controle as notificações e listagem de perfil para este grupo.</string>
     <string name="group_preferences_title">Preferências</string>
     <string name="group_role_abilities_clear">Limpar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d ativadas</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d ativada</item>
+        <item quantity="many">%1$d de %2$d ativadas</item>
+        <item quantity="other">%1$d de %2$d ativadas</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Somente ativadas</string>
     <string name="group_role_abilities_heading">Permissões</string>
     <string name="group_role_abilities_no_matches">Nenhuma permissão corresponde ao filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d mais</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d mais</item>
+        <item quantity="many">+%1$d mais</item>
+        <item quantity="other">+%1$d mais</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
-    <string name="group_role_abilities_search_placeholder">Buscar em %1$d permissões…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar em %1$d permissão…</item>
+        <item quantity="many">Buscar em %1$d permissões…</item>
+        <item quantity="other">Buscar em %1$d permissões…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Selecionar tudo</string>
     <string name="group_role_action_delete">Excluir</string>
     <string name="group_role_action_edit">Editar</string>
@@ -1339,7 +1375,6 @@
     <string name="inventory_nav_back_cd">Voltar</string>
     <string name="inventory_nav_forward_cd">Avançar</string>
     <string name="inventory_nav_target_missing">A pasta anterior não está mais disponível.</string>
-    <string name="inventory_new_window_short">Nova janela</string>
     <string name="inventory_open_folder_action">Abrir pasta</string>
     <string name="inventory_open_item_action">Abrir item</string>
     <string name="inventory_picker_root_my_inventory">Meu inventário</string>
@@ -1787,7 +1822,7 @@
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
     <string name="offline_grid_active_resident_label">Residente ativo: %1$s</string>
     <string name="offline_grid_asset_add_btn">ADICIONAR</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d via NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Enviar %1$s (%2$s) para o Second Life cobrará L$%3$d pelo serviço de envio de inventário.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Enviar %1$s (%2$s) para o Second Life é gratuito nesta grade (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Confirmar envio para o Second Life</string>
     <string name="offline_grid_asset_quoting">Solicitando cotação da taxa de envio do Second Life…</string>
@@ -1802,7 +1837,7 @@
     <string name="offline_grid_asset_type_sound">Som</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">ENVIAR AO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio de inventário.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepare recursos locais e envie para uma sessão ativa do Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Central de recursos locais e envio ao SL</string>
     <string name="offline_grid_asset_upload_failed">Falha ao enviar recurso: %1$s</string>
@@ -1936,6 +1971,22 @@
     <string name="outfits_arc_unlimited">Ilimitado</string>
     <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
+    <string name="outfits_color_dominant_dots_cd">Cores predominantes do visual</string>
+    <string name="outfits_color_filter_empty">Nenhum visual salvo corresponde a esta amostra de cor.</string>
+    <string name="outfits_color_manual_picker_subtitle">Escolha uma amostra para filtrar visuais por similaridade perceptual de cores.</string>
+    <string name="outfits_color_manual_picker_title">Escolher uma amostra de cor</string>
+    <string name="outfits_color_manual_swatch_fallback">Escolher amostra manualmente</string>
+    <string name="outfits_color_match_button">Combinar cor</string>
+    <string name="outfits_color_match_button_cd">Capture uma cor do mundo real com a câmera para encontrar visuais semelhantes</string>
+    <string name="outfits_color_match_percent">%1$d%% de correspondência</string>
+    <string name="outfits_color_swatch_charcoal">Cinza-carvão</string>
+    <string name="outfits_color_swatch_clear_cd">Limpar filtro de cor</string>
+    <string name="outfits_color_swatch_cobalt">Azul-cobalto</string>
+    <string name="outfits_color_swatch_crimson">Carmesim</string>
+    <string name="outfits_color_swatch_emerald">Verde-esmeralda escuro</string>
+    <string name="outfits_color_swatch_gold">Dourado</string>
+    <string name="outfits_color_swatch_ivory">Marfim</string>
+    <string name="outfits_color_swatch_sampled">Amostra: %1$s</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Desanexa todos os anexos corporais e HUDs vestidos em uma etapa. Anexos bloqueados pelo RLVa permanecem vestidos.</string>
@@ -1948,6 +1999,80 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
+    <string name="outfits_hygiene_button">Manutenção</string>
+    <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_cancel">Cancelar</string>
+    <string name="outfits_hygiene_clean_badge">Tudo em ordem</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removido %1$d link quebrado.</item>
+        <item quantity="many">Removidos %1$d links quebrados.</item>
+        <item quantity="other">Removidos %1$d links quebrados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removido %1$d link quebrado</item>
+        <item quantity="many">Removidos %1$d links quebrados</item>
+        <item quantity="other">Removidos %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Excluída %1$d pasta de roupa vazia.</item>
+        <item quantity="many">Excluídas %1$d pastas de roupas vazias.</item>
+        <item quantity="other">Excluídas %1$d pastas de roupas vazias.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">excluída %1$d pasta de roupa vazia</item>
+        <item quantity="many">excluídas %1$d pastas de roupas vazias</item>
+        <item quantity="other">excluídas %1$d pastas de roupas vazias</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Limpando o guarda-roupa…</string>
+    <string name="outfits_hygiene_cleanup_failed">Algumas ações de limpeza do guarda-roupa não puderam ser concluídas.</string>
+    <string name="outfits_hygiene_close_cd">Fechar auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_confirm_action">Limpar agora</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remover %1$d link quebrado de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="many">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="other">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remover %1$d link quebrado</item>
+        <item quantity="many">Remover %1$d links quebrados</item>
+        <item quantity="other">Remover %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Mover %1$d pasta de roupa vazia para a lixeira?</item>
+        <item quantity="many">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+        <item quantity="other">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d pasta de roupa vazia para a lixeira</item>
+        <item quantity="many">mover %1$d pastas de roupas vazias para a lixeira</item>
+        <item quantity="other">mover %1$d pastas de roupas vazias para a lixeira</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Confirmar limpeza do guarda-roupa</string>
+    <string name="outfits_hygiene_crawl_incomplete">O inventário ainda está sincronizando. A verificação de links quebrados aguarda o carregamento de todas as pastas para evitar falsos positivos.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Excluir pastas vazias</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d item correspondente</item>
+        <item quantity="many">%1$d itens correspondentes</item>
+        <item quantity="other">%1$d itens correspondentes</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicatas (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Nenhum problema encontrado nesta categoria.</string>
+    <string name="outfits_hygiene_empty_folders_row">Pastas vazias (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemas</item>
+        <item quantity="other">%1$d problemas</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Conecte-se à grade para limpar links quebrados ou pastas vazias.</string>
+    <string name="outfits_hygiene_remove_broken_links">Remover links quebrados</string>
+    <string name="outfits_hygiene_review_clean">Revisar e limpar</string>
+    <string name="outfits_hygiene_title">Manutenção do guarda-roupa</string>
+    <string name="outfits_hygiene_unworn_days">Usado pela última vez: há %1$d d</string>
+    <string name="outfits_hygiene_unworn_never">Nunca usado</string>
+    <string name="outfits_hygiene_unworn_row">Sem uso há 90 dias ou mais (%1$d)</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
     <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>
@@ -2111,6 +2236,10 @@
     <string name="pocket_mode_parcel_audio_pause_cd">Pausar áudio da parcela</string>
     <string name="pocket_mode_parcel_audio_play_cd">Reproduzir áudio da parcela</string>
     <string name="pocket_mode_parcel_audio_playing">Stream ativo</string>
+    <string name="pocket_mode_parcel_audio_state_muted">Sem som</string>
+    <string name="pocket_mode_parcel_audio_state_paused">Pausado</string>
+    <string name="pocket_mode_parcel_audio_state_playing">Reproduzindo</string>
+    <string name="pocket_mode_parcel_audio_state_unmuted">Com som</string>
     <string name="pocket_mode_parcel_audio_title">Áudio da parcela</string>
     <string name="pocket_mode_parcel_audio_unmute_cd">Ativar som da parcela</string>
     <string name="pocket_mode_ptt_transmitting">Transmitindo…</string>
@@ -2124,6 +2253,8 @@
     <string name="pocket_mode_topbar_pill_label">Sem 3D</string>
     <string name="pocket_mode_topbar_state_active">Renderização 3D pausada</string>
     <string name="pocket_mode_view_radar">Ver radar</string>
+    <string name="pocket_mode_voice_mic_state_muted">Microfone silenciado</string>
+    <string name="pocket_mode_voice_mic_state_unmuted">Microfone ativo</string>
     <string name="pocket_mode_voice_ready">Voz pronta</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Auricular</string>
@@ -2301,6 +2432,7 @@
     <string name="settings_local_region_entity_invite_code">Código de convite</string>
     <string name="settings_local_region_entity_login_url">URL de login</string>
     <string name="shell_more_back_cd">Voltar</string>
+    <string name="shortcut_fallback_favorite_landmark">Marco favorito</string>
     <string name="shortcut_run_routine_long">Executar rotina: %1$s</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>

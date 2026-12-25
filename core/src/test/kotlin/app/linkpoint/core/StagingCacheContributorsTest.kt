@@ -18,6 +18,7 @@ class StagingCacheContributorsTest {
     fun `staging contributors are included in overview accounting and reclaimed first in Tier 2a`() {
         val tempRoot = Files.createTempDirectory("staging-cache-test").toFile()
         try {
+            var colladaStageBytes = 24L * 1024L
             var videoClipBytes = 40L * 1024L
             var inboundShareBytes = 36L * 1024L
             var bulkSpoolBytes = 28L * 1024L
@@ -36,6 +37,18 @@ class StagingCacheContributorsTest {
                 ),
                 freeSpaceProvider = { 10L * 1024L * 1024L },
                 externalStorageContributors = listOf(
+                    ExternalStorageContributor(
+                        id = AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
+                        purgePriority = -7,
+                        bytesUsedProvider = { colladaStageBytes },
+                        reclaimer = { bytesToFree ->
+                            reclaimOrder += AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE
+                            val freed = minOf(colladaStageBytes, bytesToFree)
+                            colladaStageBytes -= freed
+                            PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                        },
+                        clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    ),
                     ExternalStorageContributor(
                         id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
                         purgePriority = -6,
@@ -123,8 +136,9 @@ class StagingCacheContributorsTest {
                 ),
             )
 
-            val expectedReclaimable = (40L + 36L + 28L + 64L + 48L + 32L) * 1024L
+            val expectedReclaimable = (24L + 40L + 36L + 28L + 64L + 48L + 32L) * 1024L
             val before = manager.overview()
+            assertEquals(24L * 1024L, before.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE])
             assertEquals(40L * 1024L, before.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP])
             assertEquals(36L * 1024L, before.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES])
             assertEquals(28L * 1024L, before.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL])
@@ -137,10 +151,11 @@ class StagingCacheContributorsTest {
 
             // Bounded reclaimBytes frees staging contributors in priority order and never touches preserved data.
             val result = manager.reclaimBytes(bytesToFree = 300L * 1024L)
-            assertEquals(6, result.filesRemoved)
+            assertEquals(7, result.filesRemoved)
             assertEquals(expectedReclaimable, result.bytesFreed)
             assertEquals(
                 listOf(
+                    AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
                     AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
                     AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES,
                     AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL,
@@ -150,6 +165,7 @@ class StagingCacheContributorsTest {
                 ),
                 reclaimOrder,
             )
+            assertEquals(0L, colladaStageBytes)
             assertEquals(0L, videoClipBytes)
             assertEquals(0L, inboundShareBytes)
             assertEquals(0L, bulkSpoolBytes)
@@ -163,6 +179,7 @@ class StagingCacheContributorsTest {
             )
 
             val after = manager.overview()
+            assertTrue(AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE !in after.sharedExternalContributorBytes)
             assertTrue(AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP !in after.sharedExternalContributorBytes)
             assertTrue(AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES !in after.sharedExternalContributorBytes)
             assertTrue(AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL !in after.sharedExternalContributorBytes)

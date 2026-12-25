@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,7 +40,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -385,11 +383,15 @@ internal fun DesktopMenuBarTrigger(
     val hasCustomFrameModifier = frameModifier != Modifier
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
-    val triggerBorder = when {
-        hasCustomFrameModifier || isSharpBevel || isIdleTransparent -> null
-        expanded -> look.borderStroke(cs.primary, width = look.controlBorderWidth)
-        else -> look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth)
-    }
+    val triggerBorder = resolveDesktopMenuBarTriggerBorder(
+        look = look,
+        expanded = expanded,
+        expandedColor = cs.primary,
+        idleColor = cs.outlineVariant,
+        hasCustomFrameModifier = hasCustomFrameModifier,
+        isSharpBevel = isSharpBevel,
+        isIdleTransparent = isIdleTransparent,
+    )
     val resolvedContentColor = if (isIdleTransparent) {
         contentColor
     } else {
@@ -695,7 +697,7 @@ internal fun DesktopInlineChatInput(
     val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
     val resolvedTextColor = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = look.surfaceTreatment,
-        containerColor = cs.surface,
+        containerColor = look.inputContainer,
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
@@ -710,7 +712,7 @@ internal fun DesktopInlineChatInput(
     )
     val resolvedPlaceholderColor = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = look.surfaceTreatment,
-        containerColor = cs.surface,
+        containerColor = look.inputContainer,
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
@@ -736,9 +738,14 @@ internal fun DesktopInlineChatInput(
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        containerColor = if (useFrostedGlass) cs.surface.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else cs.surface,
+        containerColor = if (useFrostedGlass) look.inputContainer.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else look.inputContainer,
         contentColor = resolvedTextColor,
-        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(cs.outlineVariant),
+        border = resolveDesktopInlineChatInputBorder(
+            look = look,
+            outlineColor = cs.outlineVariant,
+            hasCustomFrameModifier = hasCustomFrameModifier,
+            isSharpBevel = isSharpBevel,
+        ),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -848,6 +855,55 @@ internal fun DesktopInlineChatInput(
 }
 
 /**
+ * Resolves the border for [DesktopMenuBarTrigger] from [look].
+ * Omits the flat border when a custom [hasCustomFrameModifier] (such as Win95 3D bevels) is
+ * supplied, under sharp retro [SurfaceTreatment.BEVEL] packs, when the trigger is idle-transparent,
+ * or under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where [ResolvedLook.panelBorder]
+ * is `null`). Otherwise returns a [ResolvedLook.borderStroke] using [expandedColor] when
+ * [expanded] or [idleColor] when collapsed.
+ */
+internal fun resolveDesktopMenuBarTriggerBorder(
+    look: ResolvedLook,
+    expanded: Boolean,
+    expandedColor: Color,
+    idleColor: Color,
+    hasCustomFrameModifier: Boolean = false,
+    isSharpBevel: Boolean = LookResolver.isSharpBevel(look),
+    isIdleTransparent: Boolean = false,
+): BorderStroke? = when {
+    hasCustomFrameModifier ||
+        isSharpBevel ||
+        isIdleTransparent ||
+        (look.look.card == CardStyle.TONAL && look.panelBorder == null) -> null
+
+    expanded -> look.borderStroke(expandedColor, width = look.controlBorderWidth)
+
+    else -> look.borderStroke(idleColor, width = look.controlBorderWidth)
+}
+
+/**
+ * Resolves the border for [DesktopInlineChatInput] from [look].
+ * Omits the flat border when a custom [hasCustomFrameModifier] is supplied, under sharp retro
+ * [SurfaceTreatment.BEVEL] packs, or under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`,
+ * where [ResolvedLook.panelBorder] is `null`, relying on the filled [ResolvedLook.inputContainer]
+ * and keyboard focus ring). Otherwise preserves [ResolvedLook.borderStroke] with [outlineColor].
+ */
+internal fun resolveDesktopInlineChatInputBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+    hasCustomFrameModifier: Boolean = false,
+    isSharpBevel: Boolean = LookResolver.isSharpBevel(look),
+): BorderStroke? = if (
+    hasCustomFrameModifier ||
+    isSharpBevel ||
+    (look.look.card == CardStyle.TONAL && look.panelBorder == null)
+) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
+/**
  * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
  * Borderless [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`, where [ResolvedLook.panelBorder] is
  * `null`) return `0.dp` so taskbar controls stay borderless and rely on tonal container fills,
@@ -880,19 +936,7 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
  * their micro-radius controls; other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
-    look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
-
-    LookResolver.isSharpBevel(look) ||
-        (
-            look.cornerProfile == CornerProfile.SHARP &&
-                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
-            ) -> RectangleShape
-
-    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
-
-    else -> CircleShape
-}
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = LookResolver.desktopTaskbarFocusIndicatorShapeFor(look)
 
 /**
  * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
@@ -1029,12 +1073,12 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         )
     }
     val borderAnchor = if (
-        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >=
-        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop)
+        ColorContrast.contrastRatio(ColorContrast.WHITE, opaqueBackdrop) >=
+        ColorContrast.contrastRatio(ColorContrast.BLACK, opaqueBackdrop)
     ) {
-        Color.White
+        ColorContrast.WHITE
     } else {
-        Color.Black
+        ColorContrast.BLACK
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,

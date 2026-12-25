@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
     <string name="more_parcel_subtitle">Informations, médias et outils d\'accès Parcelle</string>
+    <string name="more_performance_deck_label">Pupitre de performance</string>
+    <string name="more_performance_deck_subtitle">Annonceur DJ, tirelire, répliques d\'hôte et flux du lieu</string>
     <string name="more_report_abuse_label">Signaler des abus</string>
     <string name="more_report_abuse_subtitle">Signaler des cas de harcèlement, de deuil et de violations des droits de l\'homme</string>
     <string name="more_section_social_and_grid">Social et grille</string>
@@ -475,6 +477,7 @@
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Espace de stockage libre insuffisant pour exporter en COLLADA (au moins %1$s requis, %2$s disponibles). Libérez de l\'espace ou videz le cache de l\'application, puis réessayez.</string>
     <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
     <string name="offline_build_collada_policy_split">Diviser les maillages</string>
@@ -530,13 +533,9 @@
     <string name="offline_build_shape_prism">Prisme</string>
     <string name="offline_build_shape_sphere">Sphère</string>
     <string name="offline_build_shape_torus">Tore</string>
-    <string name="offline_build_studio_alpha">Alpha</string>
-    <string name="offline_build_studio_blank_texture">Vierge</string>
-    <string name="offline_build_studio_clear_texture">Effacer</string>
     <string name="offline_build_studio_create_prim">Créer une prim</string>
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
-    <string name="offline_build_studio_position_section">Position (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d sélectionnée</item>
         <item quantity="many">%1$d prims · %2$d sélectionnées</item>
@@ -544,7 +543,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
-    <string name="offline_build_studio_texture_label">Texture appliquée : %1$s</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_cd">Fenêtre 3D du studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'aperçu 3D est en pause ou indisponible sur cet appareil. Les commandes numériques Objet, Texture et Aligner restent pleinement actives.</string>
@@ -598,6 +596,8 @@
     <string name="offline_grid_iar_limit_entries">L\'archive dépasse la limite d\'entrées (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Une entrée dépasse la taille maximale (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">L\'archive dépasse la limite de dossiers (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacité du stockage des ressources locales atteinte (%1$s) ; ressources existantes conservées</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Nombre maximal de ressources locales atteint (%1$s) ; ressources existantes conservées</string>
     <string name="offline_grid_iar_limit_items">L\'archive dépasse la limite d\'objets (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">L\'archive dépasse la taille totale décompressée (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">L\'archive contient un chemin non sécurisé ou invalide.</string>
@@ -1353,6 +1353,16 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_winamp_status_online">Second Life · En ligne</string>
     <string name="shell_crystal_loader_content_description">Chargement</string>
     <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d i/s</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Hors ligne</string>
+    <string name="shell_cyberpunk_telemetry_status_online">En ligne</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconnexion en cours</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Latence du simulateur</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulateur stable</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Avertissement du simulateur</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Connexion en cours</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Fréquence d\'images : %1$s, État : %2$s, Région : %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Indisponible</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
@@ -1644,6 +1654,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_biometric_failed_lockout">trop de tentatives. Attendez un instant ou saisissez votre mot de passe manuellement.</string>
     <string name="shell_login_biometric_failed_timeout">la demande a expiré. Réessayez ou saisissez votre mot de passe manuellement.</string>
     <string name="shell_login_biometric_not_found">Aucun mot de passe enregistré n\'a été trouvé pour ce compte. Saisissez votre mot de passe manuellement.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Déverrouillage biométrique non configuré</string>
+    <string name="shell_login_biometric_readiness_off">Déverrouillage biométrique désactivé</string>
+    <string name="shell_login_biometric_readiness_ready">Déverrouillage biométrique prêt</string>
+    <string name="shell_login_biometric_readiness_security_update">Mise à jour de sécurité biométrique requise</string>
+    <string name="shell_login_biometric_readiness_unavailable">Déverrouillage biométrique indisponible</string>
     <string name="shell_login_biometric_subtitle">Vérifiez votre identité pour renseigner le mot de passe enregistré de %1$s</string>
     <string name="shell_login_biometric_title">Déverrouiller le compte enregistré</string>
     <string name="shell_login_biometric_unavailable">Le déverrouillage biométrique est indisponible. Saisissez votre mot de passe manuellement.</string>
@@ -1689,6 +1704,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_handoff_banner_tab">Poursuite du transfert (onglet %1$s).</string>
     <string name="shell_login_hide_password_cd">Masquer le mot de passe</string>
     <string name="shell_login_home">Sommaire</string>
+    <string name="shell_login_idle_status_last_session">Dernier : %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Saisissez une URI de connexion http:// ou https:// valide</string>
     <string name="shell_login_language_cd">Langue : %1$s</string>
     <string name="shell_login_last_location">Dernier emplacement</string>
@@ -1737,6 +1753,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_remove_profile">Supprimer</string>
     <string name="shell_login_reset_password">Réinitialiser le mot de passe</string>
     <string name="shell_login_save_password_encrypted">Enregistrer le mot de passe (chiffré)</string>
+    <string name="shell_login_save_profile">Enregistrer le profil</string>
+    <string name="shell_login_save_profile_name_required">Saisissez un nom de résident avant d\'enregistrer un profil.</string>
+    <string name="shell_login_save_profile_saved">Profil enregistré pour %1$s sur %2$s.</string>
     <string name="shell_login_saved_accounts">Comptes sauvegardés</string>
     <string name="shell_login_send_bug_report_cd">Envoyer un rapport de bogue sur GitHub ou afficher les rapports d\'incident enregistrés</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1850,6 +1869,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_username_id_or_address">Nom d\'utilisateur, id ou adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Contrôleur de jeu visuel et cartographie des clés (SL par défaut)</string>
     <string name="shell_more_where_region_slurl">Où (région / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s à proximité</item>
+        <item quantity="many">%1$s à proximité</item>
+        <item quantity="other">%1$s à proximité</item>
+    </plurals>
     <string name="shell_notification_badge_new">NOUVEAU</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Ne pas déranger activé</string>
     <string name="shell_notification_bell_security_warning_cd">avertissement de sécurité en attente</string>
@@ -2047,6 +2071,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_subview_people_offline_short">HORS</string>
     <string name="shell_subview_people_online_short">LIGN</string>
     <string name="shell_subview_search_classifieds_short">ANN</string>
+    <string name="shell_subview_search_destinations_short">GUID</string>
     <string name="shell_subview_search_events_short">ÉVÉN</string>
     <string name="shell_subview_search_people_short">GENS</string>
     <string name="shell_subview_search_places_short">LIEUX</string>

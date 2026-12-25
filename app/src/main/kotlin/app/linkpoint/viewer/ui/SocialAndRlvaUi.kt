@@ -501,9 +501,9 @@ internal fun LovenseControlSheetContent(
             )
         }
 
-        status.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+        status.lastErrorReason?.let { err ->
             Text(
-                text = stringResource(R.string.settings_lovense_last_status, err),
+                text = stringResource(R.string.settings_lovense_last_status, err.formatLocalized()),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.error,
             )
