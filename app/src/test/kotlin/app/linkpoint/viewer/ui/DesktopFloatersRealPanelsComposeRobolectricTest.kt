@@ -206,7 +206,9 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
                 ?.any { it.isNotBlank() } == true
             val hasTag = child.config.getOrNull(SemanticsProperties.TestTag)
                 ?.isNotBlank() == true
-            if (hasText || hasEditableText || hasContentDescription || hasTag) {
+            val bounds = child.boundsInRoot
+            val hasPositiveBounds = bounds.width > 0f && bounds.height > 0f
+            if (hasPositiveBounds && (hasText || hasEditableText || hasContentDescription || hasTag)) {
                 return true
             }
             if (hasVisibleRealContent(child)) {
