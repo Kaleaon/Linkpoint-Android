@@ -2,6 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.view.KeyEvent
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +33,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -45,6 +50,7 @@ import app.linkpoint.viewer.ui.components.DpadCaptureCoordinator
 import app.linkpoint.viewer.ui.components.LocalDpadCaptureCoordinator
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -1218,5 +1224,225 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, popupDismissed)
         assertFalse(popupOpen)
+    }
+
+    private class SoftKeyTestBackOwner : OnBackPressedDispatcherOwner {
+        private val registry = LifecycleRegistry(this).apply {
+            currentState = Lifecycle.State.RESUMED
+        }
+        override val lifecycle: Lifecycle
+            get() = registry
+        override val onBackPressedDispatcher: OnBackPressedDispatcher = OnBackPressedDispatcher()
+    }
+
+    @Test
+    fun nestedPredictiveBackContentHostsPushDispatchAndPopInLifoOrder() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        val backOwner = SoftKeyTestBackOwner()
+        var tabOptionsCount = 0
+        var tabBackCount = 0
+        var outerOpen by mutableStateOf(true)
+        var innerOpen by mutableStateOf(true)
+        var outerBackCount = 0
+        var innerBackCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") { tabOptionsCount++ },
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { tabBackCount++ },
+                    )
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            if (outerOpen) {
+                                PredictiveBackContentHost(
+                                    enabled = true,
+                                    onBack = {
+                                        outerBackCount++
+                                        outerOpen = false
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    Text("Outer Sub-screen")
+                                    if (innerOpen) {
+                                        PredictiveBackContentHost(
+                                            enabled = true,
+                                            onBack = {
+                                                innerBackCount++
+                                                innerOpen = false
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            Text("Inner Sub-screen")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SoftKeyBar(applySystemBarPadding = false)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals("Select")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+        // First RSK press closes the innermost sub-screen only.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, innerBackCount)
+        assertEquals(0, outerBackCount)
+        assertEquals(0, tabBackCount)
+        assertFalse(innerOpen)
+        assertTrue(outerOpen)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+
+        // Second RSK press closes the outer sub-screen and restores the shell tab entry.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, outerBackCount)
+        assertEquals(0, tabBackCount)
+        assertFalse(outerOpen)
+        assertEquals("Options", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+
+        // Third RSK press reaches the underlying tab entry.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, tabBackCount)
+        assertEquals(0, tabOptionsCount)
+    }
+
+    @Test
+    fun parcelDirtyBackGuardInterceptsRightSoftKeyOpensDiscardDialogAndNavigatesBackOnConfirm() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        val backOwner = SoftKeyTestBackOwner()
+        var tabBackCount = 0
+        var parcelOpen by mutableStateOf(true)
+        var hasDirtyFields by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { tabBackCount++ },
+                    )
+                    if (parcelOpen) {
+                        PredictiveBackContentHost(
+                            enabled = true,
+                            onBack = { parcelOpen = false },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            ParcelDirtyBackGuard(
+                                hasDirtyFields = hasDirtyFields,
+                                saving = false,
+                                onDiscard = { hasDirtyFields = false },
+                            )
+                            Text("Parcel Admin", modifier = Modifier.testTag("parcel_admin_test_content"))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pressing RSK while dirty must open ConfirmDiscardChangesDialog instead of exiting.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_discard_keep_editing").assertIsDisplayed()
+        assertTrue(parcelOpen)
+        assertTrue(hasDirtyFields)
+        assertEquals(0, tabBackCount)
+
+        // Keeping edits closes the dialog and leaves the parcel screen dirty and active.
+        val _ = composeRule.onNodeWithTag("parcel_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_discard_confirm").assertDoesNotExist()
+        assertTrue(parcelOpen)
+        assertTrue(hasDirtyFields)
+
+        // Pressing RSK again opens the dialog; confirming discard clears dirty state and navigates back.
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_discard_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(hasDirtyFields)
+        assertFalse("Confirming discard must navigate back out of Parcel Admin", parcelOpen)
+        assertEquals(0, tabBackCount)
+        assertEquals("Options", softKeyHost.activeEntry.value?.left?.label)
+    }
+
+    @Test
+    fun backHandlerWithSoftKeyBindsRightSoftKeyStandaloneAndPreservesModalEntryWhenOptedOut() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        val backOwner = SoftKeyTestBackOwner()
+        var embeddedInModal by mutableStateOf(false)
+        var modalCloseCount = 0
+        var childBackCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = null,
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Close") { modalCloseCount++ },
+                    )
+                    BackHandlerWithSoftKey(
+                        registerSoftKeys = !embeddedInModal,
+                        onBack = { childBackCount++ },
+                    )
+                    Text("Auto-Replace Settings")
+                }
+            }
+        }
+
+        // Standalone mode registers Back on the right soft key and dispatches to child onBack.
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, childBackCount)
+        assertEquals(0, modalCloseCount)
+
+        // Modal-embedded mode preserves the parent modal soft-key entry while still handling system back.
+        composeRule.runOnUiThread {
+            embeddedInModal = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, modalCloseCount)
+        assertEquals(1, childBackCount)
+
+        composeRule.runOnUiThread {
+            backOwner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, childBackCount)
     }
 }
