@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,8 @@ internal data class InventoryHostContext(
     val hasMultipleWindows: Boolean = false,
     val onOpenNewWindow: (() -> Unit)? = null,
     val onCloseAllWindows: (() -> Unit)? = null,
+    val onCollapseSidePane: (() -> Unit)? = null,
+    val collapseIcon: ImageVector? = null,
 )
 
 internal val LocalInventoryHostContext = staticCompositionLocalOf { InventoryHostContext() }

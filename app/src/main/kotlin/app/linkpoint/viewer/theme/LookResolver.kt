@@ -1477,6 +1477,7 @@ object LookResolver {
         }
         val toastBorderPolicy = when (navChrome) {
             NavChrome.STARGATE_COMMAND,
+            NavChrome.LEFT_RAIL,
             -> NearbyChatToastBorderPolicy.NONE
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
@@ -1490,7 +1491,6 @@ object LookResolver {
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
             NavChrome.M3_EXPRESSIVE,
-            NavChrome.LEFT_RAIL,
             NavChrome.BOTTOM_DOCK,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
@@ -5092,7 +5092,7 @@ object LookResolver {
                 )
         ) {
             ring = ColorContrast.ensureMinContrast(preferred, cardSurface, HIGH_CONTRAST_TEXT_FLOOR)
-            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) Color.Black else Color.White
+            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
         }
         return ring to halo
     }
