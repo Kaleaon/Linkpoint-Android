@@ -62,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -1103,8 +1105,7 @@ internal fun ObjectsDetailInspector(
     val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
 
     LaunchedEffect(sceneRevision) {
@@ -1136,21 +1137,35 @@ internal fun ObjectsDetailInspector(
 
         val selectedFullId = selected.fullId
         val selectedSceneObj = remember(sceneRevision, selected.localId, selectedFullId) {
-            selectedFullId?.let { host.session.scene.findByFullId(it) } ?: host.session.scene.get(selected.localId)
+            host.session.scene.get(selected.localId)?.takeIf { matchesObjectInspectorIdentity(selectedFullId, it.fullId) }
         }
-        val targetFullId = selectedFullId ?: selectedSceneObj?.fullId
-        val liveProps = targetFullId?.let { propsMap[it] }
-            ?: host.session.objectPropertiesFor(selected.localId, targetFullId)
-        val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId ?: selected.ownerId)
+        val selectedCircuit = remember(host.session, selected) { host.session.currentCircuit }
+        val selectedAccount = remember(host.session, selected) { host.session.selfId }
+        val selectedRegion = remember(host.session, selected) { region }
+        fun isCurrentSelection(): Boolean = host.session.state.value == ConnectionState.CONNECTED &&
+            selectedCircuit != null && host.session.currentCircuit === selectedCircuit &&
+            selectedAccount != null && host.session.selfId == selectedAccount && host.session.region.value == selectedRegion &&
+            matchesObjectInspectorIdentity(selectedFullId, host.session.scene.get(selected.localId)?.fullId)
+        val canAct = isConnected && isCurrentSelection()
+        val targetFullId = selectedFullId?.takeIf { canAct }
+        val liveProps by remember(host.session, targetFullId) {
+            host.session.objectProperties.map { map -> targetFullId?.let { map[it] } }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = targetFullId?.let { host.session.objectProperties.value[it] })
+        val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId?.takeIf { canAct } ?: selected.ownerId)
             ?.takeUnless { it == Messages.NULL_UUID }
         val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
 
-        var fetchedCostData by remember(selected.localId, targetFullId) {
+        val nameIds = if (canAct) listOfNotNull(targetFullId, ownerId, creatorId) else emptyList()
+        val knownNames by remember(host.session, nameIds) {
+            host.session.knownNames.map { names -> names.filterKeys { it in nameIds } }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = host.session.knownNames.value.filterKeys { it in nameIds })
+
+        var fetchedCostData by remember(selected.localId, targetFullId, selectedAccount, selectedCircuit, selectedRegion, canAct) {
             mutableStateOf<ObjectCostData?>(null)
         }
 
-        LaunchedEffect(ownerId, creatorId, isConnected) {
-            if (!isConnected) return@LaunchedEffect
+        LaunchedEffect(ownerId, creatorId, selectedCircuit, canAct) {
+            if (!isCurrentSelection()) return@LaunchedEffect
             if (ownerId != null && knownNames[ownerId].isNullOrBlank()) {
                 host.session.requestAgentName(ownerId)
             }
@@ -1159,9 +1174,9 @@ internal fun ObjectsDetailInspector(
             }
         }
 
-        LaunchedEffect(selected.localId, targetFullId, isConnected) {
+        LaunchedEffect(selected.localId, targetFullId, selectedCircuit, canAct) {
             val fullId = targetFullId ?: return@LaunchedEffect
-            if (!isConnected || selected.isAvatar || selectedSceneObj?.costData != null) {
+            if (!isCurrentSelection() || selected.isAvatar || selectedSceneObj?.costData != null) {
                 return@LaunchedEffect
             }
             val result = try {
@@ -1171,7 +1186,7 @@ internal fun ObjectsDetailInspector(
             } catch (_: Exception) {
                 null
             }
-            if (result is CapabilityResourceResult.Available) {
+            if (result is CapabilityResourceResult.Available && isCurrentSelection()) {
                 fetchedCostData = result.data
             }
         }
@@ -1189,7 +1204,7 @@ internal fun ObjectsDetailInspector(
         val description = liveProps?.description?.takeIf { it.isNotBlank() }
             ?: selected.description?.takeIf { it.isNotBlank() }
             ?: "—"
-        val liveLandImpact = selectedSceneObj?.costData?.landImpact?.takeIf { it > 0 }
+        val liveLandImpact = selectedSceneObj?.costData?.landImpact?.takeIf { canAct && it > 0 }
             ?: fetchedCostData?.landImpact?.takeIf { it > 0 }
         val primOrLandImpact = liveLandImpact ?: selected.landImpact ?: selected.primCount
 
@@ -1253,7 +1268,7 @@ internal fun ObjectsDetailInspector(
             ) {
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
+                        if (isCurrentSelection()) {
                             try {
                                 val touched = host.session.touchObject(
                                     selected.localId,
@@ -1293,7 +1308,7 @@ internal fun ObjectsDetailInspector(
                             }
                         }
                     },
-                    enabled = isConnected,
+                    enabled = canAct,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1304,7 +1319,7 @@ internal fun ObjectsDetailInspector(
                 if (selectedFullId != null && canSitSelected) {
                     ThemedButton(
                         onClick = {
-                            if (isConnected) {
+                            if (isCurrentSelection()) {
                                 try {
                                     val sat = host.session.sitOn(selectedFullId)
                                     if (sat) {
@@ -1338,7 +1353,7 @@ internal fun ObjectsDetailInspector(
                                 }
                             }
                         },
-                        enabled = isConnected,
+                        enabled = canAct,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1349,7 +1364,7 @@ internal fun ObjectsDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
+                        if (isCurrentSelection()) {
                             try {
                                 host.session.takeObject(selected.localId)
                                 actionCoordinator.showStatus(
@@ -1374,7 +1389,7 @@ internal fun ObjectsDetailInspector(
                             }
                         }
                     },
-                    enabled = isConnected,
+                    enabled = canAct,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1385,7 +1400,7 @@ internal fun ObjectsDetailInspector(
                 if (selectedFullId != null) {
                     ThemedButton(
                         onClick = {
-                            if (isConnected) {
+                            if (isCurrentSelection()) {
                                 val muteId = selectedFullId
                                 val muteName = displayName.takeUnless { it == "—" } ?: selected.name
                                 try {
@@ -1442,7 +1457,7 @@ internal fun ObjectsDetailInspector(
                                 }
                             }
                         },
-                        enabled = isConnected,
+                        enabled = canAct,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
