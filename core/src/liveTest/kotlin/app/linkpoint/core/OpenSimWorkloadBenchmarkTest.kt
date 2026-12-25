@@ -469,6 +469,7 @@ class OpenSimWorkloadBenchmarkTest {
     private suspend fun executeWorkloadSession(
         url: String,
         profile: String,
+        seed: Long,
         regions: List<String>,
         accountsToConnect: List<AccountCredential>,
         startRegion: String,
@@ -978,9 +979,46 @@ class OpenSimWorkloadBenchmarkTest {
                 val previouslyCached = LinkedHashSet<UUID>()
                 val cycles = 2
 
-                suspend fun sampleCurrentRegionTextures() {
-                    val _ = settleScene(s, minStableSeconds = 3, maxWaitMs = 30_000)
-                    val regionTexIds = extractDistinctTextures(s.scene.snapshot().filter { !it.isAvatar })
+                suspend fun sampleCurrentRegionTextures(targetRegion: String) {
+                    // Match OarBuilderMain.buildTeleportChurnSpec: each indexed OAR has
+                    // 28 region-disjoint texture IDs. A stable object count alone can
+                    // mean a stale, incomplete, or empty destination scene.
+                    val regionIndex = regions.indexOf(targetRegion)
+                    check(regionIndex >= 0)
+                    val expectedIds = (0 until 28).map { i ->
+                        UUID.nameUUIDFromBytes("teleport-churn-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8))
+                    }.toSet()
+                    var lastObservedIds = emptySet<UUID>()
+                    var lastSceneSize = -1
+                    var lastChangedNs = System.nanoTime()
+                    val regionTexIds =
+                        try {
+                            eventually(timeoutMs = 30_000, what = "stable texture fixture in $targetRegion") {
+                                val snapshot = s.scene.snapshot().filter { !it.isAvatar }
+                                val ids = extractDistinctTextures(snapshot)
+                                val observed = ids.toSet()
+                                val nowNs = System.nanoTime()
+                                if (observed != lastObservedIds || snapshot.size != lastSceneSize) {
+                                    lastObservedIds = observed
+                                    lastSceneSize = snapshot.size
+                                    lastChangedNs = nowNs
+                                }
+                                ids.takeIf {
+                                    s.region.value?.name == targetRegion &&
+                                        "GetTexture" in s.capabilities.value &&
+                                        observed.containsAll(expectedIds) &&
+                                        nowNs - lastChangedNs >= 3_000_000_000L
+                                }
+                            }
+                        } finally {
+                            println(
+                                "LIVE_TELEPORT_REGION target=$targetRegion actual=${s.region.value?.name} " +
+                                    "objects=$lastSceneSize expectedTextures=${expectedIds.size} " +
+                                    "presentTextures=${lastObservedIds.count { it in expectedIds }} " +
+                                    "otherTextures=${lastObservedIds.count { it !in expectedIds }} " +
+                                    "getTextureReady=${"GetTexture" in s.capabilities.value}",
+                            )
+                        }
                     regionTexIds.forEach { val _ = churnFetcher.request(it) }
                     eventually(timeoutMs = 90_000, what = "region textures in ${s.region.value?.name}") {
                         Unit.takeIf { churnFetcher.pending == 0 }
@@ -1000,7 +1038,7 @@ class OpenSimWorkloadBenchmarkTest {
                 }
 
                 // Sample initial region before teleporting
-                sampleCurrentRegionTextures()
+                sampleCurrentRegionTextures(startRegion)
 
                 val route = regions.drop(1) + regions.first()
                 repeat(cycles) {
@@ -1020,7 +1058,7 @@ class OpenSimWorkloadBenchmarkTest {
                         teleportDurationsMs += (tpElapsedNs / 1_000_000L).coerceAtLeast(0L)
                         teleportCount++
                         recorder.recordCircuit(s.currentCircuit)
-                        sampleCurrentRegionTextures()
+                        sampleCurrentRegionTextures(targetRegion)
                     }
                     teleportCyclesCompleted++
                 }
@@ -1118,6 +1156,7 @@ class OpenSimWorkloadBenchmarkTest {
                 executeWorkloadSession(
                     url = url!!,
                     profile = profile,
+                    seed = seed,
                     regions = regions,
                     accountsToConnect = accountsToConnect,
                     startRegion = startRegion,
