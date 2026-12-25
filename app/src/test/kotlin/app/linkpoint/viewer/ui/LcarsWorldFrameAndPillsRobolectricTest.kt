@@ -1064,6 +1064,83 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun wideTabletopPosture_suppressesStartRailAcrossAllNavChromeVariants() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val railTags = listOf(
+            "shell_polished_rail",
+            "shell_terminal_rail",
+            "shell_lcars_rail",
+            "shell_metro_rail",
+            "shell_rule_rail_rail",
+            "shell_press_rail",
+            "shell_orbital_rail",
+            "shell_compact_rail",
+        )
+        var activeChrome by mutableStateOf(NavChrome.entries.first())
+        var observedPolicy: ShellCompactHeightPolicy? = null
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (390f * densityScale).toInt(),
+                    right = (840f * densityScale).toInt(),
+                    bottom = (410f * densityScale).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val packForChrome = LayoutPacks.ALL.firstOrNull { it.navChrome == activeChrome }
+                ?: LayoutPacks.DEFAULT.copy(navChrome = activeChrome)
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = packForChrome) {
+                    Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 840.dp,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ).copy(layout = packForChrome),
+                        ) {
+                            observedPolicy = LocalShellCompactHeightPolicy.current
+                            Box(Modifier.fillMaxSize().testTag("tabletop_all_shells_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (chrome in NavChrome.entries) {
+            composeRule.runOnUiThread {
+                observedPolicy = null
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            for (railTag in railTags) {
+                val railNodes = composeRule.onAllNodesWithTag(railTag, useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue(
+                    "Wide TABLETOP (840dp) for $chrome must suppress '$railTag'",
+                    railNodes.isEmpty(),
+                )
+            }
+            observedPolicy?.let { policy ->
+                assertFalse(
+                    "Wide TABLETOP (840dp) for $chrome must keep LocalShellCompactHeightPolicy.useStartRail=false",
+                    policy.useStartRail,
+                )
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideFlatViewportWithIme_shrinksLcarsRailActivatesOverflowAndAvoidsDoubleContentPadding() {
         runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }

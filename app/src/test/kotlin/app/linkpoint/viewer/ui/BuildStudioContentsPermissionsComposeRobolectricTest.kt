@@ -575,7 +575,7 @@ class BuildStudioContentsPermissionsComposeRobolectricTest {
             objectId = objId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         val copyableItem = TaskInventoryItem(
             itemId = UUID.randomUUID(),

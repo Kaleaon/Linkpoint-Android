@@ -193,7 +193,10 @@ internal object ControllerMappingLabels {
 internal object ControllerMappingAccessibility {
     const val CLUSTER_STACK_BREAKPOINT_DP: Float = 420f
 
-    fun shouldStackControllerClusters(maxWidthDp: Float): Boolean = maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
+    fun shouldStackControllerClusters(
+        maxWidthDp: Float,
+        isCompactHeight: Boolean = false,
+    ): Boolean = isCompactHeight || maxWidthDp < CLUSTER_STACK_BREAKPOINT_DP
 
     /** Quantizes a normalized trigger pull in [0, 1] to 10% steps to avoid TalkBack drift spam. */
     fun quantizePercent10(value: Float): Int {
@@ -341,6 +344,7 @@ fun VisualGameControllerPanel(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val windowLayoutClass = LocalWindowLayoutClass.current
     val performHaptic = rememberHapticPerformer()
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
@@ -415,7 +419,7 @@ fun VisualGameControllerPanel(
                 .fillMaxWidth()
                 .testTag("visual_controller_diagram"),
         ) {
-            val isWide = maxWidth >= 520.dp
+            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 520.dp
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -486,7 +490,11 @@ fun VisualGameControllerPanel(
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            if (ControllerMappingAccessibility.shouldStackControllerClusters(maxWidth.value)) {
+                            if (ControllerMappingAccessibility.shouldStackControllerClusters(
+                                    maxWidthDp = maxWidth.value,
+                                    isCompactHeight = windowLayoutClass.isCompactHeight,
+                                )
+                            ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
