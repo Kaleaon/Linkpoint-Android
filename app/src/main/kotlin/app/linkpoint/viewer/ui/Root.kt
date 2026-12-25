@@ -5095,7 +5095,7 @@ private fun LcarsSplitFrameShell(
                                     titleStyle = MaterialTheme.typography.titleSmall,
                                     titleColor = cs.primary,
                                     titleFontWeight = FontWeight.Bold,
-                                    titleLetterSpacing = 1.2.sp,
+                                    titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                     subtitleColor = cs.secondary,
                                 )
                             } else if (useWideLcarsFrame) {
@@ -5128,7 +5128,7 @@ private fun LcarsSplitFrameShell(
                                         titleStyle = MaterialTheme.typography.titleSmall,
                                         titleColor = cs.primary,
                                         titleFontWeight = FontWeight.Bold,
-                                        titleLetterSpacing = 1.2.sp,
+                                        titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                         subtitleColor = cs.secondary,
                                     )
                                 }
@@ -5148,7 +5148,7 @@ private fun LcarsSplitFrameShell(
                                         titleStyle = MaterialTheme.typography.titleSmall,
                                         titleColor = cs.primary,
                                         titleFontWeight = FontWeight.Bold,
-                                        titleLetterSpacing = 1.2.sp,
+                                        titleLetterSpacing = lcars.headerTitleLetterSpacing,
                                         subtitleColor = cs.secondary,
                                         leadingContent =
                                         if (isWorldMode && !state.isUltraCompactWidth) {
@@ -5298,7 +5298,7 @@ private fun LcarsSplitFrameShell(
                                 val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                                 val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                                 val itemIconSize = if (isSlimRail) 13.dp else 15.dp
-                                val labelLetterSpacing = if (isSlimRail) 0.2.sp else 0.8.sp
+                                val labelLetterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else lcars.labelLetterSpacing
                                 val solvedSubItemHeight = maxOf(subItemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                 if (mergeHeaderIntoRail) {
                                     val badgeFg = ColorContrast.bestOnColor(
@@ -5385,7 +5385,7 @@ private fun LcarsSplitFrameShell(
                                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    letterSpacing = 0.2.sp,
+                                                    letterSpacing = lcars.slimRailLabelLetterSpacing,
                                                     color = fg,
                                                     maxLines = 1,
                                                     softWrap = false,
@@ -5407,7 +5407,7 @@ private fun LcarsSplitFrameShell(
                                                     text = code,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    letterSpacing = if (isSlimRail) 0.2.sp else MaterialTheme.typography.labelSmall.letterSpacing,
+                                                    letterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else MaterialTheme.typography.labelSmall.letterSpacing,
                                                     color = codeColor,
                                                     maxLines = 1,
                                                     softWrap = false,

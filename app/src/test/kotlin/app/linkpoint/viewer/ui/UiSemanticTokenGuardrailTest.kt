@@ -4208,7 +4208,7 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
     )
     private val lcarsShapeContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
     )
     private val lcarsFloaterElbowContextHeaderRegex = Regex("""\bchrome\.(?:elbowBadge|showElbowBar)\b""")
     private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
@@ -4220,7 +4220,8 @@ class UiSemanticTokenGuardrailTest {
     private val hardcodedLcarsGeometryDpRegex = Regex(
         """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
             """|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|HeadStyle\.SWEEP)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
+            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
+            """|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
             """|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
             """|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
             """|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
@@ -4228,6 +4229,9 @@ class UiSemanticTokenGuardrailTest {
     )
     private val hardcodedLcarsElbowPaddingRegex = Regex(
         """\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+    )
+    private val hardcodedLcarsLetterSpacingSpRegex = Regex(
+        """\b(?:titleLetterSpacing|letterSpacing|labelLetterSpacing)\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.sp\b""",
     )
 
     private fun hasArrowOutsideParens(code: String, initialParenDepth: Int): Boolean {
@@ -4481,6 +4485,39 @@ class UiSemanticTokenGuardrailTest {
     }
 
     @Test
+    fun noHardcodedLcarsLetterSpacingSpLiterals() {
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listLcarsGuardrailSourceFiles()) {
+            violations += findLcarsBranchViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+                forbiddenRegex = hardcodedLcarsLetterSpacingSpRegex,
+            )
+        }
+
+        val lcarsPrimitivesFile = File(resolveUiDir(), "components/LcarsPrimitives.kt")
+        assertTrue("Expected LcarsPrimitives.kt at ${lcarsPrimitivesFile.path}", lcarsPrimitivesFile.isFile)
+        readSourceLines(lcarsPrimitivesFile).forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                return@forEachIndexed
+            }
+            val code = inlineCommentStripRegex.replace(line, "")
+            if (hardcodedLcarsLetterSpacingSpRegex.find(code) != null) {
+                violations += "components/LcarsPrimitives.kt:${idx + 1}: $trimmed"
+            }
+        }
+
+        assertTrue(
+            "Found hardcoded LCARS letterSpacing/titleLetterSpacing .sp literal(s) " +
+                "(use LcarsChromeTokens tracking tokens instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsGuardrailHelpersRejectHardcodedElbowsAndPillsAndAllowPrimitives() {
         val sampleLines = listOf(
             "NavChrome.LCARS_SPLIT_FRAME -> {",
@@ -4605,6 +4642,63 @@ class UiSemanticTokenGuardrailTest {
             "Expected exactly 4 hardcoded LCARS border/padding bypass violations, got: $borderAndDialogViolations",
             4,
             borderAndDialogViolations.size,
+        )
+
+        val capAndTrackingFixture = listOf(
+            "CardStyle.CAP -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)",
+            "CardStyle.CAP -> 10.dp",
+            "isSweepDesk -> PaddingValues(start = 0.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)",
+            "look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)",
+            "HeadStyle.SWEEP -> typography.labelLarge.copy(",
+            "    letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,",
+            ")",
+            "NavChrome.LCARS_SPLIT_FRAME -> {",
+            "    ShellHeaderRow(titleLetterSpacing = 1.2.sp)",
+            "    val labelLetterSpacing = if (isSlimRail) 0.2.sp else 0.8.sp",
+            "}",
+            "// Tokenized replacements must pass:",
+            "CardStyle.CAP -> lcarsTokens.feedCardShape",
+            "CardStyle.CAP -> lcarsTokens.cardAccentBarWidth",
+            "isSweepDesk -> PaddingValues(start = 0.dp, top = 0.dp, end = lcarsTokensFor(layout).sweepDeskTitleBarEndPadding, bottom = 0.dp)",
+            "look.card == CardStyle.CAP -> PaddingValues(horizontal = resolved.lcars.toolHeaderHorizontalPadding, vertical = resolved.lcars.toolHeaderVerticalPadding)",
+            "HeadStyle.SWEEP -> typography.labelLarge.copy(",
+            "    letterSpacing = if (look.card == CardStyle.CAP) resolved.lcars.sweepTitleLetterSpacing else pack.headerLetterSpacing.sp,",
+            ")",
+            "NavChrome.LCARS_SPLIT_FRAME -> {",
+            "    ShellHeaderRow(titleLetterSpacing = lcars.headerTitleLetterSpacing)",
+            "    val labelLetterSpacing = if (isSlimRail) lcars.slimRailLabelLetterSpacing else lcars.labelLetterSpacing",
+            "}",
+        )
+        val capShapeViolations = findLcarsBranchViolations(
+            "theme/SampleCapLookResolver.kt",
+            capAndTrackingFixture,
+            inlineLiteralLcarsShapeRegex,
+            contextHeaderRegex = lcarsShapeContextHeaderRegex,
+        )
+        val capDpViolations = findLcarsBranchViolations(
+            "SampleCapChrome.kt",
+            capAndTrackingFixture,
+            hardcodedLcarsGeometryDpRegex,
+        )
+        val trackingViolations = findLcarsBranchViolations(
+            "SampleCapChrome.kt",
+            capAndTrackingFixture,
+            hardcodedLcarsLetterSpacingSpRegex,
+        )
+        assertEquals(
+            "Expected 1 CardStyle.CAP literal RoundedCornerShape violation, got: $capShapeViolations",
+            1,
+            capShapeViolations.size,
+        )
+        assertEquals(
+            "Expected 4 CardStyle.CAP/isSweepDesk/PaddingValues dp violations, got: $capDpViolations",
+            4,
+            capDpViolations.size,
+        )
+        assertEquals(
+            "Expected 3 inline LCARS .sp tracking violations, got: $trackingViolations",
+            3,
+            trackingViolations.size,
         )
     }
 
