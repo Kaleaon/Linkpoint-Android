@@ -436,9 +436,9 @@
     <string name="hud_layout_edit_2d_nudge_left">%1$s をグリッド1マス左に移動</string>
     <string name="hud_layout_edit_2d_nudge_right">%1$s をグリッド1マス右に移動</string>
     <string name="hud_layout_edit_2d_nudge_up">%1$s をグリッド1マス上に移動</string>
-    <string name="hud_layout_edit_2d_reset_button">レイアウトをリセット</string>
+    <string name="hud_layout_edit_2d_reset_button">%1$sの位置をリセット</string>
     <string name="hud_layout_edit_2d_reset_cluster">%1$s を既定の位置にリセット</string>
-    <string name="hud_layout_edit_2d_reset_undo">2D HUDクラスターの位置をデフォルトにリセットしました</string>
+    <string name="hud_layout_edit_2d_reset_undo">%1$sの2D HUD位置をデフォルトにリセットしました</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
     <string name="hud_layout_one_handed_label">片手サムアーク</string>
@@ -446,6 +446,8 @@
     <string name="hud_layout_one_handed_off">オフ</string>
     <string name="hud_layout_one_handed_right">右親指</string>
     <string name="hud_layout_one_handed_summary">縦画面スマホで移動・操作・ユーティリティ・バナーを片側の下隅に集約します</string>
+    <string name="hud_layout_orientation_landscape">横向き</string>
+    <string name="hud_layout_orientation_portrait">縦向き</string>
     <string name="hud_layout_padding_bottom_label">下の余白</string>
     <string name="hud_layout_padding_custom_badge">カスタム</string>
     <string name="hud_layout_padding_horizontal_label">左右の余白</string>
@@ -457,9 +459,9 @@
     <string name="hud_layout_padding_top_label">上の余白</string>
     <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
     <string name="hud_layout_panel_summary">装着中のHUDを一括で拡大縮小し、ノッチや曲面ベゼル、下部コントロールと重ならないよう画面端の余白を調整します。</string>
-    <string name="hud_layout_preview_cd">倍率 %1$d%%、左右の余白 %2$d%%、上の余白 %3$d%%、下の余白 %4$d%% を示すHUDオーバーレイ配置プレビュー</string>
-    <string name="hud_layout_reset_button">HUDレイアウトをリセット</string>
-    <string name="hud_layout_reset_undo">HUDレイアウトをデフォルトにリセットしました</string>
+    <string name="hud_layout_preview_cd">%1$sのHUDオーバーレイ配置プレビュー（%2$d/6表示中）、倍率 %3$d%%、左右の余白 %4$d%%、上の余白 %5$d%%、下の余白 %6$d%%</string>
+    <string name="hud_layout_reset_button">すべての倍率・余白・位置をリセット</string>
+    <string name="hud_layout_reset_undo">すべてのHUD倍率、余白、縦横の位置をデフォルトにリセットしました</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
     <string name="hud_visibility_action_cluster_summary">飛行、カメラ、装着 HUD コントロール</string>
     <string name="hud_visibility_action_cluster_title">アクションクラスター</string>
@@ -474,7 +476,7 @@
     <string name="hud_visibility_performance_summary">描画統計、FPS モニター、ラグメーター</string>
     <string name="hud_visibility_performance_title">パフォーマンスオーバーレイ</string>
     <string name="hud_visibility_section_title">2D HUD の表示設定</string>
-    <string name="hud_visibility_show_all_button">すべての HUD を表示</string>
+    <string name="hud_visibility_show_all_button">主要な HUD を表示</string>
     <string name="hud_visibility_top_bar_summary">音声、ボイス、クイック設定、ツールボタン</string>
     <string name="hud_visibility_top_bar_title">上部エッセンシャルバー</string>
     <string name="land_watchdog_action_calendar">カレンダー</string>
