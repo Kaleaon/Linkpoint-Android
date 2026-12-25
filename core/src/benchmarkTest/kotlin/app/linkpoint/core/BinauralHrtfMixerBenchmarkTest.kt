@@ -9,6 +9,10 @@ import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -107,6 +111,68 @@ class BinauralHrtfMixerBenchmarkTest {
         assertTrue(
             "Expected median CPU overhead < 15% of real-time for 16 looping 3D sources (got $cpuPercent%)",
             cpuPercent < 15.0,
+        )
+    }
+
+    @Test
+    fun headTrackingMutationLatencyStaysLowAtSixteenActiveSources() {
+        val mixer = BinauralHrtfMixer(maxSources = BinauralHrtfMixer.MAX_SOURCES)
+        mixer.setListenerPose(eastListener)
+
+        val tone = sineWave(freqHz = 1_500f, frames = 4096, amplitude = 0.4f)
+        for (ch in 1..BinauralHrtfMixer.MAX_SOURCES) {
+            val angle = (ch * 2.0 * PI / BinauralHrtfMixer.MAX_SOURCES).toFloat()
+            val pose = SpatialAudio.computeSourcePose(eastListener, Vec3(cos(angle) * 4f, sin(angle) * 4f, 0.5f), gain = 0.5f)!!
+            assertTrue(mixer.startSource(ch, tone, loop = true, fallbackLeft = 0.5f, fallbackRight = 0.5f, pose = pose))
+        }
+
+        // Warm up JIT for both renderBlock and setHeadTrackingRotation.
+        val warmupBuf = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        repeat(60) { i ->
+            val a = i * 0.02f
+            mixer.setHeadTrackingRotation(0f, 0f, sin(a), cos(a))
+            val _ = mixer.renderBlock(warmupBuf)
+        }
+
+        val startedLatch = CountDownLatch(1)
+        val stopRender = AtomicBoolean(false)
+        val renderFailure = AtomicReference<Throwable?>(null)
+        val renderThread = Thread {
+            try {
+                val out = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+                startedLatch.countDown()
+                while (!stopRender.get()) {
+                    val _ = mixer.renderBlock(out)
+                }
+            } catch (t: Throwable) {
+                renderFailure.compareAndSet(null, t)
+            }
+        }
+        renderThread.start()
+        assertTrue(startedLatch.await(5, TimeUnit.SECONDS))
+
+        val samples = LongArray(500)
+        for (i in samples.indices) {
+            val a = i * 0.01f
+            val s = sin(a)
+            val c = cos(a)
+            val t0 = System.nanoTime()
+            mixer.setHeadTrackingRotation(0f, 0f, s, c)
+            samples[i] = System.nanoTime() - t0
+            Thread.yield()
+        }
+
+        stopRender.set(true)
+        renderThread.join(10_000L)
+        renderFailure.get()?.let { throw AssertionError("Render thread failed during latency test", it) }
+
+        samples.sort()
+        val medianMicros = samples[samples.size / 2] / 1_000.0
+        // With HRTF DSP running lock-free outside mixer lock, median setHeadTrackingRotation latency
+        // stays far below the 5.8 ms (5800 us) audio block budget even with 16 active spatial sources.
+        assertTrue(
+            "Expected median setHeadTrackingRotation latency < 1000 us under 16-source render load (got $medianMicros us)",
+            medianMicros < 1_000.0,
         )
     }
 }

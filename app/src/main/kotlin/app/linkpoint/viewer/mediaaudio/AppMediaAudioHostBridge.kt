@@ -13,6 +13,7 @@ import app.linkpoint.viewer.CarModeMonitor
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.ViewerService
@@ -267,6 +268,10 @@ object AppMediaAudioHostBridge {
             isAndroidAutoBrowserPackage = CarModeMonitor::isAndroidAutoBrowserPackage,
             setCarModeMediaBrowserSessionActive = { ctx, active ->
                 (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.carModeMonitor?.setMediaBrowserSessionActive(active)
+            },
+            getNotificationPrivacyPolicy = { ctx ->
+                (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.currentNotificationPrivacyPolicy()
+                    ?: NotificationPrivacyPolicy.UNRESTRICTED
             },
         )
     }
