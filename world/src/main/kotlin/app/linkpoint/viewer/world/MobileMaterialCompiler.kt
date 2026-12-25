@@ -164,6 +164,16 @@ object MobileMaterialCompiler {
     suspend fun prepareCoreMaterialPayloads(
         context: Context,
         names: List<String> = Materials.CORE_MATERIAL_NAMES,
+        targetApi: FilamentBackendApi,
+    ): Map<String, PreparedMaterialPayload> = prepareCoreMaterialPayloads(
+        context = context,
+        names = names,
+        targetApi = targetApi.toMaterialTargetApi(),
+    )
+
+    suspend fun prepareCoreMaterialPayloads(
+        context: Context,
+        names: List<String> = Materials.CORE_MATERIAL_NAMES,
         targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     ): Map<String, PreparedMaterialPayload> = withContext(Dispatchers.IO) {
         val _ = pruneStaleCache(context, targetApi)
@@ -178,6 +188,16 @@ object MobileMaterialCompiler {
     /**
      * Suspend helper that loads an optional precompiled `.filamat` material payload on [Dispatchers.IO].
      */
+    suspend fun prepareOptionalMaterialPayload(
+        context: Context,
+        name: String,
+        targetApi: FilamentBackendApi,
+    ): PreparedMaterialPayload = prepareOptionalMaterialPayload(
+        context = context,
+        name = name,
+        targetApi = targetApi.toMaterialTargetApi(),
+    )
+
     suspend fun prepareOptionalMaterialPayload(
         context: Context,
         name: String,
