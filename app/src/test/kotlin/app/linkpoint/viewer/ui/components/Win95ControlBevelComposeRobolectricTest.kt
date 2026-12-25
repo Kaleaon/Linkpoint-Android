@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,6 +83,9 @@ import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
 import app.linkpoint.viewer.ui.LiveDesignPreviewCard
 import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
+import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.Win95ClassicShell
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.defaultDesktopFloaters
 import org.junit.Assert.assertEquals
@@ -650,6 +654,69 @@ class Win95ControlBevelComposeRobolectricTest {
         )
         assertEquals(2.dp, win95PopupBevels.single().strokeWidth)
         assertTrue(win95PopupBevels.single().doubleBevel)
+    }
+
+    @Test
+    fun win95MenuBarStripDropdownRendersSingleCanonicalBevelFrame() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePackKey by mutableStateOf("win95")
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val state = ShellChromeState(
+                    title = "Local Chat",
+                    subtitle = "Welcome Island",
+                    balance = "L$1,000",
+                    isWide = false,
+                    isCompactHeight = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                Win95ClassicShell(state = state) {
+                    Text("Win95 body")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_file_dropdown").assertExists()
+
+        val win95MenuItemNode = composeRule.onAllNodes(hasAnyAncestor(isPopup()), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first { it.config.getOrNull(SemanticsProperties.TestTag) == "win95_menu_item_balance" }
+        val win95PopupBevels = collectAncestorBevelElements(win95MenuItemNode)
+        assertEquals(
+            "WIN95_CLASSIC Win95MenuBarStrip dropdown must render exactly one Bevel3DFrameElement",
+            1,
+            win95PopupBevels.size,
+        )
+        assertEquals(2.dp, win95PopupBevels.single().strokeWidth)
+        assertTrue(win95PopupBevels.single().doubleBevel)
+        assertFalse(win95PopupBevels.single().sunken)
+
+        // Switching to a non-sharp-bevel layout pack leaves no hardcoded Win95 bevel on the popup.
+        activePackKey = "liquid_glass"
+        composeRule.waitForIdle()
+        val nonBevelMenuItemNode = composeRule.onAllNodes(hasAnyAncestor(isPopup()), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first { it.config.getOrNull(SemanticsProperties.TestTag) == "win95_menu_item_balance" }
+        val nonBevelPopupBevels = collectAncestorBevelElements(nonBevelMenuItemNode)
+        assertTrue(
+            "Non-sharp-bevel Win95MenuBarStrip dropdown must not install Bevel3DFrameElement",
+            nonBevelPopupBevels.isEmpty(),
+        )
     }
 
     @Test
