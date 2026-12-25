@@ -1475,7 +1475,7 @@ internal fun WorldRadialPieMenuContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Icon(
-                            imageVector = Icons.Filled.ExpandMore,
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = null,
                             tint = pillColors.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
