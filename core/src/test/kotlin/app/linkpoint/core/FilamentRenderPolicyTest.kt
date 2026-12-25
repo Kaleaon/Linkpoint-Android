@@ -127,6 +127,63 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun `resolveAerialFog scales startDistance inward below 144m and clamps to 16m through 36m`() {
+        val frame = sampleAuroraFrame(fogDensity = 0.015f, underwater = false)
+
+        // At and above 144m effective draw distance, startDistance clamps at 36m.
+        val atUpperBound = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 144f,
+            filter = RenderDebugFilter(),
+        )
+        val aboveUpperBound = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 256f,
+            filter = RenderDebugFilter(),
+        )
+        assertTrue(atUpperBound.enabled)
+        assertEquals(36f, atUpperBound.startDistance, 0.0001f)
+        assertEquals(36f, aboveUpperBound.startDistance, 0.0001f)
+
+        // Below 144m (e.g., 128m scaled by BALANCED 0.80f -> 102.4m and CONSERVE 0.60f -> 76.8m),
+        // startDistance pulls inward proportionally at 0.25x effective draw distance.
+        val full128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+        )
+        val balanced128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 102.4f,
+            filter = RenderDebugFilter(),
+        )
+        val conserve128 = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 76.8f,
+            filter = RenderDebugFilter(),
+        )
+        assertEquals(32f, full128.startDistance, 0.0001f)
+        assertEquals(25.6f, balanced128.startDistance, 0.0001f)
+        assertEquals(19.2f, conserve128.startDistance, 0.0001f)
+        assertTrue(conserve128.startDistance < balanced128.startDistance)
+        assertTrue(balanced128.startDistance < full128.startDistance)
+
+        // At and below the 64m safety floor, startDistance clamps at 16m to prevent fog collapse.
+        val atFloor = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 64f,
+            filter = RenderDebugFilter(),
+        )
+        val belowFloor = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = frame,
+            drawDistanceMeters = 32f,
+            filter = RenderDebugFilter(),
+        )
+        assertEquals(16f, atFloor.startDistance, 0.0001f)
+        assertEquals(16f, belowFloor.startDistance, 0.0001f)
+    }
+
+    @Test
     fun `post process bounds bloom strength, highlight clamp, levels, and cleanly disables when toggled off`() {
         val extremeSettings = AuroraRenderSettings(bloomStrength = 1.5f)
         val extremeFrame = sampleAuroraFrame(bloomStrength = 1.5f)

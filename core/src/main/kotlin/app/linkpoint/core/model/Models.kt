@@ -600,6 +600,7 @@ sealed interface SessionNoticeReason {
     data class RegionCrossingFailed(val detail: String? = null) : SessionNoticeReason
     data class RegionRestartCancelled(val regionName: String? = null, val serverDetail: String? = null) : SessionNoticeReason
     data object StandUpBeforeFlying : SessionNoticeReason
+    data object StandUpBeforeMoving : SessionNoticeReason
     data object UnableToSitOnObject : SessionNoticeReason
     data object ResidentNotInRegion : SessionNoticeReason
     data object ResidentNotNearbyToFollow : SessionNoticeReason
@@ -5068,6 +5069,22 @@ data class LandStatReportState(
     val isLoading: Boolean = false,
     val hasReceivedReply: Boolean = false,
 )
+
+/** Response status for a teleport lure card in an IM transcript. */
+enum class LureResponseStatus {
+    PENDING,
+    ACCEPTED,
+    DECLINED,
+}
+
+/** Session-scoped record of a teleport lure that the resident has accepted or declined. */
+data class ResolvedLure(
+    val lure: PendingOffer.Lure,
+    val status: LureResponseStatus,
+    val resolvedAtMs: Long,
+) {
+    val id: UUID get() = lure.id
+}
 
 /** Something another resident or scripted object asked of us that needs an explicit answer. */
 sealed class PendingOffer {

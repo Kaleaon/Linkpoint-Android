@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.ui.lens
 
 import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +34,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -942,5 +946,114 @@ class VisualLensUiComposeTest {
         composeRule.onNodeWithTag("visual_lens_extracted_text")
             .performScrollTo()
             .assertTextContains("Hello residents")
+    }
+
+    @Test
+    fun computeCropCornerExclusionRect_clampsToCanvasBoundsAndCapsTwoCornersPerEdgeUnder200Dp() {
+        assertEquals(
+            Rect.Zero,
+            computeCropCornerExclusionRect(
+                cropRect = NormalizedCropRect.DEFAULT,
+                canvasSize = IntSize.Zero,
+                handle = CropDragHandle.TOP_LEFT,
+                maxVerticalHalfSpanPx = 96f,
+            ),
+        )
+        assertEquals(
+            Rect.Zero,
+            computeCropCornerExclusionRect(
+                cropRect = NormalizedCropRect.DEFAULT,
+                canvasSize = IntSize(400, 800),
+                handle = CropDragHandle.MOVE,
+                maxVerticalHalfSpanPx = 96f,
+            ),
+        )
+
+        // Large tablet canvas at 2x density: 1200dp x 1600dp (2400px x 3200px).
+        // Uncapped cornerThreshold would be 240px (120dp) half-height -> 240dp per corner -> 480dp per edge.
+        val density = 2f
+        val canvasSize = IntSize(width = 2400, height = 3200)
+        val maxHalfHeightPx = CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT.value * density
+        val edgeCrop = NormalizedCropRect(left = 0f, top = 0.25f, right = 1f, bottom = 0.75f)
+
+        val corners = listOf(
+            CropDragHandle.TOP_LEFT,
+            CropDragHandle.TOP_RIGHT,
+            CropDragHandle.BOTTOM_LEFT,
+            CropDragHandle.BOTTOM_RIGHT,
+        ).associateWith { handle ->
+            computeCropCornerExclusionRect(
+                cropRect = edgeCrop,
+                canvasSize = canvasSize,
+                handle = handle,
+                maxVerticalHalfSpanPx = maxHalfHeightPx,
+            )
+        }
+
+        corners.values.forEach { rect ->
+            assertFalse("Corner exclusion rect must be non-empty", rect.isEmpty)
+            assertTrue("Rect left (${rect.left}) must stay >= 0", rect.left >= 0f)
+            assertTrue("Rect top (${rect.top}) must stay >= 0", rect.top >= 0f)
+            assertTrue("Rect right (${rect.right}) must stay <= canvas width", rect.right <= canvasSize.width.toFloat())
+            assertTrue("Rect bottom (${rect.bottom}) must stay <= canvas height", rect.bottom <= canvasSize.height.toFloat())
+        }
+
+        val leftEdgeHeightDp = (
+            corners.getValue(CropDragHandle.TOP_LEFT).height +
+                corners.getValue(CropDragHandle.BOTTOM_LEFT).height
+            ) / density
+        val rightEdgeHeightDp = (
+            corners.getValue(CropDragHandle.TOP_RIGHT).height +
+                corners.getValue(CropDragHandle.BOTTOM_RIGHT).height
+            ) / density
+        assertTrue("Left edge combined corner exclusion ($leftEdgeHeightDp dp) must stay <= 200dp", leftEdgeHeightDp <= 200f)
+        assertTrue("Right edge combined corner exclusion ($rightEdgeHeightDp dp) must stay <= 200dp", rightEdgeHeightDp <= 200f)
+    }
+
+    @Test
+    fun visualLensCropOverlay_registersFourScopedCornerSystemGestureExclusionRects() {
+        var hostView: View? = null
+        var cropRect by mutableStateOf(NormalizedCropRect(left = 0f, top = 0.20f, right = 1f, bottom = 0.80f))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensCropOverlay(
+                    snapshotImage = ImageBitmap(64, 64),
+                    cropRect = cropRect,
+                    onCropChange = { cropRect = it },
+                    onConfirmScan = {},
+                    onRecapture = {},
+                    onCancel = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val canvasBounds = composeRule.onNodeWithTag("visual_lens_crop_canvas").getUnclippedBoundsInRoot()
+        val canvasWidthPx = (canvasBounds.right.value - canvasBounds.left.value) * density
+        val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+
+        val exclusionRects = view.systemGestureExclusionRects
+        assertEquals("Expected 4 corner systemGestureExclusion rects", 4, exclusionRects.size)
+
+        exclusionRects.forEach { rect ->
+            assertTrue("Corner rect must have positive area", rect.width() > 0 && rect.height() > 0)
+            assertTrue("Corner rect must not exclude full canvas width", rect.width() < canvasWidthPx / 2f)
+            assertTrue("Corner rect must not exclude full canvas height", rect.height() < canvasHeightPx / 2f)
+        }
+
+        val leftEdgeHeightDp = exclusionRects
+            .filter { it.left <= 1 }
+            .sumOf { it.height() } / density
+        val rightEdgeHeightDp = exclusionRects
+            .filter { it.right >= canvasWidthPx.toInt() - 1 }
+            .sumOf { it.height() } / density
+        assertTrue("Expected left-edge corner exclusion rects", leftEdgeHeightDp > 0f)
+        assertTrue("Expected right-edge corner exclusion rects", rightEdgeHeightDp > 0f)
+        assertTrue("Left-edge combined exclusion ($leftEdgeHeightDp dp) must stay <= 200dp", leftEdgeHeightDp <= 200f)
+        assertTrue("Right-edge combined exclusion ($rightEdgeHeightDp dp) must stay <= 200dp", rightEdgeHeightDp <= 200f)
     }
 }
