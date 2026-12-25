@@ -6,21 +6,91 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+
+@Immutable
+internal data class ThemedInlineStatusBannerStyle(
+    val role: ThemedSurfaceRole,
+    val shape: Shape,
+    val containerColor: Color,
+    val borderColor: Color,
+    val contentColor: Color,
+    val iconTint: Color,
+)
+
+internal fun resolveThemedInlineStatusBannerStyle(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): ThemedInlineStatusBannerStyle {
+    val (containerColor, borderColor, contentColor) = when (tone) {
+        StatusBadgeTone.ERROR -> Triple(
+            colorScheme.subtleContainerTint(ContainerTone.ERROR),
+            colorScheme.error.copy(alpha = 0.6f),
+            colorScheme.error,
+        )
+
+        StatusBadgeTone.WARNING -> Triple(
+            colorScheme.surfaceContainerLow,
+            linkpointColors.warn.copy(alpha = 0.7f),
+            colorScheme.onSurface,
+        )
+
+        StatusBadgeTone.POSITIVE -> Triple(
+            colorScheme.surfaceContainerLow,
+            linkpointColors.ok.copy(alpha = 0.7f),
+            colorScheme.onSurface,
+        )
+
+        StatusBadgeTone.PRIMARY -> Triple(
+            colorScheme.subtleContainerTint(ContainerTone.PRIMARY),
+            colorScheme.primary.copy(alpha = 0.5f),
+            colorScheme.primary,
+        )
+
+        StatusBadgeTone.NEUTRAL -> Triple(
+            colorScheme.surfaceContainerLow,
+            colorScheme.outlineVariant,
+            colorScheme.onSurfaceVariant,
+        )
+    }
+    val iconTint = when (tone) {
+        StatusBadgeTone.WARNING -> linkpointColors.warn
+        StatusBadgeTone.POSITIVE -> linkpointColors.ok
+        else -> contentColor
+    }
+    val isRuleCard = look.look.card == CardStyle.RULE
+    return ThemedInlineStatusBannerStyle(
+        role = if (isRuleCard) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+        shape = if (isRuleCard) look.cardShape else look.tileShape,
+        containerColor = containerColor,
+        borderColor = borderColor,
+        contentColor = contentColor,
+        iconTint = iconTint,
+    )
+}
 
 /**
  * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
@@ -47,42 +117,12 @@ fun ThemedInlineStatusBanner(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val (containerColor, borderColor, contentColor) = when (tone) {
-        StatusBadgeTone.ERROR -> Triple(
-            cs.subtleContainerTint(ContainerTone.ERROR),
-            cs.error.copy(alpha = 0.6f),
-            cs.error,
-        )
-
-        StatusBadgeTone.WARNING -> Triple(
-            cs.surfaceContainerLow,
-            lp.warn.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.POSITIVE -> Triple(
-            cs.surfaceContainerLow,
-            lp.ok.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.PRIMARY -> Triple(
-            cs.subtleContainerTint(ContainerTone.PRIMARY),
-            cs.primary.copy(alpha = 0.5f),
-            cs.primary,
-        )
-
-        StatusBadgeTone.NEUTRAL -> Triple(
-            cs.surfaceContainerLow,
-            cs.outlineVariant,
-            cs.onSurfaceVariant,
-        )
-    }
-    val iconTint = when (tone) {
-        StatusBadgeTone.WARNING -> lp.warn
-        StatusBadgeTone.POSITIVE -> lp.ok
-        else -> contentColor
-    }
+    val bannerStyle = resolveThemedInlineStatusBannerStyle(
+        tone = tone,
+        look = look,
+        colorScheme = cs,
+        linkpointColors = lp,
+    )
     val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
@@ -90,10 +130,10 @@ fun ThemedInlineStatusBanner(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.tileShape,
-        containerColor = containerColor,
-        borderColor = borderColor,
+        role = bannerStyle.role,
+        shape = bannerStyle.shape,
+        containerColor = bannerStyle.containerColor,
+        borderColor = bannerStyle.borderColor,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier),
@@ -113,14 +153,14 @@ fun ThemedInlineStatusBanner(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = iconTint,
+                        tint = bannerStyle.iconTint,
                         modifier = Modifier.size(18.dp),
                     )
                 }
                 Text(
                     text = message,
                     style = textStyle,
-                    color = contentColor,
+                    color = bannerStyle.contentColor,
                     modifier = Modifier.weight(1f),
                 )
                 trailingAction?.invoke()
