@@ -5,6 +5,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -314,6 +316,69 @@ class SystemHighContrastPropagationTest {
                     hcTokens.sliderUnfilledSegmentBorderColor,
                     hcScheme.surface,
                     HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun radialAndHairlineDefaultTokensHonourHighContrast() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}\u00d7${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                val hcTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    trackFill = hcExtra.trackFill,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "$id radial highContrast default tokens must match explicit HC tokens",
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        stateTokens = hcTokens,
+                    ),
+                    resolveRadialPieSliceColors(
+                        colorScheme = hcScheme,
+                        extra = hcExtra,
+                        look = hcLook,
+                        glassEnabled = false,
+                        highContrast = true,
+                    ),
+                )
+                assertEquals(
+                    "$id hairline highContrast default tokens must match explicit HC tokens",
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        stateTokens = ThemedControlStateTokens.resolve(
+                            look = hcLook,
+                            colorScheme = hcScheme,
+                            highContrast = true,
+                        ),
+                    ),
+                    resolveHairlineChipTabTokens(
+                        selected = true,
+                        enabled = false,
+                        look = hcLook,
+                        colorScheme = hcScheme,
+                        highContrast = true,
+                    ),
                 )
             }
         }
