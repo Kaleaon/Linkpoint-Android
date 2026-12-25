@@ -1389,6 +1389,21 @@ class AutoPilotStepTest {
                 assertTrue(s.sitOnGround())
                 assertTrue(s.isSeated.value)
 
+                // Ground-sit itself wakes the agent update loop and arms a latch that keeps
+                // it on the active cadence; drain those sit-driven cycles first so the wake
+                // baselines below measure only what the seated rejections do.
+                var quiesced = false
+                repeat(40) {
+                    if (!quiesced) {
+                        val wakesNow = s.agentUpdateLoopWakeCount.value
+                        val nextWake = withTimeoutOrNull(250L) {
+                            s.agentUpdateLoopWakeCount.first { it > wakesNow }
+                        }
+                        quiesced = nextWake == null && s.agentUpdateDelayMs() == 30_000L
+                    }
+                }
+                assertTrue("Agent update loop must quiesce after ground sit", quiesced)
+
                 val notices = s.notices.recordIn(sc)
                 val wakesBeforeWalk = s.agentUpdateLoopWakeCount.value
 

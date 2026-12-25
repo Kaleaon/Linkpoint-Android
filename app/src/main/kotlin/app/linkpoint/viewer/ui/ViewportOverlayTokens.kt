@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -102,10 +103,12 @@ internal fun resolveViewportOverlayScrimColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     look: ResolvedLook,
+    highContrast: Boolean = false,
     controlStateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
         look = look,
         colorScheme = colorScheme,
         trackFill = extra.trackFill,
+        highContrast = highContrast,
     ),
 ): ViewportOverlayScrimColors {
     val sceneBackdrops = listOf(
@@ -114,12 +117,23 @@ internal fun resolveViewportOverlayScrimColors(
         Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
     )
 
-    val topScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA)
-    val topScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA)
-    val bottomScrimControl = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA)
-    val bottomScrimStrong = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA)
+    val opaqueOverlay = look.hudOverlaySurfaceAlpha >= 1f
+    val topScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA,
+    )
+    val topScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimControl = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA,
+    )
+    val bottomScrimStrong = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA,
+    )
     val scrimFeather = extra.overlayScrim.copy(alpha = 0f)
-    val glassPillContainer = extra.overlayScrim.copy(alpha = VIEWPORT_OVERLAY_GLASS_PILL_ALPHA)
+    val glassPillContainer = extra.overlayScrim.copy(
+        alpha = if (opaqueOverlay) 1f else VIEWPORT_OVERLAY_GLASS_PILL_ALPHA,
+    )
 
     val topComposited = sceneBackdrops.flatMap { backdrop ->
         listOf(
@@ -208,25 +222,30 @@ internal fun resolveViewportOverlayScrimColors(
 
 /**
  * Remembers [ViewportOverlayScrimColors] derived from the active [MaterialTheme.colorScheme],
- * [LocalLinkpoint], [LocalLinkpointLook], and [ThemedControlStateTokens].
+ * [LocalLinkpoint], [LocalLinkpointLook], [LocalHighContrastEnabled], and
+ * [ThemedControlStateTokens], so the capturing shutter fill uses the high-contrast
+ * disabled alpha instead of the standard one when high contrast is on.
  */
 @Composable
 internal fun rememberViewportOverlayScrimColors(): ViewportOverlayScrimColors {
     val colorScheme = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val controlStateTokens = remember(look, colorScheme, extra.trackFill) {
+    val highContrast = LocalHighContrastEnabled.current
+    val controlStateTokens = remember(look, colorScheme, extra.trackFill, highContrast) {
         ThemedControlStateTokens.resolve(
             look = look,
             colorScheme = colorScheme,
             trackFill = extra.trackFill,
+            highContrast = highContrast,
         )
     }
-    return remember(colorScheme, extra, look, controlStateTokens) {
+    return remember(colorScheme, extra, look, highContrast, controlStateTokens) {
         resolveViewportOverlayScrimColors(
             colorScheme = colorScheme,
             extra = extra,
             look = look,
+            highContrast = highContrast,
             controlStateTokens = controlStateTokens,
         )
     }

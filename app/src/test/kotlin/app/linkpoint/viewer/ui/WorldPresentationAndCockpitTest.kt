@@ -2537,7 +2537,7 @@ class WorldPresentationAndCockpitTest {
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
-        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
 
         val cameraRig = CameraRig()
         val presentationState = ExternalPresentationState(
@@ -2636,7 +2636,7 @@ class WorldPresentationAndCockpitTest {
                 activePack = pack
                 glassEnabled = glass
                 driveState = driveState.copy(
-                    camMode = CameraMode.THIRD_PERSON,
+                    camMode = CameraMode.ORBIT,
                     rlvaCanAlwaysRun = true,
                 )
             }
