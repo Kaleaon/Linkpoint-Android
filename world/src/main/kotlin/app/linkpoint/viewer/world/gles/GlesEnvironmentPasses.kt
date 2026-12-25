@@ -589,7 +589,10 @@ class GlesEnvironmentPasses(
     maxTerrainArrayDimension: Int = textures.maxTextureSize,
     private val allowTerrainPbrArrays: Boolean = true,
 ) {
-    internal val useTerrainPbrArrays: Boolean = isEs3 && allowTerrainPbrArrays
+    private var currentDeviceTier: DeviceTier = deviceTier
+
+    internal val useTerrainPbrArrays: Boolean
+        get() = isEs3 && allowTerrainPbrArrays && currentDeviceTier != DeviceTier.CONSTRAINED
 
     // ---- Sky dome ----
     private var skyVbo = 0
@@ -673,7 +676,6 @@ class GlesEnvironmentPasses(
     internal val es2EmissiveFactors: Array<FloatArray> = Array(4) { floatArrayOf(0f, 0f, 0f) }
 
     // ---- Terrain PBR 2D-Array Pipeline (ES 3.0) ----
-    private var currentDeviceTier: DeviceTier = deviceTier
     private val terrainArrayMaxDimensionCap: Int =
         minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
     internal var terrainPbrArrayDimension: Int =
@@ -882,6 +884,17 @@ class GlesEnvironmentPasses(
         private set
     val shadowMapTexId: Int get() = shadowDepthTex
     val shadowMapSize: Int get() = shadowSize
+    internal val hasAllocatedShadowTargets: Boolean
+        get() = shadowFbo != 0 || shadowDepthTex != 0 || projectorShadowPass.targetBytes > 0L
+    internal val hasAllocatedTerrainPbrArrays: Boolean
+        get() = terrainPbrUploader.detailArrayTex != null ||
+            terrainPbrUploader.normalArrayTex != null ||
+            terrainPbrUploader.mrArrayTex != null ||
+            terrainPbrUploader.emissiveArrayTex != null ||
+            defaultDetailArrayTex != 0 ||
+            defaultNormalArrayTex != 0 ||
+            defaultMrArrayTex != 0 ||
+            defaultEmissiveArrayTex != 0
     val shadowTargetBytes: Long
         get() = computeGlesShadowTargetBytes(
             hasShadowDepthTexture = shadowDepthTex != 0,
@@ -941,7 +954,11 @@ class GlesEnvironmentPasses(
      * for [tier] and releases any resident effect/staging buffers or oversized terrain textures so
      * the next active frame reallocates at the new tier's limits.
      */
-    fun updateDeviceTier(tier: DeviceTier) {
+    fun updateDeviceTier(
+        tier: DeviceTier,
+        hasCurrentGlContext: Boolean = true,
+    ) {
+        val wasUsingTerrainPbrArrays = useTerrainPbrArrays
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
         waterMeshController.updateDeviceTier(tier)
@@ -953,8 +970,10 @@ class GlesEnvironmentPasses(
         maxParticles = next.maxParticles
         maxBeacons = next.maxBeacons
         weatherDropCount = next.maxWeatherDrops
-        releaseParticleBuffers()
-        releaseWeatherBuffers()
+        if (hasCurrentGlContext) {
+            releaseParticleBuffers()
+            releaseWeatherBuffers()
+        }
         val prevDim = terrainPbrArrayDimension
         val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
         terrainPbrArrayDimension = nextDim
@@ -966,8 +985,20 @@ class GlesEnvironmentPasses(
             terrainPbrUploader.updateStagingLimits(tier)
             if (dimChanged) {
                 terrainPbrUploader.trimStagingPool()
-                releaseTerrainPbrArrayTextures()
+                if (hasCurrentGlContext) {
+                    releaseTerrainPbrArrayTextures()
+                }
             }
+        } else if (wasUsingTerrainPbrArrays) {
+            secondaryTrimCooldown.clear()
+            terrainPbrUploader.trimStagingPool()
+            terrainPbrUploader.clearCpuSlices()
+            terrainPbrState.clearAll { textures.touch(it) }
+            terrainSliceCache.clear()
+            if (hasCurrentGlContext) {
+                releaseTerrainPbrArrays()
+            }
+            resetEs2TerrainDetailSlots(touchTextures = true)
         } else if (nextDim < prevDim) {
             for (i in detailIds.indices) {
                 val id = detailIds[i] ?: continue
@@ -1162,6 +1193,34 @@ class GlesEnvironmentPasses(
             terrainArrayGlOps.uploadSlice(texId, layer, dim = 1, buffer = buf)
         }
         return texId
+    }
+
+    /**
+     * Releases any resident ES 3.0 terrain PBR texture arrays and default fallback arrays.
+     * Must be called while the EGL context is current; safe when unallocated.
+     */
+    fun releaseTerrainPbrArrays() {
+        releaseTerrainPbrArrayTextures()
+        releaseDefaultTerrainArrays()
+    }
+
+    private fun releaseDefaultTerrainArrays() {
+        if (defaultDetailArrayTex != 0) {
+            terrainArrayGlOps.deleteTexture(defaultDetailArrayTex)
+            defaultDetailArrayTex = 0
+        }
+        if (defaultNormalArrayTex != 0) {
+            terrainArrayGlOps.deleteTexture(defaultNormalArrayTex)
+            defaultNormalArrayTex = 0
+        }
+        if (defaultMrArrayTex != 0) {
+            terrainArrayGlOps.deleteTexture(defaultMrArrayTex)
+            defaultMrArrayTex = 0
+        }
+        if (defaultEmissiveArrayTex != 0) {
+            terrainArrayGlOps.deleteTexture(defaultEmissiveArrayTex)
+            defaultEmissiveArrayTex = 0
+        }
     }
 
     private fun releaseTerrainPbrArrayTextures() {
@@ -3317,18 +3376,16 @@ class GlesEnvironmentPasses(
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
         secondaryTrimCooldown.clear()
-        if (useTerrainPbrArrays) {
-            // Context lost: detach handles without issuing glDeleteTextures.
-            val _ = terrainPbrUploader.detachArrays()
-            terrainPbrUploader.trimStagingPool()
-            terrainPbrUploader.clearCpuSlices()
-            terrainPbrState.clearAll()
-            terrainSliceCache.trim()
-            defaultDetailArrayTex = 0
-            defaultNormalArrayTex = 0
-            defaultMrArrayTex = 0
-            defaultEmissiveArrayTex = 0
-        }
+        // Context lost: detach handles without issuing glDeleteTextures, even if useTerrainPbrArrays is now false.
+        val _ = terrainPbrUploader.detachArrays()
+        terrainPbrUploader.trimStagingPool()
+        terrainPbrUploader.clearCpuSlices()
+        terrainPbrState.clearAll()
+        terrainSliceCache.trim()
+        defaultDetailArrayTex = 0
+        defaultNormalArrayTex = 0
+        defaultMrArrayTex = 0
+        defaultEmissiveArrayTex = 0
         resetEs2TerrainDetailSlots(touchTextures = false)
         waterNormalId = null
         waterNormalGlId = 0
@@ -3375,20 +3432,11 @@ class GlesEnvironmentPasses(
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
         secondaryTrimCooldown.clear()
-        if (useTerrainPbrArrays) {
-            releaseTerrainPbrArrayTextures()
-            terrainPbrUploader.destroy()
-            terrainPbrState.clearAll { textures.touch(it) }
-            terrainSliceCache.clear()
-            terrainArrayGlOps.deleteTexture(defaultDetailArrayTex)
-            terrainArrayGlOps.deleteTexture(defaultNormalArrayTex)
-            terrainArrayGlOps.deleteTexture(defaultMrArrayTex)
-            terrainArrayGlOps.deleteTexture(defaultEmissiveArrayTex)
-            defaultDetailArrayTex = 0
-            defaultNormalArrayTex = 0
-            defaultMrArrayTex = 0
-            defaultEmissiveArrayTex = 0
-        }
+        releaseTerrainPbrArrayTextures()
+        terrainPbrUploader.destroy()
+        terrainPbrState.clearAll { textures.touch(it) }
+        terrainSliceCache.clear()
+        releaseDefaultTerrainArrays()
         resetEs2TerrainDetailSlots(touchTextures = true)
         waterNormalId?.let { textures.touch(it) }
         waterNormalId = null
