@@ -5923,9 +5923,14 @@ class LocalGridServerTest {
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-            // CONNECTED is not the server's AgentMovementComplete barrier. Its first
-            // CompleteAgentMovement resets the peer to spawn before sending the initial
-            // scene, so wait for the scene prims and avatar at spawn before teleporting.
+            // CONNECTED waits for AgentMovementComplete, but the server sends the
+            // RegionHandshake and initial scene afterward. Establish the local-region
+            // routing and scene baseline before issuing the named-region teleport.
+            val _ = session.region.awaitStateValue(what = "initial local region handshake") { region ->
+                region?.takeIf {
+                    it.handle == LocalGridServer.LOCAL_REGION_HANDLE && it.name == LocalGridServer.REGION_NAME
+                }
+            }
             val _ = session.scene.awaitSceneValue(what = "avatar at spawn and rotated linkset in initial scene") { scene ->
                 val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
                 if (
