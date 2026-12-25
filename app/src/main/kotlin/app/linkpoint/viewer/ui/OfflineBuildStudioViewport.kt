@@ -209,12 +209,17 @@ internal fun OfflineBuildStudioViewport(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
+    val isRegisteredWithHost by rememberUpdatedState(registerAsActiveEngine != null)
     LaunchedEffect(trimEventFlow) {
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             handleBuildStudioTrimEvent(
                 tier = event.tier,
-                onNormalTrim = { tier -> currentRenderer?.trimMemory(tier) },
+                onNormalTrim = { tier ->
+                    if (!isRegisteredWithHost) {
+                        currentRenderer?.trimMemory(tier)
+                    }
+                },
                 onAggressiveTrim = {
                     currentRenderer?.destroy()
                     trimmedToFallback = true

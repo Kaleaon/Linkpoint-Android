@@ -1780,4 +1780,148 @@ class ReflectionProbeRenderingTest {
         assertTrue("Expected <= 10 IBL rebuilds over 30 frames at 60 Hz, got $rebuildCount", rebuildCount <= 10)
         assertTrue("Expected IBL SH to track updated ARCore lighting, got $lastRebuildSh0", lastRebuildSh0 > 0.45f)
     }
+
+    @Test
+    fun localBoxProbeBucketCoordinatorUpdatesOnlyAffectedProbeBucket() {
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val instA1 = "inst_A_1"
+        val instA2 = "inst_A_2"
+        val instB1 = "inst_B_1"
+        coordinator.register(101L, instA1)
+        coordinator.register(101L, instA2)
+        coordinator.register(202L, instB1)
+
+        val uniformsA = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(5f, 0f, 3f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        val uniformsB = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(20f, 0f, 3f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        val touchedOnA = mutableListOf<String>()
+        val updatedA = coordinator.updateProbe(
+            probeLocalId = 101L,
+            texture = "cubeA",
+            uniforms = uniformsA,
+            isInstanceAlive = { true },
+            applyToInstance = { mi, _, _, _ -> touchedOnA += mi },
+        )
+        assertEquals(2, updatedA)
+        assertEquals(setOf(instA1, instA2), touchedOnA.toSet())
+
+        // Identical re-update for Probe A is a zero-write no-op.
+        val touchedOnANoOp = mutableListOf<String>()
+        assertEquals(
+            0,
+            coordinator.updateProbe(
+                probeLocalId = 101L,
+                texture = "cubeA",
+                uniforms = uniformsA,
+                isInstanceAlive = { true },
+                applyToInstance = { mi, _, _, _ -> touchedOnANoOp += mi },
+            ),
+        )
+        assertTrue(touchedOnANoOp.isEmpty())
+
+        // Updating Probe B touches ONLY Probe B's instance, never Probe A's.
+        val touchedOnB = mutableListOf<String>()
+        val updatedB = coordinator.updateProbe(
+            probeLocalId = 202L,
+            texture = "cubeB",
+            uniforms = uniformsB,
+            isInstanceAlive = { true },
+            applyToInstance = { mi, _, _, _ -> touchedOnB += mi },
+        )
+        assertEquals(1, updatedB)
+        assertEquals(listOf(instB1), touchedOnB)
+
+        // Unbinding inactive probes (only 202L remains active) unbinds ONLY 101L.
+        val unboundOnStale = mutableListOf<Pair<String, String?>>()
+        val staleCount = coordinator.unbindInactiveProbes(
+            activeProbeIds = setOf(202L),
+            isInstanceAlive = { true },
+            applyToInstance = { mi, tex, _, _ -> unboundOnStale += mi to tex },
+        )
+        assertEquals(2, staleCount)
+        assertEquals(setOf(instA1 to null, instA2 to null), unboundOnStale.toSet())
+        assertFalse(coordinator.hasBoundProbe(101L))
+        assertTrue(coordinator.hasBoundProbe(202L))
+    }
+
+    @Test
+    fun unbindRetiringProbeInstancesSweepsAffectedBucketsAndAllSixRetiredPools() {
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        val activeA = "active_probeA"
+        val activeB = "active_probeB"
+        coordinator.register(101L, activeA)
+        coordinator.register(202L, activeB)
+
+        val uniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(0f, 0f, 3f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            halfExtents = Vec3(4f, 4f, 3f),
+            maxMipLevel = 6f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+        val _ = coordinator.updateProbe(101L, "cubeA", uniforms, { true }) { _, _, _, _ -> }
+        val _ = coordinator.updateProbe(202L, "cubeB", uniforms, { true }) { _, _, _, _ -> }
+
+        // Simulate all 6 retired lit pools: lit, litMasked, litBlend, litRefract, avatarSkinSss, avatarSkinSssMask.
+        val retiredSixPools = listOf(
+            "retired_lit",
+            "retired_litMasked",
+            "retired_litBlend",
+            "retired_litRefract",
+            "retired_avatarSkinSss",
+            "retired_avatarSkinSssMask",
+        )
+        val reboundCubemaps = mutableMapOf<String, String>()
+        val reboundWeights = mutableMapOf<String, Float>()
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps(
+            hasCenter = true,
+            hasAxisX = true,
+            hasAxisY = true,
+            hasAxisZ = true,
+            hasHalfExtents = true,
+            hasParams = true,
+            hasWeight = true,
+            hasMap = true,
+        )
+
+        val count = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
+            retiringTextures = listOf("cubeA"),
+            bucketCoordinator = coordinator,
+            forEachRetired = { action -> retiredSixPools.forEach(action) },
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { allCaps },
+            setFloat = { mi, name, value ->
+                if (name == LocalBoxProbeBindingLogic.PARAM_WEIGHT) reboundWeights[mi] = value
+            },
+            setCubemap = { mi, name, tex ->
+                if (name == LocalBoxProbeBindingLogic.PARAM_MAP) reboundCubemaps[mi] = tex
+            },
+        )
+
+        // 1 affected active bucket (activeA) + all 6 retired pools = 7 instances reset; activeB untouched!
+        assertEquals(7, count)
+        assertEquals("whiteCubemap", reboundCubemaps[activeA])
+        assertEquals(0f, reboundWeights[activeA]!!, 0f)
+        assertFalse("Unrelated Probe B instance must remain bound", activeB in reboundCubemaps)
+        for (retiredMi in retiredSixPools) {
+            assertEquals("$retiredMi must rebind uLocalProbeMap to whiteCubemap", "whiteCubemap", reboundCubemaps[retiredMi])
+            assertEquals("$retiredMi must zero uLocalProbeWeight", 0f, reboundWeights[retiredMi]!!, 0f)
+        }
+    }
 }

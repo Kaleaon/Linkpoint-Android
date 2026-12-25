@@ -1898,6 +1898,7 @@ internal class InventoryUiState(
     var editingScript by mutableStateOf<InventoryItem?>(null)
     val editingScriptIsNewState = mutableStateOf(false)
     var editingGestureItem by mutableStateOf<InventoryItem?>(null)
+    var creatingGestureFolderId by mutableStateOf<UUID?>(null)
     var notecardEditorMode: NotecardEditMode?
         get() = getNotecardEditorMode()
         set(value) = setNotecardEditorMode(value)
