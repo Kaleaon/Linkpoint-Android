@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -771,7 +773,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         // Switch to Terraform tab and Terraform Brush mode
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         val undoBtn = composeRule.onNodeWithTag("parcel_terraform_undo")
@@ -828,7 +833,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_land_mode_terraform")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         // Drop the underlying circuit while UI still reflects connected state to simulate a race
