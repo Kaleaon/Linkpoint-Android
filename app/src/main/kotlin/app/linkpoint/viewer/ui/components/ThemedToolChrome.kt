@@ -48,9 +48,12 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +80,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -1564,6 +1569,93 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     )
 }
 
+/**
+ * Resolved Stargate Command tactical framing, divider color, and outer `Surface` border policy
+ * for persistent bars and transient snackbars.
+ */
+@Immutable
+internal data class StargateChromeFramingSpec(
+    val isStargateFrame: Boolean,
+    val surfaceBorder: BorderStroke?,
+    val tacticalColors: StargateTacticalColors?,
+    val chamferSize: Dp,
+    val strokeWidth: Dp,
+    val showChevronNotches: Boolean,
+)
+
+/**
+ * Resolves Stargate Command framing, WCAG 2.2 AA contrast-verified tactical colors, and outer
+ * `Surface` border suppression for persistent bars (`ParcelAudioBar`, `ChatComposer`) and
+ * transient snackbars (`LinkpointSnackbarHost`) against the actual [containerColor].
+ *
+ * Non-Stargate layout packs leave [surfaceBorder] untouched (via [resolveChromeSurfaceBorder]
+ * with `glassEnabled = false`) and return `isStargateFrame = false`.
+ */
+internal fun resolveStargateChromeFramingSpec(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    border: BorderStroke? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+): StargateChromeFramingSpec {
+    val isStargateFrame =
+        LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
+    val resolvedBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = border,
+        glassEnabled = false,
+    )
+    val tacticalColors = if (isStargateFrame) {
+        stargateTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+        )
+    } else {
+        null
+    }
+    return StargateChromeFramingSpec(
+        isStargateFrame = isStargateFrame,
+        surfaceBorder = resolvedBorder,
+        tacticalColors = tacticalColors,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+    )
+}
+
+/**
+ * Applies [stargateTacticalFrameForSurface] when [pack] uses [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME],
+ * resolving WCAG 2.2 AA contrast-safe border and chevron colors against [containerColor].
+ * Returns `this` unchanged for all non-Stargate layout packs.
+ */
+internal fun Modifier.stargateChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+): Modifier {
+    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+        return this
+    }
+    return stargateTacticalFrameForSurface(
+        accentColor = accentColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+    )
+}
+
 internal data class StargateChevronSegmentLayout(
     val logicalIndex: Int,
     val left: Float,
@@ -2642,6 +2734,19 @@ fun ThemedTerminalBanner(
 }
 
 /**
+ * Minimum visible body viewport height required before [ThemedToolPanel] unpins its header and
+ * footer into a single unified vertical scroll container on bounded compact-height viewports.
+ * Matches `MIN_PRIMARY_SCROLL_VIEWPORT_HEIGHT_DP` in `LayoutInvariantChecker`.
+ */
+internal val COMPACT_CHROME_MIN_BODY_HEIGHT_DP: Dp = 72.dp
+
+/**
+ * `true` while an enclosing [ThemedToolPanel] has switched to unified vertical scrolling on a
+ * compact-height viewport so child panes can avoid nested unbounded `verticalScroll` or `weight(1f)`.
+ */
+internal val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
+
+/**
  * Shared theme-aware tool chrome so every floating panel, drawer, sheet, pill, and HUD widget
  * adapts natively to all Linkpoint [LayoutPack]s and all Ktheme palettes without a single hardcoded color.
  */
@@ -2663,6 +2768,8 @@ fun ThemedToolPanel(
     headerActions: (@Composable () -> Unit)? = null,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
+    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     embeddedInSheet: Boolean = false,
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
@@ -2793,64 +2900,106 @@ fun ThemedToolPanel(
                 }
             }
         }
-        if (fillHeight || collapsible) {
-            Column(modifier = containerModifier) {
+        val hasFooter = effectiveShowBody && footerSlot != null
+        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+        var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
+        val measuredHeaderSlot: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+            ) {
                 headerSlot()
-                if (collapsible && !fillHeight) {
-                    val themeMotion = LocalLinkpointMotion.current
-                    val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
-                        themeMotion.collapsed()
-                    } else {
-                        themeMotion
-                    }
-                    AnimatedVisibility(
-                        visible = effectiveShowBody,
-                        enter = effectiveMotion.expandEnterTransition(),
-                        exit = effectiveMotion.shrinkExitTransition(),
-                    ) {
+            }
+        }
+        val measuredFooterSlot: (@Composable () -> Unit)? = footerSlot?.let { slot ->
+            {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { measuredFooterHeightPx = it.height },
+                ) {
+                    slot()
+                }
+            }
+        }
+        val renderUnifiedScrollLayout: @Composable (Modifier) -> Unit = { layoutModifier ->
+            Column(
+                modifier = layoutModifier
+                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                    measuredHeaderSlot()
+                    if (effectiveShowBody) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent(scrollableBody)
+                            bodyInnerContent(false)
                         }
                     }
-                } else if (effectiveShowBody) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        bodyInnerContent(scrollableBody)
+                    if (hasFooter && measuredFooterSlot != null) {
+                        measuredFooterSlot()
                     }
                 }
-                if (effectiveShowBody && footerSlot != null) {
-                    footerSlot()
-                }
             }
-        } else {
-            // Measure header (and optional pinned footer) first and cap body height to remaining
-            // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-            // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-            val hasFooter = effectiveShowBody && footerSlot != null
-            val renderAdaptiveLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableScroll ->
+        }
+        val renderPinnedLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableBoundedScroll ->
+            if (fillHeight || collapsible) {
+                Column(modifier = layoutModifier) {
+                    measuredHeaderSlot()
+                    if (collapsible && !fillHeight) {
+                        val themeMotion = LocalLinkpointMotion.current
+                        val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
+                            themeMotion.collapsed()
+                        } else {
+                            themeMotion
+                        }
+                        AnimatedVisibility(
+                            visible = effectiveShowBody,
+                            enter = effectiveMotion.expandEnterTransition(),
+                            exit = effectiveMotion.shrinkExitTransition(),
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                bodyInnerContent(enableBoundedScroll)
+                            }
+                        }
+                    } else if (effectiveShowBody) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            bodyInnerContent(enableBoundedScroll)
+                        }
+                    }
+                    if (hasFooter && measuredFooterSlot != null) {
+                        measuredFooterSlot()
+                    }
+                }
+            } else {
+                // Measure header (and optional pinned footer) first and cap body height to remaining
+                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
+                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
                 Layout(
                     modifier = layoutModifier,
                     content = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            headerSlot()
-                        }
+                        measuredHeaderSlot()
                         if (effectiveShowBody) {
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                bodyInnerContent(enableScroll)
+                                bodyInnerContent(enableBoundedScroll)
                             }
                         }
-                        if (hasFooter) {
-                            footerSlot.invoke()
+                        if (hasFooter && measuredFooterSlot != null) {
+                            measuredFooterSlot()
                         }
                     },
                 ) { measurables, constraints ->
@@ -2896,13 +3045,26 @@ fun ThemedToolPanel(
                     }
                 }
             }
-            if (scrollableBody) {
-                BoxWithConstraints(modifier = containerModifier) {
-                    renderAdaptiveLayout(Modifier.fillMaxWidth(), constraints.hasBoundedHeight)
+        }
+
+        if (compactHeightScrollAdaptive || scrollableBody) {
+            BoxWithConstraints(modifier = containerModifier) {
+                val minBodyHeightPx = with(LocalDensity.current) { compactMinBodyHeight.roundToPx() }
+                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                    effectiveShowBody &&
+                    constraints.hasBoundedHeight &&
+                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                if (shouldUnpinChrome) {
+                    renderUnifiedScrollLayout(innerModifier)
+                } else {
+                    renderPinnedLayout(innerModifier, scrollableBody && constraints.hasBoundedHeight)
                 }
-            } else {
-                renderAdaptiveLayout(containerModifier, false)
             }
+        } else {
+            renderPinnedLayout(containerModifier, false)
         }
     }
 
@@ -4133,12 +4295,12 @@ fun ThemedHudChip(
                 )
                 .then(topPivotBarModifier)
                 .padding(
-                    horizontal = densityTokens.menuItemHorizontalPadding,
+                    horizontal = densityTokens.hudChipHorizontalPadding,
                     vertical = densityTokens.menuItemVerticalPadding,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
-                (densityTokens.listSpacing * 0.6f).coerceAtLeast(4.dp),
+                densityTokens.hudChipIconGap,
                 Alignment.CenterHorizontally,
             ),
         ) {

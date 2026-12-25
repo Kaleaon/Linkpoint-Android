@@ -253,8 +253,14 @@ class TonalBorderlessSurfaceContractTest {
                         toastBorder,
                     )
                 } else if (pack.navChrome == NavChrome.LEFT_RAIL) {
-                    assertNotNull("${pack.key} WorldChatMiniFeed unfocused border must be preserved", unfocusedBorder)
-                    assertNotNull("${pack.key} WorldChatMiniFeed focused border must be preserved", focusedBorder)
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed unfocused border must be null (framed by artDecoSteppedFrame)",
+                        unfocusedBorder,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatMiniFeed focused border must be null (framed by artDecoSteppedFrame)",
+                        focusedBorder,
+                    )
                     assertNull(
                         "LEFT_RAIL WorldChatBar surface config unfocused border must be null (framed by artDecoSteppedFrame)",
                         unfocusedSurface.border,
