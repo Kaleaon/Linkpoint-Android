@@ -66,6 +66,7 @@ import app.linkpoint.core.scene.LIGHT_MIN_RADIUS
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.REFLECTION_PROBE_MAX_AMBIANCE
 import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_AMBIANCE
 import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_CLIP_DISTANCE
@@ -75,6 +76,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -353,6 +355,7 @@ internal fun BuildStudioFeaturesTab(
     val flexibleUpdatedMsg = stringResource(R.string.world_build_studio_features_flexible_updated)
     val flexibleDisabledMsg = stringResource(R.string.world_build_studio_features_flexible_disabled)
     val physicsUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_updated)
+    val physicalMaterialUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_material_updated)
     val probeUpdatedMsg = stringResource(R.string.world_build_studio_features_probe_updated)
     val probeDisabledMsg = stringResource(R.string.world_build_studio_features_probe_disabled)
     val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
@@ -391,6 +394,10 @@ internal fun BuildStudioFeaturesTab(
     var committedAnimesh by remember(selectedObject.localId, initialAnimesh) {
         mutableStateOf(initialAnimesh)
     }
+    val initialPhysicalMaterial = selectedObject.physicalMaterial and PhysicalMaterial.MASK
+    var committedPhysicalMaterial by remember(selectedObject.localId, initialPhysicalMaterial) {
+        mutableIntStateOf(initialPhysicalMaterial)
+    }
 
     fun currentFeaturesSnapshot(): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
         light = committedLight,
@@ -399,6 +406,7 @@ internal fun BuildStudioFeaturesTab(
         physicsData = fetchedPhysics ?: ObjectPhysicsData(),
         reflectionProbe = committedReflectionProbe,
         isAnimesh = committedAnimesh,
+        physicalMaterial = committedPhysicalMaterial,
     )
 
     val selectedObjectId = selectedObject.localId
@@ -617,6 +625,16 @@ internal fun BuildStudioFeaturesTab(
             fetchedPhysics = data
             onRecordFeatureEdit(before, before.copy(physicsData = data))
             reportFeedback(physicsUpdatedMsg)
+        }
+    }
+
+    fun commitPhysicalMaterial(materialCode: Int) {
+        val normalized = materialCode and PhysicalMaterial.MASK
+        val before = currentFeaturesSnapshot()
+        if (backend.updateObjectMaterial(selectedObject.localId, normalized, onError = { reportFeedback(it, isError = true) })) {
+            committedPhysicalMaterial = normalized
+            onRecordFeatureEdit(before, before.copy(physicalMaterial = normalized))
+            reportFeedback(physicalMaterialUpdatedMsg)
         }
     }
 
@@ -1124,6 +1142,12 @@ internal fun BuildStudioFeaturesTab(
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_physics))
+                BuildStudioPhysicalMaterialSection(
+                    selectedMaterial = committedPhysicalMaterial,
+                    canEdit = canEdit,
+                    onSelectMaterial = { commitPhysicalMaterial(it) },
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 val primLabel = stringResource(R.string.world_build_studio_features_physics_shape_prim)
                 val convexLabel = stringResource(R.string.world_build_studio_features_physics_shape_convex)
                 val noneLabel = stringResource(R.string.world_build_studio_features_physics_shape_none)
@@ -1205,6 +1229,81 @@ internal fun BuildStudioFeaturesTab(
                     onCommitPhysics = { commitPhysics() },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BuildStudioPhysicalMaterialSection(
+    selectedMaterial: Int,
+    canEdit: Boolean,
+    onSelectMaterial: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val stoneLabel = stringResource(R.string.world_build_studio_features_physics_material_stone)
+    val metalLabel = stringResource(R.string.world_build_studio_features_physics_material_metal)
+    val glassLabel = stringResource(R.string.world_build_studio_features_physics_material_glass)
+    val woodLabel = stringResource(R.string.world_build_studio_features_physics_material_wood)
+    val fleshLabel = stringResource(R.string.world_build_studio_features_physics_material_flesh)
+    val plasticLabel = stringResource(R.string.world_build_studio_features_physics_material_plastic)
+    val rubberLabel = stringResource(R.string.world_build_studio_features_physics_material_rubber)
+    val currentMaterialLabel = when (selectedMaterial) {
+        PhysicalMaterial.STONE -> stoneLabel
+        PhysicalMaterial.METAL -> metalLabel
+        PhysicalMaterial.GLASS -> glassLabel
+        PhysicalMaterial.WOOD -> woodLabel
+        PhysicalMaterial.FLESH -> fleshLabel
+        PhysicalMaterial.PLASTIC -> plasticLabel
+        PhysicalMaterial.RUBBER -> rubberLabel
+        else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
+    }
+    Text(
+        text = stringResource(R.string.world_build_studio_features_physics_material),
+        style = MaterialTheme.typography.labelMedium,
+        color = cs.onSurface,
+    )
+    Text(
+        text = stringResource(R.string.world_build_studio_features_physics_material_current, currentMaterialLabel),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier.testTag("features_physics_current_material"),
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        val materials = listOf(
+            Triple(PhysicalMaterial.STONE, stoneLabel, "features_physics_material_stone"),
+            Triple(PhysicalMaterial.METAL, metalLabel, "features_physics_material_metal"),
+            Triple(PhysicalMaterial.GLASS, glassLabel, "features_physics_material_glass"),
+            Triple(PhysicalMaterial.WOOD, woodLabel, "features_physics_material_wood"),
+            Triple(PhysicalMaterial.FLESH, fleshLabel, "features_physics_material_flesh"),
+            Triple(PhysicalMaterial.PLASTIC, plasticLabel, "features_physics_material_plastic"),
+            Triple(PhysicalMaterial.RUBBER, rubberLabel, "features_physics_material_rubber"),
+        )
+        for ((materialCode, label, tag) in materials) {
+            val isSelected = selectedMaterial == materialCode
+            ThemedChip(
+                selected = isSelected,
+                enabled = canEdit,
+                onClick = { onSelectMaterial(materialCode) },
+                leadingIcon = if (isSelected) {
+                    {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Confirm,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                label = { Text(label) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(tag),
+            )
         }
     }
 }

@@ -711,7 +711,7 @@ internal fun AppearanceEditorTab(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                                borderColor = cs.error.copy(alpha = 0.55f),
+                                borderColor = cs.error,
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(
