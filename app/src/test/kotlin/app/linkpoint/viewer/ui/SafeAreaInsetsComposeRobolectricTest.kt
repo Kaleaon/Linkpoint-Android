@@ -1137,6 +1137,307 @@ class SafeAreaInsetsComposeRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetNonFoldableExtendsBehindNavBarAndClearsTopChromeWithAndWithoutIme() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Tall Sheet",
+                    closeTestTag = "bottom_sheet_close",
+                    scrollableBody = true,
+                    archetype = AdaptiveSheetArchetype.DEFAULT,
+                    footer = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("bottom_sheet_footer"),
+                        ) {
+                            Text("Footer Action")
+                        }
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1200.dp)
+                            .testTag("bottom_sheet_tall_body"),
+                    ) {
+                        Text("Tall Sheet Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogHeightDp = dialogDecorView.height / density
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                cutoutTop = (36f * density).toInt(),
+                navBottom = (32f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("bottom_sheet_footer").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Non-foldable BOTTOM_SHEET surface must extend edge-to-edge behind navBar without a scrim gap",
+            dialogHeightDp,
+            sheetBounds.bottom.value,
+            1f,
+        )
+        assertTrue(
+            "Non-foldable tall BOTTOM_SHEET top (${sheetBounds.top}) must clear captionBar/statusBar/cutout (44.dp)",
+            sheetBounds.top >= 43.dp,
+        )
+        assertTrue(
+            "Non-foldable tall BOTTOM_SHEET close button top (${closeBounds.top}) must clear captionBar (44.dp)",
+            closeBounds.top >= 43.dp,
+        )
+        assertTrue(
+            "Non-foldable BOTTOM_SHEET footer bottom (${footerBounds.bottom}) must clear navBar (32.dp from ${dialogHeightDp}dp)",
+            footerBounds.bottom <= (dialogHeightDp - 31f).dp,
+        )
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                cutoutTop = (36f * density).toInt(),
+                navBottom = (32f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val sheetBoundsWithIme = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val closeBoundsWithIme = composeRule.onNodeWithTag("tool_panel_close").getUnclippedBoundsInRoot()
+        val footerBoundsWithIme = composeRule.onNodeWithTag("bottom_sheet_footer").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Non-foldable tall BOTTOM_SHEET top (${sheetBoundsWithIme.top}) must still clear captionBar (44.dp) with IME open",
+            sheetBoundsWithIme.top >= 43.dp,
+        )
+        assertTrue(
+            "Non-foldable tall BOTTOM_SHEET close button top (${closeBoundsWithIme.top}) must clear captionBar (44.dp) with IME open",
+            closeBoundsWithIme.top >= 43.dp,
+        )
+        assertTrue(
+            "Non-foldable BOTTOM_SHEET footer bottom (${footerBoundsWithIme.bottom}) must clear IME (260.dp from ${dialogHeightDp}dp)",
+            footerBoundsWithIme.bottom <= (dialogHeightDp - 259f).dp,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetShortNonFoldableKeepsCompactHeightAndExtendsBehindNavBar() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Compact Sheet",
+                    archetype = AdaptiveSheetArchetype.DEFAULT,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .testTag("short_sheet_body"),
+                    ) {
+                        Text("Compact Content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogHeightDp = dialogDecorView.height / density
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                navBottom = (32f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("short_sheet_body").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Short BOTTOM_SHEET surface must extend edge-to-edge behind navBar",
+            dialogHeightDp,
+            sheetBounds.bottom.value,
+            1f,
+        )
+        assertTrue(
+            "Short BOTTOM_SHEET must keep compact height (${sheetBounds.bottom - sheetBounds.top}) instead of expanding",
+            (sheetBounds.bottom - sheetBounds.top) < (dialogHeightDp * 0.6f).dp,
+        )
+        assertTrue(
+            "Short BOTTOM_SHEET body bottom (${bodyBounds.bottom}) must clear navBar (32.dp from ${dialogHeightDp}dp)",
+            bodyBounds.bottom <= (dialogHeightDp - 31f).dp,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetFoldableBookAndTabletopRespectTopSafeAreaInsets() {
+        RuntimeEnvironment.setQualifiers("w720dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val initialDensity = app.resources.displayMetrics.density
+        val initialWidthPx = (720f * initialDensity).toInt()
+        val initialHeightPx = (900f * initialDensity).toInt()
+        lateinit var hostView: View
+        var posture by mutableStateOf(
+            WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (initialWidthPx / 2) - (8f * initialDensity).toInt(),
+                    top = 0,
+                    right = (initialWidthPx / 2) + (8f * initialDensity).toInt(),
+                    bottom = initialHeightPx,
+                ),
+                isSeparating = true,
+            ),
+        )
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Foldable Sheet",
+                        scrollableBody = true,
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1200.dp)
+                                .testTag("foldable_sheet_body"),
+                        ) {
+                            Text("Tall Foldable Sheet")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogDecorView = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density = dialogDecorView.resources.displayMetrics.density
+        val dialogWidthPx = dialogDecorView.width
+        val dialogHeightPx = dialogDecorView.height
+        val dialogHeightDp = dialogHeightPx / density
+
+        // 1. BOOK posture (topPx == 0f): tall sheet must clear top safe-area insets (44.dp).
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                cutoutTop = (36f * density).toInt(),
+                navBottom = (24f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val bookSheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Foldable BOOK tall BOTTOM_SHEET top (${bookSheetBounds.top}) must clear captionBar/statusBar/cutout (44.dp)",
+            bookSheetBounds.top >= 43.dp,
+        )
+        assertEquals(
+            "Foldable BOOK BOTTOM_SHEET bottom must reach bottom edge",
+            dialogHeightDp,
+            bookSheetBounds.bottom.value,
+            1f,
+        )
+
+        // 2. TABLETOP lower pane (topPx below hinge): remaining top clearance resolves to 0.dp so lower pane keeps full height.
+        val hingeTopPx = (dialogHeightPx / 2) - (8f * density).toInt()
+        val hingeBottomPx = (dialogHeightPx / 2) + (8f * density).toInt()
+        val hingeBottomDp = hingeBottomPx / density
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = hingeTopPx,
+                    right = dialogWidthPx,
+                    bottom = hingeBottomPx,
+                ),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val tabletopLowerBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Foldable TABLETOP lower-pane BOTTOM_SHEET must keep full lower-pane height with top at hingeBottom",
+            hingeBottomDp,
+            tabletopLowerBounds.top.value,
+            2f,
+        )
+        assertEquals(
+            "Foldable TABLETOP lower-pane BOTTOM_SHEET bottom must reach bottom edge",
+            dialogHeightDp,
+            tabletopLowerBounds.bottom.value,
+            1f,
+        )
+
+        // 3. TABLETOP relocated upper pane (IME forces relocation above hinge, topPx == 0f): must clear top safe-area insets.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = dialogDecorView,
+                statusTop = (24f * density).toInt(),
+                captionTop = (44f * density).toInt(),
+                cutoutTop = (36f * density).toInt(),
+                navBottom = (24f * density).toInt(),
+                imeBottom = (340f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val tabletopRelocatedBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val hingeTopDp = hingeTopPx / density
+        assertTrue(
+            "Foldable relocated TABLETOP tall BOTTOM_SHEET top (${tabletopRelocatedBounds.top}) must clear captionBar (44.dp)",
+            tabletopRelocatedBounds.top >= 43.dp,
+        )
+        assertTrue(
+            "Foldable relocated TABLETOP BOTTOM_SHEET bottom (${tabletopRelocatedBounds.bottom}) must stay above hinge ($hingeTopDp.dp)",
+            tabletopRelocatedBounds.bottom <= (hingeTopDp + 1f).dp,
+        )
+    }
+
     @Test
     fun privacyShieldScreenshotBannerClearsStatusBarCaptionBarAndHorizontalCutouts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

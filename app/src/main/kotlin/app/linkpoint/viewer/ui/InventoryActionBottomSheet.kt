@@ -1263,17 +1263,13 @@ internal fun InventoryActionBottomSheet(
                         destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
                     }
                     val destFolderName = destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
-                    val canMoveDirectly = when (target) {
-                        is InventoryTarget.Item -> caps.canMove && target.item.parentId != destFolder.id
-
-                        is InventoryTarget.Folder ->
-                            caps.canMove &&
-                                target.folder.id != destFolder.id &&
-                                target.folder.parentId != destFolder.id &&
-                                destFolder.id !in inv.navigationPathTo(target.folder.id) &&
-                                target.folder.id !in inv.navigationPathTo(destFolder.id)
-                    }
-                    if (canMoveDirectly && onMoveToOtherPane != null) {
+                    val crossPaneEligibility = InventoryActionLogic.crossPaneEligibilityFor(
+                        state = inv,
+                        target = target,
+                        destFolderId = destFolder.id,
+                        capabilities = caps,
+                    )
+                    if (crossPaneEligibility.canMove && onMoveToOtherPane != null) {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_action_move_to_pane, destLabel)) },
                             supportingContent = { Text(destFolderName) },
@@ -1286,7 +1282,7 @@ internal fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_move_to_other_pane"),
                         )
                     }
-                    if (caps.canCopy && target is InventoryTarget.Item && onCopyToOtherPane != null) {
+                    if (crossPaneEligibility.canCopy && target is InventoryTarget.Item && onCopyToOtherPane != null) {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_action_copy_to_pane, destLabel)) },
                             supportingContent = { Text(destFolderName) },
@@ -1299,7 +1295,7 @@ internal fun InventoryActionBottomSheet(
                                 .testTag("inventory_sheet_copy_to_other_pane"),
                         )
                     }
-                    if (caps.canCreateLink && target is InventoryTarget.Item && onPasteLinkToOtherPane != null) {
+                    if (crossPaneEligibility.canLink && target is InventoryTarget.Item && onPasteLinkToOtherPane != null) {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_action_link_to_pane, destLabel)) },
                             supportingContent = { Text(destFolderName) },

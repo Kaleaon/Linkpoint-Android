@@ -332,7 +332,18 @@ const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
  * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
  * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color {
+@JvmOverloads
+fun ColorScheme.hudOverlaySurface(
+    look: ResolvedLook,
+    glassEnabled: Boolean = true,
+): Color {
+    if (!glassEnabled) {
+        return if (look.look.card == CardStyle.TONAL) {
+            surfaceContainerHigh.copy(alpha = 1f)
+        } else {
+            surfaceContainer.copy(alpha = 1f)
+        }
+    }
     val baseAlpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA)
     if (look.look.card != CardStyle.TONAL) {
         return surfaceContainer.copy(alpha = baseAlpha)
@@ -356,12 +367,21 @@ fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color {
 
 /**
  * Returns a look-aware, scene-safe HUD backdrop fill using [baseColor] and
- * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor,
+ * collapsing to opaque `1.0f` when [glassEnabled] is `false`.
  */
+@JvmOverloads
 fun ColorScheme.hudOverlaySurface(
     look: ResolvedLook,
     baseColor: Color,
-): Color = baseColor.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+    glassEnabled: Boolean = true,
+): Color = baseColor.copy(
+    alpha = if (!glassEnabled) {
+        1f
+    } else {
+        look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA)
+    },
+)
 
 /**
  * Returns a look-aware, scene-safe HUD backdrop fill for disabled floating 3D HUD controls
@@ -372,7 +392,8 @@ fun ColorScheme.hudOverlaySurface(
 fun ColorScheme.hudDisabledOverlaySurface(
     look: ResolvedLook,
     baseColor: Color = surfaceContainerLow,
-): Color = hudOverlaySurface(look = look, baseColor = baseColor)
+    glassEnabled: Boolean = true,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor, glassEnabled = glassEnabled)
 
 /**
  * Contrast-verified color tuple for recessed (secondary-focus) floating 3D HUD overlays
@@ -500,22 +521,34 @@ fun ColorScheme.hudRecessedOverlayColors(
  * Clamps [baseColor] via [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground]
  * composited over worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border
  * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`) while preserving hue identity.
- * Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, and wireframe HUD packs and
- * token-driven translucent borders in other layout packs.
+ * Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, and wireframe HUD packs,
+ * when [glassEnabled] is `false`, and token-driven translucent borders in other layout packs.
  */
 fun ColorScheme.hudOverlayBorderColor(
     look: ResolvedLook,
     baseColor: Color = outlineVariant,
     minAlpha: Float = look.hudOverlayBorderAlpha,
-    surfaceBackground: Color = hudOverlaySurface(look),
+    surfaceBackground: Color = Color.Unspecified,
+    glassEnabled: Boolean = true,
 ): Color {
-    val effectiveAlpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha).coerceIn(0f, 1f)
-    val backgrounds = if (surfaceBackground.alpha >= 1f) {
-        listOf(surfaceBackground.copy(alpha = 1f))
+    val effectiveSurface = if (surfaceBackground == Color.Unspecified) {
+        hudOverlaySurface(look, glassEnabled = glassEnabled)
+    } else if (!glassEnabled) {
+        surfaceBackground.copy(alpha = 1f)
+    } else {
+        surfaceBackground
+    }
+    val effectiveAlpha = if (!glassEnabled) {
+        1f
+    } else {
+        look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha).coerceIn(0f, 1f)
+    }
+    val backgrounds = if (effectiveSurface.alpha >= 1f) {
+        listOf(effectiveSurface.copy(alpha = 1f))
     } else {
         listOf(
-            ColorContrast.compositeOver(surfaceBackground, Color.Black),
-            ColorContrast.compositeOver(surfaceBackground, Color.White),
+            ColorContrast.compositeOver(effectiveSurface, Color.Black),
+            ColorContrast.compositeOver(effectiveSurface, Color.White),
         )
     }
     val clamped = ColorContrast.ensureMinContrastAgainstAll(
