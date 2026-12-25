@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.toLocalChatRange
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -139,10 +140,9 @@ internal fun RoleplayChatStrip(
             border = look.borderStroke(cs.outlineVariant, width = layout.borderWidth),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = density.listSpacing, vertical = look.densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -165,6 +165,7 @@ internal fun RoleplayChatStrip(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(look.chipShape)
                                 .background(if (!oocMode) cs.primaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.setRoleplayOocMode(false)
@@ -187,6 +188,7 @@ internal fun RoleplayChatStrip(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(look.chipShape)
                                 .background(if (oocMode) cs.secondaryContainer else cs.surfaceContainerLowest)
+                                .linkpointBringIntoViewOnFocus()
                                 .audioClickable(role = Role.RadioButton) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.setRoleplayOocMode(true)
@@ -218,6 +220,7 @@ internal fun RoleplayChatStrip(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
+                        .linkpointBringIntoViewOnFocus()
                         .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onOpenPersonaStudio()
@@ -260,6 +263,7 @@ internal fun RoleplayChatStrip(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
+                            .linkpointBringIntoViewOnFocus()
                             .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onRollDice(spec, privateRoll)
