@@ -882,6 +882,7 @@ internal fun resolveThemedTabRowStyle(
     colorScheme: ColorScheme? = null,
 ): ThemedTabRowStyle {
     val showIndicator = !look.usesRetroBevelChrome() &&
+        !look.usesSkeuomorphTactileBevel() &&
         look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
         look.surfaceTreatment != SurfaceTreatment.GLOSS
     if (look.look.seg == SegStyle.PIVOT) {

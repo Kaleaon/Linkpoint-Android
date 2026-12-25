@@ -112,6 +112,7 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
         "tools/ci/benchmark_baseline.json",
         "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
         "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",

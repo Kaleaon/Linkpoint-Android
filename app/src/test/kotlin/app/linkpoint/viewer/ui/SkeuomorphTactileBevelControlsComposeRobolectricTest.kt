@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.THEMED_TAB_ROW_INDICATOR_TAG
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -316,25 +319,46 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
     @Test
     fun tabRowAndTabRenderRecessedContainerAndRaisedSunkenPressedTabsUnderSkeuomorph() {
         var selectedTab by mutableIntStateOf(0)
+        var selectedScrollableTab by mutableIntStateOf(0)
 
         composeRule.setContent {
             LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
-                ThemedTabRow(
-                    selectedTabIndex = selectedTab,
-                    modifier = Modifier.testTag("skeuo_tab_row"),
-                ) {
-                    ThemedTab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Folders") },
-                        modifier = Modifier.testTag("skeuo_tab_0"),
-                    )
-                    ThemedTab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Library") },
-                        modifier = Modifier.testTag("skeuo_tab_1"),
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedTabRow(
+                        selectedTabIndex = selectedTab,
+                        modifier = Modifier.testTag("skeuo_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            text = { Text("Folders") },
+                            modifier = Modifier.testTag("skeuo_tab_0"),
+                        )
+                        ThemedTab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = { Text("Library") },
+                            modifier = Modifier.testTag("skeuo_tab_1"),
+                        )
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = selectedScrollableTab,
+                        scrollable = true,
+                        modifier = Modifier.testTag("skeuo_scrollable_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = selectedScrollableTab == 0,
+                            onClick = { selectedScrollableTab = 0 },
+                            text = { Text("Nearby") },
+                            modifier = Modifier.testTag("skeuo_scrollable_tab_0"),
+                        )
+                        ThemedTab(
+                            selected = selectedScrollableTab == 1,
+                            onClick = { selectedScrollableTab = 1 },
+                            text = { Text("Friends") },
+                            modifier = Modifier.testTag("skeuo_scrollable_tab_1"),
+                        )
+                    }
                 }
             }
         }
@@ -342,12 +366,45 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         val rowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tab_row").fetchSemanticsNode())
         assertTrue("ThemedTabRow must render recessed RoundedTactileBevelElement", rowBevels.any { !it.raised })
+        val scrollableRowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_scrollable_tab_row").fetchSemanticsNode())
+        assertTrue("Scrollable ThemedTabRow must render recessed RoundedTactileBevelElement", scrollableRowBevels.any { !it.raised })
+
+        composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("skeuo_tab_row")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+        composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("skeuo_scrollable_tab_row")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
 
         val tab0Node = composeRule.onNodeWithTag("skeuo_tab_0")
         val tab1Node = composeRule.onNodeWithTag("skeuo_tab_1")
+        val scrollableTab0Node = composeRule.onNodeWithTag("skeuo_scrollable_tab_0")
+        val scrollableTab1Node = composeRule.onNodeWithTag("skeuo_scrollable_tab_1")
         assertTrue("Tab touch target must be >= 48.dp", tab0Node.getBoundsInRoot().height >= 48.dp)
-        assertTrue("Selected tab must be sunken", collectRoundedBevels(tab0Node.fetchSemanticsNode()).any { !it.raised })
-        assertTrue("Unselected tab must be raised", collectRoundedBevels(tab1Node.fetchSemanticsNode()).any { it.raised })
+        assertTrue("Scrollable tab touch target must be >= 48.dp", scrollableTab0Node.getBoundsInRoot().height >= 48.dp)
+
+        val tab0Bevels = collectRoundedBevels(tab0Node.fetchSemanticsNode())
+        val tab1Bevels = collectRoundedBevels(tab1Node.fetchSemanticsNode())
+        val scrollableTab0Bevels = collectRoundedBevels(scrollableTab0Node.fetchSemanticsNode())
+        val scrollableTab1Bevels = collectRoundedBevels(scrollableTab1Node.fetchSemanticsNode())
+        assertTrue("Selected tab must be sunken", tab0Bevels.any { !it.raised })
+        assertTrue("Unselected tab must be raised", tab1Bevels.any { it.raised })
+        assertTrue("Selected scrollable tab must be sunken", scrollableTab0Bevels.any { !it.raised })
+        assertTrue("Unselected scrollable tab must be raised", scrollableTab1Bevels.any { it.raised })
+        for ((label, bevels) in listOf(
+            "skeuo_tab_0" to tab0Bevels,
+            "skeuo_tab_1" to tab1Bevels,
+            "skeuo_scrollable_tab_0" to scrollableTab0Bevels,
+            "skeuo_scrollable_tab_1" to scrollableTab1Bevels,
+        )) {
+            assertTrue("$label must install RoundedTactileBevelElement", bevels.isNotEmpty())
+            assertTrue(
+                "$label bevel corner radii must match 8.dp navIndicatorRadius",
+                bevels.all { it.cornerRadius == 8.dp && it.bottomCornerRadius == 8.dp },
+            )
+        }
 
         val _ = tab1Node.performTouchInput { down(center) }
         composeRule.waitForIdle()
