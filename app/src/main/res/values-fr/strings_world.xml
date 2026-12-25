@@ -438,9 +438,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Déplacer %1$s d\'une case vers la gauche</string>
     <string name="hud_layout_edit_2d_nudge_right">Déplacer %1$s d\'une case vers la droite</string>
     <string name="hud_layout_edit_2d_nudge_up">Déplacer %1$s d\'une case vers le haut</string>
-    <string name="hud_layout_edit_2d_reset_button">Réinitialiser la disposition</string>
+    <string name="hud_layout_edit_2d_reset_button">Réinitialiser les positions (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Réinitialiser %1$s à sa position par défaut</string>
-    <string name="hud_layout_edit_2d_reset_undo">Positions des groupes HUD 2D réinitialisées par défaut</string>
+    <string name="hud_layout_edit_2d_reset_undo">Positions HUD 2D (%1$s) réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
     <string name="hud_layout_one_handed_label">Arc du pouce à une main</string>
@@ -448,6 +448,8 @@
     <string name="hud_layout_one_handed_off">Désactivé</string>
     <string name="hud_layout_one_handed_right">Pouce droit</string>
     <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
+    <string name="hud_layout_orientation_landscape">Paysage</string>
+    <string name="hud_layout_orientation_portrait">Portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
@@ -459,9 +461,9 @@
     <string name="hud_layout_padding_top_label">Marge supérieure</string>
     <string name="hud_layout_panel_subtitle">Échelle %1$d%% · Marge H %2$d%% · Ht %3$d%% · Bs %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges des bords de la vue pour éviter les encoches, bords incurvés et commandes inférieures.</string>
-    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
-    <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
-    <string name="hud_layout_reset_undo">Disposition du HUD réinitialisée par défaut</string>
+    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD (%1$s, %2$d/6 visibles) affichant une échelle de %3$d%% et des marges horizontale %4$d%%, supérieure %5$d%% et inférieure %6$d%%</string>
+    <string name="hud_layout_reset_button">Réinitialiser toutes les échelles, marges et positions</string>
+    <string name="hud_layout_reset_undo">Toutes les échelles, marges et positions portrait et paysage du HUD réinitialisées par défaut</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
     <string name="hud_visibility_action_cluster_summary">Commandes de vol, caméra et HUD porté</string>
     <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>
@@ -476,7 +478,7 @@
     <string name="hud_visibility_performance_summary">Statistiques de rendu, moniteur FPS et indicateur de latence</string>
     <string name="hud_visibility_performance_title">Superpositions de performances</string>
     <string name="hud_visibility_section_title">Visibilité du HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Tout afficher</string>
+    <string name="hud_visibility_show_all_button">Afficher le HUD principal</string>
     <string name="hud_visibility_top_bar_summary">Boutons audio, voix, réglages rapides et outils</string>
     <string name="hud_visibility_top_bar_title">Barre supérieure essentielle</string>
     <string name="land_watchdog_action_calendar">Calendrier</string>
@@ -1476,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">L’envergure du linkset (%1$.1f m) dépasse le maximum autorisé (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>

@@ -2856,6 +2856,10 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
                 } else {
                     assertEquals("$tag Dropdown non-shader preserves shadow", 8.dp, dropdownPolicy.shadowElevation)
+                    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                        assertEquals("$tag Dropdown AQUA_PORCELAIN style containerColor must be opaque", 1f, dropdownStyle.containerColor.alpha, 0.001f)
+                        assertEquals("$tag Dropdown AQUA_PORCELAIN glassEnabled=true must be opaque", 1f, dropdownPolicy.surfaceColor.alpha, 0.001f)
+                    }
                     if (LookResolver.isSharpBevel(look)) {
                         assertNull("$tag Dropdown sharp-bevel omits flat default border", dropdownPolicy.surfaceBorder)
                     } else {
@@ -2882,8 +2886,11 @@ class LookTokenAndControlContractTest {
                     shadowElevation = 8.dp,
                 )
                 assertFalse("$tag Dropdown glassEnabled=false disables shader", fallbackDropdownPolicy.useShaderBackdrop)
-                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && dropdownStyle.containerColor != Color.Transparent) {
-                    assertEquals("$tag Dropdown frosted fallback must be opaque", 1f, fallbackDropdownPolicy.surfaceColor.alpha, 0.001f)
+                if (
+                    (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) &&
+                    dropdownStyle.containerColor != Color.Transparent
+                ) {
+                    assertEquals("$tag Dropdown fallback must be opaque", 1f, fallbackDropdownPolicy.surfaceColor.alpha, 0.001f)
                 }
             }
         }

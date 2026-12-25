@@ -172,6 +172,7 @@ fun AppearanceBottomSheet(
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+    val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
@@ -731,6 +732,30 @@ fun AppearanceBottomSheet(
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
                                     )
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_compact_density_title),
+                                            summary = stringResource(
+                                                if (compactDensityEnabled) {
+                                                    R.string.settings_compact_density_summary_on
+                                                } else {
+                                                    R.string.settings_compact_density_summary_off
+                                                },
+                                            ),
+                                            checked = compactDensityEnabled,
+                                            onCheckedChange = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setCompactDensityEnabled(it)
+                                            },
+                                            modifier = Modifier
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
+                                                .testTag("appearance_compact_density_switch"),
+                                        )
+                                    }
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.TILE,
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2508,11 +2533,12 @@ internal fun wireframeOuterCornerRadius(
     NavChrome.STARGATE_COMMAND,
     NavChrome.WIN95_CLASSIC,
     NavChrome.WINAMP_CLASSIC,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.PIP_BOY,
     -> CornerRadius(0f, 0f)
 
-    NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(

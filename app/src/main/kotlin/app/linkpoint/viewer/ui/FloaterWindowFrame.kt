@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -134,6 +136,7 @@ import kotlin.math.roundToInt
 private const val KEYBOARD_STEP_DP = 16
 private const val KEYBOARD_FAST_STEP_DP = 48
 internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
+internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
 
 /**
  * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
@@ -362,6 +365,13 @@ internal fun FloaterWindowFrame(
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
     val clampedRect = LayoutPackStateController.enforceFloaterRect(rect, viewport)
+    val hasExtraAction = titleBarExtraAction != null
+    var measuredExtraActionWidthDp by remember(panelId, hasExtraAction) { mutableStateOf<Dp?>(null) }
+    val extraActionReservedWidth = if (hasExtraAction) {
+        measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp
+    } else {
+        0.dp
+    }
     val useCompactOverflow = shouldCollapseFloaterCaptionActions(
         floaterWidthDp = clampedRect.widthDp.dp,
         chrome = chrome,
@@ -371,7 +381,7 @@ internal fun FloaterWindowFrame(
         canMinimise = canMinimise,
         canClose = canClose,
         layoutDirection = layoutDirection,
-        extraActionWidth = if (titleBarExtraAction != null) minTouchTarget else 0.dp,
+        extraActionWidth = extraActionReservedWidth,
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
@@ -874,7 +884,20 @@ internal fun FloaterWindowFrame(
                             .linkpointHeading()
                             .testTag("floater_title_$panelId"),
                     )
-                    titleBarExtraAction?.invoke()
+                    if (titleBarExtraAction != null) {
+                        Box(
+                            modifier = Modifier.onSizeChanged { size ->
+                                if (size.width > 0) {
+                                    val measured = with(density) { size.width.toDp() }
+                                    if (measuredExtraActionWidthDp != measured) {
+                                        measuredExtraActionWidthDp = measured
+                                    }
+                                }
+                            },
+                        ) {
+                            titleBarExtraAction()
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1113,6 +1136,7 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+                                    .systemGestureExclusion()
                                     .linkpointDpadCapture(
                                         shape = chrome.actionButtonShape,
                                         onCapturedKeyEvent = { event ->

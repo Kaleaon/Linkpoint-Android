@@ -50,7 +50,6 @@ internal fun BomChannelInspectorCard(
     val context = LocalContext.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.7f),
         borderColor = cs.primary.copy(alpha = 0.45f),
     ) {
         Column(
