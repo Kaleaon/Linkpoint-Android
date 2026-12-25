@@ -802,7 +802,7 @@ internal fun DesktopMenuButtonsRow(
                         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> look.panelSurface.copy(alpha = 1f)
                         else -> look.panelSurface
                     },
-                    shadowElevation = menuBarChrome.dropdownShadowElevation,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(

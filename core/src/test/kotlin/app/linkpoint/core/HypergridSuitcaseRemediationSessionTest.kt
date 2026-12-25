@@ -152,6 +152,7 @@ class HypergridSuitcaseRemediationSessionTest {
         private val onCopyItem: suspend (itemId: String, targetFolderId: String, newName: String) -> String = { _, _, _ ->
             UUID.randomUUID().toString()
         },
+        private val onCreateLink: suspend (folderId: String, targetId: String, description: String) -> Unit = { _, _, _ -> },
     ) : AisOperations {
         val copiedItems = CopyOnWriteArrayList<Triple<String, String, String>>()
         val createdLinks = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -183,6 +184,7 @@ class HypergridSuitcaseRemediationSessionTest {
             description: String,
         ): String {
             val _ = createdLinks.add(Triple(folderId, targetId, description))
+            onCreateLink(folderId, targetId, description)
             return UUID.randomUUID().toString()
         }
 
@@ -689,6 +691,212 @@ class HypergridSuitcaseRemediationSessionTest {
                 // Succeeding shirt was remediated and is now in My Suitcase.
                 val wornShirtId = session.wornWearables.value[WearableType.SHIRT].orEmpty().single().itemId
                 assertTrue(session.inventory.value.isItemInSuitcase(session.inventory.value.findItem(wornShirtId)!!))
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    private fun simAgentWearablesUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        serialNum: Long,
+        wearables: List<WornWearable>,
+    ): Outgoing {
+        val w = WireWriter().uuid(agentId).uuid(sessionId).u32(serialNum).u8(wearables.size)
+        for (entry in wearables) {
+            w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
+        }
+        return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
+    }
+
+    @Test
+    fun `remediateCurrentOutfitForHypergridAsync reconciles deferred AgentWearablesUpdate layer order on completion`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val innerWardrobeJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Inner Wardrobe Jacket",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.JACKET.code,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val outerSuitcaseJacket = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Outer Suitcase Jacket",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.JACKET.code,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val innerSuitcaseShirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Inner Suitcase Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val outerSuitcaseShirt = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Outer Suitcase Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+
+        val innerJacketLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = innerWardrobeJacket.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "@1300",
+            assetId = innerWardrobeJacket.id,
+        )
+        val outerJacketLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = outerSuitcaseJacket.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "@1301",
+            assetId = outerSuitcaseJacket.id,
+        )
+        val innerShirtLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = innerSuitcaseShirt.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "@400",
+            assetId = innerSuitcaseShirt.id,
+        )
+        val outerShirtLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = outerSuitcaseShirt.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            description = "@401",
+            assetId = outerSuitcaseShirt.id,
+        )
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                var injectedConcurrentUpdate = false
+                val ais = RecordingAis(
+                    onCreateLink = { _, _, _ ->
+                        if (!injectedConcurrentUpdate) {
+                            injectedConcurrentUpdate = true
+                            // While remediation holds a pendingLayerOrderMutations token, an inbound
+                            // AgentWearablesUpdate arrives with SHIRT layers reversed relative to COF
+                            // (@400 inner, @401 outer). Reconciliation must be skipped mid-flight and
+                            // then executed as soon as the remediation token is released.
+                            assertTrue(
+                                "Expected remediation to hold pendingLayerOrderMutations token during COF link sync",
+                                session.pendingLayerOrderMutations.isNotEmpty(),
+                            )
+                            sim.send(
+                                simAgentWearablesUpdate(
+                                    agentId = sim.agent,
+                                    sessionId = UUID.randomUUID(),
+                                    serialNum = 2L,
+                                    wearables = listOf(
+                                        WornWearable(WearableType.JACKET, innerWardrobeJacket.id, innerWardrobeJacket.assetId!!, innerWardrobeJacket.name),
+                                        WornWearable(WearableType.JACKET, outerSuitcaseJacket.id, outerSuitcaseJacket.assetId!!, outerSuitcaseJacket.name),
+                                        WornWearable(WearableType.SHIRT, outerSuitcaseShirt.id, outerSuitcaseShirt.assetId!!, outerSuitcaseShirt.name),
+                                        WornWearable(WearableType.SHIRT, innerSuitcaseShirt.id, innerSuitcaseShirt.assetId!!, innerSuitcaseShirt.name),
+                                    ),
+                                ),
+                            )
+                            val _ = session.wornWearables.awaitState(what = "unreconciled reversed shirt order while token is held") { worn ->
+                                worn[WearableType.SHIRT]?.map { it.itemId } == listOf(outerSuitcaseShirt.id, innerSuitcaseShirt.id)
+                            }
+                        }
+                    },
+                )
+                injectRepository(session, ais)
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to listOf(outerSuitcaseJacket, innerSuitcaseShirt, outerSuitcaseShirt),
+                            wardrobeId to listOf(innerWardrobeJacket),
+                            cofId to listOf(innerJacketLink, outerJacketLink, innerShirtLink, outerShirtLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.JACKET to listOf(
+                            WornWearable(WearableType.JACKET, innerWardrobeJacket.id, innerWardrobeJacket.assetId!!, innerWardrobeJacket.name),
+                            WornWearable(WearableType.JACKET, outerSuitcaseJacket.id, outerSuitcaseJacket.assetId!!, outerSuitcaseJacket.name),
+                        ),
+                        WearableType.SHIRT to listOf(
+                            WornWearable(WearableType.SHIRT, innerSuitcaseShirt.id, innerSuitcaseShirt.assetId!!, innerSuitcaseShirt.name),
+                            WornWearable(WearableType.SHIRT, outerSuitcaseShirt.id, outerSuitcaseShirt.assetId!!, outerSuitcaseShirt.name),
+                        ),
+                    ),
+                    syncedFromServer = true,
+                )
+
+                val result = session.remediateCurrentOutfitForHypergridAsync("hg.osgrid.org:80")
+                assertEquals(1, result.remediatedCount)
+                assertEquals(0, result.failedCount)
+                assertTrue("Expected concurrent AgentWearablesUpdate to be injected", injectedConcurrentUpdate)
+                assertTrue("Expected pendingLayerOrderMutations to be empty after remediation", session.pendingLayerOrderMutations.isEmpty())
+
+                // Immediately after remediation returns, releaseWearableLayerOrderMutation must have
+                // reconciled the deferred SHIRT order back to COF @400 -> @401.
+                assertEquals(
+                    listOf(innerSuitcaseShirt.id, outerSuitcaseShirt.id),
+                    session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId },
+                )
+                val copiedJacketId = result.itemResults.single().copiedItemId!!
+                assertEquals(
+                    listOf(copiedJacketId, outerSuitcaseJacket.id),
+                    session.wornWearables.value[WearableType.JACKET].orEmpty().map { it.itemId },
+                )
             } finally {
                 session.logout()
                 scope.cancel()

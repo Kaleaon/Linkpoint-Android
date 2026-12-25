@@ -1,13 +1,14 @@
 name: Main Push Guardrail
 
 # Lightweight post-push provenance guardrail for `refs/heads/main`:
-# - On `push` events, uses per-SHA concurrency
-#   (`main-push-guardrail-${{ github.ref }}-${{ github.sha }}` with
-#   `cancel-in-progress: false`) so rapid back-to-back pushes run to completion
-#   independently instead of cancelling pending intermediate runs, and audits
-#   `github.event.before..HEAD` so each push verifies only its own commits
-#   (either a merge commit or mapped to a merged pull request via the GitHub
-#   API) without being blocked by historical direct pushes.
+# - On `push` events, uses branch-scoped cancellable concurrency
+#   (`main-push-guardrail-${{ github.ref }}` with `cancel-in-progress: true`)
+#   so overlapping merge bursts coalesce into one active run instead of flooding
+#   the GitHub Actions queue, and passes `--checkpoint-workflow main-push-guardrail.yml`
+#   (with `--before "${GITHUB_EVENT_BEFORE:-}"` fallback) so the surviving run
+#   audits every first-parent commit from the last successful checkpoint to
+#   `HEAD` (either a merge commit or mapped to a merged pull request via the
+#   GitHub API).
 # - On `workflow_dispatch`, supports full-range manual audits using
 #   `baseline_sha` + `acknowledgment_reason` or `.github/main-push-guardrail-baseline.json`.
 # - Repository guardrails and `tools/ci` unit tests already run in
@@ -36,8 +37,8 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: main-push-guardrail-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: main-push-guardrail-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   main-push-guardrail:
@@ -101,6 +102,7 @@ jobs:
             fi
           else
             ./tools/ci/check_main_merge_commit.sh \
+              --checkpoint-workflow main-push-guardrail.yml \
               --before "${GITHUB_EVENT_BEFORE:-}" \
               "${TARGET_COMMIT:-HEAD}"
           fi
