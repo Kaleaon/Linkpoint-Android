@@ -5971,7 +5971,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
                 http, scope, appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
@@ -6111,7 +6111,7 @@ class AppearanceBakingPipelineTest {
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
             },
         ).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
                 http, scope, appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
