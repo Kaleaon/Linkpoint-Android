@@ -5454,7 +5454,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream enviado ao terreno: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Agradecimento enviado para %1$s</string>
     <string name="performance_deck_feedback_track_announced">Faixa anunciada no chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Valor: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Local oculto</string>
     <string name="performance_deck_no_station">Nenhuma estação ativa</string>
     <string name="performance_deck_notif_summary_desc">Mostrar status do set ao vivo na notificação em primeiro plano</string>
@@ -5470,7 +5470,7 @@
     <string name="performance_deck_status_idle">Em espera</string>
     <string name="performance_deck_status_live">Ao vivo</string>
     <string name="performance_deck_stream_switcher_title">Seletor de stream do local</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Valor: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Agradecer</string>
     <string name="performance_deck_thank_template_label">Modelo de agradecimento ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Agradecido</string>
@@ -13006,7 +13006,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_physics_material_current">Material atual: %1$s</string>
     <string name="world_build_studio_features_physics_material_flesh">Carne</string>
     <string name="world_build_studio_features_physics_material_glass">Vidro</string>
-    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_metal">Metálico</string>
     <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
     <string name="world_build_studio_features_physics_material_rubber">Borracha</string>
     <string name="world_build_studio_features_physics_material_stone">Pedra</string>

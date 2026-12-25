@@ -312,6 +312,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
     private val buckets = HashMap<Long, MutableSet<MI>>()
     private val instanceToProbe = IdentityHashMap<MI, Long>()
     private val states = HashMap<Long, LocalBoxProbeBindingState<T>>()
+    private val staleIdsScratch = ArrayList<Long>(4)
 
     val activeProbeCount: Int get() = states.size
 
@@ -405,6 +406,70 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
         return updated
     }
 
+    inline fun updateProbeFromTransform(
+        probeLocalId: Long,
+        texture: T?,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        halfExtentX: Float,
+        halfExtentY: Float,
+        halfExtentZ: Float,
+        maxMipLevel: Float,
+        iblIntensity: Float,
+        weight: Float,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline applyToInstance: (
+            MI,
+            T?,
+            LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) -> Unit,
+    ): Int {
+        if (probeLocalId == 0L) return 0
+        val state = states.getOrPut(probeLocalId) { LocalBoxProbeBindingState() }
+        val delta = state.updateFromTransform(
+            texture = texture,
+            centerX = centerX,
+            centerY = centerY,
+            centerZ = centerZ,
+            rotX = rotX,
+            rotY = rotY,
+            rotZ = rotZ,
+            rotW = rotW,
+            halfExtentX = halfExtentX,
+            halfExtentY = halfExtentY,
+            halfExtentZ = halfExtentZ,
+            maxMipLevel = maxMipLevel,
+            iblIntensity = iblIntensity,
+            weight = weight,
+        )
+        if (!delta.hasChanges) {
+            if (!state.hasBoundProbe) {
+                val _ = states.remove(probeLocalId)
+            }
+            return 0
+        }
+        val boundTex = state.currentTexture
+        val boundUniforms = state.currentUniforms
+        if (!state.hasBoundProbe) {
+            val _ = states.remove(probeLocalId)
+        }
+        val bucket = buckets[probeLocalId] ?: return 0
+        var updated = 0
+        for (mi in bucket) {
+            if (isInstanceAlive(mi)) {
+                applyToInstance(mi, boundTex, boundUniforms, delta)
+                updated++
+            }
+        }
+        return updated
+    }
+
     inline fun unbindInactiveProbes(
         activeProbeIds: Set<Long>,
         crossinline isInstanceAlive: (MI) -> Boolean,
@@ -416,14 +481,16 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
         ) -> Unit,
     ): Int {
         if (states.isEmpty()) return 0
-        val staleIds = ArrayList<Long>()
+        staleIdsScratch.clear()
         for (probeId in states.keys) {
             if (probeId !in activeProbeIds) {
-                staleIds.add(probeId)
+                val _ = staleIdsScratch.add(probeId)
             }
         }
+        if (staleIdsScratch.isEmpty()) return 0
         var updated = 0
-        for (probeId in staleIds) {
+        for (i in 0 until staleIdsScratch.size) {
+            val probeId = staleIdsScratch[i]
             updated += updateProbe(
                 probeLocalId = probeId,
                 texture = null,
@@ -432,6 +499,7 @@ internal class LocalBoxProbeBucketCoordinator<MI : Any, T : Any> {
                 applyToInstance = applyToInstance,
             )
         }
+        staleIdsScratch.clear()
         return updated
     }
 
@@ -453,9 +521,103 @@ internal class LocalBoxProbeBindingState<T : Any> {
     var currentUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
         private set
 
+    internal var uniformRebuildCount: Int = 0
+        private set
+
+    private var hasCachedRotation: Boolean = false
+    private var lastRotX: Float = 0f
+    private var lastRotY: Float = 0f
+    private var lastRotZ: Float = 0f
+    private var lastRotW: Float = 1f
+
     val hasBoundProbe: Boolean get() = currentTexture != null && (currentUniforms?.weight ?: 0f) > 1e-4f
 
+    /**
+     * Scalar-input update path that checks texture, transform, scale, mip level, intensity, and
+     * quantized weight in scalar registers before allocating [LocalBoxProbeBindingLogic.BoxProbeUniforms]
+     * or [Vec3] axis/half-extent objects. Steady-state frames return [BoxProbeUpdateDelta.NONE]
+     * with zero heap allocations.
+     */
+    fun updateFromTransform(
+        texture: T?,
+        centerX: Float,
+        centerY: Float,
+        centerZ: Float,
+        rotX: Float,
+        rotY: Float,
+        rotZ: Float,
+        rotW: Float,
+        halfExtentX: Float,
+        halfExtentY: Float,
+        halfExtentZ: Float,
+        maxMipLevel: Float,
+        iblIntensity: Float,
+        weight: Float,
+    ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
+        val clampedWeight = if (weight.isFinite()) weight.coerceIn(0f, 1f) else 0f
+        val effectiveTex = if (texture != null && clampedWeight > 1e-4f) texture else null
+        if (effectiveTex == null) {
+            hasCachedRotation = false
+            return updateInternal(null, null)
+        }
+
+        val hx = kotlin.math.abs(halfExtentX).coerceAtLeast(0.01f)
+        val hy = kotlin.math.abs(halfExtentY).coerceAtLeast(0.01f)
+        val hz = kotlin.math.abs(halfExtentZ).coerceAtLeast(0.01f)
+        val mip = if (maxMipLevel.isFinite()) maxMipLevel.coerceAtLeast(0f) else 0f
+        val intensity = if (iblIntensity.isFinite()) iblIntensity.coerceAtLeast(0f) else 0f
+
+        val prevTex = currentTexture
+        val prevUniforms = currentUniforms
+        if (prevTex === effectiveTex && prevUniforms != null) {
+            val paramsClose = kotlin.math.abs(mip - prevUniforms.maxMipLevel) <= UNIFORM_EPSILON &&
+                kotlin.math.abs(intensity - prevUniforms.iblIntensity) <= UNIFORM_EPSILON
+            val weightDiff = kotlin.math.abs(clampedWeight - prevUniforms.weight)
+            val settlingToFullWeight = clampedWeight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
+                prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
+            val weightChanged = weightDiff >= WEIGHT_UPDATE_QUANTUM || settlingToFullWeight
+            val centerClose = kotlin.math.abs(centerX - prevUniforms.center.x) <= UNIFORM_EPSILON &&
+                kotlin.math.abs(centerY - prevUniforms.center.y) <= UNIFORM_EPSILON &&
+                kotlin.math.abs(centerZ - prevUniforms.center.z) <= UNIFORM_EPSILON
+            val halfExtentsClose = kotlin.math.abs(hx - prevUniforms.halfExtents.x) <= UNIFORM_EPSILON &&
+                kotlin.math.abs(hy - prevUniforms.halfExtents.y) <= UNIFORM_EPSILON &&
+                kotlin.math.abs(hz - prevUniforms.halfExtents.z) <= UNIFORM_EPSILON
+            if (paramsClose && !weightChanged && centerClose && halfExtentsClose &&
+                rotationMatchesAxes(rotX, rotY, rotZ, rotW, prevUniforms)
+            ) {
+                return LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE
+            }
+        }
+
+        uniformRebuildCount++
+        val nextUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(centerX, centerY, centerZ),
+            rotation = Quat(rotX, rotY, rotZ, rotW),
+            halfExtents = Vec3(hx, hy, hz),
+            maxMipLevel = mip,
+            iblIntensity = intensity,
+            weight = clampedWeight,
+        )
+        val delta = updateInternal(effectiveTex, nextUniforms)
+        if (delta.writeGeometry || prevUniforms == null) {
+            hasCachedRotation = true
+            lastRotX = rotX
+            lastRotY = rotY
+            lastRotZ = rotZ
+            lastRotW = rotW
+        }
+        return delta
+    }
+
     fun update(
+        texture: T?,
+        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
+        hasCachedRotation = false
+        return updateInternal(texture, uniforms)
+    }
+
+    private fun updateInternal(
         texture: T?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     ): LocalBoxProbeBindingLogic.BoxProbeUpdateDelta {
@@ -511,10 +673,55 @@ internal class LocalBoxProbeBindingState<T : Any> {
     }
 
     fun clear(): Boolean {
+        hasCachedRotation = false
         if (currentTexture == null && currentUniforms == null) return false
         currentTexture = null
         currentUniforms = null
         return true
+    }
+
+    private fun rotationMatchesAxes(
+        rx: Float,
+        ry: Float,
+        rz: Float,
+        rw: Float,
+        prev: LocalBoxProbeBindingLogic.BoxProbeUniforms,
+    ): Boolean {
+        if (hasCachedRotation && rx == lastRotX && ry == lastRotY && rz == lastRotZ && rw == lastRotW) {
+            return true
+        }
+        val xx = rx * rx
+        val yy = ry * ry
+        val zz = rz * rz
+        val xy = rx * ry
+        val xz = rx * rz
+        val yz = ry * rz
+        val wx = rw * rx
+        val wy = rw * ry
+        val wz = rw * rz
+
+        if (!normalizedAxisClose(1f - 2f * (yy + zz), 2f * (wz + xy), 2f * (xz - wy), prev.axisX)) return false
+        if (!normalizedAxisClose(2f * (xy - wz), 1f - 2f * (xx + zz), 2f * (wx + yz), prev.axisY)) return false
+        return normalizedAxisClose(2f * (wy + xz), 2f * (yz - wx), 1f - 2f * (xx + yy), prev.axisZ)
+    }
+
+    private fun normalizedAxisClose(x: Float, y: Float, z: Float, target: Vec3): Boolean {
+        val len = kotlin.math.sqrt(x * x + y * y + z * z)
+        val nx: Float
+        val ny: Float
+        val nz: Float
+        if (len > 1e-12f) {
+            nx = x / len
+            ny = y / len
+            nz = z / len
+        } else {
+            nx = 0f
+            ny = 0f
+            nz = 1f
+        }
+        return kotlin.math.abs(nx - target.x) <= UNIFORM_EPSILON &&
+            kotlin.math.abs(ny - target.y) <= UNIFORM_EPSILON &&
+            kotlin.math.abs(nz - target.z) <= UNIFORM_EPSILON
     }
 
     fun referencesAny(textures: Collection<T>): Boolean {

@@ -21,11 +21,15 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
+import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredTestShard
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -521,6 +525,8 @@ android {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: "1536m"
+    val configuredAppTestShard = resolveConfiguredTestShard(providers)
+    val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -528,6 +534,8 @@ android {
         unitTests.all { test ->
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
+            configureRoborazziOnlyFiltering(test, appRoborazziOnly)
+            configureTestSharding(test, configuredAppTestShard)
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)

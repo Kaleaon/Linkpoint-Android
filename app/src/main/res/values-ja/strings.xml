@@ -5132,7 +5132,7 @@
     <string name="performance_deck_feedback_parcel_pushed">パーセルにストリームを設定: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s に感謝を送信</string>
     <string name="performance_deck_feedback_track_announced">曲名をチャットにアナウンスしました。</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">金額：L$ %1$s</string>
     <string name="performance_deck_location_hidden">場所を非表示</string>
     <string name="performance_deck_no_station">アクティブなステーションなし</string>
     <string name="performance_deck_notif_summary_desc">フォアグラウンド通知にライブセットの状態を表示</string>
@@ -5148,7 +5148,7 @@
     <string name="performance_deck_status_idle">待機中</string>
     <string name="performance_deck_status_live">ライブ</string>
     <string name="performance_deck_stream_switcher_title">会場ストリーム切替</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">金額：L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">お礼</string>
     <string name="performance_deck_thank_template_label">お礼テンプレート ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">お礼済み</string>

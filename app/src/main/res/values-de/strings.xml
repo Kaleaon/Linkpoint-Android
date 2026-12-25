@@ -5293,7 +5293,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Stream an Parzelle gesendet: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s gedankt</string>
     <string name="performance_deck_feedback_track_announced">Titel im Chat angesagt.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Betrag: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Standort ausgeblendet</string>
     <string name="performance_deck_no_station">Kein aktiver Sender</string>
     <string name="performance_deck_notif_summary_desc">Live-Set-Status in der Vordergrund-Benachrichtigung anzeigen</string>
@@ -5307,9 +5307,9 @@
     <string name="performance_deck_save_settings">Einstellungen speichern</string>
     <string name="performance_deck_start_set">Set starten</string>
     <string name="performance_deck_status_idle">Bereit</string>
-    <string name="performance_deck_status_live">Live</string>
+    <string name="performance_deck_status_live">Auf Sendung</string>
     <string name="performance_deck_stream_switcher_title">Club-Stream-Wechsler</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Betrag: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Danken</string>
     <string name="performance_deck_thank_template_label">Dankesvorlage ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Gedankt</string>

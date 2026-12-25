@@ -3400,7 +3400,7 @@
     <string name="hud_layout_one_handed_right">Pouce droit</string>
     <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
     <string name="hud_layout_orientation_landscape">Paysage</string>
-    <string name="hud_layout_orientation_portrait">Portrait</string>
+    <string name="hud_layout_orientation_portrait">Orientation portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
@@ -5454,7 +5454,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Flux envoyé à la parcelle : %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">%1$s remercié</string>
     <string name="performance_deck_feedback_track_announced">Titre annoncé dans le chat.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Montant : L$ %1$s</string>
     <string name="performance_deck_location_hidden">Position masquée</string>
     <string name="performance_deck_no_station">Aucune station active</string>
     <string name="performance_deck_notif_summary_desc">Afficher l\'état du set en direct dans la notification persistante</string>
@@ -5470,7 +5470,7 @@
     <string name="performance_deck_status_idle">En attente</string>
     <string name="performance_deck_status_live">En direct</string>
     <string name="performance_deck_stream_switcher_title">Sélecteur de flux du lieu</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Montant : L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Remercier</string>
     <string name="performance_deck_thank_template_label">Modèle de remerciement ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Remercié</string>

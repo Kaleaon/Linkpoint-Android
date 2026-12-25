@@ -5615,7 +5615,7 @@
     <string name="performance_deck_feedback_parcel_pushed">Поток применён к участку: %1$s</string>
     <string name="performance_deck_feedback_supporter_thanked">Поблагодарили %1$s</string>
     <string name="performance_deck_feedback_track_announced">Трек объявлен в чате.</string>
-    <string name="performance_deck_linden_amount">L$ %1$s</string>
+    <string name="performance_deck_linden_amount">Сумма: L$ %1$s</string>
     <string name="performance_deck_location_hidden">Локация скрыта</string>
     <string name="performance_deck_no_station">Нет активной станции</string>
     <string name="performance_deck_notif_summary_desc">Показывать статус живого сета в уведомлении</string>
@@ -5631,7 +5631,7 @@
     <string name="performance_deck_status_idle">Ожидание</string>
     <string name="performance_deck_status_live">В эфире</string>
     <string name="performance_deck_stream_switcher_title">Переключатель потока площадки</string>
-    <string name="performance_deck_supporter_meta">L$ %1$s · %2$s</string>
+    <string name="performance_deck_supporter_meta">Сумма: L$ %1$s · %2$s</string>
     <string name="performance_deck_thank_action">Поблагодарить</string>
     <string name="performance_deck_thank_template_label">Шаблон благодарности ({supporter}, {amount})</string>
     <string name="performance_deck_thanked_action">Поблагодарили</string>
