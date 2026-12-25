@@ -11704,12 +11704,23 @@ class ViewerHost(
         layoutPackController.setPanelVisible(panelId, visible)
     }
 
-    fun updateLayoutViewport(widthDp: Int, heightDp: Int) {
-        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
+    fun updateLayoutViewport(
+        widthDp: Int,
+        heightDp: Int,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.updateViewport(
+            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
+            headerHeightDp = headerHeightDp,
+        )
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
-        layoutPackController.floatPanel(panelId, rect)
+    fun floatLayoutPanel(
+        panelId: String,
+        rect: LpRect? = null,
+        headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ) {
+        layoutPackController.floatPanel(panelId, rect, headerHeightDp = headerHeightDp)
     }
 
     fun focusLayoutPanel(panelId: String) {

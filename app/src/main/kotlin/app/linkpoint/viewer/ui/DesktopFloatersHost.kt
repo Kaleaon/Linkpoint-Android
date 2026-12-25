@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import kotlin.math.roundToInt
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
 enum class DesktopScreenMode {
@@ -142,9 +143,16 @@ internal fun resolveDesktopFloaterRect(
     panelState: LpPanelState,
     viewport: LpViewport,
     packKey: String,
+    shaded: Boolean = false,
+    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     panelState.floatRectDp?.let { existing ->
-        return LayoutPackStateController.enforceFloaterRect(existing, viewport)
+        return LayoutPackStateController.enforceFloaterRect(
+            rect = existing,
+            viewport = viewport,
+            shaded = shaded,
+            headerHeightDp = headerHeightDp,
+        )
     }
     val geometry = LpLayoutModel.geometryFor(packKey)
     val defaultW = geometry.floatingDefaultWidthDp.coerceAtLeast(LayoutPackStateController.MIN_FLOATER_WIDTH_DP)
@@ -208,7 +216,12 @@ internal fun resolveDesktopFloaterRect(
             }
         }
     }
-    return LayoutPackStateController.enforceFloaterRect(raw, viewport)
+    return LayoutPackStateController.enforceFloaterRect(
+        rect = raw,
+        viewport = viewport,
+        shaded = shaded,
+        headerHeightDp = headerHeightDp,
+    )
 }
 
 /**
@@ -241,6 +254,9 @@ internal fun DesktopFloatersHost(
     }
     val performUiAudio = rememberUiAudioPerformer()
     val layoutDirection = LocalLayoutDirection.current
+    val shadedHeaderHeightDp = LocalLinkpointLook.current.desktopAdaptation.windowChrome.titleBarHeight.value
+        .roundToInt()
+        .coerceAtLeast(1)
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val shellOverlayWindowInsets = WindowInsets(
         left = shellOverlayInsets.calculateLeftPadding(layoutDirection),
@@ -279,8 +295,12 @@ internal fun DesktopFloatersHost(
             val safeViewportWidthDp = maxWidth.value.toInt().coerceAtLeast(1)
             val safeViewportHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
 
-            LaunchedEffect(safeViewportWidthDp, safeViewportHeightDp) {
-                host.updateLayoutViewport(safeViewportWidthDp, safeViewportHeightDp)
+            LaunchedEffect(safeViewportWidthDp, safeViewportHeightDp, shadedHeaderHeightDp) {
+                host.updateLayoutViewport(
+                    widthDp = safeViewportWidthDp,
+                    heightDp = safeViewportHeightDp,
+                    headerHeightDp = shadedHeaderHeightDp,
+                )
             }
 
             BoxWithConstraints(
@@ -328,11 +348,14 @@ internal fun DesktopFloatersHost(
                         for ((panelDef, panelState) in visibleFloaters) {
                             val panelId = panelDef.id
                             key(panelId) {
+                                val isShaded = panelId in shadedPanels
                                 val resolvedRect = resolveDesktopFloaterRect(
                                     panelId = panelId,
                                     panelState = panelState,
                                     viewport = liveViewport,
                                     packKey = layoutState.packKey,
+                                    shaded = isShaded,
+                                    headerHeightDp = shadedHeaderHeightDp,
                                 )
                                 val defaultRect = resolveDesktopFloaterRect(
                                     panelId = panelId,
@@ -366,7 +389,7 @@ internal fun DesktopFloatersHost(
                                     viewport = liveViewport,
                                     stackIndex = panelState.stackIndex,
                                     isFocused = isTopFocused,
-                                    shaded = panelId in shadedPanels,
+                                    shaded = isShaded,
                                     canMinimise = panelDef.canMinimise,
                                     canClose = panelDef.canClose,
                                     onFocus = {
@@ -375,7 +398,9 @@ internal fun DesktopFloatersHost(
                                             host.inventoryPaneCoordinator.markFocused(panelId)
                                         }
                                     },
-                                    onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
+                                    onRectChange = { updatedRect ->
+                                        host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
+                                    },
                                     onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
                                     onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                                     onMinimise = { host.minimiseLayoutPanel(panelId) },
