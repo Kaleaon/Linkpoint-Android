@@ -119,12 +119,13 @@ internal class LocalOneShotAnimationCoordinator(
     }
 
     /** Cancel all pending timers and authorizations without sending stop packets. */
-    fun reset() {
+    fun reset(onReset: () -> Unit = {}) {
         synchronized(lock) {
             pending.clear()
             reported.clear()
             tracked.values.forEach { it.job?.cancel() }
             tracked.clear()
+            onReset()
         }
     }
 

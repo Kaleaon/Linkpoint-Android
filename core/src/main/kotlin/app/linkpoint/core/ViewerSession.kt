@@ -1325,7 +1325,11 @@ class ViewerSession(
     val simulatorAnimationEpoch: StateFlow<Long> = _simulatorAnimationEpoch
 
     internal fun advanceSimulatorAnimationEpoch() {
-        _simulatorAnimationEpoch.update { it + 1L }
+        // Epoch transition is linearized with one-shot dispatch, including the
+        // AgentMovementComplete path that doesn't explicitly reset the coordinator.
+        localOneShotAnimationCoordinator.reset {
+            _simulatorAnimationEpoch.update { it + 1L }
+        }
     }
 
     internal fun resetOutgoingTypingState() = mediaVoiceHandler.resetOutgoingTypingState()

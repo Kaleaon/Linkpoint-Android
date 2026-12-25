@@ -541,8 +541,8 @@ class LocalOneShotAnimationCoordinatorTest {
                 }
                 clock.awaitNoWaiters(timeoutMs = 2_000L)
 
-                // Even if scene epoch changes before the timer resets, the captured
-                // callback must never send an old-epoch stop through the current circuit.
+                // The common animation-epoch transition cancels expiry and must never
+                // send an old-epoch stop through the current circuit.
                 session.sendOneShotAnimation(staleEpochId)
                 sim.inject(avatarAnimationPacket(sim.agent, staleEpochId to 3, loopingId to 2))
                 clock.awaitWaiter(timeoutMs = 2_000L)
