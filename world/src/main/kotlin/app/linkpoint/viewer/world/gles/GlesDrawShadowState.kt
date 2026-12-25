@@ -66,6 +66,15 @@ internal class GlesDrawShadowState {
     private var lastSheenColorB = 0f
     private var lastSheenRoughness = 0f
 
+    private var subsurfaceParamsValid = false
+    private var lastSubsurfaceThickness = 0f
+    private var lastSubsurfacePower = 0f
+
+    private var subsurfaceColorValid = false
+    private var lastSubsurfaceColorR = 0f
+    private var lastSubsurfaceColorG = 0f
+    private var lastSubsurfaceColorB = 0f
+
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
     private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
@@ -156,6 +165,8 @@ internal class GlesDrawShadowState {
         gltfSpecularValid = false
         clearCoatParamsValid = false
         sheenParamsValid = false
+        subsurfaceParamsValid = false
+        subsurfaceColorValid = false
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -415,6 +426,45 @@ internal class GlesDrawShadowState {
         lastSheenColorG = g
         lastSheenColorB = b
         lastSheenRoughness = roughness
+        return true
+    }
+
+    fun shouldUploadSubsurfaceParams(
+        loc: Int,
+        thickness: Float,
+        power: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (subsurfaceParamsValid &&
+            lastSubsurfaceThickness == thickness &&
+            lastSubsurfacePower == power
+        ) {
+            return false
+        }
+        subsurfaceParamsValid = true
+        lastSubsurfaceThickness = thickness
+        lastSubsurfacePower = power
+        return true
+    }
+
+    fun shouldUploadSubsurfaceColor(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (subsurfaceColorValid &&
+            lastSubsurfaceColorR == r &&
+            lastSubsurfaceColorG == g &&
+            lastSubsurfaceColorB == b
+        ) {
+            return false
+        }
+        subsurfaceColorValid = true
+        lastSubsurfaceColorR = r
+        lastSubsurfaceColorG = g
+        lastSubsurfaceColorB = b
         return true
     }
 

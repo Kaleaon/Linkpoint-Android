@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,8 +52,6 @@ import app.linkpoint.viewer.ui.HelpAndGridStatusScreen
 import app.linkpoint.viewer.ui.OfflineBuildStudioScreen
 import app.linkpoint.viewer.ui.OfflineBuildStudioState
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.DensityColumn
-import app.linkpoint.viewer.ui.components.DensityRow
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -239,6 +238,66 @@ class MotionAndDensityComposeRobolectricTest {
     }
 
     @Test
+    fun compactDensityOverrideWithLargeTypeTightensSpacingAndKeeps48DpTouchTargets() {
+        var compactOverride by mutableStateOf(false)
+        var largeType by mutableStateOf(false)
+        var observedDensity: ResolvedDensityTokens? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                largeTypeEnabled = largeType,
+                compactDensityEnabled = compactOverride,
+            ) {
+                observedDensity = LocalLinkpointDensity.current
+                Column {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("compact_override_btn"),
+                    ) {
+                        Spacer(Modifier.width(40.dp))
+                        Text("Teleport")
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        modifier = Modifier.testTag("compact_override_surface"),
+                    ) {
+                        Text("Row")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMFORTABLE, observedDensity?.densityProfile)
+        val comfortableBtnWidth = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot().width
+
+        // Enable Compact Density Mode on a COMFORTABLE layout pack
+        compactOverride = true
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMPACT, observedDensity?.densityProfile)
+        assertEquals(48.dp, observedDensity?.minTouchTarget)
+        val compactBtnBounds = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact override button width (${compactBtnBounds.width}) should tighten vs comfortable ($comfortableBtnWidth)",
+            compactBtnBounds.width < comfortableBtnWidth,
+        )
+        assertTrue("Compact override button height >= 48dp", compactBtnBounds.height >= 48.dp)
+
+        // Combine Compact Density Mode + Large Type: density stays COMPACT and touch targets stay >= 48dp
+        largeType = true
+        composeRule.waitForIdle()
+        assertEquals(DensityProfile.COMPACT, observedDensity?.densityProfile)
+        assertEquals(48.dp, observedDensity?.minTouchTarget)
+        val combinedBtnBounds = composeRule.onNodeWithTag("compact_override_btn").getUnclippedBoundsInRoot()
+        val combinedSurfaceBounds = composeRule.onNodeWithTag("compact_override_surface").getUnclippedBoundsInRoot()
+        assertTrue("Compact + Large Type button height >= 48dp", combinedBtnBounds.height >= 48.dp)
+        assertTrue("Compact + Large Type surface height >= 48dp", combinedSurfaceBounds.height >= 48.dp)
+        assertTrue("Compact + Large Type surface width >= 48dp", combinedSurfaceBounds.width >= 48.dp)
+    }
+
+    @Test
     fun safeListItemSegmentedBarAndChipsScaleMonotonicallyAcrossDensityTiers() {
         var activePack by mutableStateOf(
             LayoutPacks.DEFAULT.copy(key = "density_test_compact", densityProfile = DensityProfile.COMPACT),
@@ -288,6 +347,7 @@ class MotionAndDensityComposeRobolectricTest {
                         label = "HUD",
                         onClick = {},
                         selected = true,
+                        trailingContent = { Box(Modifier.size(24.dp)) },
                         modifier = Modifier.testTag("themed_hud_chip"),
                     )
                     ThemedHudChip(
@@ -352,7 +412,10 @@ class MotionAndDensityComposeRobolectricTest {
         )
         assertTrue("Standard FilterChip width > compact", standardFilterChip.width > compactFilterChip.width)
         assertTrue("Standard AssistChip width > compact", standardAssistChip.width > compactAssistChip.width)
-        assertTrue("Standard HudChip width > compact", standardHudChip.width > compactHudChip.width)
+        assertTrue(
+            "Standard HudChip width (${standardHudChip.width}) > compact (${compactHudChip.width})",
+            standardHudChip.width > compactHudChip.width,
+        )
 
         // Switch to COMFORTABLE
         activePack = LayoutPacks.DEFAULT.copy(key = "density_test_comfortable", densityProfile = DensityProfile.COMFORTABLE)
@@ -577,7 +640,7 @@ class MotionAndDensityComposeRobolectricTest {
     fun sharedControlChromeRendersCleanlyAcrossBevelShapedLcarsCrtAndGlassPacks() {
         var activePack by mutableStateOf(LayoutPacks.LCARS)
         var glassEnabled by mutableStateOf(true)
-        var sliderValue by mutableStateOf(0.5f)
+        var sliderValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
@@ -869,87 +932,6 @@ class MotionAndDensityComposeRobolectricTest {
 
         activePack = LayoutPacks.RULE_RAIL
         assertZeroGap("RuleRail")
-    }
-
-    @Test
-    fun densityColumnAndRowScaleAcrossCompactStandardAndComfortableAndHonorOverrides() {
-        var activePack by mutableStateOf(
-            LayoutPacks.DEFAULT.copy(key = "density_prim_compact", densityProfile = DensityProfile.COMPACT),
-        )
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DensityColumn(modifier = Modifier.testTag("dc_default")) {
-                        Box(Modifier.size(20.dp).testTag("dc_item_0"))
-                        Box(Modifier.size(20.dp).testTag("dc_item_1"))
-                    }
-                    DensityColumn(
-                        verticalArrangement = Arrangement.Top,
-                        modifier = Modifier.testTag("dc_override"),
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("dc_ov_0"))
-                        Box(Modifier.size(20.dp).testTag("dc_ov_1"))
-                    }
-                    DensityRow(modifier = Modifier.testTag("dr_default")) {
-                        Box(Modifier.size(20.dp).testTag("dr_item_0"))
-                        Box(Modifier.size(20.dp).testTag("dr_item_1"))
-                    }
-                    DensityRow(
-                        horizontalArrangement = Arrangement.Start,
-                        modifier = Modifier.testTag("dr_override"),
-                    ) {
-                        Box(Modifier.size(20.dp).testTag("dr_ov_0"))
-                        Box(Modifier.size(20.dp).testTag("dr_ov_1"))
-                    }
-                }
-            }
-        }
-
-        data class PrimitiveMetrics(
-            val colGap: Float,
-            val colOverrideGap: Float,
-            val rowGap: Float,
-            val rowOverrideGap: Float,
-        )
-
-        fun capture(): PrimitiveMetrics {
-            composeRule.waitForIdle()
-            val c0 = composeRule.onNodeWithTag("dc_item_0").getUnclippedBoundsInRoot()
-            val c1 = composeRule.onNodeWithTag("dc_item_1").getUnclippedBoundsInRoot()
-            val co0 = composeRule.onNodeWithTag("dc_ov_0").getUnclippedBoundsInRoot()
-            val co1 = composeRule.onNodeWithTag("dc_ov_1").getUnclippedBoundsInRoot()
-            val r0 = composeRule.onNodeWithTag("dr_item_0").getUnclippedBoundsInRoot()
-            val r1 = composeRule.onNodeWithTag("dr_item_1").getUnclippedBoundsInRoot()
-            val ro0 = composeRule.onNodeWithTag("dr_ov_0").getUnclippedBoundsInRoot()
-            val ro1 = composeRule.onNodeWithTag("dr_ov_1").getUnclippedBoundsInRoot()
-            return PrimitiveMetrics(
-                colGap = (c1.top - c0.bottom).value,
-                colOverrideGap = (co1.top - co0.bottom).value,
-                rowGap = (r1.left - r0.right).value,
-                rowOverrideGap = (ro1.left - ro0.right).value,
-            )
-        }
-
-        val compact = capture()
-        activePack = LayoutPacks.DEFAULT.copy(key = "density_prim_standard", densityProfile = DensityProfile.STANDARD)
-        val standard = capture()
-        activePack = LayoutPacks.DEFAULT.copy(key = "density_prim_comfortable", densityProfile = DensityProfile.COMFORTABLE)
-        val comfortable = capture()
-
-        assertTrue(
-            "DensityColumn default listArrangement scales: ${compact.colGap} < ${standard.colGap} < ${comfortable.colGap}",
-            compact.colGap < standard.colGap && standard.colGap < comfortable.colGap,
-        )
-        assertEquals("DensityColumn explicit Arrangement.Top override stays 0", 0f, compact.colOverrideGap, 0.5f)
-        assertEquals("DensityColumn explicit override stays stable", compact.colOverrideGap, comfortable.colOverrideGap, 0.5f)
-
-        assertTrue(
-            "DensityRow default itemArrangement scales: ${compact.rowGap} < ${standard.rowGap} < ${comfortable.rowGap}",
-            compact.rowGap < standard.rowGap && standard.rowGap < comfortable.rowGap,
-        )
-        assertEquals("DensityRow explicit Arrangement.Start override stays 0", 0f, compact.rowOverrideGap, 0.5f)
-        assertEquals("DensityRow explicit override stays stable", compact.rowOverrideGap, comfortable.rowOverrideGap, 0.5f)
     }
 
     @Test

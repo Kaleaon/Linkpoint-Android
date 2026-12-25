@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,14 +79,25 @@ internal fun ProtectedFoldersSheet(
     val activeLocaleTags = config.locales.toLanguageTags()
     val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     var query by rememberSaveable { mutableStateOf("") }
-    val allProtected = remember(inv, activeLocaleTags, activeLocale) {
-        InventoryActionLogic.filterProtectedFolders(inv, query = "", locale = activeLocale)
+    val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+    val allProtected = remember(inv, activeLocaleTags, activeLocale, folderFallback) {
+        InventoryActionLogic.filterProtectedFolders(
+            inv,
+            query = "",
+            locale = activeLocale,
+            folderFallback = folderFallback,
+        )
     }
-    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale) {
+    val filteredEntries = remember(inv, query, activeLocaleTags, activeLocale, folderFallback) {
         if (query.isBlank()) {
             allProtected
         } else {
-            InventoryActionLogic.filterProtectedFolders(inv, query = query, locale = activeLocale)
+            InventoryActionLogic.filterProtectedFolders(
+                inv,
+                query = query,
+                locale = activeLocale,
+                folderFallback = folderFallback,
+            )
         }
     }
 
@@ -123,6 +136,7 @@ internal fun ProtectedFoldersSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
             .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
     ) {
@@ -248,7 +262,6 @@ internal fun ProtectedFoldersSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
                     .heightIn(max = 360.dp)
                     .testTag("protected_folders_list"),
             ) {

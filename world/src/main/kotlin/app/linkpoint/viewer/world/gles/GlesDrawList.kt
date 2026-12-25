@@ -251,6 +251,8 @@ data class GlesDrawItem<T>(
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    /** True when this face is an eligible classic or non-PBR BoM avatar skin face for ES 3.0 subsurface shading. */
+    val avatarSkinSubsurface: Boolean = false,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
@@ -753,6 +755,7 @@ object GlesDrawListPlanner {
         val sheenColorG: Float,
         val sheenColorB: Float,
         val sheenRoughnessFactor: Float,
+        val avatarSkinSubsurface: Boolean,
         val hasNormalMap: Boolean,
         val normalTexGlId: Int,
         val normalTexFlipY: Boolean,
@@ -852,6 +855,7 @@ object GlesDrawListPlanner {
             sheenColorG = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorG) else 0f,
             sheenColorB = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorB) else 0f,
             sheenRoughnessFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenRoughnessFactor) else 0f,
+            avatarSkinSubsurface = isLit && item.avatarSkinSubsurface && !item.isTransparent,
             hasNormalMap = isLit && item.hasNormalMap,
             normalTexGlId = if (isLit && item.hasNormalMap) item.normalTexGlId else 0,
             normalTexFlipY = isLit && item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY,
@@ -1399,6 +1403,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newColorB = item.colorB
         var newAlphaCutoff = item.alphaCutoff
         var newIsTransparent = item.isTransparent
+        var newAvatarSkinSubsurface = item.avatarSkinSubsurface
         var newUsesAvatarPlaceholder = item.usesAvatarPlaceholderTint
         var newNormalGlId = item.normalTexGlId
         var newHasNormalMap = item.hasNormalMap
@@ -1447,6 +1452,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                             GlesDiffuseAlphaPolicy.BLEND_ON_ALPHA -> {
                                 if (!newIsTransparent) {
                                     newIsTransparent = true
+                                    newAvatarSkinSubsurface = false
                                     bucketChanged = true
                                     itemChanged = true
                                     onItemBecameTransparent?.invoke(item.localId)
@@ -1569,6 +1575,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                     colorB = newColorB,
                     alphaCutoff = newAlphaCutoff,
                     isTransparent = newIsTransparent,
+                    avatarSkinSubsurface = newAvatarSkinSubsurface,
                     normalTexGlId = newNormalGlId,
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
@@ -1613,6 +1620,7 @@ fun <T> applyUploadedTexturesToDrawItems(
 class GlesPendingTextureIndex {
     private val textureToObjects = HashMap<UUID, HashSet<Long>>()
     private val objectToTextures = HashMap<Long, HashSet<UUID>>()
+    private val recordedUploadedTextures = HashSet<UUID>()
 
     val isNotEmpty: Boolean
         get() = textureToObjects.isNotEmpty()
@@ -1644,6 +1652,25 @@ class GlesPendingTextureIndex {
     fun clear() {
         textureToObjects.clear()
         objectToTextures.clear()
+        recordedUploadedTextures.clear()
+    }
+
+    /**
+     * Record a successful asset upload regardless of which renderer pass triggered it.
+     * Only remember textures currently awaited by retained draw items; unrelated uploads
+     * need no object patch and cannot grow this set.
+     */
+    fun recordUploadedTexture(textureId: UUID) {
+        if (textureId in textureToObjects) {
+            val _ = recordedUploadedTextures.add(textureId)
+        }
+    }
+
+    /** Consume pending upload notifications once, after their GPU uploads have completed. */
+    fun collectRecordedUploads(outLocalIds: MutableSet<Long>): Boolean {
+        val matched = collectAffectedObjects(recordedUploadedTextures, outLocalIds)
+        recordedUploadedTextures.clear()
+        return matched
     }
 
     /**

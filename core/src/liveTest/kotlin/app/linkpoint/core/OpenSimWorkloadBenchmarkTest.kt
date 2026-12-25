@@ -101,7 +101,7 @@ class OpenSimWorkloadBenchmarkTest {
         val meshesDecoded: Int,
         val meshesFailed: Int,
         val mesh404Count: Int,
-        val meshDecodeTotalMs: Double,
+        val meshDecodeTotalMs: Double? = null,
         val meshTriangles: Long,
         val riggedMeshesDecoded: Int,
         val multiLodVerifiedCount: Int,
@@ -309,7 +309,7 @@ class OpenSimWorkloadBenchmarkTest {
         val meshesDecoded: Int,
         val meshesFailed: Int,
         val mesh404Count: Int,
-        val meshDecodeTotalMs: Double,
+        val meshDecodeTotalMs: Double?,
         val meshTriangles: Long,
         val riggedMeshesDecoded: Int,
         val multiLodVerifiedCount: Int,
@@ -379,7 +379,6 @@ class OpenSimWorkloadBenchmarkTest {
                 meshesDecoded = 0,
                 meshesFailed = 0,
                 mesh404Count = 0,
-                meshDecodeTotalMs = 0.0,
                 meshTriangles = 0L,
                 riggedMeshesDecoded = 0,
                 multiLodVerifiedCount = 0,
@@ -610,14 +609,18 @@ class OpenSimWorkloadBenchmarkTest {
             val texDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(texDecodeNs)
             recorder.recordOperationNanos("get_texture", texDecodeNs, recorder.budgets.getTextureMs)
 
-            val meshStartNs = System.nanoTime()
-            meshIds.forEach { val _ = meshes.request(it) }
-            eventually(timeoutMs = 120_000, what = "all ${meshIds.size} meshes decoded") {
-                Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
+            var meshDecodeNs = 0L
+            var meshDecodeMs = 0.0
+            if (meshIds.isNotEmpty()) {
+                val meshStartNs = System.nanoTime()
+                meshIds.forEach { val _ = meshes.request(it) }
+                eventually(timeoutMs = 120_000, what = "all ${meshIds.size} meshes decoded") {
+                    Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
+                }
+                meshDecodeNs = System.nanoTime() - meshStartNs
+                meshDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(meshDecodeNs)
+                recorder.recordOperationNanos("get_mesh2", meshDecodeNs, recorder.budgets.getMesh2Ms)
             }
-            val meshDecodeNs = System.nanoTime() - meshStartNs
-            val meshDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(meshDecodeNs)
-            recorder.recordOperationNanos("get_mesh2", meshDecodeNs, recorder.budgets.getMesh2Ms)
 
             val sculptStartNs = System.nanoTime()
             sculptIds.forEach { val _ = sculpts.request(it) }
@@ -648,13 +651,14 @@ class OpenSimWorkloadBenchmarkTest {
                 matDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(matDecodeNs)
                 recorder.recordOperationNanos("viewer_asset", matDecodeNs, recorder.budgets.viewerAssetMs)
             }
+            val getMesh2BudgetMs = if (meshIds.isNotEmpty()) recorder.budgets.getMesh2Ms else 0L
             val viewerAssetBudgetMs = if (materialIds.isNotEmpty()) recorder.budgets.viewerAssetMs else 0L
             recorder.recordOperationNanos(
                 "asset_fetch",
                 texDecodeNs + meshDecodeNs + sculptDecodeNs + matDecodeNs,
                 maxOf(
                     recorder.budgets.assetFetchMs,
-                    recorder.budgets.getTextureMs + recorder.budgets.getMesh2Ms + recorder.budgets.sculptFetchMs + viewerAssetBudgetMs,
+                    recorder.budgets.getTextureMs + getMesh2BudgetMs + recorder.budgets.sculptFetchMs + viewerAssetBudgetMs,
                 ),
             )
 
@@ -1043,7 +1047,7 @@ class OpenSimWorkloadBenchmarkTest {
                 meshesDecoded = meshDecoded,
                 meshesFailed = meshFailed,
                 mesh404Count = mesh404,
-                meshDecodeTotalMs = meshDecodeMs,
+                meshDecodeTotalMs = if (meshIds.isNotEmpty()) meshDecodeMs else null,
                 meshTriangles = meshTriangles,
                 riggedMeshesDecoded = riggedMeshesDecoded,
                 multiLodVerifiedCount = multiLodVerifiedCount,

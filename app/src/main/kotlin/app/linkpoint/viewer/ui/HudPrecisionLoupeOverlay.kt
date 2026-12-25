@@ -388,7 +388,7 @@ internal fun HudPrecisionLoupeOverlay(
 
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     containerColor = cs.hudOverlaySurface(look),
                     shape = look.badgeShape,
                     borderColor = cs.hudOverlayBorderColor(look),
@@ -409,7 +409,7 @@ internal fun HudPrecisionLoupeOverlay(
             // Slim translucent pill attached directly below the circular loupe.
             val densityTokens = look.densityTokens
             ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 containerColor = cs.hudOverlaySurface(look),
                 shape = look.chipShape,
                 borderColor = cs.hudOverlayBorderColor(look),
@@ -464,7 +464,7 @@ internal fun HudTapMacroNameDialog(
     confirmLabel: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
-    textFieldModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var draftName by remember(initialLabel) { mutableStateOf(initialLabel) }
     val canConfirm = draftName.trim().isNotEmpty()
@@ -489,7 +489,7 @@ internal fun HudTapMacroNameDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textFieldModifier)
+                        .then(modifier)
                         .testTag("world_hud_macro_name_input"),
                 )
             }

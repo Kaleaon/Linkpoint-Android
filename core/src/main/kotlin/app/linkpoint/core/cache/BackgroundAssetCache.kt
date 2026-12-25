@@ -313,15 +313,17 @@ class BackgroundAssetCacheEngine(
         val seenSculpts = HashSet<UUID>()
         val seenAnims = HashSet<UUID>()
 
+        // Texture sentinels name no fetchable asset of any kind: the
+        // same set gates texture, anim, sculpt/mesh, and material
+        // prefetch so the paths cannot drift apart.
+        fun isSentinelAssetId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
+
         fun warmTexture(id: UUID?) {
-            if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
-            if (
-                AvatarTextureSlots.isInvisibleTexture(id) ||
-                id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-                AvatarTextureSlots.isBomSentinel(id)
-            ) {
-                return
-            }
+            if (id == null || isSentinelAssetId(id)) return
             if (seenTextures.add(id)) hooks.requestTexture(id)
         }
 
@@ -337,12 +339,7 @@ class BackgroundAssetCacheEngine(
             // 2. Active `.anim` tracks driving this avatar's posture.
             if (appearance != null) {
                 for (animId in appearance.animations) {
-                    if (
-                        animId != FaceAppearance.NULL_ID &&
-                        !AvatarTextureSlots.isInvisibleTexture(animId) &&
-                        !AvatarTextureSlots.isBomSentinel(animId) &&
-                        seenAnims.add(animId)
-                    ) {
+                    if (!isSentinelAssetId(animId) && seenAnims.add(animId)) {
                         hooks.requestAnim(animId)
                     }
                 }
@@ -352,12 +349,7 @@ class BackgroundAssetCacheEngine(
             val attachments = scene.bodyAttachmentsOf(avatar.localId)
             for (att in attachments) {
                 val sculpt = att.sculpt
-                if (
-                    sculpt != null &&
-                    sculpt.assetId != FaceAppearance.NULL_ID &&
-                    !AvatarTextureSlots.isInvisibleTexture(sculpt.assetId) &&
-                    !AvatarTextureSlots.isBomSentinel(sculpt.assetId)
-                ) {
+                if (sculpt != null && !isSentinelAssetId(sculpt.assetId)) {
                     if (sculpt.kind == SculptKind.MESH) {
                         if (seenMeshes.add(sculpt.assetId)) hooks.requestMesh(sculpt.assetId)
                     } else {
@@ -367,13 +359,7 @@ class BackgroundAssetCacheEngine(
 
                 // Warm glTF 2.0 PBR materials + any already-parsed channel textures.
                 for (matId in att.materialIds) {
-                    if (
-                        matId == FaceAppearance.NULL_ID ||
-                        AvatarTextureSlots.isInvisibleTexture(matId) ||
-                        AvatarTextureSlots.isBomSentinel(matId)
-                    ) {
-                        continue
-                    }
+                    if (isSentinelAssetId(matId)) continue
                     if (seenMaterials.add(matId)) {
                         hooks.requestMaterial(matId)
                     }

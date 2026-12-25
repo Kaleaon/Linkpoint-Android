@@ -9,32 +9,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.linkpoint.core.audio.SoundSourceOverrides
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.util.UUID
 import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
@@ -547,5 +555,207 @@ class SoundRadarOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
         assertEquals(2, viewportClicks)
+    }
+
+    @Test
+    fun hitTestSoundRadarBlipMatchesNearestInteractiveSoundBlipWithinRadiusAndReturnsNullOutside() {
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011")
+        val fountainId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000022")
+        val voiceId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000033")
+        val blips = listOf(
+            SoundRadarBlip(
+                id = "sound:boombox",
+                kind = SoundRadarBlipKind.OBJECT_SOUND,
+                azimuthRad = 0f, // top of ring (-90 deg)
+                elevationRad = 0f,
+                distanceMeters = 3.2f,
+                intensity = 0.9f,
+                label = "Gesture Boombox",
+                sourceId = boomboxId,
+                mixerSourceKey = boomboxId,
+                looping = true,
+            ),
+            SoundRadarBlip(
+                id = "sound:fountain",
+                kind = SoundRadarBlipKind.OBJECT_SOUND,
+                azimuthRad = (PI / 2.0).toFloat(), // right of ring (0 deg)
+                elevationRad = 0f,
+                distanceMeters = 8.0f,
+                intensity = 0.4f,
+                label = "Fountain Ambience",
+                sourceId = fountainId,
+                mixerSourceKey = fountainId,
+                looping = true,
+            ),
+            SoundRadarBlip(
+                id = "voice:alice",
+                kind = SoundRadarBlipKind.VOICE,
+                azimuthRad = PI.toFloat(), // bottom of ring (+90 deg)
+                elevationRad = 0f,
+                distanceMeters = 4.0f,
+                intensity = 0.95f,
+                label = "Alice",
+                sourceId = voiceId,
+            ),
+        )
+        val ringCenter = Offset(150f, 150f)
+        val ringRadius = 100f
+        val hitRadius = 24f
+
+        // Direct hit on top blip (150, 50)
+        val topHit = hitTestSoundRadarBlip(Offset(150f, 52f), blips, ringCenter, ringRadius, hitRadius)
+        assertEquals("sound:boombox", topHit?.id)
+
+        // Offset hit within radius of right blip (250, 150)
+        val rightHit = hitTestSoundRadarBlip(Offset(238f, 160f), blips, ringCenter, ringRadius, hitRadius)
+        assertEquals("sound:fountain", rightHit?.id)
+
+        // Tap at ring center misses all perimeter blips -> null for 3D viewport pass-through
+        assertNull(hitTestSoundRadarBlip(ringCenter, blips, ringCenter, ringRadius, hitRadius))
+
+        // Voice blip is not a 3D sound mixer target -> null
+        assertNull(hitTestSoundRadarBlip(Offset(150f, 250f), blips, ringCenter, ringRadius, hitRadius))
+    }
+
+    @Test
+    fun tappingRadarBlipOpensQuickMutePopoverWhileNonBlipTapsPassThroughToViewport() {
+        val boomboxId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000099")
+        var viewportClicks = 0
+        var openMixerCalls = 0
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "sound:boombox",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 3.2f,
+                    intensity = 0.85f,
+                    label = "Gesture Boombox",
+                    sourceId = boomboxId,
+                    mixerSourceKey = boomboxId,
+                    looping = true,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("interactive_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        sourceOverridesFlow = overridesFlow,
+                        onSetSourceGain = { key, gain ->
+                            overridesFlow.value = overridesFlow.value.copy(
+                                gains = overridesFlow.value.gains + (key to gain),
+                                muted = overridesFlow.value.muted - key,
+                            )
+                        },
+                        onToggleSessionMute = { key ->
+                            val nextMuted = if (key in overridesFlow.value.muted) {
+                                overridesFlow.value.muted - key
+                            } else {
+                                overridesFlow.value.muted + key
+                            }
+                            overridesFlow.value = overridesFlow.value.copy(muted = nextMuted)
+                        },
+                        onOpenMixer = { openMixerCalls++ },
+                    )
+                }
+            }
+        }
+
+        // Tapping the center of the viewport passes through when no popover is open.
+        val _ = composeRule.onNodeWithTag("interactive_viewport").performClick()
+        assertEquals(1, viewportClicks)
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+
+        // Tapping the 48dp blip hit target opens the quick-mute popover.
+        val blipTarget = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId")
+        val _ = blipTarget.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = blipTarget.performClick()
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Gesture Boombox").assertIsDisplayed()
+        val muteBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG)
+        val openMixerBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_OPEN_MIXER_TEST_TAG)
+        val closeBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG)
+        val _ = muteBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = openMixerBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = closeBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        // 1-tap Mute Session toggles session mute override locally.
+        val _ = muteBtn.performClick()
+        assertTrue(overridesFlow.value.isMuted(boomboxId))
+
+        // Tapping Open Mixer invokes callback and dismisses popover.
+        val _ = openMixerBtn.performClick()
+        assertEquals(1, openMixerCalls)
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+
+        // Re-open and verify outside tap dismisses popover.
+        val _ = blipTarget.performClick()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG).performClick()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun editPreviewLanesResolveSharpZeroCornerOneDpStrokeInBrutalistAndRoundedInDefault() {
+        var layout by mutableStateOf(LayoutPacks.BRUTALIST)
+        var observedLook: ResolvedLook? = null
+        val blipsFlow = MutableStateFlow(emptyList<SoundRadarBlip>())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        editPreviewMode = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val brutalistStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(0.dp, brutalistStyle.cornerRadius)
+        assertEquals(1.dp, brutalistStyle.strokeWidth)
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val defaultStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(10.dp, defaultStyle.cornerRadius)
+        assertEquals(1.5.dp, defaultStyle.strokeWidth)
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.CYBERPUNK
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG).assertIsDisplayed()
+        val cyberpunkStyle = resolveSoundRadarEditPreviewLaneStyle(requireNotNull(observedLook))
+        assertEquals(0.dp, cyberpunkStyle.cornerRadius)
+        assertEquals(requireNotNull(observedLook).hudOverlayBorderWidth, cyberpunkStyle.strokeWidth)
     }
 }

@@ -299,7 +299,6 @@ private fun WorldActiveGestureRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -371,7 +370,6 @@ private fun WorldInventoryGestureRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

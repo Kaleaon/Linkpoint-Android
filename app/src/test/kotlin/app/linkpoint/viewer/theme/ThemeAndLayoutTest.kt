@@ -1310,6 +1310,15 @@ class ThemeAndLayoutTest {
         assertTrue(standard.controlVerticalPadding < comfortable.controlVerticalPadding)
         assertTrue(compact.menuItemHorizontalPadding < standard.menuItemHorizontalPadding)
         assertTrue(standard.menuItemHorizontalPadding < comfortable.menuItemHorizontalPadding)
+        assertEquals(5.dp, compact.hudChipHorizontalPadding)
+        assertEquals(6.dp, standard.hudChipHorizontalPadding)
+        assertEquals(7.dp, comfortable.hudChipHorizontalPadding)
+        assertEquals(3.dp, compact.hudChipIconGap)
+        assertEquals(4.dp, standard.hudChipIconGap)
+        assertEquals(5.dp, comfortable.hudChipIconGap)
+        assertTrue(compact.hudChipHorizontalPadding < compact.menuItemHorizontalPadding)
+        assertTrue(standard.hudChipHorizontalPadding < standard.menuItemHorizontalPadding)
+        assertTrue(comfortable.hudChipHorizontalPadding < comfortable.menuItemHorizontalPadding)
         assertTrue(compact.menuItemVerticalPadding < standard.menuItemVerticalPadding)
         assertTrue(standard.menuItemVerticalPadding < comfortable.menuItemVerticalPadding)
         assertTrue(compact.rowVerticalPadding < standard.rowVerticalPadding)
@@ -1376,6 +1385,44 @@ class ThemeAndLayoutTest {
         assertEquals(9, byProfile[DensityProfile.COMPACT])
         assertEquals(7, byProfile[DensityProfile.STANDARD])
         assertEquals(5, byProfile[DensityProfile.COMFORTABLE])
+    }
+
+    @Test
+    fun compactDensityOverrideAppliesCompactTokensAcrossAllLayoutPacksWhilePreserving48DpFloor() {
+        val palette = Palettes.ALL.first()
+        val compactDefault = LookResolver.densityTokensFor(DensityProfile.COMPACT)
+
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val normal = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = false).densityTokens
+            val overridden = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = true).densityTokens
+
+            assertEquals("${pack.key} overridden densityProfile", DensityProfile.COMPACT, overridden.densityProfile)
+            assertEquals(
+                "${pack.key} overridden tokens match densityTokensFor",
+                LookResolver.densityTokensFor(pack, compactDensityEnabled = true),
+                overridden,
+            )
+            assertEquals("${pack.key} keeps 48dp touch target floor", 48.dp, overridden.minTouchTarget)
+            assertEquals("${pack.key} compact screenPadding", compactDefault.screenPadding, overridden.screenPadding)
+            assertEquals("${pack.key} compact cardPadding", compactDefault.cardPadding, overridden.cardPadding)
+            assertEquals("${pack.key} compact sectionSpacing", compactDefault.sectionSpacing, overridden.sectionSpacing)
+
+            if (pack.densityProfile != DensityProfile.COMPACT) {
+                assertTrue(
+                    "${pack.key} compact override must tighten screenPadding (${overridden.screenPadding} < ${normal.screenPadding})",
+                    overridden.screenPadding < normal.screenPadding,
+                )
+                assertTrue(
+                    "${pack.key} compact override must tighten listSpacing (${overridden.listSpacing} < ${normal.listSpacing})",
+                    overridden.listSpacing < normal.listSpacing,
+                )
+            }
+        }
+
+        // Brutalist keeps its 4dp compact listSpacing under compact override
+        assertEquals(4.dp, LookResolver.densityTokensFor(LayoutPacks.BRUTALIST, compactDensityEnabled = true).listSpacing)
     }
 
     @Test
@@ -2080,7 +2127,7 @@ class ThemeAndLayoutTest {
         assertEquals(30.dp, def.sweep.elbowWidth)
         assertEquals(10.dp, def.sweep.titleCapRadius)
         assertEquals(DesktopAccentBand.PRIMARY, def.sweep.accentBand)
-        assertTrue(def.sweep.showElbowBar)
+        assertFalse(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
             when (pack.key) {
@@ -2157,6 +2204,7 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertFalse("FRUTIGER_AERO layout must disable LCARS sweep elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
                 LayoutPacks.RULE_RAIL.key -> {
@@ -2203,6 +2251,12 @@ class ThemeAndLayoutTest {
                     assertEquals(0.dp, swissDa.cameraHud.panelRadius)
                     assertEquals(0.dp, swissDa.cameraHud.buttonRadius)
                     assertEquals(0.dp, swissDa.sweep.titleCapRadius)
+                    assertFalse("SWISS layout must disable windowChrome shadow", swissDa.windowChrome.shadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.windowChrome.shadow)
+                    assertFalse("SWISS layout must disable menuBar dropdownShadow", swissDa.menuBar.dropdownShadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.menuBar.dropdownShadow)
+                    assertFalse("SWISS layout must disable cameraHud shadow", swissDa.cameraHud.shadow.enabled)
+                    assertEquals(DesktopShadowSpec.NONE, swissDa.cameraHud.shadow)
                     assertFalse("SWISS layout must disable LCARS sweep elbow bar", swissDa.sweep.showElbowBar)
                 }
 
@@ -2244,6 +2298,7 @@ class ThemeAndLayoutTest {
                     assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
                     assertEquals(22.dp, lgDa.cameraHud.panelRadius)
                     assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                    assertFalse("LIQUID_GLASS layout must disable LCARS sweep elbow bar", lgDa.sweep.showElbowBar)
                 }
 
                 LayoutPacks.M3_EXPRESSIVE.key -> {
@@ -2285,6 +2340,31 @@ class ThemeAndLayoutTest {
                     assertFalse("BRUTALIST layout must disable cameraHud shadow", brutalistDa.cameraHud.shadow.enabled)
                     assertEquals(0.dp, brutalistDa.sweep.titleCapRadius)
                     assertFalse("BRUTALIST layout must disable LCARS sweep elbow bar", brutalistDa.sweep.showElbowBar)
+                }
+
+                LayoutPacks.ORBITAL.key -> {
+                    val orbitalDa = pack.desktopAdaptation
+                    assertEquals(DesktopHeaderStyle.GLASS, orbitalDa.windowChrome.headerStyle)
+                    assertEquals(28.dp, orbitalDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, orbitalDa.windowChrome.cornerStyle)
+                    assertEquals(26.dp, orbitalDa.windowChrome.panelRadius)
+                    assertEquals(999.dp, orbitalDa.windowChrome.controlRadius)
+                    assertEquals(1.dp, orbitalDa.windowChrome.borderWidth)
+                    assertTrue("ORBITAL layout must enable windowChrome shadow", orbitalDa.windowChrome.shadow.enabled)
+                    assertEquals(32.dp, orbitalDa.menuBar.height)
+                    assertEquals(11.sp, orbitalDa.menuBar.fontSize)
+                    assertEquals(DesktopTextTransform.UPPERCASE, orbitalDa.menuBar.textTransform)
+                    assertEquals(0.06f, orbitalDa.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(20.dp, orbitalDa.menuBar.dropdownRadius)
+                    assertTrue("ORBITAL layout must enable menuBar dropdownShadow", orbitalDa.menuBar.dropdownShadow.enabled)
+                    assertEquals(40.dp, orbitalDa.taskbar.height)
+                    assertEquals(999.dp, orbitalDa.taskbar.buttonRadius)
+                    assertEquals(DesktopDockAlignment.LEFT, orbitalDa.taskbar.dockAlignment)
+                    assertEquals(999.dp, orbitalDa.taskbar.quickChatBorderRadius)
+                    assertEquals(20.dp, orbitalDa.cameraHud.panelRadius)
+                    assertEquals(999.dp, orbitalDa.cameraHud.buttonRadius)
+                    assertTrue("ORBITAL layout must enable cameraHud shadow", orbitalDa.cameraHud.shadow.enabled)
+                    assertFalse("ORBITAL layout must disable LCARS sweep elbow bar", orbitalDa.sweep.showElbowBar)
                 }
 
                 LayoutPacks.CYBERPUNK.key -> {
@@ -2766,16 +2846,32 @@ class ThemeAndLayoutTest {
         assertNotEquals(baseFloater.accentBand, mutatedAccentBand.accentBand)
         assertNotEquals(baseFloater.elbowBadge.background, mutatedAccentBand.elbowBadge.background)
 
-        // 24. sweep.showElbowBar
-        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
-            layout = layout,
-            colorScheme = scheme,
+        // 24. sweep.showElbowBar (tested on LCARS split-frame where elbow bar chrome is active)
+        val lcarsLayout = LayoutPacks.LCARS
+        val lcarsScheme = buildLinkpointColorScheme(palette, lcarsLayout)
+        val lcarsBase = lcarsLayout.desktopAdaptation
+        val lcarsBaseFloater = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
             isActive = true,
             isShaded = false,
-            desktopAdaptation = base.copy(sweep = base.sweep.copy(showElbowBar = false)),
+            desktopAdaptation = lcarsBase,
         )
-        assertNotEquals(baseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
-        assertNotEquals(baseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
+        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = lcarsBase.copy(sweep = lcarsBase.sweep.copy(showElbowBar = false)),
+        )
+        assertTrue(lcarsBaseFloater.showElbowBar)
+        assertTrue(lcarsBaseFloater.elbowBadge.visible)
+        assertFalse(mutatedShowElbowBar.showElbowBar)
+        assertFalse(mutatedShowElbowBar.elbowBadge.visible)
+        assertNotEquals(lcarsBaseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
+        assertNotEquals(lcarsBaseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
+        assertFalse(baseFloater.showElbowBar)
+        assertFalse(baseFloater.elbowBadge.visible)
     }
 
     @Test
@@ -2882,6 +2978,38 @@ class ThemeAndLayoutTest {
         assertTrue(
             "Non-sharp-bevel desktop dropdown must retain non-zero shadow elevation when dropdownShadow is enabled",
             roundedChrome.dropdownShadowElevation > 0.dp,
+        )
+
+        val flatOverlayChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = win95Adaptation,
+            isSharpBevel = false,
+            flatOverlayChrome = true,
+        )
+        assertEquals(
+            "Flat overlay desktop dropdown must suppress dropdownShadow to DesktopShadowSpec.NONE",
+            DesktopShadowSpec.NONE,
+            flatOverlayChrome.dropdownShadow,
+        )
+        assertEquals(
+            "Flat overlay desktop dropdown must suppress shadow elevation to 0.dp",
+            0.dp,
+            flatOverlayChrome.dropdownShadowElevation,
+        )
+
+        val swissMenuChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = LayoutPacks.SWISS.desktopAdaptation,
+            isSharpBevel = false,
+            flatOverlayChrome = resolveLook(LayoutPacks.SWISS).flatOverlayChrome,
+        )
+        assertEquals(
+            "Swiss Grid desktop dropdown must resolve DesktopShadowSpec.NONE",
+            DesktopShadowSpec.NONE,
+            swissMenuChrome.dropdownShadow,
+        )
+        assertEquals(
+            "Swiss Grid desktop dropdown must resolve 0.dp shadow elevation",
+            0.dp,
+            swissMenuChrome.dropdownShadowElevation,
         )
     }
 
@@ -3225,6 +3353,127 @@ class ThemeAndLayoutTest {
             assertEquals(cs.surfaceContainerHigh, chrome.windowSurface)
             assertNull("Palette ${palette.key} must keep M3_EXPRESSIVE floater borderless", chrome.border)
             assertEquals(0.dp, chrome.actionButtonBorderWidth)
+        }
+    }
+
+    @Test
+    fun orbitalDesktopAdaptation_preventsPaletteChromeHijackingAndPreservesFrostedCapsuleChrome() {
+        val orbital = LayoutPacks.ORBITAL
+        assertEquals(
+            "LayoutPacks.ALL must expose the adapted ORBITAL pack",
+            orbital,
+            LayoutPacks.byKey(LayoutPacks.ORBITAL.key),
+        )
+        assertNotEquals(
+            "ORBITAL must define a dedicated DesktopAdaptation instead of DEFAULT",
+            DesktopAdaptation.DEFAULT,
+            orbital.desktopAdaptation,
+        )
+        assertEquals(28.dp, orbital.desktopAdaptation.windowChrome.titleBarHeight)
+        assertEquals(DesktopHeaderStyle.GLASS, orbital.desktopAdaptation.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.ROUNDED, orbital.desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(26.dp, orbital.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(999.dp, orbital.desktopAdaptation.windowChrome.controlRadius)
+        assertEquals(1.dp, orbital.desktopAdaptation.windowChrome.borderWidth)
+        assertTrue(orbital.desktopAdaptation.windowChrome.shadow.enabled)
+        assertEquals(32.dp, orbital.desktopAdaptation.menuBar.height)
+        assertEquals(11.sp, orbital.desktopAdaptation.menuBar.fontSize)
+        assertEquals(0.06f, orbital.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(DesktopTextTransform.UPPERCASE, orbital.desktopAdaptation.menuBar.textTransform)
+        assertEquals(20.dp, orbital.desktopAdaptation.menuBar.dropdownRadius)
+        assertTrue(orbital.desktopAdaptation.menuBar.dropdownShadow.enabled)
+        assertEquals(40.dp, orbital.desktopAdaptation.taskbar.height)
+        assertEquals(999.dp, orbital.desktopAdaptation.taskbar.buttonRadius)
+        assertEquals(DesktopDockAlignment.LEFT, orbital.desktopAdaptation.taskbar.dockAlignment)
+        assertEquals(999.dp, orbital.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(20.dp, orbital.desktopAdaptation.cameraHud.panelRadius)
+        assertEquals(999.dp, orbital.desktopAdaptation.cameraHud.buttonRadius)
+        assertTrue(orbital.desktopAdaptation.cameraHud.shadow.enabled)
+        assertFalse(orbital.desktopAdaptation.sweep.showElbowBar)
+
+        // Every canonical palette paired with ORBITAL keeps ORBITAL's frosted capsule DesktopAdaptation
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, orbital)
+            val extra = buildLinkpointExtraColors(palette, orbital, cs)
+            val look = LookResolver.resolve(
+                layout = orbital,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(
+                "Palette ${palette.key} must not hijack ORBITAL desktopAdaptation",
+                orbital.desktopAdaptation,
+                look.desktopAdaptation,
+            )
+
+            val menuChrome = LookResolver.resolveDesktopMenuBarChrome(look.desktopAdaptation)
+            assertEquals(
+                "Palette ${palette.key} menu controlShape must stay pill (999.dp)",
+                RoundedCornerShape(999.dp),
+                menuChrome.controlShape,
+            )
+            assertEquals(
+                "Palette ${palette.key} menu dropdownShape must stay 20.dp capsule",
+                RoundedCornerShape(20.dp),
+                menuChrome.dropdownShape,
+            )
+            assertTrue(
+                "Palette ${palette.key} menu dropdownShadowElevation must be positive",
+                menuChrome.dropdownShadowElevation > 0.dp,
+            )
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(look.desktopAdaptation)
+            assertEquals(
+                "Palette ${palette.key} taskbar buttonShape must stay pill (999.dp)",
+                RoundedCornerShape(999.dp),
+                taskbarChrome.buttonShape,
+            )
+            assertEquals(
+                "Palette ${palette.key} taskbar quickChatShape must stay pill (999.dp)",
+                RoundedCornerShape(999.dp),
+                taskbarChrome.quickChatShape,
+            )
+
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(orbital),
+                flatOverlayChrome = look.flatOverlayChrome,
+                isChamfer = look.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(
+                "Palette ${palette.key} cameraHud panelShape must stay 20.dp capsule",
+                RoundedCornerShape(20.dp),
+                hudChrome.panelShape,
+            )
+            assertEquals(
+                "Palette ${palette.key} cameraHud buttonShape must stay pill (999.dp)",
+                RoundedCornerShape(999.dp),
+                hudChrome.buttonShape,
+            )
+            assertTrue(
+                "Palette ${palette.key} cameraHud shadowElevation must be positive",
+                hudChrome.shadowElevation > 0.dp,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val label = "ORBITAL + ${palette.key} (active=$isActive, shaded=$isShaded)"
+                    assertTrue("$label must preserve glass chrome", chrome.isGlassChrome)
+                    assertFalse("$label must not enable sweep desk", chrome.isSweepDesk)
+                    assertFalse("$label must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                    assertFalse("$label must not show elbow bar", chrome.showElbowBar)
+                    val expectedRadius = if (isShaded) 14.dp else 26.dp
+                    assertEquals(
+                        "$label must preserve capsule corner radius $expectedRadius",
+                        RoundedCornerShape(expectedRadius),
+                        chrome.shape,
+                    )
+                }
+            }
         }
     }
 

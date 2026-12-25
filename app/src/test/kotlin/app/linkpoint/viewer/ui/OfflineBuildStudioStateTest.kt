@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
@@ -9,6 +11,8 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
@@ -818,6 +822,55 @@ class OfflineBuildStudioStateTest {
     }
 
     @Test
+    fun buildLocalScenePrimsAndReplaceSceneObjectsPreserveAndClearLegacyMaterials() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(12f, 14f, 25f))
+        val normId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val specId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val face0Mat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 160,
+            normMap = normId,
+            specMap = specId,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specColorA = 1f,
+            specExp = 110,
+            envIntensity = 72,
+        )
+        state.scene.setLocalLegacyMaterial(prim.localId, 0, face0Mat)
+
+        val snapshot = state.buildLocalScenePrims()
+        assertEquals(1, snapshot.size)
+        assertEquals(mapOf(0 to face0Mat), snapshot.single().faceLegacyMaterials)
+
+        // Replacing with no legacy materials clears stale entries on the same localId.
+        val replacementPrim = SimObject(
+            localId = prim.localId,
+            fullId = UUID(0L, prim.localId),
+            position = Vec3(20f, 20f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        state.replaceSceneObjects(prims = listOf(replacementPrim), clearHistory = true, notifyMutation = false)
+        assertNull(state.scene.localLegacyMaterialsFor(prim.localId))
+
+        // Replacing with explicit legacy materials restores them into the scene store.
+        val restoredMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            specExp = 200,
+            envIntensity = 30,
+        )
+        state.replaceSceneObjects(
+            prims = listOf(replacementPrim),
+            clearHistory = true,
+            notifyMutation = false,
+            faceLegacyMaterialsByLocalId = mapOf(prim.localId to mapOf(2 to restoredMat)),
+        )
+        assertEquals(mapOf(2 to restoredMat), state.scene.localLegacyMaterialsFor(prim.localId))
+    }
+
+    @Test
     fun commitFacesMaterialEditPbrOverrideUpdatesAdvisoryLandImpactAndRevertsOnUndo() = runTest {
         val state = OfflineBuildStudioState()
         val backend = OfflineSceneBuildBackend(state)
@@ -1067,5 +1120,166 @@ class OfflineBuildStudioStateTest {
         assertEquals(100f, safeRoot.position.x, 1e-4f)
         assertEquals(100f, safeRoot.position.y, 1e-4f)
         assertEquals(30f, safeRoot.position.z, 1e-4f)
+    }
+
+    @Test
+    fun applyGizmoTransformUpdatesSkipsLockedPrimsAndLockedLinksetRootsWithoutMutatingHistory() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        state.updateGridSettings(BuildGridSettings(snapEnabled = false))
+        val child = state.createPrim(position = Vec3(102f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val unlocked = state.createPrim(position = Vec3(110f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        // Lock the linkset root via ownerMask (clearing PERM_MOVE).
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = root.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+        assertTrue(state.isPrimLocked(root.localId))
+        assertTrue("Child of a locked linkset root must also report locked", state.isPrimLocked(child.localId))
+        assertFalse(state.isPrimLocked(unlocked.localId))
+
+        val rootBefore = state.scene.get(root.localId)!!
+        val childBefore = state.scene.get(child.localId)!!
+        val historyIdBefore = state.nextUndoEntry!!.id
+        val transformVersionBefore = state.sceneTransformVersion
+
+        // Attempting to transform the locked root or its child leaves transforms, version, and history unchanged.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = root.localId,
+                    position = Vec3(120f, 120f, 35f),
+                    rotation = Quat.fromEulerDegrees(0f, 0f, 45f),
+                    scale = Vec3(2f, 2f, 2f),
+                ),
+                GizmoBuildTransformUpdate(
+                    localId = child.localId,
+                    position = Vec3(5f, 5f, 5f),
+                    rotation = Quat.fromEulerDegrees(0f, 45f, 0f),
+                    scale = Vec3(2f, 2f, 2f),
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(
+                root.localId to rootBefore.position,
+                child.localId to childBefore.position,
+            ),
+        )
+        assertEquals(rootBefore.position, state.scene.get(root.localId)!!.position)
+        assertEquals(rootBefore.rotation, state.scene.get(root.localId)!!.rotation)
+        assertEquals(rootBefore.scale, state.scene.get(root.localId)!!.scale)
+        assertEquals(childBefore.position, state.scene.get(child.localId)!!.position)
+        assertEquals(childBefore.rotation, state.scene.get(child.localId)!!.rotation)
+        assertEquals(childBefore.scale, state.scene.get(child.localId)!!.scale)
+        assertEquals(historyIdBefore, state.nextUndoEntry!!.id)
+        assertEquals(transformVersionBefore, state.sceneTransformVersion)
+
+        // Mixed batch: locked prim is skipped while unlocked prim still updates.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(localId = root.localId, position = Vec3(125f, 100f, 30f)),
+                GizmoBuildTransformUpdate(localId = unlocked.localId, position = Vec3(115f, 100f, 30f)),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(
+                root.localId to rootBefore.position,
+                unlocked.localId to unlocked.position,
+            ),
+        )
+        assertEquals(rootBefore.position, state.scene.get(root.localId)!!.position)
+        assertEquals(115f, state.scene.get(unlocked.localId)!!.position.x, 1e-4f)
+        assertEquals(OfflineSceneEditKind.POSITION, state.nextUndoEntry!!.kind)
+    }
+
+    @Test
+    fun editLinkedAndMultiSelectModesAreMutuallyExclusiveAndAlignViewportPickingAndLockResolution() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val child = state.createPrim(position = Vec3(102f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val solo = state.createPrim(position = Vec3(106f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        // Default mode (Edit Linked off, Multi-Select off): picking child promotes to linkset root.
+        assertFalse(state.editLinkedEnabled)
+        assertFalse(state.multiSelectEnabled)
+        state.handleViewportPick(child.localId)
+        assertEquals(listOf(root.localId), state.selectedLocalIds)
+
+        // Enabling Edit Linked lets viewport picking select the individual child prim.
+        state.toggleEditLinked(true)
+        assertTrue(state.editLinkedEnabled)
+        assertFalse(state.multiSelectEnabled)
+        state.handleViewportPick(child.localId)
+        assertEquals(listOf(child.localId), state.selectedLocalIds)
+        assertEquals(listOf(child.localId), state.resolveGizmoTargetLocalIds())
+
+        // Locking only the child makes gizmo locked in Edit Linked mode.
+        val lockedOwnerMask = ObjectPermissionsLogic.computeLockOwnerMask(
+            ownerMask = InventoryPermissions.PERM_ALL,
+            baseMask = InventoryPermissions.PERM_ALL,
+            locked = true,
+        )
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = child.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+        assertTrue(state.isSelectionLockedForGizmo())
+
+        // Disabling Edit Linked promotes selection back to root (which is unlocked).
+        state.toggleEditLinked(false)
+        assertFalse(state.editLinkedEnabled)
+        assertEquals(listOf(root.localId), state.selectedLocalIds)
+        assertFalse(state.isSelectionLockedForGizmo())
+
+        // Re-entering Edit Linked then enabling Multi-Select turns Edit Linked off and promotes child to root.
+        state.toggleEditLinked(true)
+        state.handleViewportPick(child.localId)
+        assertEquals(listOf(child.localId), state.selectedLocalIds)
+        state.toggleMultiSelect(true)
+        assertTrue(state.multiSelectEnabled)
+        assertFalse(state.editLinkedEnabled)
+        assertEquals(listOf(root.localId), state.selectedLocalIds)
+
+        // Multi-Select viewport picking toggles roots in selectedLocalIds.
+        state.handleViewportPick(solo.localId)
+        assertEquals(listOf(root.localId, solo.localId), state.selectedLocalIds)
+        state.handleViewportPick(child.localId) // child resolves to root, toggling root off
+        assertEquals(listOf(solo.localId), state.selectedLocalIds)
+        state.handleViewportPick(child.localId) // toggling root back on
+        assertEquals(listOf(solo.localId, root.localId), state.selectedLocalIds)
+
+        // Locking one selected root in Multi-Select marks the gizmo locked across resolved targets.
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = solo.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = lockedOwnerMask,
+                previousMask = InventoryPermissions.PERM_ALL,
+            ),
+        )
+        assertTrue(state.isSelectionLockedForGizmo())
+
+        // Enabling Edit Linked from Multi-Select clears Multi-Select and narrows to primary selection.
+        state.toggleEditLinked(true)
+        assertTrue(state.editLinkedEnabled)
+        assertFalse(state.multiSelectEnabled)
+        assertEquals(listOf(root.localId), state.selectedLocalIds)
     }
 }
