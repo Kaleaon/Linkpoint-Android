@@ -455,6 +455,7 @@
     <string name="desktop_taskbar_cam_hud">相机</string>
     <string name="desktop_taskbar_cam_hud_cd">切换浮动相机控制 HUD</string>
     <string name="diagnostics_active_agents_label">在线代理</string>
+    <string name="diagnostics_active_objects_label">活动对象 / IPS</string>
     <string name="diagnostics_active_scripts_label">活动脚本</string>
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
@@ -480,6 +481,8 @@
     <string name="diagnostics_sim_fps_meter_cd">模拟器 FPS：%1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">目标：%1$s FPS</string>
     <string name="diagnostics_sim_host_label">模拟器主机</string>
+    <string name="diagnostics_sim_pps_label">模拟器 PPS</string>
+    <string name="diagnostics_spare_time_label">空闲 / 休眠时间</string>
     <string name="diagnostics_system_info_copied">已将系统信息复制到剪贴板。</string>
     <string name="diagnostics_telemetry_age_days">%1$d 天前</string>
     <string name="diagnostics_telemetry_age_hours">%1$d 小时前</string>
