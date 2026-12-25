@@ -1599,8 +1599,10 @@
     <string name="world_build_section_target_face">対象面</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
     <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
+    <string name="world_build_studio_add_item_empty_transferable">一致する読み込み済みの譲渡可能アイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
     <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">自分が所有していないオブジェクトには、譲渡可能なアイテムのみ追加できます。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>
     </plurals>

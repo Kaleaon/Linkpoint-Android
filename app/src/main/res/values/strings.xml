@@ -356,6 +356,7 @@
     <string name="core_notice_no_copy_permission">Cannot copy %1$s because it is no-copy.</string>
     <string name="core_notice_no_modify_object">You do not have permission to modify this object.</string>
     <string name="core_notice_no_modify_script">You do not have permission to modify this script.</string>
+    <string name="core_notice_no_transfer_object_drop">Cannot add %1$s to an object you do not own because it is no-transfer.</string>
     <string name="core_notice_not_connected">Not connected to a simulator.</string>
     <string name="core_notice_outfit_folder_load_failed">Could not load outfit folder.</string>
     <string name="core_notice_outfit_op_in_progress">Another outfit change is already in progress.</string>

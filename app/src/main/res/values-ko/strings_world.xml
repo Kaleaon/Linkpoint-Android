@@ -1599,8 +1599,10 @@
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
     <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
     <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d개 오브젝트의 평면 면을 정렬했습니다</item>
     </plurals>

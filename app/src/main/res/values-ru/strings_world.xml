@@ -1833,8 +1833,10 @@
     <string name="world_build_section_target_face">Целевая грань</string>
     <string name="world_build_studio_add_item">Добавить предмет</string>
     <string name="world_build_studio_add_item_empty">Нет подходящих загруженных предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
+    <string name="world_build_studio_add_item_empty_transferable">Нет подходящих загруженных передаваемых предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
     <string name="world_build_studio_add_item_title">Добавить предмет из инвентаря в объект</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">В чужие объекты можно добавлять только передаваемые предметы.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Плоские грани выровнены для %1$d объекта</item>
         <item quantity="few">Плоские грани выровнены для %1$d объектов</item>

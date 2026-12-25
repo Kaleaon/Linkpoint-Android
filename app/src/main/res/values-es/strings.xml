@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">No se puede copiar %1$s porque no permite copia.</string>
     <string name="core_notice_no_modify_object">No tienes permiso para modificar este objeto.</string>
     <string name="core_notice_no_modify_script">No tienes permiso para modificar este script.</string>
+    <string name="core_notice_no_transfer_object_drop">No se puede añadir %1$s a un objeto que no es tuyo porque no es transferible.</string>
     <string name="core_notice_not_connected">No estás conectado a un simulador.</string>
     <string name="core_notice_outfit_folder_load_failed">No se pudo cargar la carpeta del atuendo.</string>
     <string name="core_notice_outfit_op_in_progress">Ya hay otro cambio de atuendo en curso.</string>
