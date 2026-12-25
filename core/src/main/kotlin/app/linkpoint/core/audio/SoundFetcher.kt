@@ -56,13 +56,15 @@ class SoundFetcher(
     private val entries = object : LinkedHashMap<UUID, Entry>(64, 0.75f, true) {}
     private var cachedBytes = 0L
 
-    // The null UUID and the blank/invisible/BoM texture sentinels can never
-    // name a sound: a sound slot carrying one (corrupt or hand-edited data)
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never name a sound: a sound slot carrying one (corrupt
+    // or hand-edited data)
     // has no asset to fetch, so never download, cache, or record a failure
     // for it, and never serve a poisoned entry.
     private fun isSentinelSoundId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     @OptIn(ExperimentalCoroutinesApi::class)

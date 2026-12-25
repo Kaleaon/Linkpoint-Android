@@ -425,7 +425,7 @@ class ObjectPropertiesFamilyCoalescingTest {
         assertEquals(setOf(10L, 30L), lruSet.toSet())
         assertFalse(20L in lruSet)
 
-        // Verify ViewerSession object metadata maps cap at MAX_OBJECT_PROPERTIES_ENTRIES / MAX_OBJECT_OWNERS_ENTRIES.
+        // Verify ViewerSession object metadata maps cap at DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP / DEFAULT_OBJECT_OWNERS_CACHE_CAP.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val session = ViewerSession(
@@ -434,14 +434,14 @@ class ObjectPropertiesFamilyCoalescingTest {
                 objectMetadataFlushWindowMs = 5_000L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-            val total = MAX_OBJECT_PROPERTIES_ENTRIES + 64
+            val total = DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP + 64
             for (i in 1..total) {
                 session.handleObjectPropertiesFamily(familyReply(i))
             }
             session.flushPendingObjectMetadata()
 
-            assertEquals(MAX_OBJECT_PROPERTIES_ENTRIES, session.objectProperties.value.size)
-            assertEquals(MAX_OBJECT_OWNERS_ENTRIES, session.objectOwners.value.size)
+            assertEquals(DeviceTierDefaults.DEFAULT_OBJECT_PROPERTIES_CACHE_CAP, session.objectProperties.value.size)
+            assertEquals(DeviceTierDefaults.DEFAULT_OBJECT_OWNERS_CACHE_CAP, session.objectOwners.value.size)
             assertFalse(
                 "Oldest object metadata entry must be evicted past cap",
                 session.objectProperties.value.containsKey(UUID(0x2000L, 1L)),

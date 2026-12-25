@@ -28,7 +28,24 @@ class ViewportTouchControllerTest {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -1336,5 +1353,531 @@ class ViewportTouchControllerTest {
         controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 5) 240f to 200f else null }
         controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 5) 290f to 200f else null }
         assertTrue("Orbit drag must work again after suppression is cleared", rig.yaw != yawBeforeSuppress)
+    }
+
+    @Test
+    fun longPressWorldGrabLocksDragWithoutOrbitAndEndsOnReleaseWithoutTap() {
+        val rig = CameraRig().apply {
+            distance = 6.0f
+            yaw = 0.5f
+            pitch = 0.2f
+        }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Pair<Long, Runnable>>()
+        val holdCalls = mutableListOf<Pair<Float, Float>>()
+        val moveCalls = mutableListOf<Pair<Float, Float>>()
+        val upCalls = mutableListOf<Pair<Float, Float>>()
+        var cancelCalls = 0
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            worldGrabHoldTimeoutMs = 250L,
+            onWorldGrabHold = { _, x, y ->
+                holdCalls += x to y
+                true
+            },
+            onWorldGrabMove = { _, x, y -> moveCalls += x to y },
+            onWorldGrabUp = { _, x, y -> upCalls += x to y },
+            onWorldGrabCancel = { cancelCalls++ },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            postDelayedAction = { _, delayMs, action -> scheduled += delayMs to action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it.second === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 300f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        assertEquals(250L, scheduled.single().first)
+
+        // Small jitter within touchSlopPx keeps the timer armed and updates pick coordinates.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 305f to 404f else null }
+        assertEquals(1, scheduled.size)
+
+        // Hold timer fires -> latches in-world grab at updated coordinates.
+        scheduled.removeAt(0).second.run()
+        assertEquals(listOf(305f to 404f), holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        // Subsequent drag routes to onWorldGrabMove without orbiting the camera.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 380f to 420f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 440f to 430f else null }
+        assertEquals(listOf(380f to 420f, 440f to 430f), moveCalls)
+        assertEquals(0.5f, rig.yaw, 1e-5f)
+        assertEquals(0.2f, rig.pitch, 1e-5f)
+
+        // Release ends grab via onWorldGrabUp without firing performClick or fallback tap.
+        controller.dispatchUp(v = view, pointerId = 0, x = 440f, y = 430f, eventTimeMs = 1_600L)
+        assertEquals(listOf(440f to 430f), upCalls)
+        assertEquals(0, cancelCalls)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun immediateSwipeBeyondSlopCancelsPendingWorldGrabAndOrbitsCamera() {
+        val rig = CameraRig().apply {
+            distance = 6.0f
+            yaw = 0.5f
+            pitch = 0.2f
+        }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var moveCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onWorldGrabMove = { _, _, _ -> moveCalls++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+
+        // Crossing touchSlopPx cancels the pending hold timer immediately.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 230f to 200f else null }
+        assertTrue("Pending hold timer must be cancelled on slop crossing", scheduled.isEmpty())
+
+        // Continued drag orbits the camera normally without invoking world grab callbacks.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 290f to 200f else null }
+        assertTrue("Camera yaw must orbit on immediate swipe", rig.yaw != 0.5f)
+        assertEquals(0, holdCalls)
+        assertEquals(0, moveCalls)
+    }
+
+    @Test
+    fun shortTapBeforeHoldTimeoutCancelsPendingWorldGrabAndTriggersQuickTouch() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+
+        controller.dispatchUp(v = view, pointerId = 0, x = 202f, y = 201f, eventTimeMs = 1_080L)
+        assertTrue("Pending hold timer must be cancelled on early pointer up", scheduled.isEmpty())
+        assertEquals(0, holdCalls)
+        assertEquals(1, view.performClickCount)
+        assertEquals(1, fallbackTapCount)
+    }
+
+    @Test
+    fun multiTouchBeforeHoldTimeoutCancelsTimerAndSecondaryPointerInterruptsActiveGrab() {
+        val rig = CameraRig().apply { distance = 10f }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var cancelCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onWorldGrabCancel = { cancelCalls++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // 1. Secondary finger before hold timeout cancels pending timer and allows pinch-zoom.
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 400f, y = 400f, eventTimeMs = 1_020L)
+        assertTrue("Multi-touch must cancel pending world grab timer", scheduled.isEmpty())
+        controller.dispatchMove(v = view, viewHeight = 1000) { pid ->
+            when (pid) {
+                0 -> 250f to 400f
+                1 -> 350f to 400f
+                else -> null
+            }
+        }
+        assertTrue("Pinch-zoom must still work after cancelling pending hold", rig.distance > 10f)
+        assertEquals(0, holdCalls)
+        controller.dispatchCancel()
+
+        // 2. Secondary finger arriving during an active grab cancels the grab cleanly.
+        controller.dispatchDown(v = view, pointerId = 2, x = 250f, y = 250f, eventTimeMs = 2_000L)
+        scheduled.removeAt(0).run()
+        assertEquals(1, holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        controller.dispatchPointerDown(v = view, pointerId = 3, x = 450f, y = 250f, eventTimeMs = 2_300L)
+        assertEquals(1, cancelCalls)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 3. Touch suppression cancels an active grab cleanly.
+        controller.dispatchDown(v = view, pointerId = 4, x = 250f, y = 250f, eventTimeMs = 3_000L)
+        scheduled.removeAt(0).run()
+        assertEquals(2, holdCalls)
+        controller.setTouchInputSuppressed(true)
+        assertEquals(2, cancelCalls)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun hudAndGizmoGrabsTakePriorityOverInWorldHoldTimerAndNonGrabbableHoldAllowsOrbit() {
+        val rig = CameraRig().apply { yaw = 0.5f }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var hudClaims = true
+        var gizmoClaims = false
+        var worldClaims = false
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onHudGrabDown = { _, _, _ -> hudClaims },
+            onGizmoGrabDown = { _, _, _, _ -> gizmoClaims },
+            onWorldGrabHold = { _, _, _ -> worldClaims },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // HUD grab prevents scheduling world grab hold timer.
+        controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_100L)
+
+        // Gizmo grab prevents scheduling world grab hold timer.
+        hudClaims = false
+        gizmoClaims = true
+        controller.dispatchDown(v = view, pointerId = 1, x = 100f, y = 100f, eventTimeMs = 2_000L)
+        assertTrue(scheduled.isEmpty())
+        controller.dispatchUp(v = view, pointerId = 1, x = 100f, y = 100f, eventTimeMs = 2_100L)
+
+        // Non-grabbable prim (onWorldGrabHold returns false) leaves camera orbit intact.
+        gizmoClaims = false
+        worldClaims = false
+        controller.dispatchDown(v = view, pointerId = 2, x = 200f, y = 200f, eventTimeMs = 3_000L)
+        assertEquals(1, scheduled.size)
+        scheduled.removeAt(0).run()
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 2) 240f to 200f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 2) 300f to 200f else null }
+        assertTrue("Dragging after non-grabbable hold must still orbit camera", rig.yaw != 0.5f)
+    }
+
+    @Test
+    fun mousePointerUpBeforeAndAfterConcurrentTouchPointerCompletesCleanlyWithoutSpuriousTap() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val secondaryClicks = mutableListOf<Pair<Float, Float>>()
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onSecondaryClick = { _, x, y -> secondaryClicks += x to y },
+        )
+
+        // Case 1: Mouse pointer (0) lifts via ACTION_POINTER_UP while unowned touch pointer (1) stays down.
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 320f,
+            y = 240f,
+            eventTimeMs = 1_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+
+        // Mouse pointer lifts first via ACTION_POINTER_UP -> completes secondary click immediately.
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 0, x = 322f, y = 241f))
+        assertEquals(listOf(322f to 241f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+
+        // Unowned touch pointer (1) later lifts via ACTION_UP -> must not fire a spurious tap.
+        controller.dispatchUp(view, pointerId = 1, x = 600f, y = 400f, eventTimeMs = 1_050L)
+        assertEquals("Unowned touch lift after mouse pointer-up must not invoke performClick()", 0, view.performClickCount)
+        assertEquals("Unowned touch lift after mouse pointer-up must not invoke fallback tap", 0, fallbackTapCount)
+
+        // Case 2: Concurrent touch pointer (1) lifts via ACTION_POINTER_UP before mouse pointer (0) lifts via ACTION_UP.
+        secondaryClicks.clear()
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 0,
+            x = 400f,
+            y = 300f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_SECONDARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+
+        // Non-mouse pointer lift is consumed without cancelling or completing the active mouse gesture.
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 1, x = 600f, y = 400f))
+        assertTrue("Active mouse gesture must remain active after unrelated pointer lifts", controller.isPointerGestureActive)
+        assertTrue(secondaryClicks.isEmpty())
+
+        // Mouse pointer lifts via ACTION_UP -> completes secondary click cleanly.
+        controller.dispatchMouseUp(view, pointerId = 0, x = 402f, y = 301f)
+        assertEquals(listOf(402f to 301f), secondaryClicks)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+    }
+
+    @Test
+    fun activeViewportModesBlockMouseGesturesWhilePreservingPlainPrimaryClicks() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.25f
+            pitch = 0.15f
+            distance = 6.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var hudEdit = false
+        var passthrough = false
+        var hudLoupe = false
+        var secondaryClicks = 0
+        var altFocusCalls = 0
+        var recaptureCalls = 0
+        var hudPanCalls = 0
+        var passthroughDragCalls = 0
+        var hudLoupeStartCalls = 0
+        var hudLoupeCommitCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEdit },
+            onHudPan = { _, _, _ -> hudPanCalls++ },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            onAltPrimaryFocusDown = { _, _, _ ->
+                altFocusCalls++
+                true
+            },
+            isCameraPassthroughActive = { passthrough },
+            onPassthroughDrag = { _, _, _ -> passthroughDragCalls++ },
+            shouldConsumePrimaryMouseClickForRecapture = { true },
+            onPrimaryMouseRecapture = { recaptureCalls++ },
+            isHudLoupeModeEnabled = { hudLoupe },
+            canStartHudLoupeAt = { _, _, _ -> true },
+            onHudLoupeStart = { _, _, _ ->
+                hudLoupeStartCalls++
+                true
+            },
+            onHudLoupeCommit = { _, _, _ -> hudLoupeCommitCalls++ },
+        )
+
+        val blockedCombos = listOf(
+            MotionEvent.BUTTON_SECONDARY to 0,
+            MotionEvent.BUTTON_TERTIARY to 0,
+            MotionEvent.BUTTON_PRIMARY to KeyEvent.META_ALT_ON,
+            MotionEvent.BUTTON_PRIMARY to (KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON),
+            MotionEvent.BUTTON_PRIMARY to (KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON),
+        )
+
+        // 1. HUD edit mode blocks non-primary mouse gestures without falling through to HUD pan,
+        //    while plain primary mouse drag still pans HUD.
+        hudEdit = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 0,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 1_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 280f to 240f else null }
+            controller.dispatchUp(view, pointerId = 0, x = 280f, y = 240f, eventTimeMs = 1_050L)
+        }
+        assertEquals(0, secondaryClicks)
+        assertEquals(0, altFocusCalls)
+        assertEquals(0, recaptureCalls)
+        assertEquals(0, hudPanCalls)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(0.25f, rig.yaw, 1e-5f)
+
+        // Plain primary mouse drag still drives HUD edit pan.
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 1,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 230f to 200f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 280f to 220f else null }
+        controller.dispatchUp(view, pointerId = 1, x = 280f, y = 220f, eventTimeMs = 2_060L)
+        assertTrue("Plain primary drag must still pan HUD in HUD edit mode", hudPanCalls > 0)
+        assertEquals(0, recaptureCalls)
+        hudEdit = false
+
+        // 2. Camera passthrough mode blocks non-primary mouse gestures, while plain primary drag still drives passthrough.
+        passthrough = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 2,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 3_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 280f to 240f else null }
+            controller.dispatchUp(view, pointerId = 2, x = 280f, y = 240f, eventTimeMs = 3_050L)
+        }
+        assertEquals(0, passthroughDragCalls)
+
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 3,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 4_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 3) 230f to 200f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 3) 280f to 220f else null }
+        controller.dispatchUp(view, pointerId = 3, x = 280f, y = 220f, eventTimeMs = 4_060L)
+        assertTrue("Plain primary drag must still drive passthrough framing", passthroughDragCalls > 0)
+        passthrough = false
+
+        // 3. HUD loupe mode blocks non-primary mouse gestures, while plain primary press still starts/commits loupe.
+        hudLoupe = true
+        for ((buttonState, metaState) in blockedCombos) {
+            controller.dispatchActionDown(
+                v = view,
+                pointerId = 4,
+                x = 200f,
+                y = 200f,
+                eventTimeMs = 5_000L,
+                toolType = MotionEvent.TOOL_TYPE_MOUSE,
+                buttonState = buttonState,
+                metaState = metaState,
+            )
+            assertFalse(controller.isPointerGestureActive)
+            controller.dispatchUp(view, pointerId = 4, x = 200f, y = 200f, eventTimeMs = 5_050L)
+        }
+        assertEquals(0, hudLoupeStartCalls)
+
+        controller.dispatchActionDown(
+            v = view,
+            pointerId = 5,
+            x = 200f,
+            y = 200f,
+            eventTimeMs = 6_000L,
+            toolType = MotionEvent.TOOL_TYPE_MOUSE,
+            buttonState = MotionEvent.BUTTON_PRIMARY,
+        )
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchUp(view, pointerId = 5, x = 205f, y = 205f, eventTimeMs = 6_050L)
+        assertEquals(1, hudLoupeStartCalls)
+        assertEquals(1, hudLoupeCommitCalls)
+        assertEquals(0, secondaryClicks)
+        assertEquals(0, altFocusCalls)
+        assertEquals(0, recaptureCalls)
+    }
+
+    @Test
+    fun midGestureModeActivationResetsActiveMouseDragAndSuppressesSecondaryClick() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.3f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var hudEdit = false
+        var passthrough = false
+        var hudLoupe = false
+        var secondaryClicks = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEdit },
+            isCameraPassthroughActive = { passthrough },
+            isHudLoupeModeEnabled = { hudLoupe },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+        )
+
+        // 1. Mid-drag HUD edit activation resets tertiary pan without mutating camera freeOffset.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_TERTIARY,
+                metaState = 0,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        hudEdit = true
+        controller.dispatchMouseMove(380f, 360f)
+        assertFalse("Mid-drag HUD edit activation must reset mouse gesture state", controller.isPointerGestureActive)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        hudEdit = false
+
+        // 2. Mid-click passthrough activation suppresses secondary click on release.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 1,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        passthrough = true
+        controller.dispatchMouseUp(view, pointerId = 1, x = 302f, y = 301f)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, secondaryClicks)
+        passthrough = false
+
+        // 3. Mid-click HUD loupe activation suppresses secondary click on ACTION_POINTER_UP.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 2,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        hudLoupe = true
+        assertTrue(controller.dispatchMousePointerUp(view, pointerId = 2, x = 301f, y = 301f))
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals(0, secondaryClicks)
     }
 }

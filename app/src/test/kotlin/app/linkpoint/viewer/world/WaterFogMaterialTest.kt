@@ -304,7 +304,24 @@ class WaterFogMaterialTest {
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test fun fogDirtyCheckSkipsBroadcastsAcrossCameraMovement() {
@@ -378,15 +395,19 @@ class WaterFogMaterialTest {
 
         val worldRendererSrc = worldSource("WorldRenderer.kt")
         assertFalse("WorldRenderer.kt must not pass camPos to materials.refog", worldRendererSrc.contains("materials.refog(lighting, camPos)"))
-        val syncLightsStart = worldRendererSrc.indexOf("private fun syncLights(")
+        // syncLights/syncEnvironment bodies live in extracted delegates
+        // (WorldRendererAvatarEffectsDelegate / WorldRendererEnvironmentDelegate),
+        // concatenated into worldRendererSrc by worldSource(); the WorldRenderer
+        // one-line internal delegates are not the bodies under test.
+        val syncLightsStart = worldRendererSrc.indexOf("\n    fun syncLights(")
         val syncLightsEnd = worldRendererSrc.indexOf("private fun createLightEntity(", syncLightsStart)
         assertTrue("syncLights located", syncLightsStart in 0 until syncLightsEnd)
         assertFalse(
             "WorldRenderer.syncLights must not call materials.refog",
             worldRendererSrc.substring(syncLightsStart, syncLightsEnd).contains("materials.refog("),
         )
-        val syncEnvStart = worldRendererSrc.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = worldRendererSrc.indexOf("private fun syncSunShadows(", syncEnvStart)
+        val syncEnvStart = worldRendererSrc.indexOf("\n    fun syncEnvironment(")
+        val syncEnvEnd = worldRendererSrc.indexOf("\n    fun syncSunShadows(", syncEnvStart)
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         assertTrue(
             "WorldRenderer.syncEnvironment must call materials.refog(lighting)",

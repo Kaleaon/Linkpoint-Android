@@ -15,12 +15,15 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -857,5 +860,90 @@ class LovenseEngineTest {
         val failedResult = oversizedClient.sendCommand(config, LovenseCommand.GetToys())
         assertFalse("HTTP response > 64 KiB must return ok=false", failedResult.ok)
         assertEquals(0, failedResult.statusCode)
+        assertTrue(failedResult.error is LovenseError.CompanionUnreachable)
+    }
+
+    @Test
+    fun typedLovenseErrorsArePopulatedAcrossApiAndEngineFailurePaths(): Unit = runBlocking {
+        val replySignal = CompletableDeferred<LovenseEffect.ReplyOnChannel>()
+        var nextAction: () -> HttpResponse = { HttpResponse(200, """{"code":200,"type":"ok"}""".toByteArray()) }
+        val http = FakeLovenseHttp { nextAction() }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        try {
+            val engine = LovenseEngine(
+                client = LovenseStandardApiClient(http),
+                scope = scope,
+                onEffect = { effect ->
+                    if (effect is LovenseEffect.ReplyOnChannel && effect.channel == 777) {
+                        replySignal.complete(effect)
+                    }
+                },
+            )
+
+            // 1. Disabled engine returns LovenseError.Disabled without network traffic.
+            val disabledDiscover = engine.discoverToys()
+            assertFalse(disabledDiscover.ok)
+            assertEquals(LovenseError.Disabled, disabledDiscover.error)
+            val disabledPulse = engine.sendTestPulse()
+            assertFalse(disabledPulse.ok)
+            assertEquals(LovenseError.Disabled, disabledPulse.error)
+
+            val ownerId = UUID.randomUUID()
+            val objId = UUID.randomUUID()
+            engine.updateConfig(
+                LovenseConfig(
+                    enabled = true,
+                    trustedOwners = setOf(ownerId),
+                    rateLimitWindowMs = 0L,
+                ),
+            )
+
+            // 2. Non-2xx HTTP status -> LovenseError.HttpStatus
+            nextAction = { HttpResponse(502, "Bad Gateway".toByteArray()) }
+            val httpErr = engine.discoverToys()
+            assertFalse(httpErr.ok)
+            assertEquals(LovenseError.HttpStatus(502), httpErr.error)
+            assertEquals(LovenseError.HttpStatus(502), engine.status.value.lastErrorReason)
+            assertEquals(LovenseBridgeState.ERROR, engine.status.value.state)
+
+            // 3. Lovense API non-200 JSON code -> LovenseError.ApiError
+            nextAction = { HttpResponse(200, """{"code":402,"type":"Toy not found"}""".toByteArray()) }
+            val apiErr = engine.sendTestPulse()
+            assertFalse(apiErr.ok)
+            assertEquals(LovenseError.ApiError(402, "Toy not found"), apiErr.error)
+            assertEquals(LovenseError.ApiError(402, "Toy not found"), engine.status.value.lastErrorReason)
+
+            // 4. Transport exception -> LovenseError.CompanionUnreachable
+            nextAction = { throw java.io.IOException("Connection refused") }
+            val unreachable = engine.discoverToys()
+            assertFalse(unreachable.ok)
+            assertEquals(LovenseError.CompanionUnreachable("Connection refused"), unreachable.error)
+            assertEquals(LovenseError.CompanionUnreachable("Connection refused"), engine.status.value.lastErrorReason)
+
+            // 5. LSL GetToys channel reply keeps deterministic machine-readable error text.
+            val handled = engine.handleOwnerSay(
+                objectId = objId,
+                objectName = "Haptic Controller",
+                ownerId = ownerId,
+                ownerName = "Owner",
+                rawMessage = "@lovense GetToys channel=777",
+            )
+            assertTrue(handled)
+            val reply = withTimeoutOrNull(1_000) { replySignal.await() }
+            assertNotNull("Expected LSL channel reply on channel 777", reply)
+            val replyJson = Json.parseToJsonElement(reply!!.message).jsonObject
+            assertEquals("error", replyJson["status"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("Connection refused", replyJson["error"]?.jsonPrimitive?.contentOrNull)
+
+            // 6. Subsequent success clears lastErrorReason.
+            nextAction = { HttpResponse(200, """{"code":200,"type":"ok","data":{"toys":{}}}""".toByteArray()) }
+            val ok = engine.discoverToys()
+            assertTrue(ok.ok)
+            assertNull(ok.error)
+            assertNull(engine.status.value.lastErrorReason)
+            assertNull(engine.status.value.lastError)
+        } finally {
+            scope.cancel()
+        }
     }
 }

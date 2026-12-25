@@ -341,7 +341,7 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(
@@ -349,6 +349,7 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
+        val foldTopChromeIntoLocalTranscript = maxHeight < 280.dp && activeSubView == "local" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
@@ -415,7 +416,7 @@ fun ChatScreen(host: ViewerHost) {
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
-            if (!isThreadOpen) {
+            val topChromeBar: @Composable () -> Unit = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = RectangleShape,
@@ -496,6 +497,9 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
+            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript) {
+                topChromeBar()
+            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
@@ -521,6 +525,7 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -547,18 +552,21 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
 
-                else -> GroupsChat(
-                    host = host,
-                    groupTarget = groupTarget,
-                    isConnected = isConnected,
-                    onOpenFullLog = { openLogsSheet() },
-                    onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                    onActiveGroupChanged = { activeGroupThreadName = it },
-                    onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                    onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                    onThreadOpenChanged = { isGroupThreadOpen = it },
-                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
-                )
+                else -> {
+                    val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    GroupsChat(
+                        host = host,
+                        groupTarget = groupTarget,
+                        isConnected = isConnected,
+                        onOpenFullLog = { openLogsSheet() },
+                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                        onActiveGroupChanged = { activeGroupThreadName = it },
+                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
+                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                        onThreadOpenChanged = { isGroupThreadOpen = it },
+                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
+                    )
+                }
             }
         }
         dragDropState.activeChatDropPreview?.let { preview ->
@@ -919,6 +927,7 @@ private fun LocalChat(
     searchState: TranscriptSearchState,
     onOpenFullLog: () -> Unit,
     onSearchOlderLogs: (query: String) -> Unit,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
@@ -1034,6 +1043,7 @@ private fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
+        val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -1061,7 +1071,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
-            onSendIm = { id, name -> openDirectImThread(host, id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -1092,6 +1102,13 @@ private fun LocalChat(
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordAlertStyle.spanForeground,
             keywordAlertStyle = keywordAlertStyle,
+            headerContent = compactHeaderContent?.let { header ->
+                {
+                    item(key = "chat_compact_top_chrome") {
+                        header()
+                    }
+                }
+            },
         )
         val localTypingText = rememberLocalTypingText(
             typingPeers = localTypingPeers,
@@ -1136,7 +1153,12 @@ private fun LocalChatComposerSection(
     val text by remember(host) {
         host.chatDrafts.draftFlow(ChatDraftKey.Local)
     }.collectAsStateWithLifecycle()
-    var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
+    val range by host.localChatRange.collectAsStateWithLifecycle()
+    val oocMode by host.roleplayOocMode.collectAsStateWithLifecycle()
+    val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
+    var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
+    var showPersonaStudio by remember { mutableStateOf(false) }
+    var showIcLogExport by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var replyLanguageCode by rememberSaveable { mutableStateOf(defaultReplyLanguageCode) }
@@ -1176,6 +1198,24 @@ private fun LocalChatComposerSection(
             onDismiss = { showReplyLanguagePicker = false },
         )
     }
+    if (showPersonaStudio) {
+        PersonaStudioSheet(
+            host = host,
+            onDismiss = { showPersonaStudio = false },
+            onOpenIcLogExport = {
+                showPersonaStudio = false
+                showIcLogExport = true
+            },
+        )
+    }
+    if (showIcLogExport) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showIcLogExport = false },
+            initialChannelKey = ChatLogStore.CHANNEL_LOCAL,
+            initialIcOnly = true,
+        )
+    }
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
@@ -1188,10 +1228,14 @@ private fun LocalChatComposerSection(
             host.chatDrafts.setDraft(ChatDraftKey.Local, it)
             if (commandError != null) onCommandErrorChange(null)
         },
-        hint = when (range) {
-            LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
-            LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
-            LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+        hint = if (oocMode) {
+            "${oocStyle.open} ${stringResource(R.string.roleplay_ooc_placeholder)} ${oocStyle.close}"
+        } else {
+            when (range) {
+                LocalChatRange.SAY -> stringResource(R.string.chat_composer_hint_say)
+                LocalChatRange.SHOUT -> stringResource(R.string.chat_composer_hint_shout)
+                LocalChatRange.WHISPER -> stringResource(R.string.chat_composer_hint_whisper)
+            }
         },
         accessibilityLabel = activeInputDescription,
         errorMessage = commandError,
@@ -1208,6 +1252,37 @@ private fun LocalChatComposerSection(
         },
         replyTranslateEnabled = replyTranslateEnabled,
         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+        roleplayStripExpanded = roleplayStripExpanded,
+        onToggleRoleplayStrip = { roleplayStripExpanded = !roleplayStripExpanded },
+        roleplayStrip = {
+            RoleplayChatStrip(
+                host = host,
+                onOpenPersonaStudio = { showPersonaStudio = true },
+                onRollDice = { spec, isPrivate ->
+                    val prefix = if (isPrivate) "/roll private " else "/roll "
+                    when (val result = dispatchChatOrSlashCommand(host, "$prefix${spec.toNotation()}", range, scope, context = context)) {
+                        is SlashCommandDispatchResult.Status -> {
+                            onSlashErrorAnnouncement("")
+                            onSlashStatusAnnouncement(result.message)
+                            onCommandErrorChange(null)
+                        }
+
+                        is SlashCommandDispatchResult.Error -> {
+                            onSlashErrorAnnouncement(result.message)
+                            onCommandErrorChange(result.message)
+                        }
+
+                        SlashCommandDispatchResult.ChatSent,
+                        SlashCommandDispatchResult.Ignored,
+                        -> Unit
+                    }
+                },
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = 4.dp,
+                ),
+            )
+        },
         previewBanner = if (replyTranslateEnabled) {
             {
                 OutgoingTranslationPreviewStrip(
@@ -1228,7 +1303,7 @@ private fun LocalChatComposerSection(
                     stringResource(range.next().shortLabelRes),
                 ),
                 icon = LinkpointIcons.Comms.GroupNotice,
-                onClick = { range = range.next() },
+                onClick = { host.setLocalChatRange(range.next()) },
                 testTag = "chat_shout_switch",
             ),
         ),
@@ -1271,7 +1346,7 @@ private fun LocalChatComposerSection(
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.social_chat_switch_range_action, nextRangeLabel),
-                            onClick = { range = range.next() },
+                            onClick = { host.setLocalChatRange(range.next()) },
                         )
                         .semantics {
                             contentDescription = rangeSwitchCd
@@ -1415,6 +1490,7 @@ private fun Messages(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsStateWithLifecycle()
+    val resolvedLures by host.session.resolvedLures.collectAsStateWithLifecycle()
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val me = host.session.selfId
@@ -1466,15 +1542,18 @@ private fun Messages(
         }
         onActiveImChanged?.invoke(label)
     }
+    val imResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     LaunchedEffect(
         openId,
         openName,
         openConferenceId,
+        imResidentFallback,
         onActiveImRecipientChanged,
         onActiveConferenceIdChanged,
     ) {
         val activeRecipient = if (openConferenceId == null && openId != null) {
-            openId to openName.ifBlank { "Resident" }
+            openId to openName.ifBlank { imResidentFallback }
         } else {
             null
         }
@@ -1529,7 +1608,7 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads, imResidentFallback, teleportOfferFallback) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
@@ -1537,6 +1616,8 @@ private fun Messages(
             openPeerName = openName,
             selfId = me,
             dismissedAtMs = dismissedImThreads,
+            residentFallback = imResidentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
     }
 
@@ -1925,7 +2006,7 @@ private fun Messages(
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(
@@ -2091,8 +2172,8 @@ private fun Messages(
                 val lines = imsBySession[imSessionKey].orEmpty()
                 val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
                 ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
-                val peerLures = remember(offers, id, openName) {
-                    matchLuresForPeer(offers, id, openName)
+                val peerLures = remember(offers, resolvedLures, id, openName) {
+                    matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
                 }
                 val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
                 val peerIsTyping = id in typingPeers
@@ -2352,7 +2433,7 @@ private fun Messages(
                     searchPausedAutoScroll = imSearchState.isOpen,
                     selfId = me,
                     mutedIds = mutedIds,
-                    pendingLures = peerLures,
+                    lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,

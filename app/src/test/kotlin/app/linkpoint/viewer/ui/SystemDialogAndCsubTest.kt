@@ -470,17 +470,17 @@ class SystemDialogAndCsubTest {
         assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         val outfitsEntries = registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS)
         assertEquals(
-            listOf("outfits", "saved", "appearance"),
+            listOf("outfits", "saved", "starters", "appearance"),
             outfitsEntries.map { it.id },
         )
         assertEquals(
-            listOf("WORN", "SAVED", "APP"),
+            listOf("WORN", "SAVED", "STARTERS", "APP"),
             outfitsEntries.map { entry ->
                 context.getString(requireNotNull(entry.shortLabelRes)).uppercase(Locale.US)
             },
         )
         assertEquals(
-            listOf("01", "02", "03"),
+            listOf("01", "02", "03", "04"),
             outfitsEntries.map { it.code },
         )
 
@@ -925,7 +925,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
-            listOf("places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
         )
     }

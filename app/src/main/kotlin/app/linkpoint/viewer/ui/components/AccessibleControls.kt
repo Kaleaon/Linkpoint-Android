@@ -71,6 +71,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -101,6 +102,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -110,7 +112,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -877,11 +878,13 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         tonalFloating: Boolean = false,
+        overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
     ): MasterAudioMuteColors {
+        val floatingAlpha = overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
-            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-            tonalFloating -> surface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            tonalFloating -> surface.copy(alpha = floatingAlpha)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {
@@ -1519,7 +1522,13 @@ fun NonModalPanelFocusEffect(
     focusKey: Any? = Unit,
 ) {
     LaunchedEffect(focusKey) {
-        val _ = runCatching { panelFocusRequester.requestFocus() }
+        // Sheet/modal containers can attach (and steal focus) a few frames after this
+        // effect first runs; a single request is silently lost in that window.
+        // Re-request across the opening frames so the heading ends up focused.
+        repeat(30) {
+            val _ = runCatching { panelFocusRequester.requestFocus() }
+            withFrameNanos { }
+        }
     }
     DisposableEffect(restoreFocusRequester) {
         onDispose {
@@ -1853,6 +1862,7 @@ fun Modifier.linkpointDpadCapture(
     val currentOnExitCapture by rememberUpdatedState(onExitCapture)
     val currentOnNavigationKeyEvent by rememberUpdatedState(onNavigationKeyEvent)
     val currentOnCapturedKeyEvent by rememberUpdatedState(onCapturedKeyEvent)
+    val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
 
     var captured by remember { mutableStateOf(false) }
     var swallowNextExitKeyUp by remember { mutableStateOf<Key?>(null) }
@@ -1861,33 +1871,39 @@ fun Modifier.linkpointDpadCapture(
     val fallbackShape = shape ?: LocalFocusRingShape.current ?: LocalLinkpointLook.current.cardShape
     val capturedStateLabel = stringResource(R.string.a11y_dpad_capture_active)
 
-    val exitCapture: () -> Unit = remember {
-        {
+    val exitCapture: (Boolean) -> Unit = remember {
+        { emitAudio ->
             if (captured) {
                 captured = false
+                if (emitAudio) {
+                    currentPerformUiAudio(UiInteractionSound.TOGGLE_OFF)
+                }
                 currentOnCaptureChanged?.invoke(false)
                 currentOnExitCapture?.invoke()
             }
         }
     }
+    val exitCaptureWithAudio: () -> Unit = remember {
+        { exitCapture(true) }
+    }
 
     LaunchedEffect(enabled, captureEnabled) {
         if ((!enabled || !captureEnabled) && captured) {
-            exitCapture()
+            exitCapture(false)
         }
     }
 
     DisposableEffect(coordinator, captured) {
         if (coordinator != null && captured) {
-            coordinator.register(exitCapture)
-            onDispose { coordinator.unregister(exitCapture) }
+            coordinator.register(exitCaptureWithAudio)
+            onDispose { coordinator.unregister(exitCaptureWithAudio) }
         } else {
             onDispose {}
         }
     }
 
     BackHandler(enabled = captured) {
-        exitCapture()
+        exitCapture(true)
     }
 
     return this
@@ -1924,7 +1940,7 @@ fun Modifier.linkpointDpadCapture(
             if (!focusState.hasFocus) {
                 swallowNextExitKeyUp = null
                 if (captured) {
-                    exitCapture()
+                    exitCapture(false)
                 }
             }
         }
@@ -1936,7 +1952,7 @@ fun Modifier.linkpointDpadCapture(
             }
             if (captured && isDpadCaptureExitKey(event.key, event.type)) {
                 swallowNextExitKeyUp = event.key
-                exitCapture()
+                exitCapture(true)
                 return@onPreviewKeyEvent true
             }
             false
@@ -1946,12 +1962,13 @@ fun Modifier.linkpointDpadCapture(
             if (captured) {
                 if (isDpadCaptureExitKey(event.key, event.type)) {
                     swallowNextExitKeyUp = event.key
-                    exitCapture()
+                    exitCapture(true)
                     return@onKeyEvent true
                 }
                 currentOnCapturedKeyEvent(event)
             } else if (currentCaptureEnabled && isDpadCaptureEnterKey(event.key, event.type, event.isShiftPressed)) {
                 captured = true
+                currentPerformUiAudio(UiInteractionSound.TOGGLE_ON)
                 currentOnCaptureChanged?.invoke(true)
                 true
             } else {
@@ -2338,6 +2355,7 @@ fun MasterAudioMuteButton(
     minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
@@ -2352,8 +2370,16 @@ fun MasterAudioMuteButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
+        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
     )
-    val shape = LocalLinkpointLook.current.buttonShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrChecked = muted,
+    )
+    val shape = look.buttonShape
     val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
     val masterAudioUnmutedLabel = stringResource(R.string.shell_master_audio_mute_state_unmuted)
@@ -2368,9 +2394,20 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
+                .then(
+                    if (isRetroBevel) {
+                        Modifier.retroBevelChrome(
+                            look = look,
+                            polarity = bevelPolarity,
+                        )
+                    } else {
+                        Modifier.themedBorder(border = look.borderStroke(colors.borderColor), shape = shape)
+                    },
+                )
                 .toggleable(
                     value = muted,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     onValueChange = { nextMuted ->
                         LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
@@ -2626,6 +2663,7 @@ data class OverflowMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val testTag: String? = null,
+    val playInteractionSound: Boolean = true,
 )
 
 /**
@@ -2718,7 +2756,7 @@ fun ThemedOverflowActionMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
-                    playInteractionSound = playInteractionSound,
+                    playInteractionSound = playInteractionSound && action.playInteractionSound,
                 )
             }
         }
@@ -2880,6 +2918,7 @@ fun ThemedDropdownSelector(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    showLabel: Boolean = false,
     expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
     collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
     menuContent: @Composable ColumnScope.() -> Unit,
@@ -2917,14 +2956,31 @@ fun ThemedDropdownSelector(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = selectedValue,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (showLabel && label.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = selectedValue,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = selectedValue,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Icon(
                     imageVector = Icons.Filled.ArrowDropDown,
                     contentDescription = null,
@@ -3267,6 +3323,7 @@ fun ThemedLabeledSlider(
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember(editing) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
@@ -3278,6 +3335,9 @@ fun ThemedLabeledSlider(
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
+        // Clear focus explicitly: removing the field from composition does not
+        // reliably blur it, which left worldInput.textInputFocused stuck true.
+        focusManager.clearFocus(force = true)
         editing = false
         if (parsed != null) {
             config.onNumericCommit(parsed)
@@ -3980,7 +4040,6 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {
@@ -4028,7 +4087,6 @@ fun ThemedEntityFilterChip(
                 text = label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clearAndSetSemantics {},
             )
         },
         modifier = modifier

@@ -44,8 +44,10 @@ import kotlin.math.tanh
  * - Control methods ([setListenerPose], [setHeadTrackingRotation], [setAcousticEnvironment],
  *   [setEnvironmentAcousticsEnabled], [startSource], [updateSourcePose], [updateStereoFallback],
  *   [stopSource], [stopAll]) acquire [lock] briefly with zero large allocations.
- * - [renderBlock] renders directly into caller-provided scratch buffers with zero per-block heap
- *   allocations and invokes [onChannelFinished] strictly outside [lock].
+ * - [renderBlock] snapshots control state under [lock] with zero per-block heap allocations,
+ *   executes all per-source HRTF and post-mix environmental DSP strictly outside [lock], briefly
+ *   re-acquires [lock] only to commit finished one-shot sources, and invokes [onChannelFinished]
+ *   strictly outside [lock].
  */
 class BinauralHrtfMixer(
     val sampleRateHz: Int = SAMPLE_RATE_HZ,
@@ -67,11 +69,15 @@ class BinauralHrtfMixer(
     private var headQw = 1f
     private var hasHeadRotation = false
 
-    private val slots = Array(maxSources.coerceAtLeast(1)) { SourceSlot() }
+    private val slots = Array(maxSources.coerceAtLeast(1)) { ControlSlot() }
+    private val blockSnapshots = Array(slots.size) { BlockSlotSnapshot() }
+    private val renderSlots = Array(slots.size) { RenderSlot() }
+    private var nextGeneration = 1L
     private var activeSourceLimit: Int = slots.size
     private val mixFloatScratch = FloatArray(BLOCK_FRAMES * 2)
     private val nonSpatialFloatScratch = FloatArray(BLOCK_FRAMES * 2)
     private val finishedScratch = IntArray(slots.size)
+    private val finishedGenerationsScratch = LongArray(slots.size)
 
     // Environmental acoustics control state (guarded by lock).
     private var environmentAcousticsEnabled = true
@@ -247,7 +253,7 @@ class BinauralHrtfMixer(
             // Reuse existing slot for the same channel, otherwise take a free slot,
             // otherwise steal the quietest active slot within activeSourceLimit.
             val limit = activeSourceLimit
-            var target: SourceSlot? = null
+            var target: ControlSlot? = null
             for (i in 0 until limit) {
                 val s = slots[i]
                 if (s.active && s.channel == channel) {
@@ -273,7 +279,7 @@ class BinauralHrtfMixer(
                 }
                 target = quietest
             }
-            target.resetForStart(channel, pcmMono44k, loop, nonSpatial)
+            target.resetForStart(nextGeneration++, channel, pcmMono44k, loop, nonSpatial)
             if (nonSpatial) {
                 target.applyNonSpatialGain(fallbackLeft, fallbackRight)
             } else if (pose != null) {
@@ -359,6 +365,16 @@ class BinauralHrtfMixer(
         var finishedCount = 0
         var hasNonSpatial = false
 
+        val lPos: Vec3
+        val lFwd: Vec3
+        val lRight: Vec3
+        val lUp: Vec3
+        val qx: Float
+        val qy: Float
+        val qz: Float
+        val qw: Float
+        val applyHead: Boolean
+        val snapLimit: Int
         val envEnabled: Boolean
         val tUw: Float
         val tIn: Float
@@ -367,15 +383,15 @@ class BinauralHrtfMixer(
         val shouldResetEnv: Boolean
 
         synchronized(lock) {
-            val lPos = listenerPos
-            val lFwd = listenerFwd
-            val lRight = listenerRight
-            val lUp = listenerUp
-            val qx = headQx
-            val qy = headQy
-            val qz = headQz
-            val qw = headQw
-            val applyHead = hasHeadRotation
+            lPos = listenerPos
+            lFwd = listenerFwd
+            lRight = listenerRight
+            lUp = listenerUp
+            qx = headQx
+            qy = headQy
+            qz = headQz
+            qw = headQw
+            applyHead = hasHeadRotation
             envEnabled = environmentAcousticsEnabled
             tUw = targetUnderwater
             tIn = targetIndoor
@@ -383,69 +399,104 @@ class BinauralHrtfMixer(
             tWx = targetWeather
             shouldResetEnv = resetEnvStatePending
             resetEnvStatePending = false
+            snapLimit = activeSourceLimit
 
-            for (slotIdx in 0 until activeSourceLimit) {
+            for (slotIdx in 0 until snapLimit) {
                 val slot = slots[slotIdx]
-                if (!slot.active) continue
-                val pcm = slot.pcm ?: continue
-                mixedSources++
-
-                val finished = if (slot.nonSpatial) {
-                    if (!hasNonSpatial) {
-                        for (i in 0 until floatSamples) {
-                            nonSpatialFloatScratch[i] = 0f
-                        }
-                        hasNonSpatial = true
-                    }
-                    renderNonSpatialSlot(slot, pcm, frameCount)
+                val snap = blockSnapshots[slotIdx]
+                if (slot.active && slot.pcm != null) {
+                    snap.copyFrom(slot)
                 } else {
-                    val azimuth: Float
-                    val elevation: Float
-                    val dist: Float
-                    if (slot.hasExplicitPose) {
-                        val dx = slot.worldPos.x - lPos.x
-                        val dy = slot.worldPos.y - lPos.y
-                        val dz = slot.worldPos.z - lPos.z
-                        dist = sqrt(dx * dx + dy * dy + dz * dz)
-                        if (dist > 1e-4f) {
-                            var lx = dx * lRight.x + dy * lRight.y + dz * lRight.z
-                            var ly = dx * lFwd.x + dy * lFwd.y + dz * lFwd.z
-                            var lz = dx * lUp.x + dy * lUp.y + dz * lUp.z
-                            if (applyHead) {
-                                // Apply inverse head quaternion (-qx, -qy, -qz, qw) to listener-space vector.
-                                val rx = -qx
-                                val ry = -qy
-                                val rz = -qz
-                                val tx = 2f * (ry * lz - rz * ly)
-                                val ty = 2f * (rz * lx - rx * lz)
-                                val tz = 2f * (rx * ly - ry * lx)
-                                lx += qw * tx + (ry * tz - rz * ty)
-                                ly += qw * ty + (rz * tx - rx * tz)
-                                lz += qw * tz + (rx * ty - ry * tx)
-                            }
-                            var az = atan2(lx, ly)
-                            val horiz = hypot(lx, ly)
-                            val el = atan2(lz, horiz)
-                            if (dist < NEAR_FIELD_METERS) {
-                                az *= dist / NEAR_FIELD_METERS
-                            }
-                            azimuth = az
-                            elevation = el
-                        } else {
-                            azimuth = 0f
-                            elevation = 0f
-                        }
-                    } else {
-                        azimuth = slot.fallbackAzimuthRad
-                        elevation = 0f
-                        dist = 1f
-                    }
-                    renderSlot(slot, pcm, azimuth, elevation, dist, frameCount)
+                    snap.active = false
                 }
+            }
+        }
 
-                if (finished) {
-                    finishedScratch[finishedCount++] = slot.channel
-                    slot.clear()
+        // Per-source 3D ear-space projection and HRTF DSP run strictly outside mixer lock.
+        for (slotIdx in 0 until snapLimit) {
+            val snap = blockSnapshots[slotIdx]
+            if (!snap.active) continue
+            val pcm = snap.pcm ?: continue
+            mixedSources++
+
+            val renderSlot = acquireRenderSlot(slotIdx, snap.generation)
+            val finished = if (snap.nonSpatial) {
+                if (!hasNonSpatial) {
+                    for (i in 0 until floatSamples) {
+                        nonSpatialFloatScratch[i] = 0f
+                    }
+                    hasNonSpatial = true
+                }
+                renderNonSpatialSlot(renderSlot, pcm, snap.loop, snap.targetGain, frameCount)
+            } else {
+                val azimuth: Float
+                val elevation: Float
+                val dist: Float
+                if (snap.hasExplicitPose) {
+                    val dx = snap.worldPos.x - lPos.x
+                    val dy = snap.worldPos.y - lPos.y
+                    val dz = snap.worldPos.z - lPos.z
+                    dist = sqrt(dx * dx + dy * dy + dz * dz)
+                    if (dist > 1e-4f) {
+                        var lx = dx * lRight.x + dy * lRight.y + dz * lRight.z
+                        var ly = dx * lFwd.x + dy * lFwd.y + dz * lFwd.z
+                        var lz = dx * lUp.x + dy * lUp.y + dz * lUp.z
+                        if (applyHead) {
+                            // Apply inverse head quaternion (-qx, -qy, -qz, qw) to listener-space vector.
+                            val rx = -qx
+                            val ry = -qy
+                            val rz = -qz
+                            val tx = 2f * (ry * lz - rz * ly)
+                            val ty = 2f * (rz * lx - rx * lz)
+                            val tz = 2f * (rx * ly - ry * lx)
+                            lx += qw * tx + (ry * tz - rz * ty)
+                            ly += qw * ty + (rz * tx - rx * tz)
+                            lz += qw * tz + (rx * ty - ry * tx)
+                        }
+                        var az = atan2(lx, ly)
+                        val horiz = hypot(lx, ly)
+                        val el = atan2(lz, horiz)
+                        if (dist < NEAR_FIELD_METERS) {
+                            az *= dist / NEAR_FIELD_METERS
+                        }
+                        azimuth = az
+                        elevation = el
+                    } else {
+                        azimuth = 0f
+                        elevation = 0f
+                    }
+                } else {
+                    azimuth = snap.fallbackAzimuthRad
+                    elevation = 0f
+                    dist = 1f
+                }
+                renderSlot(renderSlot, pcm, snap.loop, snap.targetGain, azimuth, elevation, dist, frameCount)
+            }
+
+            snap.pcm = null
+
+            if (finished) {
+                renderSlot.boundGeneration = 0L
+                finishedScratch[finishedCount] = snap.channel
+                finishedGenerationsScratch[finishedCount] = snap.generation
+                finishedCount++
+            }
+        }
+
+        // Commit one-shot completions under a brief post-DSP lock, guarding against stale
+        // generations if a channel was stopped, evicted, or restarted while DSP ran lock-free.
+        var committedFinishedCount = 0
+        if (finishedCount > 0) {
+            synchronized(lock) {
+                for (i in 0 until finishedCount) {
+                    val finishedGen = finishedGenerationsScratch[i]
+                    for (slot in slots) {
+                        if (slot.active && slot.generation == finishedGen) {
+                            slot.clear()
+                            finishedScratch[committedFinishedCount++] = finishedScratch[i]
+                            break
+                        }
+                    }
                 }
             }
         }
@@ -481,9 +532,9 @@ class BinauralHrtfMixer(
         }
 
         // Notify completed one-shot channels strictly outside lock.
-        if (finishedCount > 0) {
+        if (committedFinishedCount > 0) {
             val callback = onChannelFinished
-            for (i in 0 until finishedCount) {
+            for (i in 0 until committedFinishedCount) {
                 callback(finishedScratch[i])
             }
         }
@@ -492,21 +543,45 @@ class BinauralHrtfMixer(
     }
 
     /**
+     * Resolves the audio-thread-only [RenderSlot] matching [generation] for [slotIdx].
+     * If [setActiveSourceLimit] relocated an active source to [slotIdx], swaps the matching
+     * [RenderSlot] in-place so delay ring, playback position, and IIR filter history continue
+     * without clicks; otherwise resets DSP state for a newly started source incarnation.
+     */
+    private fun acquireRenderSlot(slotIdx: Int, generation: Long): RenderSlot {
+        val current = renderSlots[slotIdx]
+        if (current.boundGeneration == generation) {
+            return current
+        }
+        for (j in renderSlots.indices) {
+            if (j != slotIdx && renderSlots[j].boundGeneration == generation) {
+                val relocated = renderSlots[j]
+                renderSlots[j] = current
+                renderSlots[slotIdx] = relocated
+                return relocated
+            }
+        }
+        current.resetDsp(generation)
+        return current
+    }
+
+    /**
      * Direct non-spatial mix path for local HUD sources: skips ear-space projection, head tracking,
      * ITD delay, head-shadow filtering, and pinna filtering, applying only smooth per-block gain
      * ramping identically to both stereo channels with zero heap allocations.
      */
     private fun renderNonSpatialSlot(
-        slot: SourceSlot,
+        slot: RenderSlot,
         pcm: FloatArray,
+        loop: Boolean,
+        targetGain: Float,
         frameCount: Int,
     ): Boolean {
         val invFrames = 1f / frameCount.toFloat()
         var curGain = slot.currentGain
-        val gainStep = (slot.targetGain - curGain) * invFrames
+        val gainStep = (targetGain - curGain) * invFrames
         var pos = slot.playPos
         val pcmLen = pcm.size
-        val loop = slot.loop
         var finished = false
 
         for (i in 0 until frameCount) {
@@ -534,17 +609,19 @@ class BinauralHrtfMixer(
         }
 
         slot.playPos = pos
-        slot.currentGain = slot.targetGain
+        slot.currentGain = targetGain
         return finished
     }
 
     /**
-     * Renders [frameCount] frames of a single [SourceSlot] and accumulates into [mixFloatScratch].
+     * Renders [frameCount] frames of a single [RenderSlot] and accumulates into [mixFloatScratch].
      * Returns `true` if a non-looping source finished playing during this block.
      */
     private fun renderSlot(
-        slot: SourceSlot,
+        slot: RenderSlot,
         pcm: FloatArray,
+        loop: Boolean,
+        targetGain: Float,
         azimuthRad: Float,
         elevationRad: Float,
         distanceMeters: Float,
@@ -606,7 +683,7 @@ class BinauralHrtfMixer(
         // Per-block linear ramp for gain and delay to avoid zipper noise / clicks.
         val invFrames = 1f / frameCount.toFloat()
         var curGain = slot.currentGain
-        val gainStep = (slot.targetGain - curGain) * invFrames
+        val gainStep = (targetGain - curGain) * invFrames
         var curDelayL = slot.delayL
         val delayStepL = (targetDelayL - curDelayL) * invFrames
         var curDelayR = slot.delayR
@@ -616,7 +693,6 @@ class BinauralHrtfMixer(
         var writeIdx = slot.delayWriteIdx
         var pos = slot.playPos
         val pcmLen = pcm.size
-        val loop = slot.loop
         var finished = false
 
         // Cache filter states in locals for tight inner loop.
@@ -707,7 +783,7 @@ class BinauralHrtfMixer(
         // Write back updated slot state.
         slot.playPos = pos
         slot.delayWriteIdx = writeIdx
-        slot.currentGain = slot.targetGain
+        slot.currentGain = targetGain
         slot.delayL = targetDelayL
         slot.delayR = targetDelayR
         slot.hsX1L = hsX1L
@@ -932,69 +1008,30 @@ class BinauralHrtfMixer(
         return if (len > 1e-6f && len.isFinite()) v * (1f / len) else fallback
     }
 
-    private class SourceSlot {
+    /** Lock-guarded control metadata for a single mixer slot. */
+    private class ControlSlot {
         var active = false
+        var generation = 0L
         var channel = 0
         var pcm: FloatArray? = null
         var loop = false
-        var playPos = 0
-
         var hasExplicitPose = false
         var nonSpatial = false
         var worldPos = Vec3.ZERO
         var targetGain = 0f
-        var currentGain = 0f
         var fallbackAzimuthRad = 0f
 
-        var delayL = 0f
-        var delayR = 0f
-        val delayRing = FloatArray(DELAY_RING_SIZE)
-        var delayWriteIdx = 0
-
-        // Brown-Duda 1st-order head-shadow filter state per ear.
-        var hsX1L = 0f
-        var hsY1L = 0f
-        var hsX1R = 0f
-        var hsY1R = 0f
-
-        // Pinna biquad filter state per ear.
-        var pinnaX1L = 0f
-        var pinnaX2L = 0f
-        var pinnaY1L = 0f
-        var pinnaY2L = 0f
-        var pinnaX1R = 0f
-        var pinnaX2R = 0f
-        var pinnaY1R = 0f
-        var pinnaY2R = 0f
-
-        fun resetForStart(ch: Int, buffer: FloatArray, isLoop: Boolean, isNonSpatial: Boolean) {
+        fun resetForStart(gen: Long, ch: Int, buffer: FloatArray, isLoop: Boolean, isNonSpatial: Boolean) {
             active = true
+            generation = gen
             channel = ch
             pcm = buffer
             loop = isLoop
-            playPos = 0
             hasExplicitPose = false
             nonSpatial = isNonSpatial
             worldPos = Vec3.ZERO
             targetGain = 0f
-            currentGain = 0f
             fallbackAzimuthRad = 0f
-            delayL = 0f
-            delayR = 0f
-            delayWriteIdx = 0
-            for (i in delayRing.indices) delayRing[i] = 0f
-            hsX1L = 0f
-            hsY1L = 0f
-            hsX1R = 0f
-            hsY1R = 0f
-            pinnaX1L = 0f
-            pinnaX2L = 0f
-            pinnaY1L = 0f
-            pinnaY2L = 0f
-            pinnaX1R = 0f
-            pinnaX2R = 0f
-            pinnaY1R = 0f
-            pinnaY2R = 0f
         }
 
         fun applyPose(pose: SpatialSourcePose) {
@@ -1020,13 +1057,92 @@ class BinauralHrtfMixer(
 
         fun clear() {
             active = false
+            generation = 0L
             channel = 0
             pcm = null
             loop = false
-            playPos = 0
+            hasExplicitPose = false
             nonSpatial = false
+            worldPos = Vec3.ZERO
             targetGain = 0f
+            fallbackAzimuthRad = 0f
+        }
+    }
+
+    /** Pre-allocated per-block snapshot of a [ControlSlot] copied under [lock] with zero allocations. */
+    private class BlockSlotSnapshot {
+        var active = false
+        var generation = 0L
+        var channel = 0
+        var pcm: FloatArray? = null
+        var loop = false
+        var hasExplicitPose = false
+        var nonSpatial = false
+        var worldPos = Vec3.ZERO
+        var targetGain = 0f
+        var fallbackAzimuthRad = 0f
+
+        fun copyFrom(slot: ControlSlot) {
+            active = slot.active
+            generation = slot.generation
+            channel = slot.channel
+            pcm = slot.pcm
+            loop = slot.loop
+            hasExplicitPose = slot.hasExplicitPose
+            nonSpatial = slot.nonSpatial
+            worldPos = slot.worldPos
+            targetGain = slot.targetGain
+            fallbackAzimuthRad = slot.fallbackAzimuthRad
+        }
+    }
+
+    /** Audio-thread-only DSP state for a single active source incarnation, bound by [boundGeneration]. */
+    private class RenderSlot {
+        var boundGeneration = 0L
+        var playPos = 0
+        var currentGain = 0f
+
+        var delayL = 0f
+        var delayR = 0f
+        val delayRing = FloatArray(DELAY_RING_SIZE)
+        var delayWriteIdx = 0
+
+        // Brown-Duda 1st-order head-shadow filter state per ear.
+        var hsX1L = 0f
+        var hsY1L = 0f
+        var hsX1R = 0f
+        var hsY1R = 0f
+
+        // Pinna biquad filter state per ear.
+        var pinnaX1L = 0f
+        var pinnaX2L = 0f
+        var pinnaY1L = 0f
+        var pinnaY2L = 0f
+        var pinnaX1R = 0f
+        var pinnaX2R = 0f
+        var pinnaY1R = 0f
+        var pinnaY2R = 0f
+
+        fun resetDsp(generation: Long) {
+            boundGeneration = generation
+            playPos = 0
             currentGain = 0f
+            delayL = 0f
+            delayR = 0f
+            delayWriteIdx = 0
+            for (i in delayRing.indices) delayRing[i] = 0f
+            hsX1L = 0f
+            hsY1L = 0f
+            hsX1R = 0f
+            hsY1R = 0f
+            pinnaX1L = 0f
+            pinnaX2L = 0f
+            pinnaY1L = 0f
+            pinnaY2L = 0f
+            pinnaX1R = 0f
+            pinnaX2R = 0f
+            pinnaY1R = 0f
+            pinnaY2R = 0f
         }
     }
 

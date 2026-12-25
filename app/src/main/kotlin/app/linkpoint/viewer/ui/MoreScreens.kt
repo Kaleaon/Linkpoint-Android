@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -171,22 +172,48 @@ internal fun resolveMetroTileSubtitleColor(
     return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
+private val MORE_HUB_TILE_ICON_BOX_SIZE: Dp = 36.dp
+private val MORE_HUB_TILE_MIN_TEXT_WIDTH: Dp = 80.dp
+
 /**
  * Computes the adaptive tile grid column count for the More hub tile grids across all layout packs
- * from the available container width and active [fontScale]:
+ * from the available container width, active [fontScale], and optional [densityTokens]:
  * - `< SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT` (`360.dp`) or `fontScale >= 1.5f` -> 1 column
  * - `360.dp..599.dp` -> 2 columns (phone)
  * - `600.dp..839.dp` -> 3 columns (medium / foldable)
  * - `>= 840.dp` -> 4 columns (expanded tablet / desktop)
+ *
+ * When [densityTokens] is provided, steps down the column count whenever the remaining per-tile
+ * text width (after outer screen padding, section card padding, column gaps, tile card padding,
+ * the `36.dp` icon box, and compact icon-to-text spacing) falls below
+ * [MORE_HUB_TILE_MIN_TEXT_WIDTH].
  */
 internal fun moreHubTileColumnsForWidth(
     availableWidth: Dp,
     fontScale: Float = 1f,
-): Int = when {
-    availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
-    availableWidth >= 840.dp -> 4
-    availableWidth >= 600.dp -> 3
-    else -> 2
+    densityTokens: ResolvedDensityTokens? = null,
+): Int {
+    var columns = when {
+        availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= 1.5f -> 1
+        availableWidth >= 840.dp -> 4
+        availableWidth >= 600.dp -> 3
+        else -> 2
+    }
+    if (densityTokens != null && columns > 1) {
+        val gridContentWidth =
+            availableWidth - (densityTokens.screenPadding * 2) - (densityTokens.cardPadding * 2)
+        val tileFixedChromeWidth =
+            (densityTokens.cardPadding * 2) + MORE_HUB_TILE_ICON_BOX_SIZE + densityTokens.compactSpacing
+        while (columns > 1) {
+            val tileWidth = (gridContentWidth - densityTokens.listSpacing * (columns - 1)) / columns
+            val textWidth = tileWidth - tileFixedChromeWidth
+            if (textWidth >= MORE_HUB_TILE_MIN_TEXT_WIDTH) {
+                break
+            }
+            columns -= 1
+        }
+    }
+    return columns
 }
 
 private val MORE_HUB_MAX_WIDTH: Dp = 1120.dp
@@ -287,6 +314,12 @@ internal enum class MoreScreen(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
         icon = LinkpointIcons.Media.VolumeOn,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
+    PERFORMANCE_DECK(
+        labelRes = R.string.more_performance_deck_label,
+        subtitleRes = R.string.more_performance_deck_subtitle,
+        icon = LinkpointIcons.Media.AudioStream,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_BLACKLIST(
@@ -622,7 +655,11 @@ fun MoreScreen(
                     maxWidth
                 }
             val metroColumns = metroMoreTileColumnsForWidth(availableWidth, fontScale = fontScale)
-            val tileColumns = moreHubTileColumnsForWidth(availableWidth, fontScale = fontScale)
+            val tileColumns = moreHubTileColumnsForWidth(
+                availableWidth = availableWidth,
+                fontScale = fontScale,
+                densityTokens = densityTokens,
+            )
 
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -1083,11 +1120,11 @@ private fun MoreHubTile(
                 .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
                 .padding(densityTokens.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(MORE_HUB_TILE_ICON_BOX_SIZE)
                     .clip(
                         resolveMoreQuickTileIconBadgeShape(
                             navChrome = navChrome,
@@ -1127,7 +1164,7 @@ private fun MoreHubTile(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -1219,6 +1256,8 @@ private fun MoreSubscreenContent(
         }
 
         MoreScreen.SOUND -> SoundScreen(host)
+
+        MoreScreen.PERFORMANCE_DECK -> PerformanceDeckScreen(host)
 
         MoreScreen.BLOCKED -> BlockedListScreen(host)
 
@@ -2034,7 +2073,6 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.WIN95_CLASSIC,
     NavChrome.BRUTALIST,
     NavChrome.SWISS_GRID,
-    NavChrome.BOTTOM_TERMINAL,
     NavChrome.CYBERPUNK,
     NavChrome.TOP_PIVOT,
     -> RectangleShape
@@ -2043,6 +2081,7 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
     NavChrome.PIP_BOY,
     NavChrome.STARGATE_COMMAND,

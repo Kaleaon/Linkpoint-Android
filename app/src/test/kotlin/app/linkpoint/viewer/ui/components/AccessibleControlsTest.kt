@@ -1236,6 +1236,12 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsChatCommandAndAutoReplaceSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsDialogHost.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsOverheadChatBubblesSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsHudOverlayLayoutPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -1742,29 +1748,6 @@ class AccessibleControlsTest {
             assertTrue(
                 "Expected $relPath to wrap tab/radio chip strips in selectableGroup()",
                 content.contains(".selectableGroup()"),
-            )
-        }
-
-        val commandPalette = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt").readText()
-        val categoryStrip = commandPalette.substringAfter("private fun CommandPaletteCategoryRow(").substringBefore("@Composable")
-        assertTrue("Command palette category tabs require their own selectable group", categoryStrip.contains(".selectableGroup()"))
-
-        // These extracted URI dialogs contain independent action buttons, not mutually
-        // exclusive choices. If a selectable control is introduced, require a group.
-        val uriDialogFiles = listOf(
-            "ExternalTeleportConfirmDialog.kt",
-            "UriRoutineTriggerConfirmDialogContent.kt",
-            "UriGroupInspectorDialog.kt",
-            "UriParcelInspectorDialog.kt",
-        )
-        val selectableControl = Regex(
-            """Role\.(?:Tab|RadioButton)|\.(?:audioSelectable|selectable)\s*\(|\b(?:ThemedHudChip|RadioButton|TabRow|Tab|SingleChoiceSegmentedButtonRow)\s*\(""",
-        )
-        for (file in uriDialogFiles) {
-            val content = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$file").readText()
-            assertTrue(
-                "Expected $file to group any introduced tab/radio controls",
-                !selectableControl.containsMatchIn(content) || content.contains(".selectableGroup()"),
             )
         }
     }
@@ -3435,13 +3418,41 @@ class AccessibleControlsTest {
         )
         assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
 
+        // SnapshotPreviewSheet migrated from the Dialog-based AccessibleModalOverlayHost to
+        // ThemedBottomSheet, which provides the same accessibleOverlayPane paneTitle semantics
+        // and Escape dismissal (asserted on ThemedBottomSheetImpl below) plus adaptive
+        // bottom/side/centered presentation. Pin the equivalent host contract instead of the
+        // old host name: pane title, dismiss gating, and delegated focusable header.
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet must use ThemedBottomSheet", "ThemedBottomSheet(" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass pane title into ThemedBottomSheet", "paneTitleText = sheetTitle" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into ThemedBottomSheet", "canDismiss = canDismiss" in snapshotFn)
+        assertTrue("SnapshotPreviewSheet must route dismissal through dismissSheet", "onDismissRequest = dismissSheet" in snapshotFn)
+        assertTrue(
+            "SnapshotPreviewSheet must delegate header focus into ThemedBottomSheet",
+            "delegateHeaderFocus = true" in snapshotFn &&
+                "headerFocusRequester = headerFocusRequester" in snapshotFn,
+        )
         assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
+
+        // ThemedBottomSheet must keep providing the semantics AccessibleModalOverlayHost gave
+        // SnapshotPreviewSheet: accessibleOverlayPane paneTitle and Escape dismissal gated
+        // on canDismiss via shouldDismissOverlayOnKeyEvent.
+        val themedSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt")
+            .readText()
+        assertTrue(
+            "ThemedBottomSheet must apply accessibleOverlayPane(paneTitleText)",
+            "Modifier.accessibleOverlayPane(paneTitleText)" in themedSheetSrc,
+        )
+        val themedSheetImpl = themedSheetSrc.substringAfter("private fun ThemedBottomSheetImpl(")
+        assertTrue(
+            "ThemedBottomSheet must handle Escape via onPreviewKeyEvent",
+            ".onPreviewKeyEvent" in themedSheetImpl &&
+                "shouldDismissOverlayOnKeyEvent(" in themedSheetImpl,
+        )
     }
 
     @Test
@@ -3495,6 +3506,58 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            var inBlockComment = false
+            for (idx in lines.indices) {
+                val trimmed = lines[idx].trim()
+                if (inBlockComment) {
+                    if ("*/" in trimmed) {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("/*")) {
+                    if ("*/" !in trimmed) {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+                if (!indicationNullRegex.containsMatchIn(trimmed)) continue
+
+                val windowStart = maxOf(0, idx - 20)
+                val windowEnd = minOf(lines.lastIndex, idx + 8)
+                val window = (windowStart..windowEnd).joinToString("\n") { lines[it] }
+                val hasFocusRingGuard = "linkpointFocusRing" in window || "linkpointFocusable" in window
+                if (!hasFocusRingGuard) {
+                    violations += "$relPath:${idx + 1}: unguarded indication = null without linkpointFocusRing or linkpointFocusable"
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

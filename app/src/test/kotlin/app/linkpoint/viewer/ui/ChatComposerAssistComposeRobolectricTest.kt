@@ -47,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @OptIn(ExperimentalTestApi::class)
@@ -104,6 +105,7 @@ class ChatComposerAssistComposeRobolectricTest {
         app.host.chatSentHistory.clearAll()
         app.host.chatSentHistory.record(ChatDraftKey.Local, "/1 dance_sync start")
         app.host.chatSentHistory.record(ChatDraftKey.Local, "Meet by the fountain")
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         var dismissed = false
         composeRule.setContent {

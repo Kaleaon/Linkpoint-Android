@@ -1377,8 +1377,19 @@ class UdpAssetUploadAndWearableSaveTest {
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
             val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
 
+            val legacyFetchStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val activeLegacyFetches = java.util.concurrent.atomic.AtomicInteger()
             val http = object : Http {
-                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                    if (!url.startsWith("https://sim.test/viewer-asset")) return HttpResponse(404, ByteArray(0))
+                    val _ = activeLegacyFetches.incrementAndGet()
+                    legacyFetchStarted.complete(Unit)
+                    try {
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        val _ = activeLegacyFetches.decrementAndGet()
+                    }
+                }
 
                 override suspend fun post(
                     url: String,
@@ -1390,7 +1401,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 ): HttpResponse = when (url) {
                     "https://sim.test/seed" -> HttpResponse(
                         200,
-                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-items")).toByteArray(),
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-items", "ViewerAsset" to "https://sim.test/viewer-asset")).toByteArray(),
                     )
 
                     "https://sim.test/fetch-items" -> {
@@ -1460,10 +1471,17 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
 
+                // An already-running legacy bake must not overwrite this save's terminal failure.
+                session.syncAppearanceToGrid()
+                kotlinx.coroutines.withTimeout(5_000L) { legacyFetchStarted.await() }
+                assertTrue(activeLegacyFetches.get() > 0)
                 assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
+                assertEquals(0, activeLegacyFetches.get())
                 val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
                 assertNotNull(failedState)
-                assertTrue(failedState!!.requiresSaveAsNew)
+                assertEquals(AppearanceSyncFailureReason.WornShapeNoModify, failedState!!.failureReason)
+                assertTrue(failedState.requiresSaveAsNew)
+                assertFalse(failedState.retryable)
 
                 try {
                     val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))

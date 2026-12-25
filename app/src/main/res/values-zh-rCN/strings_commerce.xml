@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">创建者配置</string>
     <string name="commerce_grid_search_destination_coords_unavailable">无法获取 %1$s 的目的地坐标</string>
     <string name="commerce_grid_search_duration_minutes">%1$s 分钟</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">按日期</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">即将举行</string>
+    <string name="commerce_grid_search_event_day_next">后一天</string>
+    <string name="commerce_grid_search_event_day_previous">前一天</string>
+    <string name="commerce_grid_search_event_day_today">今天</string>
     <string name="commerce_grid_search_event_details_unavailable">无法获取 %1$s 的活动详情</string>
     <string name="commerce_grid_search_fallback_classified">分类广告</string>
     <string name="commerce_grid_search_fallback_event">活动 #%1$s</string>
@@ -256,7 +261,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">确认上传( L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">当前余额</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">自定义 L$ 数量</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">输入正 L$ 整数</string>
     <string name="commerce_linden_payment_modal_exact_amount">确切金额</string>
     <string name="commerce_linden_payment_modal_note">备注</string>
     <string name="commerce_linden_payment_modal_object">对象</string>
@@ -448,7 +452,6 @@
     <string name="commerce_upload_mesh_tab_lod">细节层次</string>
     <string name="commerce_upload_mesh_tab_options">选项</string>
     <string name="commerce_upload_mesh_tab_physics">物理</string>
-    <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD 和 PHYSICS HULLLL</string>
     <string name="commerce_upload_notecard_preflight_title">记事卡预检</string>
     <string name="commerce_upload_notice_cancelled">上传已取消，未扣除任何 L$。</string>
     <string name="commerce_upload_notice_collada_converted">已将 Collada (.dae) %1$s glTF 2.0 + 多级 LOD LLMesh (%2$s) 转换完成，用时 %3$d 毫秒。</string>
@@ -494,15 +497,10 @@
     <string name="commerce_upload_stat_geometry">几何体</string>
     <string name="commerce_upload_stat_gltf_binary">glTF 2.0 二进制 (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">网格 LLMesh 数据</string>
-    <string name="commerce_upload_stat_high_lod">高 LOD</string>
     <string name="commerce_upload_stat_lines_characters">行数 / 字符数</string>
-    <string name="commerce_upload_stat_low_lod">低 LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">最低 LOD</string>
-    <string name="commerce_upload_stat_medium_lod">中 LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">金属度 / 粗糙度</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Ogg Vorbis 输出</string>
     <string name="commerce_upload_stat_payload_size">数据大小</string>
-    <string name="commerce_upload_stat_physics_hull">物理凸包</string>
     <string name="commerce_upload_stat_priority">优先级</string>
     <string name="commerce_upload_stat_skeleton_joints">骨骼关节</string>
     <string name="commerce_upload_stat_source_axis_unit">源轴向 / 单位</string>

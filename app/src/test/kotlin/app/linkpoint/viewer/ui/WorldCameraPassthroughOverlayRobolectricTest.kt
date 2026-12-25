@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.net.Uri
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,10 +49,15 @@ import androidx.compose.ui.unit.em
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
@@ -233,6 +240,8 @@ class WorldCameraPassthroughOverlayRobolectricTest {
         var shutterClicks = 0
         var selectedMode = PhototoolsCaptureMode.PHOTO
         var observedLook: ResolvedLook? = null
+        var observedColorScheme: ColorScheme? = null
+        var observedExtra: LinkpointColors? = null
         val anchoredState = CameraPassthroughState(
             requested = true,
             active = true,
@@ -249,6 +258,8 @@ class WorldCameraPassthroughOverlayRobolectricTest {
                 layout = LayoutPacks.BRUTALIST,
             ) {
                 observedLook = LocalLinkpointLook.current
+                observedColorScheme = MaterialTheme.colorScheme
+                observedExtra = LocalLinkpoint.current
                 WorldCameraPassthroughOverlay(
                     state = anchoredState,
                     notice = null,
@@ -282,6 +293,34 @@ class WorldCameraPassthroughOverlayRobolectricTest {
         assertEquals(4.dp, look.densityTokens.listSpacing)
         assertEquals(8.dp, look.densityTokens.screenPadding)
         assertTrue(look.uppercaseLabels)
+
+        val brutalistScrims = resolveViewportOverlayScrimColors(
+            colorScheme = requireNotNull(observedColorScheme),
+            extra = requireNotNull(observedExtra),
+            look = look,
+        )
+        assertEquals(1.0f, brutalistScrims.topScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.topScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimControl.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.bottomScrimStrong.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScrims.glassPillContainer.alpha, 0.0001f)
+        assertEquals(0.0f, brutalistScrims.scrimFeather.alpha, 0.0001f)
+
+        val nonBrutalistPalette = Palettes.ALL.first()
+        val nonBrutalistCs = buildLinkpointColorScheme(nonBrutalistPalette, LayoutPacks.LIQUID_GLASS)
+        val nonBrutalistExtra = buildLinkpointExtraColors(nonBrutalistPalette, LayoutPacks.LIQUID_GLASS)
+        val nonBrutalistLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, nonBrutalistCs, nonBrutalistExtra)
+        val nonBrutalistScrims = resolveViewportOverlayScrimColors(
+            colorScheme = nonBrutalistCs,
+            extra = nonBrutalistExtra,
+            look = nonBrutalistLook,
+        )
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA, nonBrutalistScrims.topScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA, nonBrutalistScrims.topScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_CONTROL_ALPHA, nonBrutalistScrims.bottomScrimControl.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_BOTTOM_SCRIM_STRONG_ALPHA, nonBrutalistScrims.bottomScrimStrong.alpha, 0.005f)
+        assertEquals(VIEWPORT_OVERLAY_GLASS_PILL_ALPHA, nonBrutalistScrims.glassPillContainer.alpha, 0.005f)
+        assertEquals(0.0f, nonBrutalistScrims.scrimFeather.alpha, 0.0001f)
 
         val _ = composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
         val statusNode = composeRule.onNodeWithText("SURFACE ANCHORED").assertIsDisplayed()

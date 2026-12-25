@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +49,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
-                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive || showMacroStrip
+                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
                 if (showBottomCenterBand) {
                     WorldDockedBottomCenterColumn(
                         boxScope = boxScope,
@@ -120,12 +119,6 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                         }
                     }
                 }
-            } else if (!zenMode && showMacroStrip) {
-                WorldDockedBottomCenterColumn(
-                    boxScope = boxScope,
-                    metrics = metrics,
-                    dockedBottomSheetActive = false,
-                )
             }
         }
     }
@@ -238,27 +231,6 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         )
                     }
 
-                    if (showMacroStrip) {
-                        HudMacroStripOverlay(
-                            macros = hudTapMacros,
-                            canShowHuds = rlvaCanShowHud,
-                            recordModeEnabled = hudMacroRecordModeEnabled,
-                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
-                            onToggleRecordMode = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
-                            },
-                            onCollapse = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.setHudMacroStripVisible(false)
-                            },
-                            modifier = Modifier.onSizeChanged { size ->
-                                macroStripWidthPx = size.width
-                                macroStripHeightPx = size.height
-                            },
-                        )
-                    }
-
                     if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
                         val complexityReport = pick.fullId?.let { nearbyAvatarComplexity[it] ?: renderer.avatarComplexityOf(it) }
                         WorldActionSheet(
@@ -312,6 +284,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                     fallbackDisplayName = avatarName,
                                 )
                             },
+                            onSelectPick = { nextHit -> selectedPick = nextHit },
                             onViewInAr = { targetHit, displayName, landImpact ->
                                 val targetId = targetHit.fullId ?: targetHit.obj.fullId
                                 val liveObj = if (!targetHit.isAvatar && targetId != null) {

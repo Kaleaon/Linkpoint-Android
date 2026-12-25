@@ -214,8 +214,13 @@ internal fun LocalRegionSettingsPanel(
             }
             if (shareable && inviteCode != null) {
                 var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                val tlsFingerprintSha256 = (status as? LocalGridStatus.Hosting)?.tlsFingerprintSha256
+                val localRegionQrPayload = remember(loginUrl, inviteCode, tlsFingerprintSha256) {
+                    PairingPayloadCodec.encodeLocalRegion(
+                        loginUrl = loginUrl,
+                        inviteCode = inviteCode,
+                        tlsFingerprintSha256 = tlsFingerprintSha256,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
