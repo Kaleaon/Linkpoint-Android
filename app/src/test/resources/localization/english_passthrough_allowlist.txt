@@ -195,7 +195,6 @@ string:world_lsl_script_editor_target_slua
 string:world_map_coord_x
 string:world_map_coord_y
 string:world_map_coord_z
-string:world_map_mini_coords
 string:world_map_mini_north
 string:world_map_photo_memory_slurl_label
 string:world_minimap_north_up_short
