@@ -5988,6 +5988,26 @@ internal fun resolveRuleAndRailMinHeaderHeight(
     }
 }
 
+/**
+ * Resolves a WCAG 2.1 AA non-text contrast (>= 3.0:1) active tab indicator color for
+ * [RuleAndRailShell]'s wide left rail bar and compact bottom bar stripe against
+ * [primaryContainer].
+ *
+ * Keeps raw [primary] when it already meets [ColorContrast.WCAG_AA_CHROME] against
+ * [primaryContainer], falls back to [onPrimaryContainer] when [primary] fails, and adjusts
+ * lightness via [ColorContrast.ensureMinContrast] if neither token passes on a custom theme.
+ */
+internal fun resolveRuleAndRailActiveTabIndicatorColor(
+    primary: Color,
+    primaryContainer: Color,
+    onPrimaryContainer: Color,
+): Color = ColorContrast.bestOnColor(
+    container = primaryContainer,
+    preferred = primary,
+    alternate = onPrimaryContainer,
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -6005,6 +6025,11 @@ private fun RuleAndRailShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        onPrimaryContainer = cs.onPrimaryContainer,
+    )
 
     Row(
         modifier =
@@ -6120,7 +6145,7 @@ private fun RuleAndRailShell(
                             Modifier
                                 .width(3.dp)
                                 .height(32.dp)
-                                .background(if (active) cs.primary else Color.Transparent),
+                                .background(if (active) activeTabIndicatorColor else Color.Transparent),
                         )
                         Column(
                             modifier =
@@ -6323,7 +6348,7 @@ private fun RuleAndRailShell(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
                                     .height(3.dp)
-                                    .background(if (active) cs.primary else Color.Transparent),
+                                    .background(if (active) activeTabIndicatorColor else Color.Transparent),
                             )
                             Column(
                                 modifier = Modifier.padding(
