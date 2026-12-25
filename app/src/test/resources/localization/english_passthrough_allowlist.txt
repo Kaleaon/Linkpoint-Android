@@ -671,6 +671,7 @@ string:group_post_notice_body
 string:group_post_notice_body
 string:group_role_description_label
 string:group_role_description_label
+string:hud_layout_orientation_portrait
 string:hud_layout_padding_preset_compact
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
