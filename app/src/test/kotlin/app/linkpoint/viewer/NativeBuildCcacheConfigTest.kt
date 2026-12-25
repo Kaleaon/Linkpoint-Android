@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -164,7 +165,12 @@ class NativeBuildCcacheConfigTest {
                 appBuild.contains("-DCMAKE_CXX_COMPILER_LAUNCHER=\$ccachePath"),
         )
 
-        val sdkAction = Files.readString(File(root, ".github/actions/setup-android-sdk/action.yml").toPath())
+        val sdkActionFile = File(root, ".github/actions/setup-android-sdk/action.yml")
+        Assume.assumeTrue(
+            "Full repository checkout required for .github/actions/setup-android-sdk/action.yml verification",
+            sdkActionFile.isFile,
+        )
+        val sdkAction = Files.readString(sdkActionFile.toPath())
         assertTrue(
             ".github/actions/setup-android-sdk/action.yml must cache, install, verify, and symlink cmake/3.22.1",
             sdkAction.contains("/cmake/3.22.1") &&
