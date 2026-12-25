@@ -8,6 +8,7 @@ import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -89,19 +90,19 @@ tasks.named<Jar>("jar") {
     from(mcpSchema.output)
 }
 
-// The isolated schema is Kotlin-only. Publishing every classesDirs entry would
-// also advertise the nonexistent compileMcpSchemaJava NO-SOURCE output, which
-// AGP tries to read while processing the app/wear manifests and AAR metadata.
+// Publish the actual Kotlin-only schema output. Filtering classesDirs by path
+// can silently drop the schema if the Kotlin compilation output is relocated.
 val compileMcpSchemaKotlin =
     tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>("compileMcpSchemaKotlin")
 val mcpSchemaKotlinClasses = compileMcpSchemaKotlin.flatMap { it.destinationDirectory }
 
 // Android consumers may dex the unjarred runtime classes variant. Keep the
-// actual Kotlin schema classes available through both API and runtime variants.
+// schema in each classes variant while preserving its explicit directory type.
 listOf("apiElements", "runtimeElements").forEach { elements ->
     configurations.named(elements) {
         outgoing.variants.matching { it.name == "classes" }.configureEach {
             artifact(mcpSchemaKotlinClasses) {
+                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
                 builtBy(compileMcpSchemaKotlin)
             }
         }

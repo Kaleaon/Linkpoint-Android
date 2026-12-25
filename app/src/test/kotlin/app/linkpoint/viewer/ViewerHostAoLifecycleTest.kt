@@ -895,8 +895,7 @@ class ViewerHostAoLifecycleTest {
     }
 
     /** Live-UDP circuit scope for the capturing sim; single counted real-dispatcher site. */
-    private fun newCircuitScope(): CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun newCircuitScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Negative-assertion window: give any erroneous AO restart a chance to emit. */
     private suspend fun awaitNoRestartWindow() {

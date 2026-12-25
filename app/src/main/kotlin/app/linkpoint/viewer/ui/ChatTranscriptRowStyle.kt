@@ -216,8 +216,10 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
 
     val borderWidth = when {
         isActiveSearchMessage && look.usesWireframeHudChrome -> 1.dp
+
         isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch) ->
             look.controlBorderWidth.coerceAtLeast(2.dp)
+
         else -> look.controlBorderWidth.coerceAtLeast(1.dp)
     }
     val borderColor = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder
