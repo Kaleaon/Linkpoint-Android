@@ -819,28 +819,65 @@ internal class AndroidBackgroundNotificationPoster(
         )
     }
 
+    private data class DirectReplyPrivacyState(
+        val isActive: Boolean,
+        val redactedSender: String?,
+        val redactedBody: String?,
+        val visibility: Int?,
+    ) {
+        fun resolveTitle(rawTitle: String): String = if (isActive) redactedSender.orEmpty() else rawTitle
+
+        fun resolveBody(rawBody: String): String = if (isActive) redactedBody.orEmpty() else rawBody
+
+        fun resolveSelfName(rawSenderName: String, defaultSelfLabel: () -> String): String = if (isActive) {
+            defaultSelfLabel()
+        } else {
+            rawSenderName.ifBlank(defaultSelfLabel)
+        }
+
+        fun applyVisibility(builder: NotificationCompat.Builder) {
+            visibility?.let { val _ = builder.setVisibility(it) }
+        }
+    }
+
+    private fun resolveDirectReplyPrivacyState(localized: Context): DirectReplyPrivacyState {
+        val active = isPrivacyShieldActive()
+        return DirectReplyPrivacyState(
+            isActive = active,
+            redactedSender = if (active) localized.getString(R.string.privacy_shield_redacted_chat_sender) else null,
+            redactedBody = if (active) localized.getString(R.string.privacy_shield_redacted_chat_body) else null,
+            visibility = PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = active),
+        )
+    }
+
     override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
 
         val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
         val selfPerson = Person.Builder()
-            .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
+            .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
             .build()
         val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
-        val conversationTitle = request.target.resolveConversationTitle(localized)
+        val conversationTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
+        val replyText = privacy.resolveBody(request.replyText)
         val style = NotificationCompat.MessagingStyle(selfPerson)
             .setConversationTitle(conversationTitle)
             .setGroupConversation(isGroup)
-            .addMessage(request.replyText, timestampMs, selfPerson)
+            .addMessage(replyText, timestampMs, selfPerson)
 
-        val bubbleSpec = ConversationBubblePolicy.resolveForDirectReply(
-            target = request.target,
-            bubblesEnabled = isChatBubblesEnabled(),
-            sdkInt = sdkIntProvider(),
-        )
+        val bubbleSpec = if (privacy.isActive) {
+            null
+        } else {
+            ConversationBubblePolicy.resolveForDirectReply(
+                target = request.target,
+                bubblesEnabled = isChatBubblesEnabled(),
+                sdkInt = sdkIntProvider(),
+            )
+        }
         val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
         if (bubbleSpec != null && conversationIcon != null) {
             val conversationPerson = Person.Builder()
@@ -856,7 +893,7 @@ internal class AndroidBackgroundNotificationPoster(
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
-            .setContentText(request.replyText)
+            .setContentText(replyText)
             .setStyle(style)
             .setWhen(timestampMs)
             .setShowWhen(true)
@@ -866,6 +903,7 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        privacy.applyVisibility(builder)
 
         if (bubbleSpec != null && conversationIcon != null) {
             val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
@@ -879,7 +917,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         val sentScope = request.sessionScope ?: sessionScopeProvider()
-        if (!isPrivacyShieldActive() && canSendImForTarget(request.target)) {
+        if (!privacy.isActive && canSendImForTarget(request.target)) {
             ChatDirectReply.buildReplyAction(
                 context = localized,
                 target = request.target,
@@ -913,30 +951,44 @@ internal class AndroidBackgroundNotificationPoster(
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
+        val effectiveSnapshot = if (privacy.isActive && snapshot != null) {
+            redactSnapshotForPrivacyShield(localized, snapshot)
+        } else {
+            snapshot
+        }
 
         val pendingIntent = buildContentIntent(
             request.notificationId,
-            snapshot?.deepLink ?: request.target.toDeepLink(),
+            effectiveSnapshot?.deepLink ?: request.target.toDeepLink(),
         )
         val selfPerson = Person.Builder()
-            .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
+            .setName(privacy.resolveSelfName(senderName) { resolveSelfReplyLabel(localized) })
             .build()
         val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
-        val conversationTitle = snapshot?.title ?: request.target.resolveConversationTitle(localized)
+        val conversationTitle = privacy.resolveTitle(
+            effectiveSnapshot?.title ?: request.target.resolveConversationTitle(localized),
+        )
         val queuedStatus = localized.getString(R.string.notif_direct_reply_queued_status)
-        val queuedMessage = localized.getString(R.string.notif_direct_reply_queued_message, request.replyText, queuedStatus)
+        val queuedMessage = privacy.resolveBody(
+            localized.getString(R.string.notif_direct_reply_queued_message, request.replyText, queuedStatus),
+        )
 
-        val bubbleSpec = snapshot?.let {
-            ConversationBubblePolicy.resolve(
-                snapshot = it,
+        val bubbleSpec = if (privacy.isActive) {
+            null
+        } else {
+            effectiveSnapshot?.let {
+                ConversationBubblePolicy.resolve(
+                    snapshot = it,
+                    bubblesEnabled = isChatBubblesEnabled(),
+                    sdkInt = sdkIntProvider(),
+                )
+            } ?: ConversationBubblePolicy.resolveForDirectReply(
+                target = request.target,
                 bubblesEnabled = isChatBubblesEnabled(),
                 sdkInt = sdkIntProvider(),
             )
-        } ?: ConversationBubblePolicy.resolveForDirectReply(
-            target = request.target,
-            bubblesEnabled = isChatBubblesEnabled(),
-            sdkInt = sdkIntProvider(),
-        )
+        }
         val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
         val conversationPerson = if (bubbleSpec != null && conversationIcon != null) {
             Person.Builder()
@@ -952,10 +1004,10 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val style = if (snapshot != null && snapshot.messages.isNotEmpty()) {
+        val style = if (effectiveSnapshot != null && effectiveSnapshot.messages.isNotEmpty()) {
             buildMessagingStyle(
                 localized = localized,
-                snapshot = snapshot,
+                snapshot = effectiveSnapshot,
                 isGroup = isGroup,
                 conversationPerson = conversationPerson,
             )
@@ -966,7 +1018,7 @@ internal class AndroidBackgroundNotificationPoster(
                 .addMessage(queuedMessage, timestampMs, selfPerson)
         }
 
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, snapshot))
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, effectiveSnapshot))
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -981,6 +1033,7 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        privacy.applyVisibility(builder)
 
         if (bubbleSpec != null && conversationIcon != null) {
             val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
@@ -994,7 +1047,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         val queuedScope = request.sessionScope ?: sessionScopeProvider()
-        if (!isPrivacyShieldActive() && canSendImForTarget(request.target)) {
+        if (!privacy.isActive && canSendImForTarget(request.target)) {
             ChatDirectReply.buildReplyAction(
                 context = localized,
                 target = request.target,
@@ -1023,6 +1076,7 @@ internal class AndroidBackgroundNotificationPoster(
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
 
         val reconnectIntent = buildContentIntent(
             requestCode = reconnectRequestCodeFor(request.notificationId),
@@ -1032,9 +1086,9 @@ internal class AndroidBackgroundNotificationPoster(
         val reconnectLabel = localized.getString(R.string.notif_direct_reply_disconnected_action)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
-        val notification = NotificationCompat.Builder(localized, targetChannelId)
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(request.target.resolveConversationTitle(localized))
+            .setContentTitle(privacy.resolveTitle(request.target.resolveConversationTitle(localized)))
             .setContentText(failureText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(failureText))
             .setWhen(System.currentTimeMillis())
@@ -1050,9 +1104,9 @@ internal class AndroidBackgroundNotificationPoster(
                 reconnectLabel,
                 reconnectIntent,
             )
-            .build()
+        privacy.applyVisibility(builder)
 
-        safeNotify(nm, request.notificationId, notification)
+        safeNotify(nm, request.notificationId, builder.build())
     }
 
     override fun postDirectReplyStaleSession(request: DirectReplyRequest) {
@@ -1060,13 +1114,14 @@ internal class AndroidBackgroundNotificationPoster(
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
 
         val staleText = localized.getString(R.string.notif_direct_reply_session_changed_text)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
-        val notification = NotificationCompat.Builder(localized, targetChannelId)
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(request.target.resolveConversationTitle(localized))
+            .setContentTitle(privacy.resolveTitle(request.target.resolveConversationTitle(localized)))
             .setContentText(staleText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(staleText))
             .setWhen(System.currentTimeMillis())
@@ -1076,9 +1131,9 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
-            .build()
+        privacy.applyVisibility(builder)
 
-        safeNotify(nm, request.notificationId, notification)
+        safeNotify(nm, request.notificationId, builder.build())
     }
 
     override fun postDirectReplyBlocked(request: DirectReplyRequest) {
@@ -1086,16 +1141,13 @@ internal class AndroidBackgroundNotificationPoster(
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val privacy = resolveDirectReplyPrivacyState(localized)
 
         val blockedText = localized.getString(R.string.notif_direct_reply_blocked_text)
         val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
-        val contentTitle = if (isPrivacyShieldActive()) {
-            localized.getString(R.string.privacy_shield_redacted_chat_sender)
-        } else {
-            request.target.resolveConversationTitle(localized)
-        }
+        val contentTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
 
-        val notification = NotificationCompat.Builder(localized, targetChannelId)
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(contentTitle)
             .setContentText(blockedText)
@@ -1107,9 +1159,9 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroup(request.groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
-            .build()
+        privacy.applyVisibility(builder)
 
-        safeNotify(nm, request.notificationId, notification)
+        safeNotify(nm, request.notificationId, builder.build())
     }
 
     private fun buildMessagingStyle(
