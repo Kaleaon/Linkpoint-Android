@@ -4230,27 +4230,30 @@ class WorldHudCoordinatorTest {
         )
         for ((label, dims) in scenarios) {
             val (w, h) = dims
-            val safeArea = HudLayoutRect(left = 8f, top = 8f, right = w - 8f, bottom = h - 8f)
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                layoutSettings = layout,
+            )
             val inputs = Hud2dClusterId.entries.map { id ->
                 val (cw, ch) = sizes.getValue(id)
-                Hud2dClusterSolveInput(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
                     clusterId = id,
-                    defaultPosition = defaultClusterPosition(id, layout, isLandscape = w > h),
                     widthDp = cw,
                     heightDp = ch,
                 )
             }
-            val liveResolved = solve2dClusterLayout(
-                safeArea = safeArea,
-                inputs = inputs,
+            val liveResolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = inputs,
                 layoutSettings = layout,
-                isLandscape = w > h,
             )
-            val editResolved = solve2dClusterLayout(
-                safeArea = safeArea,
-                inputs = inputs,
+            val editResolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = inputs,
                 layoutSettings = layout,
-                isLandscape = w > h,
             )
             assertEquals("All 10 clusters must be resolved in $label", 10, liveResolved.size)
             assertEquals("Edit mode and live mode must produce identical placements in $label", liveResolved, editResolved)
