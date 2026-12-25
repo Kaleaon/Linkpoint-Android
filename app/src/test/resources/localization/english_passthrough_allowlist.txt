@@ -88,6 +88,8 @@ string:offline_hub_journal_slurl_label
 string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
+string:performance_deck_linden_amount
+string:performance_deck_supporter_meta
 string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
@@ -1023,6 +1025,7 @@ string:parcel_audio_bar_badge_live
 string:parcel_prim_usage_label
 string:parcel_prim_usage_label
 string:parcel_prim_usage_label
+string:performance_deck_status_live
 string:planet_status_subtitle
 string:planet_status_subtitle
 string:planet_status_subtitle
