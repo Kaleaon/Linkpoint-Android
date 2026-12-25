@@ -774,6 +774,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">مشاريع استوديو البناء</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">ملفات الرفع الجماعي المؤقتة</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
+    <string name="settings_cache_shared_collada_export_stage_label">ملفات التجهيز المؤقتة لتصدير COLLADA</string>
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
@@ -2843,6 +2844,7 @@
     <string name="sound_notif_vip_dnd_open_settings">السماح بتجاوز عدم الإزعاج</string>
     <string name="sound_notif_vip_dnd_status_off">تجاوز وضع عدم الإزعاج: متوقف — فعّله في إعدادات قناة Android</string>
     <string name="sound_notif_vip_dnd_status_on">تجاوز وضع عدم الإزعاج: مفعّل</string>
+    <string name="sound_notif_vip_dnd_status_unknown">تجاوز وضع عدم الإزعاج: —</string>
     <string name="sound_ui_categories_section">فئات الصوت</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>

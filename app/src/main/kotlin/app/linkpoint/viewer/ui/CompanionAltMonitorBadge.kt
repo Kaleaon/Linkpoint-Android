@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ internal fun CompanionAltMonitorBadge(
         borderColor = if (unreadCount > 0) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .padding(end = 2.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .audioClickable(
@@ -61,7 +63,7 @@ internal fun CompanionAltMonitorBadge(
             }.testTag("topbar_alt_monitor_badge"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.listSpacing, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

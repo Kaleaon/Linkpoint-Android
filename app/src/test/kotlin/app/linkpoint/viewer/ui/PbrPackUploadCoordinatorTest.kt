@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.model.AssetUploadQuote
@@ -312,5 +313,23 @@ class PbrPackUploadCoordinatorTest {
         assertEquals("2.5", us.normalStrengthText)
         assertEquals("0.65", us.roughnessBiasText)
         assertEquals("0.25", us.metallicFactorText)
+    }
+
+    @Test
+    fun `fromSynthesizedMaps respects constrained maxDimension cap`() {
+        val rgba = ByteArray(64 * 64 * 4) { idx -> if (idx % 4 == 3) 255.toByte() else 128.toByte() }
+        val maps = PbrMaterialSynthesizer.synthesize(size = 64, rgbaBottomUp = rgba, params = PbrSynthesisParams())
+        val session = PbrPackUploadSession.fromSynthesizedMaps(
+            packName = "Constrained Stone",
+            maps = maps,
+            maxDimension = 32,
+        )
+        for (slot in PbrPackMapSlot.entries) {
+            val encoded = session.encodedMapsJ2c[slot]
+            assertNotNull("Expected encoded J2C for $slot", encoded)
+            val decoded = J2kDecoder.decode(encoded!!)
+            assertEquals("Width must respect maxDimension for $slot", 32, decoded.width)
+            assertEquals("Height must respect maxDimension for $slot", 32, decoded.height)
+        }
     }
 }

@@ -717,6 +717,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Proyectos de Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Almacenamiento temporal de cargas masivas</string>
     <string name="settings_cache_shared_chat_logs_label">Transcripciones de chat heredadas</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Archivos temporales de exportación COLLADA</string>
     <string name="settings_cache_shared_exports_label">Exportaciones compartidas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiales de shader compilados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerarios de salto</string>
@@ -2672,6 +2673,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Permitir omitir No molestar</string>
     <string name="sound_notif_vip_dnd_status_off">Omitir No molestar: Desactivado — actívalo en los ajustes del canal de Android</string>
     <string name="sound_notif_vip_dnd_status_on">Omitir No molestar: Activado</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Omitir No molestar: —</string>
     <string name="sound_ui_categories_section">Categorías de sonido</string>
     <string name="sound_ui_category_camera_summary">Sonidos del obturador en capturas 2D y 360°</string>
     <string name="sound_ui_category_camera_title">Cámara e interfaz</string>
