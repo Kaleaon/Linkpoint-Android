@@ -148,10 +148,28 @@ class SpatialPinStoreTest {
             gridScope = "agni",
             nowMs = 10_000L,
         )
-        assertEquals(5, imported.size)
+        assertEquals(3, imported.size)
+        assertEquals(listOf("Pin 3", "Pin 4", "Pin 5"), imported.map { it.title })
 
         val stored = store.loadPins(scope)
         assertEquals(3, stored.size)
         assertEquals(listOf("Pin 5", "Pin 4", "Pin 3"), stored.map { it.title })
+    }
+
+    @Test
+    fun failedImportDoesNotReportUnpersistedPinsOrAdvanceRevision() {
+        val blockedRoot = tempFolder.newFile("pins_blocked_root")
+        val store = SpatialPinStore(blockedRoot)
+        val scope = "agni::alice"
+        val before = store.revision.value
+        val imported = store.importPins(
+            accountScope = scope,
+            entries = listOf(SharedSpatialPinEntry("Sandbox", 128f, 128f, 25f, "Note")),
+            gridScope = "agni",
+        )
+        assertTrue(imported.isEmpty())
+        assertTrue(store.loadPins(scope).isEmpty())
+        assertEquals(before, store.revision.value)
+        assertTrue(blockedRoot.isFile)
     }
 }
