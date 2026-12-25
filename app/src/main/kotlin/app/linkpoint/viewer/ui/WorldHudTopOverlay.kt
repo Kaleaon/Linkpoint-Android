@@ -49,7 +49,6 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
-import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -137,10 +136,13 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val effectiveFontScale = currentEffectiveFontScale()
         val densityProfile = LocalLinkpointDensity.current.densityProfile
-        val singleRowTopEssentials = maxWidth <= 360.dp ||
-            maxHeight < 520.dp ||
-            effectiveFontScale >= 1.2f ||
-            (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+        val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
+            viewportWidthDp = maxWidth.value,
+            viewportHeightDp = maxHeight.value,
+            isTabletViewport = isTabletViewport,
+            densityProfile = densityProfile,
+            fontScale = effectiveFontScale,
+        )
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(

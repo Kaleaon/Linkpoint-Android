@@ -285,6 +285,20 @@ class WorldHudSlotArchitectureTest {
     }
 
     @Test
+    fun topEssentialsSolverModelsScrollingStripInsteadOfWrappedRows() {
+        val chipWidths = listOf(65f, 65f, 65f)
+        assertEquals(65f to 156f, computeTopStartBarSizeDp(100f, chipWidthsDp = chipWidths))
+        assertEquals(100f to 48f, computeTopStartBarSizeDp(100f, chipWidthsDp = chipWidths, singleRow = true))
+
+        val narrow = WorldHudSlotLayout.solveTopSlots(
+            viewportWidthDp = 260f,
+            viewportHeightDp = 800f,
+            mcpKillSwitchVisible = true,
+        )
+        assertEquals(48f, requireNotNull(narrow.topStartBounds).height, 1e-3f)
+    }
+
+    @Test
     fun consolidatedDefaultSlotsRenderSingleRowChromeAndExpandOnFlightOrPostureToggle() {
         val top390 = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 390f, viewportHeightDp = 844f)
         val topStart390 = requireNotNull(top390.topStartBounds)
