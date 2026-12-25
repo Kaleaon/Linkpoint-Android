@@ -1004,6 +1004,19 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
+            if (spec.fileName == "prim_lit_refract.mat") {
+                val parsed = MatFileParser.parse(src)
+                val parameterNames = parsed.parameters.map { it.name }.toSet()
+                assertTrue(
+                    "Refractive variant must reserve the box probe slot for packed transmission/thickness",
+                    "#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1" in src &&
+                        "#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)" in src &&
+                        "uTransmissionThicknessMap" in parameterNames &&
+                        parameterNames.none { it.startsWith("uLocalProbe") || it.startsWith("uIblDiffuseSh") },
+                )
+                assertEquals(9, Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count())
+                continue
+            }
             assertTrue(
                 "${spec.fileName}: must declare 2-band diffuse SH irradiance uniforms uIblDiffuseSh0..3",
                 src.contains("name : uIblDiffuseSh0") &&
@@ -1074,7 +1087,7 @@ class LitShaderContractTest {
                 val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
                 assertTrue(
                     "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
-                    refractSamplerCount <= 9,
+                    refractSamplerCount == 9,
                 )
                 assertTrue(
                     "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
@@ -1085,8 +1098,16 @@ class LitShaderContractTest {
                         src.contains("name : uAbsorption") &&
                         src.contains("#define PBR_LIT_REFRACTIVE 1") &&
                         src.contains("material.ior = clampedIor;") &&
-                        src.contains("material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
-                        src.contains("material.thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
+                        src.contains("float thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("bool useTransmissionMap = mod(ttMask, 2.0) > 0.5;") &&
+                        src.contains("bool useThicknessMap = ttMask >= 1.5;") &&
+                        src.contains("transmission *= ttTex.r;") &&
+                        src.contains("thickness *= ttTex.g;") &&
+                        src.contains("transmission *= texture(materialParams_uTransmissionThicknessMap, transUv).r;") &&
+                        src.contains("thickness *= texture(materialParams_uTransmissionThicknessMap, thickUv).g;") &&
+                        src.contains("material.transmission = clamp(transmission, 0.0, 1.0);") &&
+                        src.contains("material.thickness = max(thickness, 0.0);") &&
                         src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
                 )
             } else {
