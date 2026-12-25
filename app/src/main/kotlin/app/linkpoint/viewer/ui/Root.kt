@@ -195,7 +195,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -3395,35 +3395,13 @@ internal fun HeaderActionIcons(
 
                     // Pocket 3D-Off quick toggle (<= 2 taps from any foreground tab)
                     val accountHubPocketMode by host.pocketModeEnabled.collectAsStateWithLifecycle()
-                    val pocketModeTitle = stringResource(R.string.pocket_mode_quick_prefs_title)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("account_hub_pocket_mode_switch"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.cardPadding)) {
-                            Text(
-                                text = pocketModeTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.pocket_mode_quick_prefs_summary),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        ThemedSwitch(
-                            checked = accountHubPocketMode,
-                            onCheckedChange = host::setPocketModeEnabled,
-                            modifier = Modifier.semantics {
-                                contentDescription = pocketModeTitle
-                            },
-                        )
-                    }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.pocket_mode_quick_prefs_title),
+                        summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                        checked = accountHubPocketMode,
+                        onCheckedChange = host::setPocketModeEnabled,
+                        modifier = Modifier.testTag("account_hub_pocket_mode_switch"),
+                    )
 
                     // Teleport History (only shown when Back/Forward is available)
                     val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
