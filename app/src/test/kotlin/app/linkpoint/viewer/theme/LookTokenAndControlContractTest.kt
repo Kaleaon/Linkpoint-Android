@@ -1421,6 +1421,11 @@ class LookTokenAndControlContractTest {
         assertTrue("Cyberpunk cardElevation must be > 0.dp under ShadowPolicy.ELEVATED", cyberpunk.cardElevation > 0.dp)
         assertEquals(2.dp, cyberpunk.cardElevation)
 
+        // Win95 Classic: 0dp sharp square avatar clip shape matching retro beveled chrome
+        val win95 = resolvedByKey.getValue(LayoutPacks.WIN95.key)
+        assertEquals(RectangleShape, LookResolver.avatarClipShapeFor(LayoutPacks.WIN95))
+        assertEquals(RectangleShape, win95.avatarClipShape)
+
         // Verify all 21 NavChrome packs resolve explicit controlProfile and non-NONE loginHeaderStyle
         for (layout in LayoutPacks.ALL) {
             val resolved = resolvedByKey.getValue(layout.key)

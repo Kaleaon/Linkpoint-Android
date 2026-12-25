@@ -2508,6 +2508,7 @@ object LookResolver {
         NavChrome.PIP_BOY,
         NavChrome.TOP_PIVOT,
         NavChrome.LEFT_RAIL,
+        NavChrome.WIN95_CLASSIC,
         -> RectangleShape
 
         NavChrome.CYBERPUNK,
@@ -2525,7 +2526,6 @@ object LookResolver {
         NavChrome.LIQUID_GLASS,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
-        NavChrome.WIN95_CLASSIC,
         NavChrome.FRUTIGER_AERO,
         NavChrome.PSP_XMB,
         NavChrome.MAC_AQUA,

@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -2014,9 +2011,10 @@ private fun ImComposeResidentCard(
 
     ThemedClickableSurface(
         onClick = onOpenIm,
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        border = look.cardBorder,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -2036,9 +2034,13 @@ private fun ImComposeResidentCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(look.avatarClipShape)
                         .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape),
+                        .themedBorder(
+                            color = cs.outlineVariant,
+                            width = 1.dp,
+                            shape = look.avatarClipShape,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2066,9 +2068,15 @@ private fun ImComposeResidentCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(11.dp)
-                            .clip(CircleShape)
+                            .clip(look.statusDotShape)
                             .background(if (isOnline) lp.ok else cs.outline)
-                            .border(2.dp, cs.surfaceContainerLow, CircleShape)
+                            .themedBorder(
+                                color = cs.surfaceContainerLow,
+                                width = 2.dp,
+                                shape = look.statusDotShape,
+                                enforceContrast = false,
+                                allowOnRetroBevel = true,
+                            )
                             .semantics { contentDescription = dotCd }
                             .testTag(
                                 if (isOnline) {
@@ -2107,13 +2115,12 @@ private fun ImComposeResidentCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (distanceLabel != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(look.badgeShape)
-                            .background(cs.surfaceContainer)
-                            .border(1.dp, cs.outlineVariant, look.badgeShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("im_compose_distance_pill_${item.agentId}"),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainer,
+                        // guardrail-allow-literal-content-padding: compact distance badge pill
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("im_compose_distance_pill_${item.agentId}"),
                     ) {
                         Text(
                             text = distanceLabel,
