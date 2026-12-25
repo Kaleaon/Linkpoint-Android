@@ -39,6 +39,15 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             requireConnected()
             if (targetId == agentId) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val coarseAv = _nearby.value.firstOrNull { it.id == targetId }
             if (resolveAvatarWorldPosition(targetId) == null) {
                 _notices.tryEmit(ViewerNotice.Error("Resident is not nearby to follow", typedReason = SessionNoticeReason.ResidentNotNearbyToFollow))
@@ -79,6 +88,15 @@ internal class ViewerSessionAutopilotMovementHandler(
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
+            if (_isSeated.value) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = "Stand up before moving",
+                        typedReason = SessionNoticeReason.StandUpBeforeMoving,
+                    ),
+                )
+                return false
+            }
             val curPos = _agentPosition.value
             val myX = curPos?.x ?: 128f
             val myY = curPos?.y ?: 128f
@@ -463,6 +481,7 @@ internal class ViewerSessionAutopilotMovementHandler(
     suspend fun logout() {
         with(session) {
             lovense.onSafetyStop("Logout")
+            releaseActiveTouchGrab()
             flushPendingObjectMetadata()
             if (_state.value == ConnectionState.DISCONNECTED) {
                 clearVoiceContinuity()
@@ -603,6 +622,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 drainedCircuitJobs.forEach { it.cancel() }
                 movementDone?.cancel()
                 movementDone = null
+                releaseActiveTouchGrab()
                 circuit?.close(sendCloseCircuit = true)
                 circuit = null
                 closeChildren()
