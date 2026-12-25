@@ -754,14 +754,7 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
-            .themedInteractiveState(
-                interactionSource = inputInteractionSource,
-                enabled = true,
-                shape = shape,
-                pointerIcon = null,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
-                enableHover = false,
-            )
+            // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,

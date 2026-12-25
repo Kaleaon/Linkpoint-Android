@@ -237,6 +237,20 @@ class InteractiveStateModifiersComposeRobolectricTest {
             )
         }
 
+        // Hovering the text entry must not tint the independent Say action.
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayBefore = captureNodeBitmap(rootView, "desktop_taskbar_chat_say")
+        input.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val sayWhileInputHovered = captureNodeBitmap(rootView, "desktop_taskbar_chat_say")
+        assertEquals(
+            "Text field hover must not draw a second state layer over the Say action",
+            0,
+            sayBefore.diffPixelCount(sayWhileInputHovered),
+        )
+        input.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
         // Disabled desktop controls remain visually inert on pointer hover.
         for (disabledTag in listOf("desktop_dropdown_disabled", "desktop_toggle_disabled")) {
             val node = composeRule.onNodeWithTag(disabledTag)
