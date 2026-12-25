@@ -34,7 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 
 @Composable
@@ -67,28 +66,28 @@ internal fun InventoryActionSheetShareRow(
         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
     }
     SafeListItem(
+        enabled = caps.canShare,
         headlineContent = {
             Text(
                 text = stringResource(R.string.inventory_action_share),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurface,
             )
         },
         supportingContent = {
             Text(
                 text = shareSubtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingContent = {
             Icon(
                 LinkpointIcons.Avatar.AddFriend,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(caps.canShare)
             .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
             .testTag("inventory_sheet_share"),
     )
@@ -251,33 +250,33 @@ internal fun InventoryLinkedFolderOutfitActions(
         isOutfitMutationBusy = isOutfitSwapBusy,
     )
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
             .testTag("inventory_sheet_wear_folder"),
     )
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
         leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
             .testTag("inventory_sheet_add_folder"),
     )
     val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(removeLinkedFolderLabel) },
         supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
         leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .semantics(mergeDescendants = true) {
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                     removeLinkedFolderLabel,
