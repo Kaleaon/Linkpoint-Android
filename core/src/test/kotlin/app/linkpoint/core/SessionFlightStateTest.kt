@@ -690,6 +690,36 @@ class SessionFlightStateTest {
     }
 
     @Test
+    fun queuedFlightEnableCannotOvertakeGroundSit(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = createTestViewerSession(noHttp, sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val worker = synchronized(s.sitStateLock) {
+                    val flight = thread(name = "flight-waiting-for-sit", isDaemon = true) { s.setFlying(true) }
+                    val deadline = System.nanoTime() + 5_000_000_000L
+                    while (flight.state != Thread.State.BLOCKED && flight.isAlive && System.nanoTime() < deadline) {
+                        Thread.yield()
+                    }
+                    assertEquals("Flight request must be waiting for sitStateLock", Thread.State.BLOCKED, flight.state)
+                    assertTrue(s.sitOnGround())
+                    assertTrue(s.isSeated.value)
+                    flight
+                }
+                worker.join(5_000L)
+                assertFalse("Flight request must finish after sit lock release", worker.isAlive)
+                assertTrue(s.isSeated.value)
+                assertFalse("Queued flight must not enable while seated", s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun setFlyingTrueWhileSeatedIsNoOpAndEmitsErrorNoticeWithoutSettingFlyFlag(): Unit = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()

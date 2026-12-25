@@ -1079,26 +1079,26 @@ internal class ViewerSessionAutopilotMovementHandler(
      */
     fun setFlying(enabled: Boolean) {
         with(session) {
-            if (_state.value != ConnectionState.CONNECTED) return
-            if (enabled && _isSeated.value) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Stand up before flying",
-                        typedReason = SessionNoticeReason.StandUpBeforeFlying,
-                    ),
-                )
-                return
-            }
-            if (enabled && !rlva.canFly()) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Flying is restricted by RLVa",
-                        typedReason = SessionNoticeReason.RlvaFlyingRestricted,
-                    ),
-                )
-                return
-            }
             synchronized(sitStateLock) {
+                if (_state.value != ConnectionState.CONNECTED) return
+                if (enabled && _isSeated.value) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Stand up before flying",
+                            typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                        ),
+                    )
+                    return
+                }
+                if (enabled && !rlva.canFly()) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Flying is restricted by RLVa",
+                            typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                        ),
+                    )
+                    return
+                }
                 synchronized(autoPilotLock) {
                     val cancelledAutoPilot = if (!enabled) {
                         if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
