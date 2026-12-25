@@ -1830,8 +1830,8 @@ private fun LslScriptEditorDialogContent(
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .fillMaxWidth()
                                     .widthIn(max = 360.dp)
+                                    .fillMaxWidth()
                                     .then(if (useCompactBodyScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                                     .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                     .testTag("lsl_load_error_state"),
