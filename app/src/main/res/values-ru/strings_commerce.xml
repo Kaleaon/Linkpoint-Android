@@ -79,9 +79,9 @@
     <string name="commerce_grid_search_duration_minutes">%1$s мин</string>
     <string name="commerce_grid_search_event_date_mode_by_date">По дате</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Предстоящие</string>
+    <string name="commerce_grid_search_event_day_next">Следующий день</string>
+    <string name="commerce_grid_search_event_day_previous">Предыдущий день</string>
     <string name="commerce_grid_search_event_day_today">Сегодня</string>
-    <string name="commerce_grid_search_event_day_tomorrow">Завтра</string>
-    <string name="commerce_grid_search_event_day_yesterday">Вчера</string>
     <string name="commerce_grid_search_event_details_unavailable">Сведения о событии недоступны для %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Объявление</string>
     <string name="commerce_grid_search_fallback_event">Событие №%1$s</string>

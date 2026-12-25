@@ -53,6 +53,7 @@ import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
@@ -141,7 +142,7 @@ class UiLocalizationCoverageTest {
 
     private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
         val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile) return candidate
+        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
         val merged = File(File(resDir, localeDirName), "strings.xml")
         return if (merged.isFile) merged else candidate
     }
@@ -1809,7 +1810,7 @@ class UiLocalizationCoverageTest {
         val resDir = resolveAppFile("src/main/res")
         Assume.assumeTrue(
             "Split values/strings_settings.xml required for isolated settings catalog parity",
-            File(resDir, "values/strings_settings.xml").isFile,
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
     }
@@ -4810,7 +4811,7 @@ class UiLocalizationCoverageTest {
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
         Assume.assumeTrue(
             "Split values/strings_shell.xml required for isolated shell catalog parity",
-            File(resDir, "values/strings_shell.xml").isFile,
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
     }
@@ -4987,7 +4988,7 @@ class UiLocalizationCoverageTest {
         val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
         Assume.assumeTrue(
             "Split strings_shell.xml/strings_settings.xml/strings_commerce.xml required for isolated catalog parity",
-            splitCatalogs.all { File(resDir, "values/$it").isFile },
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, splitCatalogs)
     }

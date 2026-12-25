@@ -45,6 +45,7 @@ import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -59,6 +60,21 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.linkpoint.viewer.ui.LinkpointApp as Root
+
+/**
+ * Toggles master audio mute first and emits [UiInteractionSound.TOGGLE_ON] only when the
+ * resulting state is unmuted so the unmute cue plays through active audio and muting stays silent.
+ */
+internal fun toggleMasterMuteWithUiAudio(
+    isMasterMuted: () -> Boolean,
+    toggleMasterMute: () -> Unit,
+    performUiAudio: (UiInteractionSound) -> Unit,
+) {
+    toggleMasterMute()
+    if (!isMasterMuted()) {
+        performUiAudio(UiInteractionSound.TOGGLE_ON)
+    }
+}
 
 class MainActivity :
     FragmentActivity(),
@@ -539,7 +555,13 @@ class MainActivity :
                 host.worldInput.tryConsumeGlobalAction(
                     event = event,
                     targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                    onTriggered = host::toggleMasterMute,
+                    onTriggered = {
+                        toggleMasterMuteWithUiAudio(
+                            isMasterMuted = { host.audioSettings.value.masterMuted },
+                            toggleMasterMute = host::toggleMasterMute,
+                            performUiAudio = host::playUiInteractionSound,
+                        )
+                    },
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true

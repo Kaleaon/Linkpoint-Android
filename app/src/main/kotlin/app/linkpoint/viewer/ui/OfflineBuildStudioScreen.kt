@@ -8,6 +8,7 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -716,9 +717,14 @@ internal fun OfflineBuildStudioScreen(
         nextRedoEntry = state.nextRedoEntry,
     )
 
+    val isGizmoLocked = state.isSelectionLockedForGizmo()
     val gizmoConfig = remember(
         state.selectedLocalIds,
         state.gridSettings,
+        state.editLinkedEnabled,
+        state.multiSelectEnabled,
+        state.revision,
+        isGizmoLocked,
         gizmoMode,
         uiDensity,
     ) {
@@ -734,6 +740,9 @@ internal fun OfflineBuildStudioScreen(
             gridSnapMeters = state.gridSettings.effectiveLinearStepMeters,
             angleSnapDegrees = state.gridSettings.rotationStepDegrees,
             scaleSnapMeters = state.gridSettings.effectiveLinearStepMeters,
+            isObjectLocked = isGizmoLocked,
+            buildEditLinkedMode = state.editLinkedEnabled,
+            buildMultiSelectMode = state.multiSelectEnabled,
             selectedLocalIds = state.selectedLocalIds,
             density = uiDensity,
         )
@@ -1217,7 +1226,7 @@ internal fun OfflineBuildStudioScreen(
                     if (hit == null) {
                         state.clearSelection()
                     } else {
-                        state.selectPrim(hit.obj.localId)
+                        state.handleViewportPick(hit.obj.localId)
                     }
                 },
                 viewportContentDescription = viewportContentDescription,
@@ -1255,6 +1264,10 @@ internal fun OfflineBuildStudioScreen(
                 canInspectInAr = prims.isNotEmpty(),
                 lightingPreset = lightingPreset,
                 is2DMode = force2DFallback,
+                editLinkedEnabled = state.editLinkedEnabled,
+                multiSelectEnabled = state.multiSelectEnabled,
+                onToggleEditLinked = { enabled -> state.toggleEditLinked(enabled) },
+                onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
                 onResetCamera = {
                     val (targetCenter, targetRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = false)
                     cameraState = BuildStudioCameraState.reset().focusOn(targetCenter, targetRadius)
@@ -1995,17 +2008,11 @@ internal fun OfflineBuildStudioScreen(
                     backend = backend,
                     selectedObject = selectedPrim,
                     rlvaAllowsRez = true,
-                    multiSelectEnabled = state.selectedLocalIds.size > 1,
+                    multiSelectEnabled = state.multiSelectEnabled,
                     canLink = state.selectedLocalIds.size >= 2,
                     effectiveSelectedIds = state.selectedLocalIds.toList(),
                     rootLocalId = state.primarySelectedId,
-                    onToggleMultiSelect = {
-                        if (state.selectedLocalIds.size > 1) {
-                            state.primarySelectedId?.let { state.selectPrim(it) }
-                        } else {
-                            state.selectAll()
-                        }
-                    },
+                    onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
                     onClearMultiSelect = {
                         state.primarySelectedId?.let { state.selectPrim(it) }
                     },
@@ -2447,6 +2454,10 @@ internal fun OfflineBuildViewportControlBar(
     onFocusSelection: () -> Unit,
     onSelectLightingPreset: (DressingRoomLightingPreset) -> Unit,
     onToggle2DMode: () -> Unit,
+    editLinkedEnabled: Boolean = false,
+    multiSelectEnabled: Boolean = false,
+    onToggleEditLinked: ((Boolean) -> Unit)? = null,
+    onToggleMultiSelect: ((Boolean) -> Unit)? = null,
     canInspectInAr: Boolean = false,
     onInspectInAr: (() -> Unit)? = null,
 ) {
@@ -2463,11 +2474,13 @@ internal fun OfflineBuildViewportControlBar(
         },
     )
 
-    ThemedFlowActionRow(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .testTag("offline_build_viewport_controls"),
-        horizontalSpacing = 6.dp,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedHudChip(
             label = stringResource(R.string.offline_build_studio_viewport_reset),
@@ -2533,6 +2546,28 @@ internal fun OfflineBuildViewportControlBar(
                 .semantics { contentDescription = toggleModeCd }
                 .testTag("offline_build_viewport_toggle_mode"),
         )
+        if (onToggleEditLinked != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_edit_linked),
+                icon = LinkpointIcons.Action.LinkSlurl,
+                checked = editLinkedEnabled,
+                onClick = { onToggleEditLinked(!editLinkedEnabled) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_build_edit_linked_toggle"),
+            )
+        }
+        if (onToggleMultiSelect != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_multi_select),
+                icon = LinkpointIcons.Action.SelectChecked,
+                checked = multiSelectEnabled,
+                onClick = { onToggleMultiSelect(!multiSelectEnabled) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_build_multi_select_toggle"),
+            )
+        }
         if (onInspectInAr != null) {
             ThemedHudChip(
                 label = stringResource(R.string.ar_inspector_launch_build_studio),

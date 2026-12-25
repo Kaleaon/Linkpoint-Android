@@ -539,6 +539,9 @@ class WorldRenderer(
         /** [Materials.coreLitMaterialGeneration] active when face material instances were last applied. */
         val appliedCoreLitGeneration = IntArray(faces.size) { Int.MIN_VALUE }
 
+        /** Active local box reflection probe bucket (`0L` = none) last applied to this object. */
+        var appliedLocalProbeId: Long = 0L
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
@@ -923,6 +926,8 @@ class WorldRenderer(
         gpuMipmapsSupported = gpuMipmapGenerationSupported,
     )
     internal var enclosingLocalProbeObj: SimObject? = null
+    internal var activeLocalProbes: List<SimObject> = emptyList()
+    internal var activeLocalProbeIds: LongArray = LongArray(0)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
     internal var planarMirrorTargetValid: Boolean = false
@@ -1304,6 +1309,9 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
+
+    /** True while Build Studio selection is active (Quick-Touch off), keeping ClickAction.IGNORE prims selectable. */
+    @Volatile override var buildModeSelectionActive: Boolean = false
 
     /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
     @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
@@ -2115,6 +2123,7 @@ class WorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        isBuildModeSelectionActive = { buildModeSelectionActive },
     )
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
