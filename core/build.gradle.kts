@@ -8,6 +8,7 @@ import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -93,6 +94,7 @@ configurations.named("apiElements") {
     outgoing.variants.matching { it.name == "classes" }.configureEach {
         mcpSchema.output.classesDirs.forEach { classesDir ->
             artifact(classesDir) {
+                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
                 builtBy(mcpSchema.classesTaskName)
             }
         }
@@ -106,6 +108,7 @@ configurations.named("runtimeElements") {
     outgoing.variants.matching { it.name == "classes" }.configureEach {
         mcpSchema.output.classesDirs.forEach { classesDir ->
             artifact(classesDir) {
+                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
                 builtBy(mcpSchema.classesTaskName)
             }
         }
