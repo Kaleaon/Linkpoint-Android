@@ -2,6 +2,7 @@ package app.linkpoint.macrobenchmark
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Incoming
@@ -375,6 +376,42 @@ class BenchmarkWorkloadServerTest {
             assertEquals(512, img512.width)
             assertEquals(512, img512.height)
             assertTrue("Expected at least 2 texture hits", server.textureHits >= 2)
+        }
+    }
+
+    @Test
+    fun defaultEnvironmentTexturesDecodeAndNeverSatisfyRegionWorkloadCounters() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val ids = listOf(
+                Env.DEFAULT_CLOUD_NOISE, Env.DEFAULT_BLOOM, Env.DEFAULT_MOON,
+                Env.DEFAULT_RAINBOW, Env.DEFAULT_HALO, Env.DEFAULT_WATER_NORMAL,
+            )
+            for (id in ids) {
+                val texture = httpGet("${server.baseUrl}/tex?texture_id=$id")
+                val viewerAsset = httpGet("${server.baseUrl}/asset?texture_id=$id")
+                assertEquals(200, texture.first)
+                assertEquals(200, viewerAsset.first)
+                assertTrue(texture.second.contentEquals(viewerAsset.second))
+                val decoded = J2kDecoder.decode(texture.second)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.width)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.height)
+            }
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            assertEquals(0, server.distinctTextureRegionsCount)
+            assertTrue(server.regions.all { server.textureFetchCountForRegion(it.index) == 0 })
+            assertEquals(0, server.notFoundResponseCount)
+            val unknown = UUID.fromString("11111111-2222-3333-4444-555555555556")
+            assertEquals(404, httpGet("${server.baseUrl}/tex?texture_id=$unknown").first)
+            assertEquals(404, httpGet("${server.baseUrl}/asset?texture_id=$unknown").first)
+            assertEquals(2, server.notFoundResponseCount)
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            val prim = server.regions.first().primTextureIds.first()
+            assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=$prim").first)
+            assertEquals(1, server.textureHits)
+            assertEquals(1, server.textureFetchCountForRegion(0))
+            assertEquals(12, server.environmentTextureHits)
         }
     }
 

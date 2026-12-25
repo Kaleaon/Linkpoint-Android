@@ -298,6 +298,7 @@ internal class BenchmarkWorkloadServer(
     private val completedTeleportCounter = AtomicInteger(0)
     private val pendingTeleportTargetRegion = AtomicInteger(-1)
     private val textureRequestCount = AtomicInteger(0)
+    private val environmentTextureRequestCount = AtomicInteger(0)
     private val meshRequestCount = AtomicInteger(0)
     private val textureHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val meshHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
@@ -341,6 +342,9 @@ internal class BenchmarkWorkloadServer(
 
     val textureHits: Int
         get() = textureRequestCount.get()
+
+    val environmentTextureHits: Int
+        get() = environmentTextureRequestCount.get()
 
     val meshHits: Int
         get() = meshRequestCount.get()
@@ -412,7 +416,7 @@ internal class BenchmarkWorkloadServer(
     fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
         "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCounter.get()}, " +
         "teleports=${completedTeleportCounter.get()}, activeRegion=$activeRegionIndex, " +
-        "tex=${textureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
+        "tex=${textureRequestCount.get()}, envTex=${environmentTextureRequestCount.get()}, mesh=${meshRequestCount.get()}, " +
         "distinctTexRegions=$distinctTextureRegionsCount, distinctMeshRegions=$distinctMeshRegionsCount, " +
         "viewerAsset=${viewerAssetRequestCount.get()}, material404=${materialNotFoundCount.get()}, " +
         "renderMaterials=${renderMaterialsRequestCount.get()}, http404=${httpNotFoundCount.get()}, " +
@@ -568,13 +572,11 @@ internal class BenchmarkWorkloadServer(
                 "/tex" -> {
                     val idStr = queryParam(query, "texture_id")
                     val uuid = idStr?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    val texSpec = uuid?.let { textureSpecById[it] }
-                    if (uuid == null || texSpec == null) {
+                    val payload = uuid?.let(::resolveTexturePayload)
+                    if (payload == null) {
                         val _ = httpNotFoundCount.incrementAndGet()
                         writeHttpResponse(s, 404, "text/plain", ByteArray(0))
                     } else {
-                        val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                        recordTextureFetch(uuid)
                         writeHttpResponse(s, 200, "image/x-j2c", payload)
                     }
                 }
@@ -610,10 +612,8 @@ internal class BenchmarkWorkloadServer(
                         }
 
                         textureId != null -> {
-                            val texSpec = textureSpecById[textureId]
-                            if (texSpec != null) {
-                                val payload = getOrEncodeSyntheticJ2k(texSpec.seed, texSpec.dimension)
-                                recordTextureFetch(textureId)
+                            val payload = resolveTexturePayload(textureId)
+                            if (payload != null) {
                                 writeHttpResponse(s, 200, "image/x-j2c", payload)
                             } else {
                                 val _ = httpNotFoundCount.incrementAndGet()
@@ -651,6 +651,18 @@ internal class BenchmarkWorkloadServer(
                 }
             }
         }
+    }
+
+    private fun resolveTexturePayload(id: UUID): ByteArray? {
+        val regionTexture = textureSpecById[id]
+        if (regionTexture != null) {
+            val payload = getOrEncodeSyntheticJ2k(regionTexture.seed, regionTexture.dimension)
+            recordTextureFetch(id)
+            return payload
+        }
+        val payload = BenchmarkEnvironmentTextures.payloadFor(id) ?: return null
+        val _ = environmentTextureRequestCount.incrementAndGet()
+        return payload
     }
 
     private fun recordTextureFetch(id: UUID) {
