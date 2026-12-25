@@ -174,27 +174,42 @@ fun AltMonitorSheetContent(
             .testTag("alt_monitor_sheet_content"),
     ) {
         // Sheet Header: "Alt Monitor" + "Manage Alts" + Close icon button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.alt_monitor_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+        val isLargeFontHeader = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+        if (isLargeFontHeader) {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .linkpointHeading()
-                    .testTag("alt_monitor_header_title"),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    .fillMaxWidth()
+                    .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.alt_monitor_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading()
+                            .testTag("alt_monitor_header_title"),
+                    )
+                    ThemedIconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("alt_monitor_close_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.alt_monitor_close_cd),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                }
                 ThemedButton(
                     onClick = onManageAlts,
                     variant = ThemedButtonVariant.TEXT,
@@ -204,17 +219,50 @@ fun AltMonitorSheetContent(
                 ) {
                     Text(stringResource(R.string.alt_monitor_manage_alts))
                 }
-                ThemedIconButton(
-                    onClick = onClose,
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.alt_monitor_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("alt_monitor_close_button"),
+                        .weight(1f)
+                        .linkpointHeading()
+                        .testTag("alt_monitor_header_title"),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.alt_monitor_close_cd),
-                        tint = cs.onSurfaceVariant,
-                    )
+                    ThemedButton(
+                        onClick = onManageAlts,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alt_monitor_manage_alts_button"),
+                    ) {
+                        Text(stringResource(R.string.alt_monitor_manage_alts))
+                    }
+                    ThemedIconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("alt_monitor_close_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.alt_monitor_close_cd),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

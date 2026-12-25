@@ -477,18 +477,18 @@ class SoundRadarObstacleLaneLayoutTest {
     @Test
     fun soundRadarDiameterAndObstacleAwareLayoutRespectScaleFactor() {
         val baseDiameter = computeSoundRadarDiameterDp(
-            overlayWidthDp = 800f,
-            overlayHeightDp = 420f,
+            availableWidth = androidx.compose.ui.unit.Dp(800f),
+            availableHeight = androidx.compose.ui.unit.Dp(420f),
             scale = 1f,
         )
         val compactDiameter = computeSoundRadarDiameterDp(
-            overlayWidthDp = 800f,
-            overlayHeightDp = 420f,
+            availableWidth = androidx.compose.ui.unit.Dp(800f),
+            availableHeight = androidx.compose.ui.unit.Dp(420f),
             scale = 0.75f,
         )
         val enlargedDiameter = computeSoundRadarDiameterDp(
-            overlayWidthDp = 800f,
-            overlayHeightDp = 420f,
+            availableWidth = androidx.compose.ui.unit.Dp(800f),
+            availableHeight = androidx.compose.ui.unit.Dp(420f),
             scale = 1.35f,
         )
         assertTrue("Scaled-down ring ($compactDiameter) must be smaller than default ($baseDiameter)", compactDiameter < baseDiameter)

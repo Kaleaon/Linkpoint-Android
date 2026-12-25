@@ -182,16 +182,15 @@ internal fun SpatialPinDetailSheet(
                 modifier = Modifier.testTag("spatial_pin_detail_note"),
             )
 
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
             ) {
                 ThemedButton(
                     onClick = { onSetWaypoint(pin) },
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_set_waypoint_button"),
                 ) {
@@ -207,7 +206,6 @@ internal fun SpatialPinDetailSheet(
                     onClick = { onSharePin(pin) },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_share_button"),
                 ) {

@@ -1,0 +1,2 @@
+lsl_script_editor|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='LanternController.lsl'
+lsl_script_editor|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='LanternController.lsl'

@@ -135,8 +135,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in registry, got ${entries.size}",
-            entries.size == 44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in registry, got ${entries.size}",
+            entries.size == 45,
         )
 
         composeRule.mainClock.autoAdvance = false
@@ -301,6 +301,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_ime_open",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                imeBottomDp = 280f,
             ),
         )
     }
@@ -2360,6 +2377,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_book_600dp_light",
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
+            "compact_phone_360dp_shell_chrome_ime_open",
         ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
             OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }

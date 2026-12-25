@@ -59,7 +59,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -100,7 +100,7 @@ class LureCardComposeRobolectricTest {
         var declineClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
                 LureCard(
                     lure = lure,
                     onAccept = { acceptClicks++ },
@@ -140,7 +140,7 @@ class LureCardComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = app.linkpoint.viewer.theme.Palettes.ALL.first()) {
                 androidx.compose.foundation.layout.Column {
                     LureCard(
                         lure = acceptedLure,

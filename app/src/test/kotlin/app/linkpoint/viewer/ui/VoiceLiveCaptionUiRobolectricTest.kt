@@ -785,12 +785,14 @@ class VoiceLiveCaptionUiRobolectricTest {
                         supported = true,
                         enabled = true,
                         active = true,
-                        lines = listOf(
-                            VoiceCaptionLine(
+                        segments = listOf(
+                            app.linkpoint.viewer.voice.VoiceCaptionSegment(
                                 id = 1L,
+                                speakerId = null,
                                 speakerName = "Alice",
                                 text = "Testing scaled live captions",
                                 timestampMs = 1_000L,
+                                isFinal = true,
                             ),
                         ),
                     ),

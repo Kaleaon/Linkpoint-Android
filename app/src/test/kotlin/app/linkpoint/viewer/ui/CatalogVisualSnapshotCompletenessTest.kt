@@ -141,8 +141,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
 
@@ -165,8 +165,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
         assertTrue(
@@ -402,8 +402,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
 
@@ -930,6 +930,10 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
+            ),
+            setOf(
+                "catalog_settings_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
             ),
         )
 

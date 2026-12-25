@@ -135,7 +135,14 @@ class OverlayMatrixCompletenessTest {
             overlappingExclusions.isEmpty(),
         )
 
-        val discoveredFiles = allMatchedPaths
+        val staleAdditionalOverlays = ADDITIONAL_CONCRETE_OVERLAY_PATHS.filterNot { File(uiRoot, it).isFile }
+        assertTrue(
+            "Additional concrete overlay paths no longer exist under ${uiRoot.path} " +
+                "(${staleAdditionalOverlays.size}): $staleAdditionalOverlays",
+            staleAdditionalOverlays.isEmpty(),
+        )
+
+        val discoveredFiles = (allMatchedPaths + ADDITIONAL_CONCRETE_OVERLAY_PATHS)
             .filterNot { relativePath ->
                 relativePath in SHARED_SHELL_PRIMITIVE_PATHS || relativePath in COORDINATOR_HOST_PATHS
             }
@@ -232,6 +239,15 @@ class OverlayMatrixCompletenessTest {
             "InventoryModalsHost.kt",
             "SystemDialogSheetHost.kt",
             "WorldOverlaySheetHost.kt",
+        )
+
+        /**
+         * Concrete overlay files whose filenames do not match [CONCRETE_OVERLAY_FILENAME_REGEX]
+         * (e.g., `RoleplayStudioUi.kt` defining `PersonaStudioSheet`) that are explicitly
+         * registered in [OverlayRegistry.CONCRETE_ENTRIES].
+         */
+        val ADDITIONAL_CONCRETE_OVERLAY_PATHS: Set<String> = setOf(
+            "RoleplayStudioUi.kt",
         )
     }
 }

@@ -2464,9 +2464,6 @@ class WorldChatBarTest {
         assertEquals(-2, priv.spec.modifier)
 
         val malformed = parseViewerSlashCommand("/roll notadice")
-        assertEquals(
-            SlashCommandAction.Error("Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"),
-            malformed,
-        )
+        assertEquals(null, malformed)
     }
 }

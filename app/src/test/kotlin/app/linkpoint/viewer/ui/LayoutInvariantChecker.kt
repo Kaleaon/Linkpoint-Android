@@ -180,6 +180,7 @@ object LayoutInvariantChecker {
         fontScale: Float = 1.0f,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
     ): List<LayoutInvariantViolation> {
         val violations = mutableListOf<LayoutInvariantViolation>()
         val cellLabel = "[screen=$surfaceId ($surfaceDisplayName), config=$configName, " +
@@ -255,6 +256,7 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            checkMidWordWrap = checkMidWordWrap,
         )
 
         walkSemanticsTree(

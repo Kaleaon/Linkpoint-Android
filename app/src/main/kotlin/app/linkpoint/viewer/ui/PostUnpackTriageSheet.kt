@@ -421,16 +421,16 @@ internal fun PostUnpackTriageSheet(
                     else -> stringResource(R.string.unpack_triage_confirm_default)
                 }
 
-                Row(
+                app.linkpoint.viewer.ui.components.ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = onDismiss,
                         enabled = !isApplying,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("post_unpack_triage_cancel"),
                     ) {
@@ -472,7 +472,6 @@ internal fun PostUnpackTriageSheet(
                         enabled = canApply,
                         variant = ThemedButtonVariant.PRIMARY,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("post_unpack_triage_confirm"),
                     ) {

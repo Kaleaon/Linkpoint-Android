@@ -649,6 +649,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "LocalTexturePickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedLocalTexturePickerFixture(it) },
             content = { host ->
                 LocalTexturePickerSheet(
                     host = host,
@@ -1155,6 +1156,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "ProtectedFoldersSheet.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedProtectedFoldersFixture(it) },
             content = { host ->
                 ProtectedFoldersSheet(
                     inv = host.session.inventory.value,
@@ -1347,6 +1349,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "WardrobeLayerPickerSheet.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedWardrobeLayerPickerFixture(it) },
             content = { host ->
                 WardrobeLayerPickerSheet(
                     host = host,
@@ -1356,6 +1359,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     attachedIds = emptySet(),
                     onWearItem = { _, _ -> },
                     onDismiss = {},
+                    filterDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 )
             },
         ),
@@ -2030,6 +2034,70 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 PocketModeCommuterDeck(
                     host = host,
                     onOpenRadar = {},
+                )
+            },
+        ),
+        // 100. DefaultCreationPermissionsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "default_creation_permissions_dialog",
+            displayName = "Default Creation Permissions Dialog",
+            relativeFilePath = "DefaultCreationPermissionsDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "default_creation_permissions_dialog",
+            rendersAsDialog = true,
+            content = {
+                DefaultCreationPermissionsDialog(
+                    permissions = app.linkpoint.core.model.DefaultCreationPermissions.DEFAULT,
+                    onDismiss = {},
+                    onSave = {},
+                )
+            },
+        ),
+        // 101. RoleplayStudioUi.kt (PersonaStudioSheet)
+        ConcreteOverlayEntry(
+            surfaceId = "persona_studio_sheet",
+            displayName = "Persona Studio Sheet",
+            relativeFilePath = "RoleplayStudioUi.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "persona_studio_sheet",
+            rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedPersonaStudioFixture(it) },
+            content = { host ->
+                PersonaStudioSheet(
+                    host = host,
+                    onDismiss = {},
+                    onOpenIcLogExport = {},
+                )
+            },
+        ),
+        // 102. SpatialPinSheets.kt (SpatialPinDetailSheet)
+        ConcreteOverlayEntry(
+            surfaceId = "spatial_pin_detail_sheet",
+            displayName = "Spatial Pin Detail Sheet",
+            relativeFilePath = "SpatialPinSheets.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "spatial_pin_detail_sheet",
+            rendersAsDialog = true,
+            content = {
+                SpatialPinDetailSheet(
+                    pin = app.linkpoint.core.scene.SpatialPin(
+                        id = UUID.fromString("00000000-0000-0000-0000-000000000102"),
+                        gridScope = "agni",
+                        regionName = "Ahern",
+                        x = 128f,
+                        y = 128f,
+                        z = 26f,
+                        title = "Sunset Plaza Vantage",
+                        note = "Golden hour camera angle overlooking the central pavilion.",
+                        category = app.linkpoint.core.scene.SpatialPinCategory.PHOTO_SPOT,
+                    ),
+                    regionPinCount = 3,
+                    onSetWaypoint = {},
+                    onSharePin = {},
+                    onExportRegionPack = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onDismiss = {},
                 )
             },
         ),
