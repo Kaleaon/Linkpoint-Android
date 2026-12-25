@@ -295,7 +295,7 @@ internal fun GesturesScreenContent(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val headerExtraBottomSpace = (densityTokens.compactSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val headerExtraBottomSpace = (densityTokens.compactSpacing - look.compactCardStackSpacing).coerceAtLeast(0.dp)
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -313,7 +313,7 @@ internal fun GesturesScreenContent(
                         .fillMaxWidth()
                         .testTag("gestures_list"),
                     contentPadding = PaddingValues().withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.compactCardStackSpacing),
                 ) {
                     item(key = "gestures_controls") {
                         Column(
@@ -713,7 +713,9 @@ private fun ActiveGestureRow(
 
     ThemedCard(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gesture_active_card_${gesture.itemId}"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

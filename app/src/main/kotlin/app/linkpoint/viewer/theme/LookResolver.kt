@@ -1060,6 +1060,16 @@ data class ResolvedLook(
         get() = cardShadowElevation
 
     /**
+     * Press uses flush cards even in stacks whose non-Press rhythm is compact or section spacing.
+     * Preserve the caller-specific density token in every other layout, including Rule Rail.
+     */
+    val compactCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.compactSpacing
+
+    val sectionCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.sectionSpacing
+
+    /**
      * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
      * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
      */

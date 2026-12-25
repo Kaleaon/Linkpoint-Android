@@ -1703,6 +1703,36 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun pressCompactAndSectionCardStacksPreserveLegacySpacingForEveryOtherPack() {
+        assertEquals(4.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).compactSpacing)
+        assertEquals(12.dp, LookResolver.densityTokensFor(DensityProfile.COMPACT).sectionSpacing)
+        assertEquals(6.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).compactSpacing)
+        assertEquals(16.dp, LookResolver.densityTokensFor(DensityProfile.STANDARD).sectionSpacing)
+        assertEquals(8.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).compactSpacing)
+        assertEquals(20.dp, LookResolver.densityTokensFor(DensityProfile.COMFORTABLE).sectionSpacing)
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            for (compactDensityEnabled in listOf(false, true)) {
+                val resolved = LookResolver.resolve(pack, scheme, extra, compactDensityEnabled = compactDensityEnabled)
+                val original = LookResolver.densityTokensFor(pack, compactDensityEnabled)
+                val press = pack.key == LayoutPacks.PRESS.key
+                assertEquals(
+                    "${pack.key} compact card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.compactSpacing,
+                    resolved.compactCardStackSpacing,
+                )
+                assertEquals(
+                    "${pack.key} section card stack (compact override=$compactDensityEnabled)",
+                    if (press) 0.dp else original.sectionSpacing,
+                    resolved.sectionCardStackSpacing,
+                )
+            }
+        }
+    }
+
+    @Test
     fun textTabSegmentedDividerMeetsWcagChromeContrastAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         val textPacks = LayoutPacks.ALL.filter { it.look.seg == SegStyle.TEXT }
