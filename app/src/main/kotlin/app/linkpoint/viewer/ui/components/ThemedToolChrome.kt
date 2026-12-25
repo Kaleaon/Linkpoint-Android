@@ -1868,11 +1868,13 @@ fun PipBoySegmentedPhosphorGauge(
 ) {
     if (segmentCount <= 0) return
     val cs = MaterialTheme.colorScheme
-    val colors = pipBoyTelemetryColors(
-        colorScheme = cs,
-        accentColor = accentColor,
-        surfaceBackground = surfaceBackground,
-    )
+    val colors = remember(cs, accentColor, surfaceBackground) {
+        pipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = surfaceBackground,
+        )
+    }
     val clampedFilled = filledSegments.coerceIn(0, segmentCount)
     Row(
         modifier = modifier.defaultMinSize(minHeight = 4.dp),
