@@ -73,12 +73,14 @@ object PrimToColladaExporter {
         val scale: Vec3 = Vec3(1f, 1f, 1f),
         val localId: Long = 0L,
         val parentId: Long = 0L,
+        val pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
     ) {
         companion object {
             fun fromSimObject(
                 obj: SimObject,
                 mesh: PrimMesh? = null,
                 name: String = "Prim_${obj.localId}",
+                pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
             ): PrimExportNode = PrimExportNode(
                 id = "prim_${obj.localId}",
                 name = name,
@@ -90,6 +92,7 @@ object PrimToColladaExporter {
                 scale = obj.scale,
                 localId = obj.localId,
                 parentId = obj.parentId,
+                pbrFaces = pbrFaces,
             )
 
             fun fromPrimMesh(
@@ -100,6 +103,7 @@ object PrimToColladaExporter {
                 rotation: Quat = Quat.IDENTITY,
                 scale: Vec3 = Vec3(1f, 1f, 1f),
                 id: String = "prim_0",
+                pbrFaces: Map<Int, ResolvedPbr> = emptyMap(),
             ): PrimExportNode = PrimExportNode(
                 id = id,
                 name = name,
@@ -109,6 +113,7 @@ object PrimToColladaExporter {
                 position = position,
                 rotation = rotation,
                 scale = scale,
+                pbrFaces = pbrFaces,
             )
         }
     }
@@ -217,6 +222,7 @@ object PrimToColladaExporter {
         val effectId: String,
         val appearance: FaceAppearance,
         val imageId: String? = null,
+        val pbr: ResolvedPbr? = null,
     )
 
     /** Lightweight per-geometry-part metadata and transform plan with no geometry buffer references. */
@@ -258,6 +264,79 @@ object PrimToColladaExporter {
             }
         }
         return warnings
+    }
+
+    /**
+     * Collects explicit warnings for every face in [nodes] whose [ResolvedPbr] material uses
+     * PBR-only channels or alpha modes that COLLADA 1.4.1 `<profile_COMMON><phong>` cannot
+     * represent losslessly.
+     */
+    fun collectPbrWarnings(nodes: List<PrimExportNode>): List<String> {
+        val warnings = ArrayList<String>()
+        for (node in nodes) {
+            if (node.pbrFaces.isEmpty()) continue
+            val sortedEntries = node.pbrFaces.entries.sortedBy { it.key }
+            for ((faceIndex, pbr) in sortedEntries) {
+                formatLossyPbrWarning(node.name, faceIndex, pbr)?.let { warnings += it }
+            }
+        }
+        return warnings
+    }
+
+    private fun describeLossyPbrFeatures(pbr: ResolvedPbr): List<String> {
+        val dropped = ArrayList<String>()
+        if (pbr.metallic > 0f || pbr.roughness < 1f || TextureSlot.METALLIC_ROUGHNESS in pbr.textures) {
+            dropped += "metallic/roughness"
+        }
+        if (TextureSlot.NORMAL in pbr.textures) {
+            dropped += "normal map"
+        }
+        if (TextureSlot.OCCLUSION in pbr.textures) {
+            dropped += "occlusion map"
+        }
+        if (TextureSlot.EMISSIVE in pbr.textures) {
+            dropped += "emissive map"
+        }
+        if (
+            TextureSlot.SPECULAR in pbr.textures ||
+            pbr.specularTextureId != null ||
+            pbr.specularColorTextureId != null
+        ) {
+            dropped += "specular map"
+        }
+        if (
+            pbr.hasExtendedPbrTextures ||
+            pbr.clearcoatFactor > 0f ||
+            pbr.sheenRoughnessFactor > 0f ||
+            pbr.sheenColorFactor.any { it > 0f } ||
+            pbr.anisotropyStrength > 0f ||
+            pbr.transmissionFactor > 0f ||
+            pbr.thicknessFactor > 0f ||
+            pbr.transmissionTextureId != null ||
+            pbr.thicknessTextureId != null
+        ) {
+            dropped += "extended PBR channels"
+        }
+        if (pbr.alphaMode == AlphaMode.MASK) {
+            dropped += "MASK alpha mode"
+        }
+        if (pbr.doubleSided) {
+            dropped += "double-sided rendering"
+        }
+        if (pbr.unlit) {
+            dropped += "unlit shading"
+        }
+        if (pbr.emissiveStrength.isFinite() && pbr.emissiveStrength > 1f) {
+            dropped += "HDR emissive strength"
+        }
+        return dropped
+    }
+
+    private fun formatLossyPbrWarning(primName: String, faceIndex: Int, pbr: ResolvedPbr): String? {
+        val dropped = describeLossyPbrFeatures(pbr)
+        if (dropped.isEmpty()) return null
+        return "Prim '$primName' face $faceIndex uses PBR features not losslessly supported by COLLADA 1.4.1 " +
+            "(${dropped.joinToString(", ")}); exported with diffuse/emissive approximation."
     }
 
     /** Export a single [PrimMesh] to a validated COLLADA 1.4.1 byte array. */
@@ -309,6 +388,7 @@ object PrimToColladaExporter {
         objects: List<SimObject>,
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportResult {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -316,6 +396,7 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
         return exportNodesInternal(
@@ -331,6 +412,7 @@ object PrimToColladaExporter {
         writer: Writer,
         options: ColladaExportOptions = ColladaExportOptions(),
         meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportSummary {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -338,6 +420,7 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
         return exportToWriterInternal(
@@ -519,16 +602,28 @@ object PrimToColladaExporter {
 
                 for ((slotIdx, faceIndex) in groupFaceIndices.withIndex()) {
                     val appearance = node.textures?.face(faceIndex) ?: DEFAULT_APPEARANCE
-                    val resolvedImageId = if (appearance.hasTexture && options.textureFileResolver != null) {
-                        val existing = resolvedImages[appearance.textureId]
+                    val pbr = node.pbrFaces[faceIndex]
+                    if (pbr != null) {
+                        formatLossyPbrWarning(node.name, faceIndex, pbr)?.let { warnings += it }
+                    }
+                    val diffuseTextureId: UUID? = if (pbr != null) {
+                        pbr.textures[TextureSlot.BASE_COLOR]
+                            ?.takeUnless { it == FaceAppearance.NULL_ID || it == FaceAppearance.BLANK_ID }
+                    } else if (appearance.hasTexture) {
+                        appearance.textureId
+                    } else {
+                        null
+                    }
+                    val resolvedImageId = if (diffuseTextureId != null && options.textureFileResolver != null) {
+                        val existing = resolvedImages[diffuseTextureId]
                         if (existing != null) {
                             existing.first
                         } else {
-                            val relativePath = options.textureFileResolver.invoke(appearance.textureId)
+                            val relativePath = options.textureFileResolver.invoke(diffuseTextureId)
                                 ?.takeIf { it.isNotBlank() }
                             if (relativePath != null) {
-                                val imgId = sanitizeXmlId("img_${appearance.textureId}")
-                                resolvedImages[appearance.textureId] = imgId to relativePath
+                                val imgId = sanitizeXmlId("img_$diffuseTextureId")
+                                resolvedImages[diffuseTextureId] = imgId to relativePath
                                 imgId
                             } else {
                                 null
@@ -547,6 +642,7 @@ object PrimToColladaExporter {
                         effectId = effId,
                         appearance = appearance,
                         imageId = resolvedImageId,
+                        pbr = pbr,
                     )
                     totalFaces++
                 }
@@ -627,6 +723,18 @@ object PrimToColladaExporter {
     fun exportLodPackage(
         nodes: List<PrimExportNode>,
         options: ColladaExportOptions = ColladaExportOptions(),
+    ): ColladaLodPackage = exportLodPackageInternal(
+        nodes = nodes,
+        options = options,
+        tierMeshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+        hasCustomMeshResolver = false,
+    )
+
+    private fun exportLodPackageInternal(
+        nodes: List<PrimExportNode>,
+        options: ColladaExportOptions,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaLodPackage {
         require(nodes.isNotEmpty()) { "At least one prim node is required for LOD package export" }
 
@@ -634,23 +742,23 @@ object PrimToColladaExporter {
         val physicsHulls = arrayOfNulls<PrimMesh>(nodes.size)
         val prevTriCounts = IntArray(nodes.size)
         val prevFaceCounts = IntArray(nodes.size)
-        // Retain at most one tier's PrimMesh only for nodes that cannot be rebuilt directly from PrimParams.
+        // Retain at most one tier's PrimMesh for nodes that cannot be rebuilt directly from PrimParams.
         val carriedMeshes = arrayOfNulls<PrimMesh>(nodes.size)
 
         val highRes = exportNodesInternal(
             nodes = nodes,
             options = options.copy(detail = highDetail),
-            meshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+            meshProvider = tierMeshProvider,
             onPrimMeshResolved = { idx, highMesh ->
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(highMesh, nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
 
         val medRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -662,6 +770,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         val lowRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -673,6 +783,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         val lowestRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -684,6 +796,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         carriedMeshes.fill(null)
 
@@ -711,6 +825,8 @@ object PrimToColladaExporter {
     fun exportLinksetLodPackage(
         objects: List<SimObject>,
         options: ColladaExportOptions = ColladaExportOptions(),
+        meshResolver: ((SimObject, Int) -> PrimMesh)? = null,
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaLodPackage {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -718,9 +834,19 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return exportLodPackage(nodes, options)
+        return if (meshResolver != null) {
+            exportLodPackageInternal(
+                nodes = nodes,
+                options = options,
+                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                hasCustomMeshResolver = true,
+            )
+        } else {
+            exportLodPackage(nodes, options)
+        }
     }
 
     /**
@@ -735,6 +861,20 @@ object PrimToColladaExporter {
         nodes: List<PrimExportNode>,
         outputDirectory: File,
         options: ColladaExportOptions = ColladaExportOptions(),
+    ): ColladaLodFilePackage = exportLodPackageToDirectoryInternal(
+        nodes = nodes,
+        outputDirectory = outputDirectory,
+        options = options,
+        tierMeshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+        hasCustomMeshResolver = false,
+    )
+
+    private fun exportLodPackageToDirectoryInternal(
+        nodes: List<PrimExportNode>,
+        outputDirectory: File,
+        options: ColladaExportOptions,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaLodFilePackage {
         require(nodes.isNotEmpty()) { "At least one prim node is required for LOD package export" }
         val _ = outputDirectory.mkdirs()
@@ -743,7 +883,7 @@ object PrimToColladaExporter {
         val physicsHulls = arrayOfNulls<PrimMesh>(nodes.size)
         val prevTriCounts = IntArray(nodes.size)
         val prevFaceCounts = IntArray(nodes.size)
-        // Retain at most one tier's PrimMesh only for nodes that require decimation from the previous tier.
+        // Retain at most one tier's PrimMesh for nodes that require decimation from the previous tier.
         val carriedMeshes = arrayOfNulls<PrimMesh>(nodes.size)
 
         val highFile = File(outputDirectory, "high_lod.dae")
@@ -751,17 +891,17 @@ object PrimToColladaExporter {
             nodes = nodes,
             outputFile = highFile,
             options = options.copy(detail = highDetail),
-            meshProvider = { _, node, detail -> resolvePrimMesh(node, detail) },
+            meshProvider = tierMeshProvider,
             onPrimMeshResolved = { idx, highMesh ->
                 physicsHulls[idx] = buildPhysicsHullPrimMesh(highMesh, nodes[idx].name)
                 prevTriCounts[idx] = totalTriangles(highMesh)
                 prevFaceCounts[idx] = highMesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     carriedMeshes[idx] = highMesh
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
 
         val medFile = File(outputDirectory, "medium_lod.dae")
         val medSummary = exportLowerLodTierToFile(
@@ -775,6 +915,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
 
         val lowFile = File(outputDirectory, "low_lod.dae")
@@ -789,6 +931,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
 
         val lowestFile = File(outputDirectory, "lowest_lod.dae")
@@ -803,6 +947,8 @@ object PrimToColladaExporter {
             prevTriCounts = prevTriCounts,
             prevFaceCounts = prevFaceCounts,
             carriedMeshes = carriedMeshes,
+            tierMeshProvider = tierMeshProvider,
+            hasCustomMeshResolver = hasCustomMeshResolver,
         )
         carriedMeshes.fill(null)
 
@@ -834,6 +980,8 @@ object PrimToColladaExporter {
         objects: List<SimObject>,
         outputDirectory: File,
         options: ColladaExportOptions = ColladaExportOptions(),
+        meshResolver: ((SimObject, Int) -> PrimMesh)? = null,
+        pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaLodFilePackage {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
         val nodes = objects.mapIndexed { idx, obj ->
@@ -841,19 +989,31 @@ object PrimToColladaExporter {
                 obj = obj,
                 mesh = null,
                 name = "Prim_${obj.localId.takeIf { it != 0L } ?: idx}",
+                pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return exportLodPackageToDirectory(nodes, outputDirectory, options)
+        return if (meshResolver != null) {
+            exportLodPackageToDirectoryInternal(
+                nodes = nodes,
+                outputDirectory = outputDirectory,
+                options = options,
+                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                hasCustomMeshResolver = true,
+            )
+        } else {
+            exportLodPackageToDirectory(nodes, outputDirectory, options)
+        }
     }
 
     private fun populateMissingPhysicsHulls(
         nodes: List<PrimExportNode>,
         highDetail: Int,
         physicsHulls: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
     ) {
         for (i in nodes.indices) {
             if (physicsHulls[i] == null) {
-                val highMesh = resolvePrimMesh(nodes[i], highDetail)
+                val highMesh = tierMeshProvider(i, nodes[i], highDetail)
                 physicsHulls[i] = buildPhysicsHullPrimMesh(highMesh, nodes[i].name)
             }
         }
@@ -869,6 +1029,7 @@ object PrimToColladaExporter {
             mesh = requireNotNull(physicsHulls[i]) { "Missing physics hull for node ${n.name}" },
             params = null,
             textures = null,
+            pbrFaces = emptyMap(),
         )
     }
 
@@ -882,6 +1043,8 @@ object PrimToColladaExporter {
         prevTriCounts: IntArray,
         prevFaceCounts: IntArray,
         carriedMeshes: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaExportResult {
         val tierDetail = MeshLod.primDetailForTier(detailTier)
         val prevDetail = MeshLod.primDetailForTier(prevDetailTier)
@@ -893,6 +1056,7 @@ object PrimToColladaExporter {
         for (i in nodes.indices) {
             if (carriedMeshes[i] != null) {
                 val built = buildLowerLodMeshForNode(
+                    nodeIndex = i,
                     node = nodes[i],
                     prevMesh = carriedMeshes[i],
                     prevDetail = prevDetail,
@@ -901,6 +1065,8 @@ object PrimToColladaExporter {
                     detail = tierDetail,
                     targetRatio = targetRatio,
                     gridCells = gridCells,
+                    tierMeshProvider = tierMeshProvider,
+                    hasCustomMeshResolver = hasCustomMeshResolver,
                 )
                 carriedMeshes[i] = built.mesh
                 nextCarried[i] = built.mesh
@@ -913,6 +1079,7 @@ object PrimToColladaExporter {
             meshProvider = { idx, node, detail ->
                 nextCarried[idx] ?: run {
                     val built = buildLowerLodMeshForNode(
+                        nodeIndex = idx,
                         node = node,
                         prevMesh = null,
                         prevDetail = prevDetail,
@@ -921,6 +1088,8 @@ object PrimToColladaExporter {
                         detail = detail,
                         targetRatio = targetRatio,
                         gridCells = gridCells,
+                        tierMeshProvider = tierMeshProvider,
+                        hasCustomMeshResolver = hasCustomMeshResolver,
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
@@ -931,7 +1100,7 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     nextCarried[idx] = mesh
                 }
             },
@@ -956,6 +1125,8 @@ object PrimToColladaExporter {
         prevTriCounts: IntArray,
         prevFaceCounts: IntArray,
         carriedMeshes: Array<PrimMesh?>,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): ColladaExportSummary {
         val tierDetail = MeshLod.primDetailForTier(detailTier)
         val prevDetail = MeshLod.primDetailForTier(prevDetailTier)
@@ -967,6 +1138,7 @@ object PrimToColladaExporter {
         for (i in nodes.indices) {
             if (carriedMeshes[i] != null) {
                 val built = buildLowerLodMeshForNode(
+                    nodeIndex = i,
                     node = nodes[i],
                     prevMesh = carriedMeshes[i],
                     prevDetail = prevDetail,
@@ -975,6 +1147,8 @@ object PrimToColladaExporter {
                     detail = tierDetail,
                     targetRatio = targetRatio,
                     gridCells = gridCells,
+                    tierMeshProvider = tierMeshProvider,
+                    hasCustomMeshResolver = hasCustomMeshResolver,
                 )
                 carriedMeshes[i] = built.mesh
                 nextCarried[i] = built.mesh
@@ -988,6 +1162,7 @@ object PrimToColladaExporter {
             meshProvider = { idx, node, detail ->
                 nextCarried[idx] ?: run {
                     val built = buildLowerLodMeshForNode(
+                        nodeIndex = idx,
                         node = node,
                         prevMesh = null,
                         prevDetail = prevDetail,
@@ -996,6 +1171,8 @@ object PrimToColladaExporter {
                         detail = detail,
                         targetRatio = targetRatio,
                         gridCells = gridCells,
+                        tierMeshProvider = tierMeshProvider,
+                        hasCustomMeshResolver = hasCustomMeshResolver,
                     )
                     if (built.wasDecimated) {
                         nextCarried[idx] = built.mesh
@@ -1006,7 +1183,7 @@ object PrimToColladaExporter {
             onPrimMeshResolved = { idx, mesh ->
                 nextTriCounts[idx] = totalTriangles(mesh)
                 nextFaceCounts[idx] = mesh.faces.size
-                if (nodes[idx].params == null) {
+                if (hasCustomMeshResolver || nodes[idx].mesh != null || nodes[idx].params == null) {
                     nextCarried[idx] = mesh
                 }
             },
@@ -1276,26 +1453,51 @@ object PrimToColladaExporter {
     }
 
     private fun writeEffect(out: BufferedWriter, face: PreparedFaceMeta) {
-        val app = face.appearance
-        val r = app.color.getOrElse(0) { 1f }.coerceIn(0f, 1f)
-        val g = app.color.getOrElse(1) { 1f }.coerceIn(0f, 1f)
-        val b = app.color.getOrElse(2) { 1f }.coerceIn(0f, 1f)
-        val a = app.color.getOrElse(3) { 1f }.coerceIn(0f, 1f)
-        val emitFactor = if (app.fullbright) 1f else app.glow.coerceIn(0f, 1f)
-        val er = (r * emitFactor).coerceIn(0f, 1f)
-        val eg = (g * emitFactor).coerceIn(0f, 1f)
-        val eb = (b * emitFactor).coerceIn(0f, 1f)
-        val specStrength = when (app.shininess.coerceIn(0, 3)) {
-            1 -> 0.25f
-            2 -> 0.55f
-            3 -> 0.85f
-            else -> 0.05f
-        }
-        val shininessVal = when (app.shininess.coerceIn(0, 3)) {
-            1 -> 32f
-            2 -> 64f
-            3 -> 128f
-            else -> 0f
+        val pbr = face.pbr
+        val r: Float
+        val g: Float
+        val b: Float
+        val a: Float
+        val er: Float
+        val eg: Float
+        val eb: Float
+        val specStrength: Float
+        val shininessVal: Float
+        if (pbr != null) {
+            r = pbr.baseColor.getOrElse(0) { 1f }.coerceIn(0f, 1f)
+            g = pbr.baseColor.getOrElse(1) { 1f }.coerceIn(0f, 1f)
+            b = pbr.baseColor.getOrElse(2) { 1f }.coerceIn(0f, 1f)
+            val rawAlpha = pbr.baseColor.getOrElse(3) { 1f }.coerceIn(0f, 1f)
+            a = if (pbr.alphaMode == AlphaMode.OPAQUE) 1f else rawAlpha
+            val strength = if (pbr.emissiveStrength.isFinite()) pbr.emissiveStrength.coerceAtLeast(0f) else 1f
+            er = (pbr.emissive.getOrElse(0) { 0f } * strength).coerceIn(0f, 1f)
+            eg = (pbr.emissive.getOrElse(1) { 0f } * strength).coerceIn(0f, 1f)
+            eb = (pbr.emissive.getOrElse(2) { 0f } * strength).coerceIn(0f, 1f)
+            val smoothness = 1f - pbr.roughness.coerceIn(0f, 1f)
+            specStrength = (smoothness * 0.5f).coerceIn(0f, 1f)
+            shininessVal = (smoothness * 128f).coerceIn(0f, 128f)
+        } else {
+            val app = face.appearance
+            r = app.color.getOrElse(0) { 1f }.coerceIn(0f, 1f)
+            g = app.color.getOrElse(1) { 1f }.coerceIn(0f, 1f)
+            b = app.color.getOrElse(2) { 1f }.coerceIn(0f, 1f)
+            a = app.color.getOrElse(3) { 1f }.coerceIn(0f, 1f)
+            val emitFactor = if (app.fullbright) 1f else app.glow.coerceIn(0f, 1f)
+            er = (r * emitFactor).coerceIn(0f, 1f)
+            eg = (g * emitFactor).coerceIn(0f, 1f)
+            eb = (b * emitFactor).coerceIn(0f, 1f)
+            specStrength = when (app.shininess.coerceIn(0, 3)) {
+                1 -> 0.25f
+                2 -> 0.55f
+                3 -> 0.85f
+                else -> 0.05f
+            }
+            shininessVal = when (app.shininess.coerceIn(0, 3)) {
+                1 -> 32f
+                2 -> 64f
+                3 -> 128f
+                else -> 0f
+            }
         }
         val effId = XmlSupport.escapeXml(face.effectId, escapeQuotes = true)
         val imageId = face.imageId?.let { XmlSupport.escapeXml(it, escapeQuotes = true) }
@@ -1854,6 +2056,7 @@ object PrimToColladaExporter {
     )
 
     private fun buildLowerLodMeshForNode(
+        nodeIndex: Int,
         node: PrimExportNode,
         prevMesh: PrimMesh?,
         prevDetail: Int,
@@ -1862,27 +2065,33 @@ object PrimToColladaExporter {
         detail: Int,
         targetRatio: Float,
         gridCells: Int,
+        tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        hasCustomMeshResolver: Boolean,
     ): BuiltLodMesh {
-        val fromParams = node.params != null
-        val candidate = if (fromParams) {
-            PrimVolume.build(node.params, detail = detail)
-        } else {
-            val higher = prevMesh ?: resolvePrimMesh(node, prevDetail)
-            decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
+        val fromParams = !hasCustomMeshResolver && node.mesh == null && node.params != null
+        val candidate = when {
+            hasCustomMeshResolver -> tierMeshProvider(nodeIndex, node, detail)
+
+            fromParams -> PrimVolume.build(requireNotNull(node.params), detail = detail)
+
+            else -> {
+                val higher = prevMesh ?: tierMeshProvider(nodeIndex, node, prevDetail)
+                decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
+            }
         }
         val candidateTris = totalTriangles(candidate)
         return if (candidateTris < prevTris) {
-            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
         } else if (prevTris > prevFaces * 2) {
-            val higher = prevMesh ?: resolvePrimMesh(node, prevDetail)
+            val higher = prevMesh ?: tierMeshProvider(nodeIndex, node, prevDetail)
             val decimated = decimatePrimMesh(higher, targetRatio = targetRatio, gridCells = gridCells)
             if (totalTriangles(decimated) <= prevTris) {
                 BuiltLodMesh(mesh = decimated, wasDecimated = true)
             } else {
-                BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+                BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
             }
         } else {
-            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams)
+            BuiltLodMesh(mesh = candidate, wasDecimated = !fromParams && !hasCustomMeshResolver)
         }
     }
 

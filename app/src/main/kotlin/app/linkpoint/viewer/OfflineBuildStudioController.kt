@@ -537,6 +537,7 @@ internal class OfflineBuildStudioController(
                     inspectInfoByLocalId = restored.inspectInfoByLocalId,
                     taskInventoryByLocalId = restored.taskInventoryByLocalId,
                     faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                    faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
                 )
                 syncJournalBaseline(project.prims)
                 true
