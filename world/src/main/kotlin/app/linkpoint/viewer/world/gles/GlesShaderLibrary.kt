@@ -826,6 +826,7 @@ object GlesShaderCatalog {
             uniform vec4 uEmissiveOffset23;
             uniform float uTileScale;
             uniform float uUseTriplanar;
+            uniform vec2 uTriplanarFadeParams;
             ${frameUniformsBlock("            ")}
             uniform highp mat4 uLightViewProj;
             uniform highp sampler2D uShadowMap;
@@ -853,6 +854,32 @@ object GlesShaderCatalog {
             vec3 safeNormalize(vec3 v, vec3 fallback) {
                 float lenSq = dot(v, v);
                 return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
+            }
+            float computeHeightBlendWeight(
+                float linearF,
+                vec3 lowerRgb,
+                float lowerAo,
+                vec3 upperRgb,
+                float upperAo,
+                float blendStrength
+            ) {
+                if (blendStrength <= 0.001) {
+                    return linearF;
+                }
+                float lowerLum = sqrt(clamp(dot(lowerRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+                float upperLum = sqrt(clamp(dot(upperRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+                float h0 = clamp(lowerLum * 0.75 + clamp(lowerAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
+                float h1 = clamp(upperLum * 0.75 + clamp(upperAo, 0.0, 1.0) * 0.25, 0.0, 1.0);
+                float edgeEnvelope = smoothstep(0.0, 0.15, linearF) * smoothstep(1.0, 0.85, linearF);
+                float effectiveStrength = blendStrength * edgeEnvelope;
+                float w0 = (1.0 - linearF) + h0 * effectiveStrength;
+                float w1 = linearF + h1 * effectiveStrength;
+                float ma = max(w0, w1) - 0.18;
+                float b0 = max(w0 - ma, 0.0);
+                float b1 = max(w1 - ma, 0.0);
+                float denom = b0 + b1;
+                float heightF = denom > 1e-5 ? (b1 / denom) : linearF;
+                return mix(linearF, heightF, effectiveStrength);
             }
             vec3 sampleLayerDetail(
                 float layer,
@@ -1172,8 +1199,16 @@ object GlesShaderCatalog {
                 // Planar reflection horizontal clip plane (after derivatives so helper lanes stay valid).
                 if (vWorldPos.z < uWaterClipZ) discard;
 
+                highp vec3 toCam = uCameraPos - vWorldPos;
+                highp float camDist = length(toCam);
+                float triFadeStart = uTriplanarFadeParams.x;
+                float triFadeEnd = uTriplanarFadeParams.y;
+
                 const float slopeThreshold = 0.90;
                 bool useTriplanar = uUseTriplanar > 0.5 && abs(worldGeoNormal.z) < slopeThreshold;
+                if (triFadeEnd <= 0.0 || camDist >= triFadeEnd) {
+                    useTriplanar = false;
+                }
                 float signX = worldGeoNormal.x < 0.0 ? -1.0 : 1.0;
                 float signY = worldGeoNormal.y < 0.0 ? -1.0 : 1.0;
                 vec2 uvXZ = vec2(-signY * rawUvXZ.x, rawUvXZ.y);
@@ -1192,6 +1227,8 @@ object GlesShaderCatalog {
                     triW.xy *= sideFade;
                     float triWSum = triW.x + triW.y + triW.z;
                     triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
+                    float distFade = 1.0 - smoothstep(triFadeStart, max(triFadeEnd, triFadeStart + 0.001), camDist);
+                    triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);
                     triW *= step(vec3(triWeightEps), triW);
                     float prunedTriWSum = triW.x + triW.y + triW.z;
                     triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);
@@ -1201,6 +1238,7 @@ object GlesShaderCatalog {
                 }
 
                 bool anyNormal = false;
+                bool bothDetailsLoaded = false;
                 vec3 lowerNormal = vec3(0.0, 0.0, 1.0);
                 vec3 upperNormal = vec3(0.0, 0.0, 1.0);
                 vec3 lower = vec3(0.0);
@@ -1212,6 +1250,7 @@ object GlesShaderCatalog {
 
                 if (base < 0.5) {
                     anyNormal = (sampleLower && uNormalUse.x > 0.5) || (sampleUpper && uNormalUse.y > 0.5);
+                    bothDetailsLoaded = uDetailUse.x > 0.5 && uDetailUse.y > 0.5;
                     if (sampleLower) {
                         if (anyNormal) {
                             lowerNormal = sampleLayerNormal(0.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.x, uNormalScales.x, uNormalXform0, uNormalOffset01.xy);
@@ -1234,6 +1273,7 @@ object GlesShaderCatalog {
                     }
                 } else if (base < 1.5) {
                     anyNormal = (sampleLower && uNormalUse.y > 0.5) || (sampleUpper && uNormalUse.z > 0.5);
+                    bothDetailsLoaded = uDetailUse.y > 0.5 && uDetailUse.z > 0.5;
                     if (sampleLower) {
                         if (anyNormal) {
                             lowerNormal = sampleLayerNormal(1.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.y, uNormalScales.y, uNormalXform1, uNormalOffset01.zw);
@@ -1256,6 +1296,7 @@ object GlesShaderCatalog {
                     }
                 } else {
                     anyNormal = (sampleLower && uNormalUse.z > 0.5) || (sampleUpper && uNormalUse.w > 0.5);
+                    bothDetailsLoaded = uDetailUse.z > 0.5 && uDetailUse.w > 0.5;
                     if (sampleLower) {
                         if (anyNormal) {
                             lowerNormal = sampleLayerNormal(2.0, tiled, ddx, ddy, uvXZ, ddxXZ, ddyXZ, uvYZ, ddxYZ, ddyYZ, useTriplanar, triW, worldGeoNormal, worldTbn, signX, signY, uNormalUse.z, uNormalScales.z, uNormalXform2, uNormalOffset23.xy);
@@ -1290,6 +1331,13 @@ object GlesShaderCatalog {
                     lowerEmissive = upperEmissive;
                 }
 
+                if (sampleLower && sampleUpper && bothDetailsLoaded) {
+                    float heightFadeStart = triFadeEnd > 0.0 ? triFadeStart : 48.0;
+                    float heightFadeEnd = triFadeEnd > 0.0 ? max(triFadeEnd, triFadeStart + 0.001) : 96.0;
+                    float heightBlendStrength = 1.0 - smoothstep(heightFadeStart, heightFadeEnd, camDist);
+                    f = computeHeightBlendWeight(f, lower, lowerMrAo.z, upper, upperMrAo.z, heightBlendStrength);
+                }
+
                 vec3 albedoLin = mix(lower, upper, f);
                 vec3 mrAo = mix(lowerMrAo, upperMrAo, f);
                 vec3 emissive = mix(lowerEmissive, upperEmissive, f);
@@ -1300,8 +1348,7 @@ object GlesShaderCatalog {
                 }
 
                 vec3 lDir = normalize(uLightDir);
-                highp vec3 toCam = uCameraPos - vWorldPos;
-                vec3 viewDir = toCam / max(length(toCam), 0.001);
+                vec3 viewDir = toCam / max(camDist, 0.001);
                 float ndl = max(dot(n, lDir), 0.0);
                 float shadow = sampleShadowPcf(vWorldPos, ndl);
                 float hemi = 0.5 + 0.5 * n.z;

@@ -124,7 +124,7 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -179,7 +179,7 @@ internal fun WorldActionAccordionSection(
     val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
     val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
     val headerBg = if (isDanger) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant
+    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
 
