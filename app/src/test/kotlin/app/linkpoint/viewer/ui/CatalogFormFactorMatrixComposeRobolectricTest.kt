@@ -135,8 +135,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
         assertTrue(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in registry, got ${entries.size}",
-            entries.size == 44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in registry, got ${entries.size}",
+            entries.size == 45,
         )
 
         composeRule.mainClock.autoAdvance = false

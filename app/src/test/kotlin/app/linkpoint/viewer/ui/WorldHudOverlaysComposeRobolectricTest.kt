@@ -2314,7 +2314,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.GLOSS, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
         assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.AQUA_PORCELAIN, glassEnabled = true))
-        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.FLAT, glassEnabled = true))
+        assertTrue(shouldDrawHudIconButtonExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -2323,7 +2323,7 @@ class WorldHudOverlaysComposeRobolectricTest {
         var movementPadRevealed by mutableStateOf(false)
         val movementControlStyle = MovementControlStyle.JOYSTICK
         val horizontalMode = JoystickHorizontalMode.TURN
-        var camMode by mutableStateOf(CameraMode.THIRD_PERSON)
+        var camMode by mutableStateOf(CameraMode.ORBIT)
         val alwaysRun = false
         var rlvaCanAlwaysRun by mutableStateOf(true)
         val fwdInteraction = MutableInteractionSource()
@@ -2396,7 +2396,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                 activePack = pack
                 glassEnabled = glass
                 movementPadRevealed = false
-                camMode = CameraMode.THIRD_PERSON
+                camMode = CameraMode.ORBIT
                 rlvaCanAlwaysRun = true
             }
             composeRule.waitForIdle()

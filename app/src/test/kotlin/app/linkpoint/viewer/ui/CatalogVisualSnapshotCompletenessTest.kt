@@ -107,8 +107,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
 
@@ -131,8 +131,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
         assertTrue(
@@ -890,7 +890,9 @@ class CatalogVisualSnapshotCompletenessTest {
         /**
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
          * `m3_expressive` pack on `settings` at `360dp` (dark, light, and RTL) intentionally
-         * matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings` captures.
+         * matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings` captures, and
+         * `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally matches
+         * `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -904,6 +906,10 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_compact_phone_360dp_rtl.png",
                 "layout_pack_m3_expressive_phone_360dp_rtl.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
+                "catalog_login_flip_phone_320dp.png",
             ),
         )
 
