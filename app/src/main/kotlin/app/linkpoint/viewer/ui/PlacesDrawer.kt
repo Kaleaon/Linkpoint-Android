@@ -106,6 +106,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -674,6 +675,8 @@ fun PlacesDrawer(
                 )
             },
             scrollableBody = false,
+            compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
             applyReadingMeasure = !isFullWidth,
@@ -2338,6 +2341,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             }
         }
     } else {
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
         DestinationsGuidePane(
             host = host,
             activeGrid = activeGrid,
@@ -2352,7 +2356,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             backButtonTestTag = "places_destinations_back_icon",
             reloadButtonTestTag = "places_destinations_reload_icon",
             webViewTestTag = "places_destinations_webview",
-            headerContent = if (!isCompactHeight) {
+            headerContent = if (!isCompactHeight || unifiedScroll) {
                 { headerContent() }
             } else {
                 null
@@ -2360,16 +2364,15 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             footerContent = {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = onToggleDestinationsExpanded,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("places_destinations_open_fullscreen"),
                     ) {
