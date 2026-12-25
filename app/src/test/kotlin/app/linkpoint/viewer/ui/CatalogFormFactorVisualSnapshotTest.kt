@@ -145,10 +145,10 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "offline_companion_hub",
         "asset_blacklist",
         "sound",
-        "performance_deck",
         "calendar",
         "routines_and_rules",
         "mcp_agent",
+        "performance_deck",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(
