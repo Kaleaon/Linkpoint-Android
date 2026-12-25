@@ -2204,6 +2204,7 @@ class ThemeAndLayoutTest {
                     assertEquals(12.dp, pack.desktopAdaptation.windowChrome.controlRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.buttonRadius)
                     assertEquals(12.dp, pack.desktopAdaptation.taskbar.quickChatBorderRadius)
+                    assertFalse("FRUTIGER_AERO layout must disable LCARS sweep elbow bar", pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
                 LayoutPacks.RULE_RAIL.key -> {
@@ -2291,6 +2292,7 @@ class ThemeAndLayoutTest {
                     assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
                     assertEquals(22.dp, lgDa.cameraHud.panelRadius)
                     assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                    assertFalse("LIQUID_GLASS layout must disable LCARS sweep elbow bar", lgDa.sweep.showElbowBar)
                 }
 
                 LayoutPacks.M3_EXPRESSIVE.key -> {
@@ -2857,8 +2859,11 @@ class ThemeAndLayoutTest {
             desktopAdaptation = lcarsBase.copy(sweep = lcarsBase.sweep.copy(showElbowBar = false)),
         )
         assertTrue(lcarsBaseFloater.showElbowBar)
+        assertTrue(lcarsBaseFloater.elbowBadge.visible)
         assertFalse(mutatedShowElbowBar.showElbowBar)
+        assertFalse(mutatedShowElbowBar.elbowBadge.visible)
         assertNotEquals(lcarsBaseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
+        assertNotEquals(lcarsBaseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
         assertFalse(baseFloater.showElbowBar)
         assertFalse(baseFloater.elbowBadge.visible)
     }
