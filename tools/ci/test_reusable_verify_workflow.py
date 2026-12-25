@@ -481,21 +481,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
-
-                    gradle_runs = [
-                        str(s.get("run") or "")
-                        for s in steps
-                        if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
-                    ]
-                    self.assertTrue(
-                        any("--init-script tools/ci/gradle-cache-retention.init.gradle.kts" in r for r in gradle_runs),
-                        f"{job_id}: canonical writer must pass Gradle 9 cache retention init script",
-                    )
                 else:
                     self.assertEqual(
                         len(build_saves),
                         0,
                         f"{job_id}: non-canonical job must not save gradle-build-cache-v2",
+                    )
+
+                gradle_invocations: list[str] = []
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    run_script = str(step.get("run") or "")
+                    if "./gradlew" not in run_script:
+                        continue
+                    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+                    for line in unfolded.splitlines():
+                        stripped = line.strip()
+                        if not stripped or stripped.startswith("#"):
+                            continue
+                        if "./gradlew" in stripped:
+                            gradle_invocations.append(stripped)
+                self.assertTrue(
+                    gradle_invocations,
+                    f"{job_id}: expected at least one ./gradlew invocation",
+                )
+                expected_init_script = (
+                    '--init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts"'
+                    if job_id == "import-build-compile"
+                    else "--init-script tools/ci/gradle-cache-retention.init.gradle.kts"
+                )
+                for invocation in gradle_invocations:
+                    self.assertIn(
+                        expected_init_script,
+                        invocation,
+                        f"{job_id}: every ./gradlew invocation must pass {expected_init_script!r}; got {invocation!r}",
                     )
 
                 expected_config_path = (
