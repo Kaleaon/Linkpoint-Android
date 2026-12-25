@@ -26,6 +26,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,6 +77,34 @@ class StarterAvatarsPickerRobolectricTest {
             categoryLabel = "People",
         ),
     )
+
+    @Test
+    fun prefetchDrainsAllBatchesWithoutRequiringFolderIdChanges() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        val loaded = mutableSetOf(ids.first())
+        val requests = mutableListOf<List<UUID>>()
+        val error = prefetchStarterFolderBatches(ids, { loaded }) { batch ->
+            requests += batch
+            loaded += batch
+            null
+        }
+        assertEquals(null, error)
+        assertEquals(ids.drop(1), requests.flatten())
+        assertTrue(requests.all { it.size <= 12 })
+        assertEquals(ids.toSet(), loaded)
+    }
+
+    @Test
+    fun prefetchStopsAfterVisibleFailureInsteadOfSpinning() = runBlocking {
+        val ids = (1L..28L).map { UUID(0, it) }
+        var calls = 0
+        val error = prefetchStarterFolderBatches(ids, { emptySet() }) {
+            calls++
+            "Unavailable"
+        }
+        assertEquals("Unavailable", error)
+        assertEquals(1, calls)
+    }
 
     @Test
     fun filterStarterOutfitsFiltersByCategoryAndSearchQuery() {

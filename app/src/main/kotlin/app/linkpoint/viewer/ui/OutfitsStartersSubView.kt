@@ -80,6 +80,22 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 
 private const val STARTER_PREFETCH_BATCH_SIZE = 12
 
+/** Walk every pending folder once in bounded batches, even when content-only changes leave the effect keys unchanged. */
+internal suspend fun prefetchStarterFolderBatches(
+    ids: List<UUID>,
+    loaded: () -> Set<UUID>,
+    fetch: suspend (List<UUID>) -> String?,
+): String? {
+    for (batch in ids.distinct().chunked(STARTER_PREFETCH_BATCH_SIZE)) {
+        val alreadyLoaded = loaded()
+        val remaining = batch.filterNot { it in alreadyLoaded }
+        if (remaining.isNotEmpty()) {
+            fetch(remaining)?.let { return it }
+        }
+    }
+    return null
+}
+
 /**
  * Pure filter helper for starter avatar entries projected from `Library/Clothing/Initial Outfits`.
  */
@@ -237,26 +253,19 @@ internal fun OutfitsStartersSubView(
         starterEntries.map { it.folder.id },
     ) {
         if (!isConnected) return@LaunchedEffect
-        val invNow = host.session.inventory.value
-        val toFetch = buildList {
-            val rootId = outfitsSnapshot.starterOutfitsRootId
-            if (rootId != null && rootId !in invNow.loaded) {
-                val _ = add(rootId)
-            }
-            for (entry in starterEntries) {
-                val fid = entry.folder.id
-                if (fid !in outfitsSnapshot.loadedStarterFolderIds && fid !in invNow.loaded) {
-                    val _ = add(fid)
-                    if (size >= STARTER_PREFETCH_BATCH_SIZE) break
-                }
-            }
-        }
-        if (toFetch.isEmpty()) return@LaunchedEffect
+        val ids = listOfNotNull(outfitsSnapshot.starterOutfitsRootId) + starterEntries.map { it.folder.id }
+        if (ids.all { it in host.session.inventory.value.loaded }) return@LaunchedEffect
         loadingLibrary = true
         try {
-            val err = executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
-                host.session.fetchInventoryFolders(toFetch)
-            }
+            val err = prefetchStarterFolderBatches(
+                ids = ids,
+                loaded = { host.session.inventory.value.loaded },
+                fetch = { batch ->
+                    executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
+                        host.session.fetchInventoryFolders(batch)
+                    }
+                },
+            )
             if (err != null) {
                 onStatus(OutfitStatusMessage(err, isError = true))
             }
