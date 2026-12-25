@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -110,6 +112,7 @@ import kotlin.math.sqrt
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
 internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
 internal const val SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG = "world_sound_radar_caption_pills_canvas"
+internal const val SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG = "world_sound_radar_edit_preview_lanes"
 internal const val SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG = "world_sound_radar_quick_mute_popover"
 internal const val SOUND_RADAR_QUICK_MUTE_DISMISS_TEST_TAG = "world_sound_radar_quick_mute_dismiss"
 internal const val SOUND_RADAR_QUICK_MUTE_SLIDER_TEST_TAG = "world_sound_radar_quick_mute_slider"
@@ -337,12 +340,14 @@ internal fun resolveSoundRadarContrastColors(
 internal fun computeSoundRadarDiameterDp(
     availableWidth: Dp,
     availableHeight: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): Dp {
     val limiting = minOf(availableWidth, availableHeight)
     val maxAllowed = (limiting - 16.dp).coerceAtLeast(0.dp)
     if (maxAllowed <= 0.dp) return 0.dp
-    val target = limiting * 0.68f
-    return target.coerceIn(112.dp, 288.dp).coerceAtMost(maxAllowed)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val target = limiting * 0.68f * clampedScale
+    return target.coerceIn(112.dp * clampedScale, 288.dp * clampedScale).coerceAtMost(maxAllowed)
 }
 
 /**
@@ -409,6 +414,7 @@ internal fun computeSoundRadarObstacleAwareLayout(
     overlayOriginYdp: Float,
     showRadarRing: Boolean,
     obstacleRects: List<HudRect>,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     edgeMarginDp: Float = SOUND_RADAR_PILL_EDGE_MARGIN_DP,
     maxPillWidthDp: Float = SOUND_RADAR_PILL_MAX_WIDTH_DP,
     minReadablePillWidthDp: Float = SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP,
@@ -473,12 +479,14 @@ internal fun computeSoundRadarObstacleAwareLayout(
         ringBottomInset *= scale
     }
 
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val ringAvailW = overlayWidthDp
     val ringAvailH = (overlayHeightDp - ringTopInset - ringBottomInset).coerceAtLeast(0f)
     val ringDiameter = if (showRadarRing) {
         computeSoundRadarDiameterDp(
             availableWidth = ringAvailW.dp,
             availableHeight = ringAvailH.dp,
+            scale = clampedScale,
         ).value
     } else {
         0f
@@ -497,7 +505,7 @@ internal fun computeSoundRadarObstacleAwareLayout(
         null
     }
 
-    val baseMaxWidth = minOf(maxPillWidthDp, overlayWidthDp * 0.44f)
+    val baseMaxWidth = minOf(maxPillWidthDp * clampedScale, overlayWidthDp * 0.44f)
 
     fun solveEdge(isLeft: Boolean): Pair<Float, List<SoundRadarVerticalInterval>> {
         val minTop = edgeMarginDp.coerceIn(0f, overlayHeightDp)
@@ -920,6 +928,8 @@ internal fun SoundRadarOverlay(
     allowVoiceSpeakerNames: Boolean = true,
     allowVoiceCaptions: Boolean = true,
     obstacleRects: List<HudRect> = emptyList(),
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    editPreviewMode: Boolean = false,
     sourceOverridesFlow: StateFlow<SoundSourceOverrides>? = null,
     onSetSourceGain: ((UUID, Float) -> Unit)? = null,
     onToggleSessionMute: ((UUID) -> Unit)? = null,
@@ -944,6 +954,8 @@ internal fun SoundRadarOverlay(
         allowVoiceSpeakerNames = allowVoiceSpeakerNames,
         allowVoiceCaptions = allowVoiceCaptions,
         obstacleRects = obstacleRects,
+        scale = scale,
+        editPreviewMode = editPreviewMode,
         sourceOverrides = sourceOverrides,
         onSetSourceGain = onSetSourceGain,
         onToggleSessionMute = onToggleSessionMute,
@@ -966,11 +978,14 @@ internal fun SoundRadarOverlayContent(
     allowVoiceSpeakerNames: Boolean = true,
     allowVoiceCaptions: Boolean = true,
     obstacleRects: List<HudRect> = emptyList(),
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    editPreviewMode: Boolean = false,
     sourceOverrides: SoundSourceOverrides = SoundSourceOverrides(),
     onSetSourceGain: ((UUID, Float) -> Unit)? = null,
     onToggleSessionMute: ((UUID) -> Unit)? = null,
     onOpenMixer: (() -> Unit)? = null,
 ) {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -1021,18 +1036,27 @@ internal fun SoundRadarOverlayContent(
     }
     val textMeasurer = rememberTextMeasurer(cacheSize = 24)
     val typography = MaterialTheme.typography
-    val speakerStyle = remember(typography) {
-        typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+    val speakerStyle = remember(typography, clampedScale) {
+        typography.labelSmall.copy(
+            fontWeight = FontWeight.SemiBold,
+            fontSize = typography.labelSmall.fontSize * clampedScale,
+        )
     }
-    val distanceStyle = remember(typography) {
-        typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val distanceStyle = remember(typography, clampedScale) {
+        typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            fontSize = typography.labelSmall.fontSize * clampedScale,
+        )
     }
-    val captionStyle = remember(typography) {
-        typography.bodySmall
+    val captionStyle = remember(typography, clampedScale) {
+        typography.bodySmall.copy(
+            fontSize = typography.bodySmall.fontSize * clampedScale,
+        )
     }
     val chevronPath = remember { Path() }
     val pillPath = remember { Path() }
-    val interactiveBlipsEnabled = onSetSourceGain != null || onToggleSessionMute != null || onOpenMixer != null
+    val interactiveBlipsEnabled = !editPreviewMode &&
+        (onSetSourceGain != null || onToggleSessionMute != null || onOpenMixer != null)
     var selectedBlipSnapshot by remember { mutableStateOf<SoundRadarBlip?>(null) }
     val activeSelectedBlip = selectedBlipSnapshot?.let { snapshot ->
         blips.firstOrNull {
@@ -1062,6 +1086,7 @@ internal fun SoundRadarOverlayContent(
             hudTopClearance,
             showRadarRing,
             obstacleRects,
+            clampedScale,
         ) {
             computeSoundRadarObstacleAwareLayout(
                 overlayWidthDp = maxWidth.value,
@@ -1070,6 +1095,7 @@ internal fun SoundRadarOverlayContent(
                 overlayOriginYdp = hudTopClearance.value,
                 showRadarRing = showRadarRing,
                 obstacleRects = obstacleRects,
+                scale = clampedScale,
             )
         }
         val ringDiameter = obstacleLayout.ringDiameterDp.dp
@@ -1140,6 +1166,57 @@ internal fun SoundRadarOverlayContent(
                 }
             }
         }
+        if (editPreviewMode && maxWidth > 0.dp && maxHeight > 0.dp) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(SOUND_RADAR_EDIT_PREVIEW_LANES_TEST_TAG),
+            ) {
+                val laneStroke = Stroke(
+                    width = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                )
+                val edgeMarginPx = SOUND_RADAR_PILL_EDGE_MARGIN_DP.dp.toPx()
+                val laneFill = cs.primary.copy(alpha = 0.08f)
+                val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
+                val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
+                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
+                        val hPx = interval.heightDp.dp.toPx()
+                        if (hPx < 24.dp.toPx()) continue
+                        val topLeft = Offset(edgeMarginPx, interval.topDp.dp.toPx())
+                        val rectSize = Size(wPx, hPx)
+                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                        drawRoundRect(
+                            color = laneBorder,
+                            topLeft = topLeft,
+                            size = rectSize,
+                            cornerRadius = corner,
+                            style = laneStroke,
+                        )
+                    }
+                }
+                if (obstacleLayout.rightEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                    val wPx = obstacleLayout.rightEdgeMaxPillWidthDp.dp.toPx()
+                    val leftPx = (size.width - edgeMarginPx - wPx).coerceAtLeast(edgeMarginPx)
+                    for (interval in obstacleLayout.rightEdgeSafeIntervals) {
+                        val hPx = interval.heightDp.dp.toPx()
+                        if (hPx < 24.dp.toPx()) continue
+                        val topLeft = Offset(leftPx, interval.topDp.dp.toPx())
+                        val rectSize = Size(wPx, hPx)
+                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                        drawRoundRect(
+                            color = laneBorder,
+                            topLeft = topLeft,
+                            size = rectSize,
+                            cornerRadius = corner,
+                            style = laneStroke,
+                        )
+                    }
+                }
+            }
+        }
         if (captionPills.isNotEmpty() && maxWidth > 0.dp && maxHeight > 0.dp) {
             Canvas(
                 modifier = Modifier
@@ -1158,6 +1235,7 @@ internal fun SoundRadarOverlayContent(
                     cornerStyle = pillFrameStyle.cornerStyle,
                     chamferCutDp = pillFrameStyle.cornerSizeDp,
                     obstacleLayout = obstacleLayout,
+                    scale = clampedScale,
                     useAeroGloss = pillFrameStyle.useAeroGloss,
                     aeroAccent = pillFrameStyle.aeroAccent,
                     aeroHighlight = pillFrameStyle.aeroHighlight,
@@ -1417,20 +1495,22 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     cornerStyle: HudOverlayCornerStyle,
     chamferCutDp: Dp,
     obstacleLayout: SoundRadarObstacleAwareLayout,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     useAeroGloss: Boolean = false,
     aeroAccent: Color = Color.Unspecified,
     aeroHighlight: Color = Color.Unspecified,
     glassEnabled: Boolean = true,
 ) {
     if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
-    val padHPx = 10.dp.toPx()
-    val padVPx = 6.dp.toPx()
-    val headerGapPx = 6.dp.toPx()
-    val lineGapPx = 3.dp.toPx()
-    val chevronSizePx = 10.dp.toPx()
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val padHPx = (10.dp * clampedScale).toPx()
+    val padVPx = (6.dp * clampedScale).toPx()
+    val headerGapPx = (6.dp * clampedScale).toPx()
+    val lineGapPx = (3.dp * clampedScale).toPx()
+    val chevronSizePx = (10.dp * clampedScale).toPx()
     val borderWidthPx = 1.25.dp.toPx()
-    val cornerRadiusPx = 12.dp.toPx()
-    val chamferCutPx = chamferCutDp.toPx()
+    val cornerRadiusPx = (12.dp * clampedScale).toPx()
+    val chamferCutPx = (chamferCutDp * clampedScale).toPx()
     val overlayWidthDp = size.width.toDp().value
     val overlayHeightDp = size.height.toDp().value
 

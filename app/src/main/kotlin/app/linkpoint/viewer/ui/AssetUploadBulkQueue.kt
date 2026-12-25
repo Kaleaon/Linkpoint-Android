@@ -1397,8 +1397,9 @@ internal fun BulkUploadStudioPane(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         BulkUploadActionBar(
@@ -1408,10 +1409,14 @@ internal fun BulkUploadStudioPane(
         )
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+            modifier = if (unifiedScroll) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             BulkUploadQueueSection(
