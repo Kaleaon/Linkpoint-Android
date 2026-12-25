@@ -1634,6 +1634,79 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `companion replay cannot overwrite radar and offer redaction interleaved with earlier replay channel`() {
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var redactDuringReplay = false
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, data, _ ->
+            dispatched += path to data
+            if (redactDuringReplay && path == WearDataLayerPaths.IM_UNREAD_DATA_PATH) {
+                redactDuringReplay = false
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context,
+                    WearRadarSnapshot(connected = true, avatars = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context,
+                    WearOffersSnapshot(connected = true, offers = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+            }
+        }
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, WearImUnreadSnapshot(connected = true, threads = emptyList())))
+        assertTrue(
+            WearCompanionPublisher.publishNearbyRadar(
+                context,
+                WearRadarSnapshot(connected = true, avatars = listOf(WearNearbyAvatar("fixture-avatar", "Fixture", 5.0)), totalCount = 1),
+            ),
+        )
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(
+                    connected = true,
+                    offers = listOf(
+                        WearPendingOfferItem(
+                            id = "fixture-offer",
+                            kind = WearOfferKind.LURE,
+                            fromName = "Fixture",
+                            messagePreview = "Fixture location",
+                        ),
+                    ),
+                    totalCount = 1,
+                ),
+            ),
+        )
+        dispatched.clear()
+        redactDuringReplay = true
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertFalse(redactDuringReplay)
+
+        // The first replay's later paths must use the newly redacted values.
+        val radarUpdates = dispatched.filter { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }
+        val offerUpdates = dispatched.filter { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }
+        assertTrue(radarUpdates.isNotEmpty() && offerUpdates.isNotEmpty())
+        assertTrue(radarUpdates.all { WearCompanionDataMapCodec.radarFromDataMap(it.second).avatars.isEmpty() })
+        assertTrue(offerUpdates.all { WearCompanionDataMapCodec.offersFromDataMap(it.second).offers.isEmpty() })
+
+        dispatched.clear()
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertTrue(
+            WearCompanionDataMapCodec.radarFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+            ).avatars.isEmpty(),
+        )
+        assertTrue(
+            WearCompanionDataMapCodec.offersFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
+            ).offers.isEmpty(),
+        )
+    }
+
+    @Test
     fun `canSendWearImReply blocks replies under Privacy Shield or RLVa sendim restriction`() {
         assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = true))
         assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = false))
