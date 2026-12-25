@@ -126,7 +126,16 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
+internal const val SOUND_VOICE_PANEL_KEY = "voice_sheet"
+internal const val SOUND_UI_SOUNDS_PANEL_KEY = "local_ui_sounds"
 internal const val SOUND_NOTIFICATIONS_PANEL_KEY = "sound_notifications_panel"
+
+internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
+    SOUND_VOICE_PANEL_KEY -> 1
+    SOUND_UI_SOUNDS_PANEL_KEY -> 4
+    SOUND_NOTIFICATIONS_PANEL_KEY -> 5
+    else -> -1
+}
 
 @Composable
 private fun SpatialAndRadarControlsSection(
@@ -234,10 +243,7 @@ fun SoundScreen(host: ViewerHost) {
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSoundTargetKey) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
-        val targetIndex = when (targetKey) {
-            SOUND_NOTIFICATIONS_PANEL_KEY -> 5
-            else -> -1
-        }
+        val targetIndex = resolveSoundTargetIndex(targetKey)
         if (targetIndex >= 0) {
             soundListState.animateScrollToItem(targetIndex)
         }
@@ -315,7 +321,7 @@ fun SoundScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = "voice_sheet") {
+            item(key = SOUND_VOICE_PANEL_KEY) {
                 VoiceControlsSheet(host = host)
             }
 
@@ -440,7 +446,7 @@ fun SoundScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = "local_ui_sounds") {
+            item(key = SOUND_UI_SOUNDS_PANEL_KEY) {
                 val activePack = LocalLinkpointLayout.current
                 val activeProfile = resolveUiAudioProfile(
                     navChrome = activePack.navChrome,
@@ -484,6 +490,7 @@ fun SoundScreen(host: ViewerHost) {
                         title = stringResource(R.string.sound_ui_category_chat_title),
                         summary = stringResource(R.string.sound_ui_category_chat_summary),
                         checked = cfg.chatSoundsOn,
+                        enabled = cfg.effectiveUiOn,
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CHAT, on) } },
                         modifier = Modifier.testTag("sound_category_chat"),
                     )
@@ -491,6 +498,7 @@ fun SoundScreen(host: ViewerHost) {
                         title = stringResource(R.string.sound_ui_category_im_groups_title),
                         summary = stringResource(R.string.sound_ui_category_im_groups_summary),
                         checked = cfg.imAndGroupSoundsOn,
+                        enabled = cfg.effectiveUiOn,
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.IM_AND_GROUPS, on) } },
                         modifier = Modifier.testTag("sound_category_im_groups"),
                     )
@@ -498,6 +506,7 @@ fun SoundScreen(host: ViewerHost) {
                         title = stringResource(R.string.sound_ui_category_inventory_title),
                         summary = stringResource(R.string.sound_ui_category_inventory_summary),
                         checked = cfg.inventoryAndCommerceSoundsOn,
+                        enabled = cfg.effectiveUiOn,
                         onCheckedChange = { on ->
                             host.setAudio { it.withCategoryEnabled(UiSoundCategory.INVENTORY_AND_COMMERCE, on) }
                         },
@@ -507,6 +516,7 @@ fun SoundScreen(host: ViewerHost) {
                         title = stringResource(R.string.sound_ui_category_world_title),
                         summary = stringResource(R.string.sound_ui_category_world_summary),
                         checked = cfg.worldEventSoundsOn,
+                        enabled = cfg.effectiveUiOn,
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.WORLD_EVENTS, on) } },
                         modifier = Modifier.testTag("sound_category_world_events"),
                     )
@@ -514,6 +524,7 @@ fun SoundScreen(host: ViewerHost) {
                         title = stringResource(R.string.sound_ui_category_camera_title),
                         summary = stringResource(R.string.sound_ui_category_camera_summary),
                         checked = cfg.cameraAndUiSoundsOn,
+                        enabled = cfg.effectiveUiOn,
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CAMERA_AND_UI, on) } },
                         modifier = Modifier.testTag("sound_category_camera_ui"),
                     )

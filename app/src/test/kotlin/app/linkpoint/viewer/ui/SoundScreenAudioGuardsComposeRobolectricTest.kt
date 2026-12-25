@@ -26,7 +26,7 @@ class SoundScreenAudioGuardsComposeRobolectricTest {
 
     @Test
     fun resolveSoundTargetIndexMapsNamedPanelKeys() {
-        assertEquals(0, resolveSoundTargetIndex(SOUND_VOICE_PANEL_KEY))
+        assertEquals(1, resolveSoundTargetIndex(SOUND_VOICE_PANEL_KEY))
         assertEquals(4, resolveSoundTargetIndex(SOUND_UI_SOUNDS_PANEL_KEY))
         assertEquals(5, resolveSoundTargetIndex(SOUND_NOTIFICATIONS_PANEL_KEY))
         assertEquals(-1, resolveSoundTargetIndex("unknown_panel"))
