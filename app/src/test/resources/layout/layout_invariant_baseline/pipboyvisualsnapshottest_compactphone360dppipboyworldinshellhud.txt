@@ -1,1 +1,0 @@
-pipboyvisualsnapshottest_compactphone360dppipboyworldinshellhud|pipboyvisualsnapshottest_compactphone360dppipboyworldinshellhud|min_touch_target|tag='world_chat_input'
