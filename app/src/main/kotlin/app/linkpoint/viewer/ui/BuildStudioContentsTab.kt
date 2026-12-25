@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -359,6 +360,7 @@ internal fun BuildStudioContentsTab(
             }
         val canBulkCopyContents = canMutate && !copyingContents && bulkUnpackEligibility.hasEligibleItems
         val eligibleCopyCount = bulkUnpackEligibility.eligibleItems.size
+        val movableCopyCount = bulkUnpackEligibility.movableCount
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -374,7 +376,12 @@ internal fun BuildStudioContentsTab(
                     } else {
                         host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                         onStatus(
-                            resources.getQuantityString(R.plurals.world_build_studio_copying_items, eligibleCopyCount, eligibleCopyCount),
+                            formatBuildStudioBulkUnpackStatus(
+                                resources = resources,
+                                eligibleCount = eligibleCopyCount,
+                                movableCount = movableCopyCount,
+                                alsoWear = false,
+                            ),
                             false,
                         )
                     }
@@ -397,10 +404,11 @@ internal fun BuildStudioContentsTab(
                     } else {
                         host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                         onStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_build_studio_copying_wearing_items,
-                                eligibleCopyCount,
-                                eligibleCopyCount,
+                            formatBuildStudioBulkUnpackStatus(
+                                resources = resources,
+                                eligibleCount = eligibleCopyCount,
+                                movableCount = movableCopyCount,
+                                alsoWear = true,
                             ),
                             false,
                         )
@@ -423,10 +431,11 @@ internal fun BuildStudioContentsTab(
                     } else {
                         host.unpackRezzedObject(selectedObject, boxName, alsoWear = true, tryOn = true)
                         onStatus(
-                            resources.getQuantityString(
-                                R.plurals.world_build_studio_copying_wearing_items,
-                                eligibleCopyCount,
-                                eligibleCopyCount,
+                            formatBuildStudioBulkUnpackStatus(
+                                resources = resources,
+                                eligibleCount = eligibleCopyCount,
+                                movableCount = movableCopyCount,
+                                alsoWear = true,
                             ),
                             false,
                         )
@@ -505,10 +514,7 @@ internal fun BuildStudioContentsTab(
                             ).testTag("contents_retry"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(
-                            stringResource(R.string.action_retry),
-                            color = cs.onErrorContainer.copy(alpha = if (canMutate && backend.isLiveSession) 1f else 0.5f),
-                        )
+                        Text(stringResource(R.string.action_retry))
                     }
                 }
             }
@@ -948,6 +954,51 @@ private fun BuildStudioBulkScriptConfirmDialog(
             confirmTestTag = "contents_scripts_confirm_action",
             dismissTestTag = "contents_scripts_dismiss_action",
         )
+    }
+}
+
+internal fun formatBuildStudioBulkUnpackStatus(
+    resources: Resources,
+    eligibleCount: Int,
+    movableCount: Int,
+    alsoWear: Boolean,
+): String {
+    val actualMoved = movableCount.coerceAtMost(eligibleCount).coerceAtLeast(0)
+    val copiedCount = (eligibleCount - actualMoved).coerceAtLeast(0)
+    return when {
+        actualMoved == 0 -> resources.getQuantityString(
+            if (alsoWear) {
+                R.plurals.world_build_studio_copying_wearing_items
+            } else {
+                R.plurals.world_build_studio_copying_items
+            },
+            eligibleCount,
+            eligibleCount,
+        )
+
+        copiedCount == 0 -> resources.getQuantityString(
+            if (alsoWear) {
+                R.plurals.world_build_studio_moving_wearing_items
+            } else {
+                R.plurals.world_build_studio_moving_items
+            },
+            actualMoved,
+            actualMoved,
+        )
+
+        else -> {
+            val copiedPart = resources.getQuantityString(R.plurals.unpack_item_count, copiedCount, copiedCount)
+            val movedPart = resources.getQuantityString(R.plurals.unpack_item_count, actualMoved, actualMoved)
+            resources.getString(
+                if (alsoWear) {
+                    R.string.world_build_studio_copying_moving_wearing_items
+                } else {
+                    R.string.world_build_studio_copying_and_moving_items
+                },
+                copiedPart,
+                movedPart,
+            )
+        }
     }
 }
 
