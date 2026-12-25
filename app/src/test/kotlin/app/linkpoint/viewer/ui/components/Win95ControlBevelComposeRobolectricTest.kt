@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -782,7 +783,7 @@ class Win95ControlBevelComposeRobolectricTest {
     @Test
     fun themedLinearProgressIndicatorRendersWin95SegmentedBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
-        var progressValue by mutableStateOf(0.4f)
+        var progressValue by mutableFloatStateOf(0.4f)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -909,7 +910,7 @@ class Win95ControlBevelComposeRobolectricTest {
     fun themedLinearProgressIndicatorRendersCleanlyInRtlForWin95AndWinampThemes() {
         var activePackKey by mutableStateOf("win95")
         var activePaletteKey by mutableStateOf("win95_classic")
-        var progressValue by mutableStateOf(0.35f)
+        var progressValue by mutableFloatStateOf(0.35f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -965,7 +966,7 @@ class Win95ControlBevelComposeRobolectricTest {
     @Test
     fun themedCircularProgressIndicatorRendersWin95CircularBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
-        var progressValue by mutableStateOf(0.5f)
+        var progressValue by mutableFloatStateOf(0.5f)
 
         composeRule.setContent {
             LinkpointTheme(

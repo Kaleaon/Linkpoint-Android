@@ -618,15 +618,31 @@ internal data class AssetPickerRequest(
     val onPicked: (assetId: UUID, itemName: String) -> Unit,
 )
 
+internal data class BuildStudioStatusBannerColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color,
+)
+
+internal fun resolveBuildStudioStatusBannerColors(
+    isError: Boolean,
+    cs: androidx.compose.material3.ColorScheme,
+): BuildStudioStatusBannerColors = BuildStudioStatusBannerColors(
+    containerColor = if (isError) cs.errorContainer else cs.primaryContainer,
+    contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer,
+    borderColor = if (isError) cs.error else cs.primary,
+)
+
 @Composable
 internal fun BuildStudioStatusBanner(
     status: BuildStudioStatus,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (status.isError) cs.errorContainer else cs.primaryContainer
-    val contentColor = if (status.isError) cs.onErrorContainer else cs.onPrimaryContainer
-    val borderColor = if (status.isError) cs.error.copy(alpha = 0.25f) else cs.primary.copy(alpha = 0.25f)
+    val (containerColor, contentColor, borderColor) = resolveBuildStudioStatusBannerColors(
+        isError = status.isError,
+        cs = cs,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = containerColor,

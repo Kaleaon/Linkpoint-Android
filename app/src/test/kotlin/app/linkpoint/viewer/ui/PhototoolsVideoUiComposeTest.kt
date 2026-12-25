@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -197,7 +198,7 @@ class PhototoolsVideoUiComposeTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         var videoState by mutableStateOf(VideoRecordingSnapshot())
-        var replayWindowSeconds by mutableStateOf(15)
+        var replayWindowSeconds by mutableIntStateOf(15)
         var armClicks = 0
         var disarmClicks = 0
         var saveReplayClicks = 0
