@@ -95,7 +95,7 @@ EXPECTED_BUILD_CACHE_SPECS = {
 
 EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
-    "'build-logic/settings.gradle.kts', 'build-logic/src/**', "
+    "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
     "'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts')"
 )
@@ -2056,7 +2056,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         compute_env = compute_step.get("env", {})
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
-        self.assertIn("'build-logic/src/**'", base_hash_expr)
+        self.assertIn("'build-logic/src/main/**'", base_hash_expr)
+        self.assertNotIn("'build-logic/src/**'", base_hash_expr)
         self.assertIn("'tools/ci/gradle-cache-retention.init.gradle.kts'", base_hash_expr)
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
