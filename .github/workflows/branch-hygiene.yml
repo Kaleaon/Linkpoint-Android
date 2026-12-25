@@ -1,10 +1,10 @@
 name: Branch Hygiene
 
 # Scheduled (every 4 hours) and manual remote branch reconciliation using tools/ci/prune_merged_branches.py:
-# - Reconciles git-merged, squash-merged, closed-unmerged, post-merge no-op, orphan
+# - Reconciles git-merged, squash-merged, proven closed-PR no-op, post-merge no-op, orphan
 #   `follow-up/pr-*`, expired conflicting post-merge, expired clean post-merge (after
-#   grace window or recorded follow-up draft PR recovery), and expired closed-PR
-#   SHA-mismatch remote branches across all non-protected prefixes (`--prefix ""`),
+#   grace window or recorded follow-up draft PR recovery), while preserving unique closed-unmerged
+#   branches regardless of age or drift across all non-protected prefixes (`--prefix ""`),
 #   requiring an idempotent recovery comment with the 40-character SHA, compare link,
 #   and cherry-pick command before expiring orphaned branches.
 # - Prunes stale unmerged PR-less remote branches across all non-protected prefixes at
@@ -36,7 +36,7 @@ on:
         type: number
         default: 2
       closed_sha_mismatch_max_age_days:
-        description: 'Maximum age in days for closed-PR SHA-mismatch branches before expiry'
+        description: 'Legacy age input for closed-PR reporting; unique unmerged branches are preserved'
         type: number
         default: 14
       archive_ref_prefix:
@@ -291,7 +291,7 @@ jobs:
                   f"`closed_sha_mismatch_max_age_days={closed_sha_mismatch_max_age}`, "
                   f"`archive_ref_prefix=`{archive_summary}"
               ),
-              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge and closed-PR SHA-mismatch)",
+              f"- **Prune stale PR-less branches:** `{str(prune_stale).lower()}` (`min_commits_behind={min_behind}`, `max_age_days=7` for `stitch/*`, `14` for conflicting/clean post-merge; closed-unmerged unique branches preserved)",
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",

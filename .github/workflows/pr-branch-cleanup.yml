@@ -1,11 +1,9 @@
 name: PR Branch Cleanup & Post-Merge Guard
 
 # Event-driven remote branch hygiene using tools/ci/prune_merged_branches.py:
-# 1. On `pull_request` (`closed`) when unmerged: deletes the closed same-repository
-#    head branch when it is not protected, backs no other open pull request, and
-#    still points to the closed pull request head SHA. Logs a 40-character recovery
-#    SHA. Merged pull requests rely on GitHub's native delete-branch-on-merge
-#    setting, with `branch-hygiene.yml` as the 4-hour reconciliation fallback.
+# 1. On `pull_request` (`closed`) when unmerged: reports the branch and
+#    full head SHA, preserving unmerged work without deleting refs.
+#    Merged pull requests retain the existing native merge cleanup.
 # 2. On manual `workflow_dispatch` (daily automated recovery runs in `branch-hygiene.yml`):
 #    checks (with bounded API calls) whether the branch has no open pull request
 #    and matches an already-merged pull request. Evaluates tree equivalence against
@@ -37,7 +35,7 @@ permissions:
 
 jobs:
   pr-close-cleanup:
-    name: Clean Up Closed PR Head Branch
+    name: Report Preserved Closed PR Head Branch
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
@@ -49,7 +47,7 @@ jobs:
       group: pr-close-cleanup-${{ github.event.pull_request.head.ref }}
       cancel-in-progress: false
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     steps:
       - name: Check out default branch helper script
@@ -59,7 +57,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
 
-      - name: Delete safe closed PR head branch
+      - name: Report closed-unmerged branch without deleting
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
