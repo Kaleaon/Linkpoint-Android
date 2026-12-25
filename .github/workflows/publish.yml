@@ -567,6 +567,7 @@ jobs:
           :app:mergeReleaseNativeDebugMetadata
           -x lintVitalRelease
           "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --continue
           --build-cache
@@ -838,6 +839,7 @@ jobs:
           :wear:lintRelease
           :wear:assembleRelease
           -x lintVitalRelease
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --continue
           --build-cache
