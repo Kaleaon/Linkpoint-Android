@@ -1310,6 +1310,63 @@ class GridSelectionAndCacheIsolationRobolectricTest {
     }
 
     @Test
+    fun deletedInactiveGridRejectsLateSweepOverviewWithPreservedLeaseBytes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Late Sweep Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        var customKey: String? = null
+        try {
+            val grid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Late Sweep Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val cacheKey = GridCacheKey.fromGrid(grid)
+            customKey = cacheKey
+            val accountScope = host.prefs.canonicalAccountScope(grid.key, "Bob Resident")
+            val _ = host.rentLeaseStore.upsert(
+                accountScope,
+                RentLeaseRecord(
+                    id = "lease-late-sweep",
+                    rentBoxName = "Late Sweep Loft",
+                    gridScope = cacheKey,
+                    expiryTimeUtcMs = 1_800_000_000_000L,
+                ),
+            )
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+            // Simulate a completed scan whose delivery is delayed until after inactive-grid deletion.
+            val sweepEpoch = host.cacheTopologyEpoch.get()
+            val stale = host.caches.overview()
+            assertTrue(stale.gridEntries.any { it.gridKey == cacheKey && it.preservedBytes > 0L })
+            assertEquals(GridCacheKey.fromGrid(Grid.AGNI), stale.activeGridKey)
+
+            host.deleteCustomGrid(grid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.rentLeaseStore.loadAll(accountScope).isEmpty())
+            host.publishSweepCacheOverview(stale, sweepEpoch)
+            val published = host.cacheOverview.value
+            assertEquals(stale.activeGridKey, published.activeGridKey)
+            assertEquals(0L, published.gridEntries.firstOrNull { it.gridKey == cacheKey }?.preservedBytes ?: 0L)
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let { host.rentLeaseStore.clearGrid(it) }
+        }
+    }
+
+    @Test
     fun routineSweepsAndGlobalBudgetPreserveUserStoresWhileLowDiskReachesTierFourLast() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
