@@ -341,6 +341,7 @@ string:social_recent_filter_chat
 string:social_recent_filter_chat
 string:tab_chat
 string:tab_inventory_rail
+string:world_build_studio_features_physics_material_metal
 string:world_build_studio_media_controls_mini
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
@@ -519,6 +520,7 @@ string:tab_inventory_rail
 string:tab_inventory_rail
 string:world_action_sheet_hit_face_uv_st
 string:world_build_studio_face_indexed
+string:world_build_studio_features_physics_material_metal
 string:world_build_studio_media_controls_mini
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
