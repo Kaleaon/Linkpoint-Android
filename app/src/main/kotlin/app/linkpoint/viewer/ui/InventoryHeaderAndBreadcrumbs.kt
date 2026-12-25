@@ -674,6 +674,12 @@ private fun InventoryHeaderToolbarActions(
                 Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
             }
         }
+        inventoryHostContext.onCollapseSidePane?.let { onCollapseSidePane ->
+            SidePaneCollapseButton(
+                onCollapse = onCollapseSidePane,
+                icon = inventoryHostContext.collapseIcon ?: LinkpointIcons.Nav.ChevronRight,
+            )
+        }
     }
 }
 
@@ -910,11 +916,14 @@ internal fun ClassicInventoryStickyToolbar(
             val toolbarMaxWidth = maxWidth
             val isCompactToolbar = toolbarMaxWidth < 460.dp
             val inventoryHostContext = LocalInventoryHostContext.current
+            val compactHostActionCount =
+                (if (inventoryHostContext.canToggleDualPane && inventoryHostContext.onToggleDualPane != null) 1 else 0) +
+                    (if (inventoryHostContext.onCollapseSidePane != null) 1 else 0)
             val stackCompactToolbarActions = isCompactToolbar &&
-                inventoryHostContext.canToggleDualPane &&
-                inventoryHostContext.onToggleDualPane != null &&
-                toolbarMaxWidth < 340.dp
-            val stackToolbarActions = !isCompactToolbar && toolbarMaxWidth < 680.dp
+                compactHostActionCount > 0 &&
+                toolbarMaxWidth < (292.dp + 48.dp * compactHostActionCount)
+            val stackToolbarActions = !isCompactToolbar &&
+                toolbarMaxWidth < (if (inventoryHostContext.onCollapseSidePane != null) 728.dp else 680.dp)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -1476,6 +1485,12 @@ private fun CompactStickyToolbarActions(
                     )
                 }
             }
+        }
+        inventoryHostContext.onCollapseSidePane?.let { onCollapseSidePane ->
+            SidePaneCollapseButton(
+                onCollapse = onCollapseSidePane,
+                icon = inventoryHostContext.collapseIcon ?: LinkpointIcons.Nav.ChevronRight,
+            )
         }
     }
 }
