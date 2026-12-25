@@ -2232,6 +2232,12 @@ internal class WorldRendererFrameLoopDelegate(
                     cubemapCapture.markFrameRendered(frameCubemapToken)
                 }
                 val gpuFallenBehindNow = renderer.hasGpuFallenBehind()
+                if (cubemapPoseOverride == null &&
+                    activeTouchController?.isPointerGestureActive != true &&
+                    !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindNow)
+                ) {
+                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindNow)
+                }
                 if (!externalDisplayOnlyMode &&
                     extSc != null &&
                     isExternalSurfaceReady() &&

@@ -1117,6 +1117,16 @@ class WorldRenderer(
         }
     }
 
+    internal fun drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind: Boolean): Int {
+        if (destroyed || !shaderVariantWarmupSupported || gpuFallenBehind) return 0
+        if (!materials.hasPendingSecondaryWarmups) return 0
+        val dispatched = materials.drainSecondaryWarmups()
+        if (dispatched > 0) {
+            syncShaderWarmupStats()
+        }
+        return dispatched
+    }
+
     internal fun onShaderVariantWarmed(completed: Int, scheduled: Int) {
         if (destroyed) return
         stats = stats.copy(
