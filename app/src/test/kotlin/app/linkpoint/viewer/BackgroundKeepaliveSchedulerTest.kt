@@ -1419,7 +1419,6 @@ class BackgroundKeepaliveSchedulerTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun companionOnlySessionArmsKeepaliveAlarmAndFansOutHeartbeatWhenPrimaryDisconnected() = runTest {
         val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val backend = FakeAlarmBackend()
