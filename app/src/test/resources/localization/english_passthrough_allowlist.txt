@@ -6,6 +6,8 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+string:bom_layer_attachment_subtitle_bom
+string:bom_layer_attachment_subtitle_hud
 string:settings_theme_combo_lcars_tng_label
 string:settings_theme_combo_pipboy_3000_label
 string:settings_theme_combo_psp_xmb_wave_label
@@ -104,6 +106,7 @@ string:settings_cache_unit_gb
 string:settings_cache_unit_mb
 string:settings_cellular_data_saver_budget_mb
 string:settings_chat_ai_threshold_option
+string:settings_connection_bandwidth_kbps
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_controls_unit_multiplier
@@ -246,6 +249,9 @@ string:ar_inspector_dimensions_format
 string:ar_inspector_lod_label
 string:ar_inspector_metric_callout_format
 [values-es]
+string:enum_bom_channel_short_aux1
+string:enum_bom_channel_short_aux2
+string:enum_bom_channel_short_aux3
 string:enum_attachment_point_pelvis
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -389,6 +395,10 @@ string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 [values-pt-rBR]
+string:bom_wardrobe_type_item
+string:enum_bom_channel_short_aux1
+string:enum_bom_channel_short_aux2
+string:enum_bom_channel_short_aux3
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -572,6 +582,9 @@ string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
 [values-fr]
+string:enum_bom_channel_short_aux1
+string:enum_bom_channel_short_aux2
+string:enum_bom_channel_short_aux3
 string:enum_attachment_point_numbered
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -872,6 +885,8 @@ string:cmd_palette_slot_wear_or_detach_inventory_action_label
 plurals:social_chat_landmark_avatars
 string:world_build_studio_hollow_shape_triangle
 [values-de]
+string:bom_wardrobe_type_mesh
+string:enum_bom_channel_short_left_arm
 string:world_build_studio_filter_limit_distance_on_chip
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -1293,6 +1308,7 @@ string:world_build_edit_kind_legacy_material
 string:outfits_color_swatch_gold
 string:world_build_studio_sculpt_stitching_torus
 [values-it]
+string:bom_wardrobe_type_mesh
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
