@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">hace %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d propina</item>
+        <item quantity="many">%1$d propinas</item>
         <item quantity="other">%1$d propinas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicia un set para registrar aquí las propinas entrantes.</string>
@@ -924,6 +925,8 @@
         <item quantity="other">Entregado por %1$s (%2$d objetos).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caja devuelta al inventario.</string>
+    <string name="unpack_fallback_item">Elemento desempaquetado</string>
+    <string name="unpack_fallback_object">Objeto desempaquetado</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d objeto</item>
         <item quantity="many">%1$d objetos</item>
@@ -3304,6 +3307,7 @@
     <string name="world_map_enter_valid_destination">Introduce un nombre de región válido, Región/x/y/z o SLurl</string>
     <string name="world_map_find">Encontrar</string>
     <string name="world_map_friend_dismiss">Sueldo</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · cuadrícula %4$s, %5$s</string>
     <string name="world_map_friend_locating">Locating %1$s en el mapa…</string>
     <string name="world_map_friend_refresh">Actualizar</string>
     <string name="world_map_friend_teleport">Teleport a %1$s</string>

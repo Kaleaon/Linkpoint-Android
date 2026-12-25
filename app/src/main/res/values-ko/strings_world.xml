@@ -899,6 +899,8 @@
         <item quantity="other">%1$s에서 전달됨(항목 %2$d개).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 상자를 인벤토리로 반환했습니다.</string>
+    <string name="unpack_fallback_item">포장 해제된 항목</string>
+    <string name="unpack_fallback_object">포장 해제된 오브젝트</string>
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
@@ -3065,6 +3067,7 @@
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>
     <string name="world_map_friend_dismiss">닫기</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · 그리드 %4$s, %5$s</string>
     <string name="world_map_friend_locating">지도에 %1$s 찾기 …</string>
     <string name="world_map_friend_refresh">지원하다</string>
     <string name="world_map_friend_teleport">%1$s에 텔레포트</string>
