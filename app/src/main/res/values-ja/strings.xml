@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">サーフェスアンカーをリセットして対象を再配置</string>
     <string name="ar_inspector_action_reset_view">表示をリセット</string>
     <string name="ar_inspector_action_reset_view_cd">3Dオービットカメラ表示をリセット</string>
+    <string name="ar_inspector_action_retry_camera">カメラを有効化</string>
+    <string name="ar_inspector_action_retry_camera_cd">AR モードを有効にするためにカメラ権限をリクエスト</string>
     <string name="ar_inspector_close_cd">空間インスペクターを閉じる</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · ランドインパクト %4$d</string>

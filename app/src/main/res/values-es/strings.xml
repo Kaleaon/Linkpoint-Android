@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Restablecer anclaje de superficie y recolocar el objeto</string>
     <string name="ar_inspector_action_reset_view">Restablecer vista</string>
     <string name="ar_inspector_action_reset_view_cd">Restablecer la vista de cámara orbital 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activar cámara</string>
+    <string name="ar_inspector_action_retry_camera_cd">Solicitar permiso de cámara para activar el modo AR</string>
     <string name="ar_inspector_close_cd">Cerrar inspector espacial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impacto en terreno %4$d</string>

@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">重置平面锚点并重新放置对象</string>
     <string name="ar_inspector_action_reset_view">重置视图</string>
     <string name="ar_inspector_action_reset_view_cd">重置 3D 轨道相机视图</string>
+    <string name="ar_inspector_action_retry_camera">启用相机</string>
+    <string name="ar_inspector_action_retry_camera_cd">请求相机权限以启用 AR 模式</string>
     <string name="ar_inspector_close_cd">关闭空间检查器</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s 米</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s 米 · 土地影响 %4$d</string>

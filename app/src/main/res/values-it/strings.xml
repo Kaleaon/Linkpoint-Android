@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reimposta l\'ancoraggio della superficie e riposiziona il soggetto</string>
     <string name="ar_inspector_action_reset_view">Reimposta vista</string>
     <string name="ar_inspector_action_reset_view_cd">Reimposta la vista della telecamera orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Attiva fotocamera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Richiedi l\'autorizzazione della fotocamera per attivare la modalità AR</string>
     <string name="ar_inspector_close_cd">Chiudi ispettore spaziale</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impatto sul terreno %4$d</string>
