@@ -1979,6 +1979,12 @@ private fun RootNotificationDrawerHost(
     }
 }
 
+internal fun shouldSuppressFloatingTeleportError(
+    currentDestination: NavDestination,
+    activeMoreSubscreen: String?,
+): Boolean = currentDestination == NavDestination.MAP ||
+    (currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name)
+
 @Composable
 private fun BoxScope.RootModalAndStatusOverlays(
     host: ViewerHost,
@@ -1996,8 +2002,10 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
         host.hopItineraryController.canSkipAndRetryLater(teleportState)
     }
-    val suppressFloatingTeleportError =
-        currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
+    val suppressFloatingTeleportError = shouldSuppressFloatingTeleportError(
+        currentDestination = currentDestination,
+        activeMoreSubscreen = activeMoreSubscreen,
+    )
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -2417,7 +2425,12 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.MAP -> {
-                MapScreen(host)
+                MapScreen(
+                    host = host,
+                    onOpenMaturitySettings = {
+                        onSelectDestination(NavDestination.MORE)
+                    },
+                )
             }
 
             NavDestination.WORLD -> {
@@ -3549,7 +3562,7 @@ internal fun HeaderActionIcons(
                         showAccountHub = false
                         showLogoutConfirm = true
                     },
-                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.65f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier =
                     Modifier

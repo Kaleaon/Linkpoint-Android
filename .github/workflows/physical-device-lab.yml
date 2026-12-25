@@ -447,7 +447,7 @@ jobs:
             --test "${TEST_APK}" \
             --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
             --timeout "${DEVICE_TIMEOUT}" \
-            --environment-variables "linkpoint.requireHardwareVulkan=true" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,linkpoint.enableLiveThermalSoak=true" \
             --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
             --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
             --results-bucket "gs://${FTL_RESULTS_BUCKET}" \

@@ -36,6 +36,7 @@ from strict_json import load_json_strict
 import verify_thermal_stability_report
 
 VALID_SCOPES: tuple[str, ...] = (
+    "emulator-macrobenchmark",
     "emulator",
     "profile",
     "emulator-and-profile",
@@ -44,6 +45,7 @@ VALID_SCOPES: tuple[str, ...] = (
 )
 
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
+    "emulator-macrobenchmark": ("macrobenchmark",),
     "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
     "profile": ("baseline_profile", "startup_profile"),
     "emulator-and-profile": (
