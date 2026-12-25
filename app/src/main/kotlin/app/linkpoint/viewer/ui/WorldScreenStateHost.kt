@@ -727,12 +727,13 @@ internal class WorldScreenState(
         anyOverlayOpen = anyOverlayOpen,
         textInputFocused = textInputFocused,
         imeVisible = imeVisible,
+        windowHasFocus = windowHasFocus && windowInfo.isWindowFocused,
     )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
         isWorldResumed = isWorldResumed,
-        isWindowFocused = windowInfo.isWindowFocused,
+        isWindowFocused = windowInfo.isWindowFocused && windowHasFocus,
         overlaySuppressed = worldInputOverlaySuppressed,
     )
     val hasCameraHardware: Boolean
