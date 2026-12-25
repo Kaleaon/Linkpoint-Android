@@ -5559,6 +5559,103 @@ jobs:
                 ])
             self.assertEqual(rc_ok, 0)
 
+    def test_validate_benchmark_suite_sources_detects_unreported_test_in_multi_test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "MultiTestBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class MultiTestBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(1L)\n"
+                    '        BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun silentTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(2L)\n"
+                    '        // BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "commented", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("MultiTestBenchmarkTest.silentTest", errors[0]["message"])
+            self.assertIn("BenchmarkReporter.record*", errors[0]["message"])
+
+    def test_validate_benchmark_suite_sources_allows_helper_delegated_and_expression_body_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "HelperDelegatedBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class HelperDelegatedBenchmarkTest {\n"
+                    "    private fun recordInner(samples: LongArray) {\n"
+                    '        BenchmarkReporter.recordNanos("HelperDelegatedBenchmarkTest", "op", samples)\n'
+                    "    }\n"
+                    "\n"
+                    "    private fun runHelper() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(42L)\n"
+                    "        recordInner(longArrayOf(10L))\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun delegatesToHelper() {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun expressionBodyTest() = runBlocking {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(errors, [])
+
+    def test_validate_benchmark_suite_sources_detects_missing_blackhole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "app", "src", "benchmarkTest", "kotlin", "NoBlackholeBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.viewer\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class NoBlackholeBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedWithoutBlackhole() {\n"
+                    "        // BenchmarkBlackhole is only mentioned in a comment here\n"
+                    '        BenchmarkReporter.recordNanos("NoBlackholeBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("NoBlackholeBenchmarkTest", errors[0]["message"])
+            self.assertIn("BenchmarkBlackhole", errors[0]["message"])
+
     def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
