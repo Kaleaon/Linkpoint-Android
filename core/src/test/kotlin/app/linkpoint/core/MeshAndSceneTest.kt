@@ -1537,6 +1537,7 @@ class MeshAndSceneTest {
         emitter.step(0.25f, Vec3.ZERO, Quat.IDENTITY)
         assertEquals(12, emitter.count)
     }
+
     @Test
     fun particleWireConstantsMatchOfficialAssignments() {
         // PSBlock sizes (llpartdata): legacy header, legacy block, extended.
