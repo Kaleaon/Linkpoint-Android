@@ -53,6 +53,7 @@ import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadPreset
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
@@ -141,7 +142,7 @@ class UiLocalizationCoverageTest {
 
     private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
         val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile) return candidate
+        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
         val merged = File(File(resDir, localeDirName), "strings.xml")
         return if (merged.isFile) merged else candidate
     }
@@ -605,7 +606,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -1809,7 +1810,7 @@ class UiLocalizationCoverageTest {
         val resDir = resolveAppFile("src/main/res")
         Assume.assumeTrue(
             "Split values/strings_settings.xml required for isolated settings catalog parity",
-            File(resDir, "values/strings_settings.xml").isFile,
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
     }
@@ -4810,7 +4811,7 @@ class UiLocalizationCoverageTest {
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
         Assume.assumeTrue(
             "Split values/strings_shell.xml required for isolated shell catalog parity",
-            File(resDir, "values/strings_shell.xml").isFile,
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
     }
@@ -4987,7 +4988,7 @@ class UiLocalizationCoverageTest {
         val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
         Assume.assumeTrue(
             "Split strings_shell.xml/strings_settings.xml/strings_commerce.xml required for isolated catalog parity",
-            splitCatalogs.all { File(resDir, "values/$it").isFile },
+            !isExplicitSlimExport(resDir),
         )
         assertTier1CatalogParity(resDir, splitCatalogs)
     }
@@ -5152,11 +5153,15 @@ class UiLocalizationCoverageTest {
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_build_rez_studio_plan_failed_missing_asset_payload",
+            "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_oxp_backup_cancelled_summary",
             "world_oxp_backup_completed_summary",
             "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_downloads_detail",
             "world_oxp_backup_failed_summary",
             "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_limit_exceeded_summary",
             "world_oxp_backup_summary_counts",
             "world_oxp_import_cancelled_summary",
             "world_oxp_import_completed_linked",

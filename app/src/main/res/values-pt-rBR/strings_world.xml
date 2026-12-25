@@ -438,9 +438,9 @@
     <string name="hud_layout_edit_2d_nudge_left">Mover %1$s uma célula da grade para a esquerda</string>
     <string name="hud_layout_edit_2d_nudge_right">Mover %1$s uma célula da grade para a direita</string>
     <string name="hud_layout_edit_2d_nudge_up">Mover %1$s uma célula da grade para cima</string>
-    <string name="hud_layout_edit_2d_reset_button">Redefinir layout</string>
+    <string name="hud_layout_edit_2d_reset_button">Redefinir posições (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_cluster">Redefinir %1$s para a posição padrão</string>
-    <string name="hud_layout_edit_2d_reset_undo">Posições dos grupos do HUD 2D redefinidas para o padrão</string>
+    <string name="hud_layout_edit_2d_reset_undo">Posições do HUD 2D (%1$s) redefinidas para o padrão</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Aplica-se a todas as sobreposições de HUD vestidas junto com qualquer escala por pinça individual.</string>
     <string name="hud_layout_one_handed_label">Arco do polegar com uma mão</string>
@@ -448,6 +448,8 @@
     <string name="hud_layout_one_handed_off">Desativado</string>
     <string name="hud_layout_one_handed_right">Polegar direito</string>
     <string name="hud_layout_one_handed_summary">Acopla movimento, ações, utilitários e avisos em um canto inferior em celulares na vertical</string>
+    <string name="hud_layout_orientation_landscape">Paisagem</string>
+    <string name="hud_layout_orientation_portrait">Retrato</string>
     <string name="hud_layout_padding_bottom_label">Margem inferior</string>
     <string name="hud_layout_padding_custom_badge">Personalizado</string>
     <string name="hud_layout_padding_horizontal_label">Margem horizontal</string>
@@ -459,9 +461,9 @@
     <string name="hud_layout_padding_top_label">Margem superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Redimensione globalmente os HUDs vestidos e ajuste as margens das bordas da tela para manter as sobreposições longe de entalhes, bordas curvas e controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD mostrando escala de %1$d%% e margem horizontal %2$d%%, superior %3$d%%, inferior %4$d%%</string>
-    <string name="hud_layout_reset_button">Redefinir layout de HUD</string>
-    <string name="hud_layout_reset_undo">Layout do HUD redefinido para o padrão</string>
+    <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD (%1$s, %2$d/6 visíveis) mostrando escala de %3$d%% e margem horizontal %4$d%%, superior %5$d%%, inferior %6$d%%</string>
+    <string name="hud_layout_reset_button">Redefinir todas as escalas, margens e posições</string>
+    <string name="hud_layout_reset_undo">Todas as escalas, margens e posições retrato e paisagem do HUD redefinidas para o padrão</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
     <string name="hud_visibility_action_cluster_summary">Controles de voo, câmera e HUDs equipados</string>
     <string name="hud_visibility_action_cluster_title">Grupo de ações</string>
@@ -476,7 +478,7 @@
     <string name="hud_visibility_performance_summary">Estatísticas de renderização, monitor de FPS e medidor de lag</string>
     <string name="hud_visibility_performance_title">Sobreposições de desempenho</string>
     <string name="hud_visibility_section_title">Visibilidade do HUD 2D</string>
-    <string name="hud_visibility_show_all_button">Mostrar todo o HUD</string>
+    <string name="hud_visibility_show_all_button">Mostrar HUD principal</string>
     <string name="hud_visibility_top_bar_summary">Botões de áudio, voz, preferências rápidas e ferramentas</string>
     <string name="hud_visibility_top_bar_title">Barra superior essencial</string>
     <string name="land_watchdog_action_calendar">Calendário</string>
@@ -1476,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">A extensão do linkset (%1$.1f m) excede o máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">A contagem de prims do linkset (%1$d) excede o máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Aguardando sua posição na região antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
@@ -2413,6 +2416,8 @@
         <item quantity="other">%1$d correspondências. Melhor resultado: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Nenhum comando correspondente</string>
+    <string name="world_command_palette_routine_busy">Outra rotina já está em execução. Pare-a ou aguarde ela terminar.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s já está em execução. Pare-a ou aguarde ela terminar.</string>
     <string name="world_command_palette_routine_started">Rotina iniciada: %1$s</string>
     <string name="world_command_palette_run">Executar</string>
     <string name="world_command_palette_run_cd">Executar %1$s</string>
@@ -2423,6 +2428,8 @@
     <string name="world_command_palette_section_recent">Recentes</string>
     <string name="world_command_palette_shortcut_triggered">Aberto: %1$s</string>
     <string name="world_command_palette_title">Paleta de comandos</string>
+    <string name="world_command_palette_tool_failed">Falha ao executar %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Falha ao executar %1$s: %2$s</string>
     <string name="world_command_palette_undo">Desfazer</string>
     <string name="world_command_palette_undone">Ambiente e configurações anteriores restaurados.</string>
     <string name="world_command_palette_voice_cd">Comando de voz</string>

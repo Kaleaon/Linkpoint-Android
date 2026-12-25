@@ -385,10 +385,16 @@ class ScreenSubViewRegistry(
                     code = "02",
                 ),
                 SubViewEntry(
+                    id = "starters",
+                    labelRes = R.string.settings_outfits_appearance_starters,
+                    shortLabelRes = R.string.settings_outfits_appearance_starters,
+                    code = "03",
+                ),
+                SubViewEntry(
                     id = "appearance",
                     labelRes = R.string.settings_outfits_appearance_body_shape,
                     shortLabelRes = R.string.shell_subview_outfits_appearance_short,
-                    code = "03",
+                    code = "04",
                 ),
             ),
             SCREEN_OBJECTS to listOf(
