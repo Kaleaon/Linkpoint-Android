@@ -1381,7 +1381,7 @@ internal fun WorldRadialPieMenuContent(
                 onClick = handleDismiss,
                 playInteractionSound = false,
                 applySurfaceTreatment = !useFrostedGlass,
-                role = ThemedSurfaceRole.CARD,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
@@ -1485,7 +1485,7 @@ internal fun WorldRadialPieMenuContent(
             ) {
                 ThemedClickableSurface(
                     onClick = onMoreActions,
-                    role = ThemedSurfaceRole.CARD,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.buttonShape,
                     color = cs.hudOverlaySurface(look),
                     contentColor = cs.onSurface,
@@ -1527,7 +1527,7 @@ internal fun WorldRadialPieMenuContent(
                 }
                 ThemedClickableSurface(
                     onClick = onSecondaryPillClick,
-                    role = ThemedSurfaceRole.CARD,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.buttonShape,
                     color = cs.hudOverlaySurface(look),
                     contentColor = cs.onSurface,
@@ -1563,7 +1563,7 @@ internal fun WorldRadialPieMenuContent(
         } else {
             ThemedClickableSurface(
                 onClick = onMoreActions,
-                role = ThemedSurfaceRole.CARD,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,

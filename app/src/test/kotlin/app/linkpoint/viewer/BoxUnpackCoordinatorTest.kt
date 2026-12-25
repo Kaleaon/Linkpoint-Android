@@ -302,7 +302,7 @@ class BoxUnpackCoordinatorTest {
         gateway.onCreateFolder = { _, _ -> destFolderId }
         gateway.onFetchFolder = { folderId, attempt ->
             if (attempt == 1) {
-                // Only 1 of 2 eligible items arrives before timeout.
+                // Only 1 of 3 eligible items arrives before timeout.
                 val _ = gateway.addFolderItem(folderId)
             }
         }
@@ -318,8 +318,8 @@ class BoxUnpackCoordinatorTest {
 
         assertTrue("Must keep box in-world when fewer than expected items arrive", gateway.takeCalls.isEmpty())
         assertEquals(
-            "Must copy only the 2 eligible items and skip the no-copy item",
-            listOf(boxItems[0].itemId, boxItems[2].itemId),
+            "Must transfer all 3 eligible items (2 copyable + 1 owned no-copy)",
+            boxItems.map { it.itemId },
             gateway.copyCalls.map { it.third },
         )
         assertTrue(
@@ -334,9 +334,9 @@ class BoxUnpackCoordinatorTest {
         assertEquals(
             UiText.PluralResource(
                 R.plurals.unpack_unconfirmed_timeout,
-                2,
+                3,
                 1,
-                2,
+                3,
                 "Rare Outfit Box",
             ),
             unconfirmed.reason,
@@ -344,7 +344,7 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackBoxItemReturnsImmediatelyWithoutCreatingFolderWhenAllItemsAreNoCopy() = runTest {
+    fun unpackBoxItemMovesOwnedNoCopyItemsAndReturnsBoxOnSuccess() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val rezzedFullId = UUID.randomUUID()
         val rezzedObj = SimObject(
@@ -376,6 +376,10 @@ class BoxUnpackCoordinatorTest {
             gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
             Vec3(128f, 128f, 30f)
         }
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            val _ = gateway.addFolderItem(folderId)
+        }
 
         val coordinator = BoxUnpackCoordinator(
             scope = this,
@@ -386,15 +390,150 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(sampleBoxItem("No-Copy Gacha Box"))
         advanceUntilIdle()
 
-        assertEquals("Must return box immediately when no items are copyable", listOf(503L), gateway.takeCalls)
-        assertTrue("Must not create destination folder for ineligible box", gateway.createFolderCalls.isEmpty())
+        assertEquals(listOf(503L), gateway.takeCalls)
+        assertEquals(1, gateway.createFolderCalls.size)
+        assertEquals(listOf(noCopyItems.single().itemId), gateway.copyCalls.map { it.third })
+        assertTrue(gateway.removeFolderCalls.isEmpty())
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(1, done.unpackedItemCount)
+        assertEquals(1, done.movedItemCount)
+        assertEquals(0, done.skippedItemCount)
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_moved_and_returned, 1, 1, "No-Copy Gacha Box"),
+            done.summary,
+        )
+    }
+
+    @Test
+    fun unpackBoxItemReturnsImmediatelyWithoutCreatingFolderWhenGroupOwnedPrimHasOnlyNoCopyItems() = runTest {
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val gateway = FakeBoxUnpackGateway(
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+            activeGroupUuid = groupId,
+        )
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 505L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val noCopyItems = listOf(
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rezzedFullId,
+                assetId = UUID.randomUUID(),
+                name = "Group No-Copy Item",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+                ownerId = null,
+            ),
+        )
+        gateway.onRez = {
+            gateway.sceneObjects += rezzedObj
+            gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                objectId = rezzedFullId,
+                name = "Group No-Copy Box",
+                ownerId = null,
+                groupId = groupId,
+                groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            )
+            gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
+            Vec3(128f, 128f, 30f)
+        }
+
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem("Group No-Copy Box"))
+        advanceUntilIdle()
+
+        assertEquals("Must return box immediately when group-owned items are no-copy", listOf(505L), gateway.takeCalls)
+        assertTrue("Must not create destination folder for ineligible group box", gateway.createFolderCalls.isEmpty())
         assertTrue("Must not copy any ineligible items", gateway.copyCalls.isEmpty())
         assertTrue("Must not call removeInventoryFolderAsync when no folder was created", gateway.removeFolderCalls.isEmpty())
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
         assertEquals(
-            UiText.StringResource(R.string.unpack_no_copyable_returned, "No-Copy Gacha Box"),
+            UiText.StringResource(R.string.unpack_no_copyable_returned, "Group No-Copy Box"),
             (state as UnpackProgressState.Error).reason,
+        )
+    }
+
+    @Test
+    fun unpackBoxItemReportsSkippedCountWhenMixedBoxContainsForeignOwnerItem() = runTest {
+        val otherOwnerId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 506L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val ownedNoCopy = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = rezzedFullId,
+            assetId = UUID.randomUUID(),
+            name = "Owned No-Copy Prize",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+            ownerId = selfId,
+        )
+        val foreignItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = rezzedFullId,
+            assetId = UUID.randomUUID(),
+            name = "Foreign Item",
+            description = "",
+            assetType = 5,
+            invType = 5,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerId = otherOwnerId,
+        )
+        gateway.onRez = {
+            gateway.sceneObjects += rezzedObj
+            gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                objectId = rezzedFullId,
+                name = "Mixed Purchase Box",
+                ownerId = selfId,
+            )
+            gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(listOf(ownedNoCopy, foreignItem))
+            Vec3(128f, 128f, 30f)
+        }
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            val _ = gateway.addFolderItem(folderId)
+        }
+
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackBoxItem(sampleBoxItem("Mixed Purchase Box"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(ownedNoCopy.itemId), gateway.copyCalls.map { it.third })
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(1, done.unpackedItemCount)
+        assertEquals(1, done.movedItemCount)
+        assertEquals(1, done.skippedItemCount)
+        assertEquals(
+            UiText.StringResource(
+                R.string.unpack_summary_with_skipped,
+                UiText.PluralResource(R.plurals.unpack_moved_and_returned, 1, 1, "Mixed Purchase Box"),
+                UiText.PluralResource(R.plurals.unpack_skipped_item_count, 1, 1),
+            ),
+            done.summary,
         )
     }
 
@@ -454,7 +593,7 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackBoxItemCopiesOnlyEligibleItemsAndReturnsMixedBoxAfterEligibleItemsArrive() = runTest {
+    fun unpackBoxItemTransfersCopyableAndOwnedNoCopyItemsAndReturnsMixedBox() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val rezzedFullId = UUID.randomUUID()
         val rezzedObj = SimObject(
@@ -476,7 +615,7 @@ class BoxUnpackCoordinatorTest {
         }
         gateway.onCreateFolder = { _, _ -> destFolderId }
         gateway.onFetchFolder = { folderId, _ ->
-            repeat(2) {
+            repeat(3) {
                 val _ = gateway.addFolderItem(folderId)
             }
         }
@@ -494,8 +633,8 @@ class BoxUnpackCoordinatorTest {
 
         assertEquals(1, gateway.createFolderCalls.size)
         assertEquals(
-            "Must copy only the 2 copy-eligible items and skip the no-copy entry",
-            listOf(mixedItems[0].itemId, mixedItems[2].itemId),
+            "Must transfer all 3 items (2 copyable + 1 owned no-copy)",
+            mixedItems.map { it.itemId },
             gateway.copyCalls.map { it.third },
         )
         assertEquals("Must return mixed box once all eligible items arrive", listOf(505L), gateway.takeCalls)
@@ -503,9 +642,18 @@ class BoxUnpackCoordinatorTest {
         assertEquals(1, succeededCount)
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(3, done.unpackedItemCount)
+        assertEquals(1, done.movedItemCount)
+        assertEquals(0, done.skippedItemCount)
         assertEquals(
-            UiText.PluralResource(R.plurals.unpack_copied_and_returned, 2, 2, "Mixed Outfit Box"),
-            (state as UnpackProgressState.Done).summary,
+            UiText.StringResource(
+                R.string.unpack_copied_and_moved_returned,
+                UiText.PluralResource(R.plurals.unpack_item_count, 2, 2),
+                UiText.PluralResource(R.plurals.unpack_item_count, 1, 1),
+                "Mixed Outfit Box",
+            ),
+            done.summary,
         )
     }
 
@@ -563,9 +711,9 @@ class BoxUnpackCoordinatorTest {
             assertEquals(
                 UiText.PluralResource(
                     R.plurals.unpack_unconfirmed_timeout,
-                    2,
+                    3,
                     0,
-                    2,
+                    3,
                     "Zero Delivery Box",
                 ),
                 unconfirmed.reason,
@@ -2011,7 +2159,7 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackRezzedObjectRejectsOwnedPrimWhenAllItemsLackCopyPermissionBeforeCreatingFolder() = runTest {
+    fun unpackRezzedObjectMovesOwnedNoCopyItemsAndRefreshesTaskInventory() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val objFullId = UUID.randomUUID()
         val obj = SimObject(localId = 803L, fullId = objFullId, ownerId = selfId)
@@ -2030,24 +2178,83 @@ class BoxUnpackCoordinatorTest {
         )
         gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "No-Copy Box", ownerId = selfId)
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            val _ = gateway.addFolderItem(folderId)
+        }
 
         val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
         coordinator.unpackRezzedObject(obj, displayName = "No-Copy Box")
         advanceUntilIdle()
 
-        assertEquals(listOf(803L), gateway.requestTaskInventoryCalls)
-        assertTrue("Must not create folder when all items lack PERM_COPY", gateway.createFolderCalls.isEmpty())
-        assertTrue("Must not send MoveTaskInventory when no items are copyable", gateway.copyCalls.isEmpty())
+        assertEquals(
+            "Must load task inventory initially and refresh after moving no-copy item",
+            listOf(803L, 803L),
+            gateway.requestTaskInventoryCalls,
+        )
+        assertEquals(1, gateway.createFolderCalls.size)
+        assertEquals(listOf(noCopyItems.single().itemId), gateway.copyCalls.map { it.third })
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(1, done.unpackedItemCount)
+        assertEquals(1, done.movedItemCount)
+        assertEquals(0, done.skippedItemCount)
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_moved_into_folder, 1, 1, "No-Copy Box"),
+            done.summary,
+        )
+    }
+
+    @Test
+    fun unpackRezzedObjectRejectsGroupOwnedPrimWhenAllItemsLackCopyPermissionBeforeCreatingFolder() = runTest {
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val gateway = FakeBoxUnpackGateway(
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+            activeGroupUuid = groupId,
+        )
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 8031L, fullId = objFullId, ownerId = null)
+        val noCopyItems = listOf(
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = objFullId,
+                assetId = UUID.randomUUID(),
+                name = "Group No-Copy Script",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                ownerMask = ObjectPermissionsLogic.PERM_TRANSFER,
+                ownerId = null,
+            ),
+        )
+        gateway.props[objFullId] = ObjectPropertiesInfo(
+            objectId = objFullId,
+            name = "Group No-Copy Box",
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
+
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackRezzedObject(obj, displayName = "Group No-Copy Box")
+        advanceUntilIdle()
+
+        assertEquals(listOf(8031L), gateway.requestTaskInventoryCalls)
+        assertTrue("Must not create folder when all group-owned items lack PERM_COPY", gateway.createFolderCalls.isEmpty())
+        assertTrue("Must not send MoveTaskInventory for group-owned no-copy items", gateway.copyCalls.isEmpty())
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
         assertEquals(
-            UiText.StringResource(R.string.unpack_no_copyable, "No-Copy Box"),
+            UiText.StringResource(R.string.unpack_no_copyable, "Group No-Copy Box"),
             (state as UnpackProgressState.Error).reason,
         )
     }
 
     @Test
-    fun unpackRezzedObjectFiltersOutNoCopyItemsAndCopiesOnlyEligibleItems() = runTest {
+    fun unpackRezzedObjectTransfersBothCopyableAndOwnedNoCopyItemsAndRefreshesTaskInventory() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val objFullId = UUID.randomUUID()
         val obj = SimObject(localId = 804L, fullId = objFullId, ownerId = selfId)
@@ -2056,7 +2263,7 @@ class BoxUnpackCoordinatorTest {
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(mixedItems)
         gateway.onCreateFolder = { _, _ -> destFolderId }
         gateway.onFetchFolder = { folderId, _ ->
-            repeat(2) {
+            repeat(3) {
                 val _ = gateway.addFolderItem(folderId)
             }
         }
@@ -2067,16 +2274,86 @@ class BoxUnpackCoordinatorTest {
 
         assertEquals(1, gateway.createFolderCalls.size)
         assertEquals(
-            "Must copy only the 2 copy-eligible items and skip the no-copy entry",
-            listOf(mixedItems[0].itemId, mixedItems[2].itemId),
+            "Must transfer all 3 items (2 copyable + 1 owned no-copy)",
+            mixedItems.map { it.itemId },
             gateway.copyCalls.map { it.third },
+        )
+        assertEquals(
+            "Must refresh task inventory after moving owned no-copy item",
+            listOf(804L, 804L),
+            gateway.requestTaskInventoryCalls,
         )
         assertTrue(gateway.removeFolderCalls.isEmpty())
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(3, done.unpackedItemCount)
+        assertEquals(1, done.movedItemCount)
+        assertEquals(0, done.skippedItemCount)
         assertEquals(
-            UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Mixed Box"),
-            (state as UnpackProgressState.Done).summary,
+            UiText.StringResource(
+                R.string.unpack_copied_and_moved_into_folder,
+                UiText.PluralResource(R.plurals.unpack_item_count, 2, 2),
+                UiText.PluralResource(R.plurals.unpack_item_count, 1, 1),
+                "Mixed Box",
+            ),
+            done.summary,
+        )
+    }
+
+    @Test
+    fun unpackRezzedObjectOnGroupOwnedMixedPrimSkipsNoCopyAndReportsSkippedCount() = runTest {
+        val groupId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val gateway = FakeBoxUnpackGateway(
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+            activeGroupUuid = groupId,
+        )
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 8041L, fullId = objFullId, ownerId = null)
+        val mixedItems = sampleTaskItems(count = 3, noCopyIndex = 1).map { it.copy(ownerId = null) }
+        gateway.props[objFullId] = ObjectPropertiesInfo(
+            objectId = objFullId,
+            name = "Group Mixed Box",
+            ownerId = null,
+            groupId = groupId,
+            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(mixedItems)
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+        coordinator.unpackRezzedObject(obj, displayName = "Group Mixed Box")
+        advanceUntilIdle()
+
+        assertEquals(
+            "Must copy only the 2 copy-eligible items and skip the group no-copy entry",
+            listOf(mixedItems[0].itemId, mixedItems[2].itemId),
+            gateway.copyCalls.map { it.third },
+        )
+        assertEquals(
+            "Must not refresh task inventory when no items were moved",
+            listOf(8041L),
+            gateway.requestTaskInventoryCalls,
+        )
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        val done = state as UnpackProgressState.Done
+        assertEquals(2, done.unpackedItemCount)
+        assertEquals(0, done.movedItemCount)
+        assertEquals(1, done.skippedItemCount)
+        assertEquals(
+            UiText.StringResource(
+                R.string.unpack_summary_with_skipped,
+                UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Group Mixed Box"),
+                UiText.PluralResource(R.plurals.unpack_skipped_item_count, 1, 1),
+            ),
+            done.summary,
         )
     }
 

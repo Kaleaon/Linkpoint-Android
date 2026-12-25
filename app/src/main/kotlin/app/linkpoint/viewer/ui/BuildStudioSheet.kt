@@ -1780,6 +1780,7 @@ fun BuildStudioSheet(
             host = host,
             backend = backend,
             selectedObject = selectedObject,
+            inspectInfo = inspectInfo,
             inventoryState = inventoryState,
             isCrawling = crawlProgress.isCrawling,
             canMutateContents = canMutateContents,

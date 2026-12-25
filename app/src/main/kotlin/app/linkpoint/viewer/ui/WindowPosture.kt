@@ -10,7 +10,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -144,6 +146,24 @@ data class ModalSafePanePx(
 ) {
     val rightPx: Float get() = leftPx + widthPx
     val bottomPx: Float get() = topPx + heightPx
+}
+
+/**
+ * Physical pixel window insets already covered by the opposite foldable pane and hinge gap
+ * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame].
+ */
+internal data class HingeSafeConsumedInsetsPx(
+    val leftPx: Int = 0,
+    val topPx: Int = 0,
+    val rightPx: Int = 0,
+    val bottomPx: Int = 0,
+) {
+    val hasAny: Boolean
+        get() = leftPx > 0 || topPx > 0 || rightPx > 0 || bottomPx > 0
+
+    companion object {
+        val ZERO = HingeSafeConsumedInsetsPx()
+    }
 }
 
 internal const val MEDIUM_WIDTH_BREAKPOINT_DP = 600f
@@ -645,6 +665,59 @@ internal fun HingeSplitGeometry.resolveForLayoutDirection(
 }
 
 /**
+ * Pure, JVM-testable helper computing the leading (logical start) book-pane width in dp from
+ * [posture], [viewportWidthDp], [density], and [layoutDirection].
+ *
+ * Returns `null` when [posture] is not `BOOK`, when [viewportWidthDp] is `null` or non-positive,
+ * or when `posture.hingeBoundsPx` is `null` or does not divide the viewport into two usable panes
+ * via [computeHingeSplitGeometry].
+ */
+internal fun resolveBookLeadingPaneWidthDp(
+    posture: WindowPostureState,
+    viewportWidthDp: Dp?,
+    density: Density,
+    layoutDirection: LayoutDirection,
+    containerOriginXPx: Float = 0f,
+): Dp? {
+    if (!posture.isBook || viewportWidthDp == null || viewportWidthDp <= 0.dp) {
+        return null
+    }
+    val bounds = posture.hingeBoundsPx ?: return null
+    return with(density) {
+        val minGapDp = resolveMinHingeGapDp(posture)
+        computeHingeSplitGeometry(
+            containerOriginPx = containerOriginXPx,
+            containerSizePx = viewportWidthDp.toPx(),
+            hingeStartPx = bounds.left.toFloat(),
+            hingeEndPx = bounds.right.toFloat(),
+            minHingeGapPx = minGapDp.dp.toPx(),
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+        )?.resolveForLayoutDirection(layoutDirection)?.startSizePx?.toDp()
+    }
+}
+
+/**
+ * Remembers the leading (logical start) book-pane width in dp for floating shells using
+ * [LocalWindowPosture], [LocalDensity], and [LocalLayoutDirection].
+ */
+@Composable
+internal fun rememberBookLeadingPaneWidthDp(
+    viewportWidthDp: Dp?,
+    posture: WindowPostureState = LocalWindowPosture.current,
+    layoutDirection: LayoutDirection = LocalLayoutDirection.current,
+): Dp? {
+    val density = LocalDensity.current
+    return remember(posture, viewportWidthDp, density, layoutDirection) {
+        resolveBookLeadingPaneWidthDp(
+            posture = posture,
+            viewportWidthDp = viewportWidthDp,
+            density = density,
+            layoutDirection = layoutDirection,
+        )
+    }
+}
+
+/**
  * Pure, JVM-testable resolver mapping [posture], container dimensions, [layoutDirection], and
  * active bottom keyboard inset ([imeBottomPx]) to the hinge-safe modal pane rectangle in
  * container-local pixels.
@@ -888,6 +961,76 @@ internal fun resolveHingeSafeOverlayConsumedBottomInsetPx(
     val containerBottomToWindowBottomPx =
         (windowHeightPx - (containerOriginY + containerHeightPx)).coerceAtLeast(0f)
     return (lowerCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+}
+
+/**
+ * Pure, JVM-testable resolver computing the physical pixel window insets already covered on every
+ * hinge-facing edge of a constrained [ModalSafePanePx] (opposite pane + hinge gap + any offset
+ * between the host container edge and the outer window edge).
+ *
+ * Returns [HingeSafeConsumedInsetsPx.ZERO] when [safePanePx] is unconstrained, and returns `0` for
+ * every edge that still touches the host container boundary so outer system bar, cutout, and IME
+ * insets remain intact.
+ */
+internal fun resolveHingeSafeModalConsumedInsetsPx(
+    safePanePx: ModalSafePanePx,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    containerOriginX: Float = 0f,
+    containerOriginY: Float = 0f,
+    windowWidthPx: Float = containerOriginX + containerWidthPx,
+    windowHeightPx: Float = containerOriginY + containerHeightPx,
+): HingeSafeConsumedInsetsPx {
+    if (!safePanePx.isConstrained) return HingeSafeConsumedInsetsPx.ZERO
+
+    val safeContainerWidth = containerWidthPx.coerceAtLeast(0f)
+    val safeContainerHeight = containerHeightPx.coerceAtLeast(0f)
+    val safeOriginX = containerOriginX.coerceAtLeast(0f)
+    val safeOriginY = containerOriginY.coerceAtLeast(0f)
+    val safeWindowWidth = windowWidthPx.coerceAtLeast(0f)
+    val safeWindowHeight = windowHeightPx.coerceAtLeast(0f)
+
+    val leftCoveredPx = safePanePx.leftPx.coerceAtLeast(0f)
+    val topCoveredPx = safePanePx.topPx.coerceAtLeast(0f)
+    val rightCoveredPx = (safeContainerWidth - safePanePx.rightPx).coerceAtLeast(0f)
+    val bottomCoveredPx = (safeContainerHeight - safePanePx.bottomPx).coerceAtLeast(0f)
+
+    val containerRightToWindowRightPx =
+        (safeWindowWidth - (safeOriginX + safeContainerWidth)).coerceAtLeast(0f)
+    val containerBottomToWindowBottomPx =
+        (safeWindowHeight - (safeOriginY + safeContainerHeight)).coerceAtLeast(0f)
+
+    val consumedLeftPx =
+        if (leftCoveredPx >= 0.5f) {
+            (safeOriginX + leftCoveredPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedTopPx =
+        if (topCoveredPx >= 0.5f) {
+            (safeOriginY + topCoveredPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedRightPx =
+        if (rightCoveredPx >= 0.5f) {
+            (rightCoveredPx + containerRightToWindowRightPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+    val consumedBottomPx =
+        if (bottomCoveredPx >= 0.5f) {
+            (bottomCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+
+    return HingeSafeConsumedInsetsPx(
+        leftPx = consumedLeftPx,
+        topPx = consumedTopPx,
+        rightPx = consumedRightPx,
+        bottomPx = consumedBottomPx,
+    )
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

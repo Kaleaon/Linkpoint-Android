@@ -854,7 +854,7 @@ class ThemedSurfaceOverlaysContractTest {
             assertEquals("$paletteKey ThemedCard explicit tonalElevation override must apply", 2.dp, overrideCardPolicy.tonalElevation)
             assertEquals("$paletteKey ThemedCard shadowElevation must remain 4.dp", 4.dp, overrideCardPolicy.shadowElevation)
 
-            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE)) {
+            for (role in ThemedSurfaceRole.entries) {
                 val (style, policy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
@@ -864,7 +864,7 @@ class ThemedSurfaceOverlaysContractTest {
                 assertEquals("$paletteKey [$role] style tonalElevation must be 0.dp", 0.dp, style.tonalElevation)
                 assertEquals("$paletteKey [$role] policy tonalElevation must be 0.dp", 0.dp, policy.tonalElevation)
                 val expectedShadow = when (role) {
-                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> 4.dp
+                    ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> 4.dp
                     ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> 0.dp
                 }
                 assertEquals("$paletteKey [$role] policy shadowElevation mismatch", expectedShadow, policy.shadowElevation)

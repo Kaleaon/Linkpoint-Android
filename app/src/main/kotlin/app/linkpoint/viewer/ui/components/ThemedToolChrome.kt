@@ -342,7 +342,7 @@ internal fun panelChromeStyle(
     val border: BorderStroke? = when {
         (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && glassEnabled) ||
             look.card == CardStyle.GLOSS ||
-            pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+            resolved.toolPanelChrome.frameOwnsOuterBorder -> null
 
         pack.navChrome == NavChrome.LIQUID_GLASS ||
             pack.navChrome == NavChrome.BOTTOM_DOCK ||
@@ -1022,9 +1022,10 @@ internal fun resolveChromeSurfaceContainerColor(
 
 /**
  * Resolves the `Surface` border for a chrome surface decorated by [themedChromeSurfaceDecoration],
- * omitting the outer `Surface` border whenever the frosted shader or Stargate tactical frame
- * already paints its own perimeter stroke, and restoring [border] when glass effects are disabled
- * or an opaque override is active on frosted packs.
+ * omitting the outer `Surface` border whenever the frosted shader or a frame-owned corner frame
+ * (such as Stargate tactical framing or Art Deco stepped framing) already paints its own perimeter
+ * stroke, and restoring [border] when glass effects are disabled or an opaque override is active
+ * on frosted packs.
  */
 internal fun resolveChromeSurfaceBorder(
     pack: LayoutPack,
@@ -1032,7 +1033,7 @@ internal fun resolveChromeSurfaceBorder(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
 ): BorderStroke? = if (
-    pack.navChrome == NavChrome.STARGATE_COMMAND ||
+    LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder ||
     resolveChromeSurfaceDecorationKind(pack, hasContainerColorOverride, glassEnabled) == ChromeSurfaceDecorationKind.FROSTED
 ) {
     null
@@ -2031,16 +2032,15 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
-    if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+    val toolPanelChrome = LookResolver.toolPanelChromeFor(pack)
+    if (toolPanelChrome.frameOwnsOuterBorder) {
+        val surfaceBorder = if (toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+            null
+        } else {
+            borderOverride
+        }
         return HudSurfaceBorderPolicy(
-            surfaceBorder = null,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
-        )
-    }
-    if (pack.navChrome == NavChrome.LEFT_RAIL) {
-        return HudSurfaceBorderPolicy(
-            surfaceBorder = borderOverride,
+            surfaceBorder = surfaceBorder,
             rimBorderColor = null,
             rimBorderWidth = 1.dp,
         )
@@ -2095,6 +2095,73 @@ internal fun resolveHudSurfaceTopStripColor(
     bg = surfaceBackground.copy(alpha = 1f),
     minRatio = ColorContrast.WCAG_AA_CHROME,
 )
+
+/**
+ * Resolves the [ArtDecoMetallicStyle] for shared chrome surfaces when [pack] uses
+ * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME], reading [LocalLinkpoint] metallic tokens alongside
+ * reduced-motion and high-contrast accessibility state. Returns `null` for non-Art-Deco packs.
+ */
+@Composable
+internal fun rememberChromeArtDecoMetallicStyle(
+    pack: LayoutPack,
+    accentColor: Color,
+): ArtDecoMetallicStyle? {
+    if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
+        return null
+    }
+    val metallic = LocalLinkpoint.current.metallic
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    return remember(metallic, accentColor, reducedMotion, highContrast) {
+        resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = accentColor,
+            reducedMotion = reducedMotion,
+            highContrast = highContrast,
+        )
+    }
+}
+
+/**
+ * Composable entry point for [themedChromeSurfaceDecoration] that automatically resolves
+ * [ArtDecoMetallicStyle] from [LocalLinkpoint] and accessibility state whenever [pack] uses
+ * [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
+ */
+@Composable
+internal fun Modifier.rememberThemedChromeSurfaceDecoration(
+    pack: LayoutPack,
+    accentColor: Color,
+    colorScheme: ColorScheme,
+    glassAlpha: Float = 0.82f,
+    containerColorOverride: Color? = null,
+    bottomCornerRadius: Dp? = null,
+    rimBorderColor: Color? = null,
+    rimBorderWidth: Dp = 1.dp,
+    cornerRadius: Dp? = null,
+    drawRim: Boolean = true,
+    glassEnabled: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
+): Modifier {
+    val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
+        pack = pack,
+        accentColor = accentColor,
+    )
+    return themedChromeSurfaceDecoration(
+        pack = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        glassAlpha = glassAlpha,
+        containerColorOverride = containerColorOverride,
+        bottomCornerRadius = bottomCornerRadius,
+        rimBorderColor = rimBorderColor,
+        rimBorderWidth = rimBorderWidth,
+        cornerRadius = cornerRadius,
+        drawRim = drawRim,
+        glassEnabled = glassEnabled,
+        cornerRadii = cornerRadii,
+        artDecoMetallicStyle = artDecoMetallicStyle,
+    )
+}
 
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
@@ -2550,24 +2617,10 @@ fun ThemedHudSurface(
                 Modifier
             },
         )
-    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
-    val artDecoMetallicStyle = if (pack.navChrome == NavChrome.LEFT_RAIL) {
-        remember(lp.metallic, accentColor, reducedMotion, highContrast) {
-            resolveArtDecoMetallicStyle(
-                metallic = lp.metallic,
-                fallbackAccent = accentColor,
-                reducedMotion = reducedMotion,
-                highContrast = highContrast,
-            )
-        }
-    } else {
-        null
-    }
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
-        .themedChromeSurfaceDecoration(
+        .rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
             colorScheme = cs,
@@ -2580,7 +2633,6 @@ fun ThemedHudSurface(
             drawRim = borderPolicy.surfaceBorder == null,
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
-            artDecoMetallicStyle = artDecoMetallicStyle,
         )
 
     val elevation = chromeElevationFor(
@@ -2775,13 +2827,18 @@ fun ThemedToolPanel(
         }
     }
 
+    val effectiveBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = style.border,
+        glassEnabled = glassEnabled,
+    )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    val surfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
+    val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
         glassAlpha = 0.82f,
-        drawRim = style.border == null,
+        drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
     )
 
@@ -3042,11 +3099,6 @@ fun ThemedToolPanel(
         val effectiveContainerColor = resolveChromeSurfaceContainerColor(
             pack = pack,
             fallbackContainerColor = resolvedLook.panelSurface,
-            glassEnabled = glassEnabled,
-        )
-        val effectiveBorder = resolveChromeSurfaceBorder(
-            pack = pack,
-            border = style.border,
             glassEnabled = glassEnabled,
         )
         val elevation = chromeElevationFor(
@@ -3885,7 +3937,10 @@ internal fun hudChipBorder(
     when {
         resolvedLook.look.card == CardStyle.TONAL -> null
 
-        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
+        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(
+            color = chipBorderColor,
+            width = resolvedLook.lcars.hudSurfaceBorderWidth,
+        )
 
         else -> resolvedLook.borderStroke(
             color = chipBorderColor,
