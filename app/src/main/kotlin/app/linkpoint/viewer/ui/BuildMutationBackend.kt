@@ -281,6 +281,12 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
     fun updateObjectSale(
         localId: Long,
         saleType: Int,
