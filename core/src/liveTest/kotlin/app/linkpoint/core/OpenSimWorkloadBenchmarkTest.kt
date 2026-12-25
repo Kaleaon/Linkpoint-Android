@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.login.Grid
@@ -739,9 +740,60 @@ class OpenSimWorkloadBenchmarkTest {
                         }
                     account.session.clearAppearanceSyncStatus()
 
-                    val skinTex = decodedTexIds[idx % decodedTexIds.size]
-                    val shirtTex = decodedTexIds[(idx + 1) % decodedTexIds.size]
-                    val pantsTex = decodedTexIds[(idx + 2) % decodedTexIds.size]
+                    // Scene texture decode success does not grant inventory asset permissions.
+                    // OpenSim r04ca1d9 validates newly referenced wearable textures against this
+                    // agent's inventory (copy, modify and transfer); uploading a wearable which
+                    // references an unowned OAR texture can succeed at the asset-transfer stage
+                    // but be rejected at inventory binding. Give each synthetic account its own
+                    // distinct deterministic texture assets before measuring the actual rebake.
+                    eventually(timeoutMs = 30_000, what = "texture upload and inventory item fetch capabilities") {
+                        account.session.capabilities.value.takeIf {
+                            "NewFileAgentInventory" in it && "FetchInventory2" in it
+                        }
+                    }
+                    suspend fun seedOwnedTexture(slot: Int): UUID {
+                        val name = "Live BoM Texture $idx-$slot"
+                        // Match the dimensions of the previous source selection (the
+                        // generated crowded OAR uses 256x256 and 512x512); do not make the
+                        // timed bake artificially cheaper with small placeholder textures.
+                        val source = requireNotNull(textures.peek(decodedTexIds[(idx + slot) % decodedTexIds.size]))
+                        val width = source.width
+                        val height = source.height
+                        val components = 3
+                        val pixels = ByteArray(width * height * components) { offset ->
+                            val pixel = offset / components
+                            val x = pixel % width
+                            val y = pixel / width
+                            val tile = 4 * (slot + 1)
+                            val checker = if (((x / tile) + (y / tile)) % 2 == 0) 48 else 160
+                            val wave = (x + y) * 47 / (width + height)
+                            (checker + wave + idx * 5 + slot * 3 + (offset % components) * 7).toByte()
+                        }
+                        val encoded = J2kEncoder.encode(width, height, components, pixels)
+                        assertEquals("Seed texture width", width, encoded.width)
+                        assertEquals("Seed texture height", height, encoded.height)
+                        val quote = account.session.requestTextureUploadQuote(name = name)
+                        assertEquals("Synthetic workload must not pay an upload fee", 0, quote.uploadPrice)
+                        val uploaded = account.session.confirmAssetUpload(quote, encoded.bytes)
+                        val fetched = account.session.fetchInventoryItems(
+                            listOf(uploaded.inventoryItemId),
+                            forceRefresh = true,
+                        ).singleOrNull { it.id == uploaded.inventoryItemId }
+                        val owned = requireNotNull(fetched) { "Uploaded synthetic texture missing from authoritative inventory" }
+                        assertEquals("Texture inventory owner", selfId, owned.ownerId)
+                        assertEquals("Texture asset binding", uploaded.assetId, owned.assetId)
+                        assertEquals("Texture asset type", 0, owned.assetType)
+                        assertTrue(
+                            "Synthetic texture must have full owner permissions for wearable asset validation",
+                            owned.canOwnerCopy && owned.canOwnerModify && owned.canOwnerTransfer,
+                        )
+                        return uploaded.assetId
+                    }
+
+                    val skinTex = seedOwnedTexture(0)
+                    val shirtTex = seedOwnedTexture(1)
+                    val pantsTex = seedOwnedTexture(2)
+                    assertEquals("Each seeded wearable must exercise a distinct texture", 3, setOf(skinTex, shirtTex, pantsTex).size)
 
                     val skinWearable =
                         LLWearable.createDefault(
