@@ -80,6 +80,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -1362,7 +1363,9 @@ private const val CLASSIC_ALPHA_MASK_CUTOFF = 0.5f
  * `OfflineDressingRoomSheet` can be unit-tested in Robolectric without loading native
  * Filament libraries.
  */
-interface DressingRoomViewportRenderer : RenderMemoryTrimmable {
+interface DressingRoomViewportRenderer :
+    RenderMemoryTrimmable,
+    GpuCacheInvalidatable {
     fun attach(surfaceView: SurfaceView)
 
     fun updateSettings(settings: DressingRoomRenderSettings)
@@ -1427,6 +1430,14 @@ class OfflineDressingRoomRenderer(
     private var lightingPreset: DressingRoomLightingPreset = DressingRoomLightingPreset.SOFT_STUDIO
 
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
+    private val pendingGpuCacheFlushDrainScheduled = AtomicBoolean(false)
+    private val pendingGpuCacheFlushDrainRunnable: Runnable = Runnable {
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        if (!destroyed) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = true)
+        }
+    }
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
@@ -1644,6 +1655,28 @@ class OfflineDressingRoomRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(
+        flushTextures: Boolean,
+        flushGeometry: Boolean,
+        flushMedia: Boolean,
+    ) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(
+            flushTextures = flushTextures,
+            flushGeometry = flushGeometry,
+            flushMedia = flushMedia,
+        )
+        if (pendingGpuCacheFlush.isPending && !frameScheduler.isFrameCallbackScheduled) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
+    }
+
+    private fun scheduleStoppedGpuCacheFlushDrain() {
+        if (!destroyed && pendingGpuCacheFlushDrainScheduled.compareAndSet(false, true)) {
+            val _ = mainHandler.post(pendingGpuCacheFlushDrainRunnable)
+        }
+    }
+
     override fun applyDeviceTier(tier: DeviceTier) {
         if (destroyed) return
         pendingDeviceTier.request(tier)
@@ -1744,6 +1777,63 @@ class OfflineDressingRoomRenderer(
             val _ = trimDispatcher.scheduleRetry(tier)
         } else {
             trimDispatcher.resetRetries()
+        }
+    }
+
+    private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val request = pendingGpuCacheFlush.consume() ?: return
+        val completed = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = request.flushTextures,
+            flushGeometry = request.flushGeometry,
+            cancelAssetLoad = {
+                loadJob?.cancel()
+                loadJob = null
+            },
+            clearDrawnScene = ::clearDrawnScene,
+            flushAndWait = {
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during dressing room GPU cache flush; deferring teardown",
+                        )
+                    },
+                )
+            },
+            onBeforeDestroyTexture = { tex ->
+                materials?.onBeforeDestroyTexture(tex, null)
+            },
+            destroyTexture = { tex ->
+                engine.destroyTexture(tex)
+            },
+            trimMaterials = {
+                materials?.trimCaches(aggressive = false)
+            },
+            reclaimRetiredMaterials = {
+                reclaimUnusedRetiredMaterials()
+            },
+            clearDecodedAssets = {
+                decodedTextureMetadata = emptyMap()
+                decodedAssets = null
+            },
+            markSceneDirty = {
+                if (!fromStoppedHandler || frameScheduler.isFrameCallbackScheduled) {
+                    frameScheduler.markSceneDirty()
+                }
+            },
+            clearStagingPool = {
+                stagingBufferPool.clear()
+            },
+        )
+        if (!completed) {
+            pendingGpuCacheFlush.request(
+                flushTextures = request.flushTextures,
+                flushGeometry = request.flushGeometry,
+                flushMedia = request.flushMedia,
+            )
         }
     }
 
@@ -1965,6 +2055,9 @@ class OfflineDressingRoomRenderer(
         frameScheduler.onSurfaceDestroyed()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
+        if (pendingGpuCacheFlush.isPending && !frameScheduler.isFrameCallbackScheduled) {
+            scheduleStoppedGpuCacheFlushDrain()
+        }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -1974,6 +2067,9 @@ class OfflineDressingRoomRenderer(
         }
         if (pendingTrim.isPending) {
             drainPendingTrim(fromStoppedHandler = false)
+        }
+        if (pendingGpuCacheFlush.isPending) {
+            drainPendingGpuCacheFlush(fromStoppedHandler = false)
         }
         drainPendingDeviceTier()
         val _ = syncVSyncAndDisplayInfo()
@@ -2617,6 +2713,9 @@ class OfflineDressingRoomRenderer(
         if (destroyed) return
         destroyed = true
         trimDispatcher.cancel()
+        mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
+        pendingGpuCacheFlushDrainScheduled.set(false)
+        pendingGpuCacheFlush.clear()
         frameScheduler.onDestroyed()
         displayPowerMonitor.stop()
         performanceHintController.close()

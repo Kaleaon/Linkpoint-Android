@@ -147,6 +147,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -504,6 +505,13 @@ internal fun OfflineBuildStudioScreen(
             localMeshResolver = studioAssetResolver::peekMesh,
             localSculptResolver = studioAssetResolver::peekSculpt,
         )
+    }
+
+    LaunchedEffect(host, studioAssetResolver, studioSession) {
+        host?.assetCacheClearGeneration?.drop(1)?.collect {
+            studioAssetResolver.clearAll()
+            studioSession.clearCaches()
+        }
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
