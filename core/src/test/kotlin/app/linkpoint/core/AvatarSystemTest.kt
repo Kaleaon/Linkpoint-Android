@@ -5,6 +5,7 @@ import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.mock.Wire
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -288,6 +289,69 @@ class AvatarSystemTest {
         assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_TRANSPARENT))
         assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
         assertFalse(AvatarTextureSlots.isBomSentinel(UUID.randomUUID()))
+
+        // isUnsetTexture is exactly null + default-avatar: blank is a real
+        // fetchable texture, and invisible/transparent/BoM sentinels carry
+        // their own resolution paths, so none of them count as unset.
+        assertTrue(AvatarTextureSlots.isUnsetTexture(FaceAppearance.NULL_ID))
+        assertTrue(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(FaceAppearance.BLANK_ID))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_INVISIBLE))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_TRANSPARENT))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.BOM_HEAD))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(UUID.randomUUID()))
+
+        // Wearable-slot registry lookups: the 34 wearable slots plus the 11
+        // baked slots cover every official ETextureIndex exactly once, and
+        // the by-index / by-type / by-baked-layer views agree with it.
+        // Baked slots and out-of-range indices are not wearable slots, and
+        // slotless types (shape, physics) resolve to empty, never throw.
+        assertEquals((0 until AvatarTextureSlots.NUM_INDICES).toSet(), AvatarTextureSlots.ALL_TEXTURE_INDICES)
+        assertEquals(AvatarTextureSlots.HEAD_BODYPAINT, AvatarTextureSlots.slotByIndex(AvatarTextureSlots.HEAD_BODYPAINT)?.teIndex)
+        assertEquals(AvatarTextureSlots.BAKED_HEAD, AvatarTextureSlots.slotByIndex(AvatarTextureSlots.HEAD_BODYPAINT)?.bakedIndex)
+        assertEquals(WearableType.SKIN, AvatarTextureSlots.slotByIndex(AvatarTextureSlots.HEAD_BODYPAINT)?.wearableType)
+        assertNull(AvatarTextureSlots.slotByIndex(AvatarTextureSlots.HEAD_BAKED))
+        assertNull(AvatarTextureSlots.slotByIndex(-1))
+        assertNull(AvatarTextureSlots.slotByIndex(AvatarTextureSlots.NUM_INDICES))
+        assertEquals(
+            listOf(AvatarTextureSlots.HEAD_BODYPAINT, AvatarTextureSlots.UPPER_BODYPAINT, AvatarTextureSlots.LOWER_BODYPAINT),
+            AvatarTextureSlots.wearableSlotsFor(WearableType.SKIN).map { it.teIndex },
+        )
+        assertTrue(AvatarTextureSlots.wearableSlotsFor(WearableType.SHAPE).isEmpty())
+        assertTrue(AvatarTextureSlots.wearableSlotsFor(WearableType.PHYSICS).isEmpty())
+        assertEquals(
+            listOf(
+                AvatarTextureSlots.HEAD_BODYPAINT,
+                AvatarTextureSlots.HEAD_TATTOO,
+                AvatarTextureSlots.HEAD_ALPHA,
+                AvatarTextureSlots.HEAD_UNIVERSAL_TATTOO,
+            ),
+            AvatarTextureSlots.wearableSlotsForBakedLayer(AvatarTextureSlots.BAKED_HEAD).map { it.teIndex },
+        )
+        assertEquals(
+            listOf(AvatarTextureSlots.UPPER_TATTOO),
+            AvatarTextureSlots.wearableSlotsFor(AvatarTextureSlots.BAKED_UPPER, WearableType.TATTOO).map { it.teIndex },
+        )
+        assertTrue(AvatarTextureSlots.wearableSlotsFor(AvatarTextureSlots.BAKED_EYES, WearableType.SHIRT).isEmpty())
+        assertEquals(
+            setOf(AvatarTextureSlots.HEAD_BAKED, AvatarTextureSlots.UPPER_BAKED, AvatarTextureSlots.LOWER_BAKED),
+            AvatarTextureSlots.affectedBakedSlots(WearableType.SKIN),
+        )
+        assertEquals(
+            setOf(
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+                AvatarTextureSlots.EYES_BAKED,
+                AvatarTextureSlots.HAIR_BAKED,
+            ),
+            AvatarTextureSlots.affectedBakedSlots(WearableType.ALPHA),
+        )
+        assertTrue(AvatarTextureSlots.affectedBakedSlots(WearableType.SHAPE).isEmpty())
+        assertEquals(AvatarTextureSlots.HEAD_BAKED, AvatarTextureSlots.bakedIndexToSlot(AvatarTextureSlots.BAKED_HEAD))
+        assertEquals(AvatarTextureSlots.AUX3_BAKED, AvatarTextureSlots.bakedIndexToSlot(AvatarTextureSlots.BAKED_AUX3))
+        assertNull(AvatarTextureSlots.bakedIndexToSlot(-1))
+        assertNull(AvatarTextureSlots.bakedIndexToSlot(11))
 
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
