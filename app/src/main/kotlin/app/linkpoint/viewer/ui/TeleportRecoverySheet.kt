@@ -243,9 +243,10 @@ internal fun TeleportRecoverySheet(
                         modifier = Modifier.testTag("teleport_recovery_maturity_summary"),
                     )
                 }
-                if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
+                val maturityErrorReason = accountMaturity.lastErrorReason
+                if (isMaturityRestricted && maturityErrorReason != null) {
                     Text(
-                        text = accountMaturity.lastError.orEmpty(),
+                        text = maturityErrorReason.formatLocalized(),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.error,
                         modifier = Modifier.testTag("teleport_recovery_maturity_error"),

@@ -659,7 +659,7 @@ internal fun NotificationsSettingsPanel(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),

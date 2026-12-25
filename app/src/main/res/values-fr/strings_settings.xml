@@ -1699,6 +1699,17 @@
     <string name="settings_lovense_enable_title">Activer l\'API standard Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">L\'hôte doit être 127.0.0.1, localhost ou une IP LAN privée / un hôte .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Point de terminaison enregistré : %1$s</string>
+    <string name="settings_lovense_error_api_code">Erreur API Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Erreur API Lovense (%1$d) : %2$s</string>
+    <string name="settings_lovense_error_command_failed">Échec de la commande Lovense.</string>
+    <string name="settings_lovense_error_command_failed_detail">Échec de la commande Lovense : %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Impossible de joindre l\'application compagnon Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Impossible de joindre l\'application compagnon Lovense : %1$s</string>
+    <string name="settings_lovense_error_disabled">L\'intégration Lovense est désactivée.</string>
+    <string name="settings_lovense_error_http_status">L\'application compagnon Lovense a renvoyé HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Erreur : %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Échec de l\'impulsion de test.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Échec de l\'impulsion de test : %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">%1$d jouet trouvé : %2$s</item>
         <item quantity="many">%1$d jouets trouvés : %2$s</item>
@@ -1776,6 +1787,13 @@
     <string name="settings_maturity_desc_adult">Régions et résultats de recherche Général, Modéré et Adulte.</string>
     <string name="settings_maturity_desc_general">Régions, parcelles et résultats de recherche classés Général uniquement.</string>
     <string name="settings_maturity_desc_moderate">Régions, événements et résultats de recherche Général et Modéré.</string>
+    <string name="settings_maturity_error_disconnected">Connectez-vous à une grille avant de modifier la maturité du compte.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">Le niveau demandé (%1$s) dépasse l\'éligibilité du compte (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Mise à jour de maturité refusée (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Cette grille n\'indique pas de limite de maturité du compte.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Cette grille n\'annonce pas les mises à jour de préférence de maturité.</string>
+    <string name="settings_maturity_error_update_failed">Impossible de mettre à jour la maturité du compte.</string>
+    <string name="settings_maturity_error_update_failed_detail">Impossible de mettre à jour la maturité du compte : %1$s</string>
     <string name="settings_maturity_ineligible">Indisponible pour ce compte (éligible jusqu’à %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Connectez-vous à une grille pour afficher ou modifier la maturité du compte synchronisée avec le serveur.</string>
     <string name="settings_maturity_notice_unsupported">Cette grille n’a pas annoncé de contrôles de préférence de maturité. Les modifications sont indisponibles ici.</string>
@@ -2875,4 +2893,8 @@
     <string name="theme_studio_unsaved_message">Enregistrez les modifications de votre thème personnalisé avant de fermer, ou ignorez-les pour restaurer le dernier thème enregistré.</string>
     <string name="theme_studio_unsaved_save">Enregistrer</string>
     <string name="theme_studio_unsaved_title">Modifications du thème non enregistrées</string>
+    <string name="theme_studio_void_override_badge">Remplacé : %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s applique des surfaces OLED Void. Vos couleurs de surface enregistrées restent intactes pour les autres mises en page.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s applique des surfaces OLED Void et des remplacements de texte pour palette claire. Vos couleurs enregistrées restent intactes pour les autres mises en page.</string>
+    <string name="theme_studio_void_override_layout_fallback">Cette mise en page</string>
 </resources>
