@@ -401,7 +401,7 @@ fun ProjectedWorldLabelOverlay(
                         cap = StrokeCap.Round,
                     )
                     drawCircle(
-                        color = Color.Black.copy(alpha = 0.55f),
+                        color = ColorContrast.BLACK.copy(alpha = 0.55f),
                         radius = dotRadiusPx + 1.5.dp.toPx(),
                         center = Offset(anchorX, anchorY),
                     )
@@ -1238,10 +1238,10 @@ internal fun resolveProjectedBubbleChromeColors(
         voiceBubbleBaseFill.alpha >= 1f -> listOf(voiceBubbleBaseFill.copy(alpha = 1f))
 
         else -> {
-            val overBlackSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.Black)
-            val overWhiteSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.White)
-            val overBlackCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.Black)
-            val overWhiteCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.White)
+            val overBlackSrgb = compositeOverOpaque(voiceBubbleBaseFill, ColorContrast.BLACK)
+            val overWhiteSrgb = compositeOverOpaque(voiceBubbleBaseFill, ColorContrast.WHITE)
+            val overBlackCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, ColorContrast.BLACK)
+            val overWhiteCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, ColorContrast.WHITE)
             if (aeroHighlightOrNull != null) {
                 listOf(
                     overBlackSrgb,

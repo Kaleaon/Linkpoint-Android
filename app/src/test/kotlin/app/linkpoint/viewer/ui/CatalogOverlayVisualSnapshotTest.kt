@@ -80,6 +80,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "world_camera_controls_sheet",
         "my_environments_picker_sheet",
         "teleport_rally_detail_sheet",
+        "estate_top_objects_sheet",
     )
 
     /**
@@ -89,7 +90,6 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val DENSE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
         "alt_monitor_sheet",
         "post_unpack_triage_sheet",
-        "estate_top_objects_sheet",
         "world_target_picker_sheet",
     )
 
