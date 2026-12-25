@@ -42,6 +42,8 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
+import app.linkpoint.core.scene.SpatialPin
+import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
@@ -2063,6 +2065,37 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     permissions = DefaultCreationPermissions.DEFAULT,
                     onDismiss = {},
                     onSave = {},
+                )
+            },
+        ),
+        // 100b. SpatialPinSheets.kt
+        ConcreteOverlayEntry(
+            surfaceId = "spatial_pin_detail_sheet",
+            displayName = "Spatial Pin Detail Sheet",
+            relativeFilePath = "SpatialPinSheets.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "spatial_pin_detail_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                SpatialPinDetailSheet(
+                    pin = SpatialPin(
+                        id = OverlayFixtureFactory.OBJECT_ID,
+                        gridScope = "secondlife",
+                        regionName = "Ahern",
+                        x = 128f,
+                        y = 128f,
+                        z = 24f,
+                        title = "Ahern Fountain Overlook",
+                        note = "Great golden-hour lighting for portraits.",
+                        category = SpatialPinCategory.PHOTO_SPOT,
+                    ),
+                    regionPinCount = 3,
+                    onSetWaypoint = {},
+                    onSharePin = {},
+                    onExportRegionPack = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onDismiss = {},
                 )
             },
         ),
