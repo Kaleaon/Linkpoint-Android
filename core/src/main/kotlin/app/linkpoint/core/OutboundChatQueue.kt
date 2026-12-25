@@ -240,6 +240,10 @@ class OutboundChatQueue(
                         publishLocked()
                     }
                     var selected: QueuedChatMessage? = null
+                    // Group readiness can change asynchronously during this scan. Once an
+                    // earlier entry is deferred, don't let a later entry for that same
+                    // group overtake it, even if session startup settles in the meantime.
+                    val deferredGroupIds = mutableSetOf<UUID>()
                     var index = 0
                     while (index < entries.size) {
                         val candidate = entries[index]
@@ -270,7 +274,15 @@ class OutboundChatQueue(
                             index++
                             continue
                         }
+                        val groupId = (candidate.target as? OutboundChatTarget.GroupChat)?.groupId
+                        if (groupId != null && groupId in deferredGroupIds) {
+                            index++
+                            continue
+                        }
                         if (!isItemReady(candidate)) {
+                            if (groupId != null) {
+                                val _ = deferredGroupIds.add(groupId)
+                            }
                             index++
                             continue
                         }
