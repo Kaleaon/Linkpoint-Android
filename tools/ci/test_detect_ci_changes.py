@@ -2226,10 +2226,16 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertTrue(gate_workflow_path.is_file(), "Expected dedicated .github/workflows/sensitive-path-gate.yml")
         gate_text = gate_workflow_path.read_text(encoding="utf-8")
         self.assertIn("pull_request:", gate_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", gate_text)
         self.assertIn("pull_request_review:", gate_text)
         self.assertIn("types: [submitted, dismissed]", gate_text)
         self.assertIn("merge_group:", gate_text)
         self.assertIn("group: sensitive-path-gate-${{ github.event.pull_request.number || github.ref }}", gate_text)
+        self.assertIn("cancel-in-progress: true", gate_text)
+        self.assertIn(
+            "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            gate_text,
+        )
         self.assertIn("if: steps.changes.outputs.sensitive == 'false'", gate_text)
         self.assertIn(
             "if: steps.changes.outputs.sensitive != 'false' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')",
