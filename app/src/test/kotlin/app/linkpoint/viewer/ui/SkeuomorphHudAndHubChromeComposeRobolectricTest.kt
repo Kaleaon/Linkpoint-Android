@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -45,6 +48,7 @@ import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceOverrideCornerRadii
 import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelPalette
@@ -603,6 +607,120 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 "${sharpPack.key} ThemedHudChip must not install RoundedTactileBevelElement",
                 sharpChipModifiers.none { it is RoundedTactileBevelElement },
             )
+        }
+    }
+
+    @Test
+    fun themedHudIconButtonSuppressesDuplicateBevelRimAndDepressesWhenActiveUnderSkeuomorph() {
+        var useLight by mutableStateOf(true)
+        var hudActive by mutableStateOf(false)
+        var alwaysRun by mutableStateOf(false)
+        var clicks by mutableIntStateOf(0)
+        var disabledClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudIconButton(
+                        onClick = {
+                            clicks += 1
+                            hudActive = !hudActive
+                        },
+                        active = hudActive,
+                        modifier = Modifier.testTag("skeuo_hud_icon_stateful"),
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = "Controls")
+                    }
+                    ThemedHudIconButton(
+                        onClick = {},
+                        recessed = true,
+                        modifier = Modifier.testTag("skeuo_hud_icon_recessed"),
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = "Recessed")
+                    }
+                    ThemedHudIconButton(
+                        onClick = { disabledClicks += 1 },
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_hud_icon_disabled"),
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = "Disabled")
+                    }
+                    AlwaysRunToggleButton(
+                        alwaysRun = alwaysRun,
+                        onToggle = { alwaysRun = !alwaysRun },
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+                hudActive = false
+                alwaysRun = false
+            }
+            composeRule.waitForIdle()
+
+            val statefulNode = composeRule.onNodeWithTag("skeuo_hud_icon_stateful")
+            val _ = statefulNode.assertExists().assertIsDisplayed()
+            val idleBevel = modifierInfoForTag("skeuo_hud_icon_stateful")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Bordered ThemedHudIconButton must suppress duplicate bevel rim (light=$light)", idleBevel.drawRim)
+            assertTrue("Inactive ThemedHudIconButton must be raised (light=$light)", idleBevel.raised)
+            assertTrue("Enabled ThemedHudIconButton must propagate enabled=true (light=$light)", idleBevel.enabled)
+
+            val beforeClicks = clicks
+            val _ = statefulNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("HUD icon button click must toggle state (light=$light)", beforeClicks + 1, clicks)
+            assertTrue("HUD icon button must become active (light=$light)", hudActive)
+            val activeBevel = modifierInfoForTag("skeuo_hud_icon_stateful")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Active ThemedHudIconButton must suppress duplicate bevel rim (light=$light)", activeBevel.drawRim)
+            assertFalse("Active ThemedHudIconButton must depress (raised=false) (light=$light)", activeBevel.raised)
+            assertTrue("Active ThemedHudIconButton must propagate enabled=true (light=$light)", activeBevel.enabled)
+
+            val recessedBevel = modifierInfoForTag("skeuo_hud_icon_recessed")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Recessed ThemedHudIconButton must suppress duplicate bevel rim (light=$light)", recessedBevel.drawRim)
+
+            val disabledNode = composeRule.onNodeWithTag("skeuo_hud_icon_disabled")
+            val _ = disabledNode.assertExists().assertIsDisplayed()
+            val disabledBevel = modifierInfoForTag("skeuo_hud_icon_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Disabled ThemedHudIconButton must suppress duplicate bevel rim (light=$light)", disabledBevel.drawRim)
+            assertFalse("Disabled ThemedHudIconButton must propagate enabled=false (light=$light)", disabledBevel.enabled)
+            val _ = disabledNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("Disabled ThemedHudIconButton must not fire clicks (light=$light)", 0, disabledClicks)
+
+            val runNode = composeRule.onNodeWithTag("world_always_run_toggle")
+            val _ = runNode.assertExists().assertIsDisplayed()
+            val runIdleBevel = modifierInfoForTag("world_always_run_toggle")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("AlwaysRunToggleButton must suppress duplicate bevel rim (light=$light)", runIdleBevel.drawRim)
+            assertTrue("Inactive AlwaysRunToggleButton must be raised (light=$light)", runIdleBevel.raised)
+
+            val _ = runNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue("Clicking AlwaysRunToggleButton toggles alwaysRun (light=$light)", alwaysRun)
+            val runActiveBevel = modifierInfoForTag("world_always_run_toggle")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse("Active AlwaysRunToggleButton must suppress duplicate bevel rim (light=$light)", runActiveBevel.drawRim)
+            assertFalse("Active AlwaysRunToggleButton must depress (raised=false) (light=$light)", runActiveBevel.raised)
         }
     }
 }

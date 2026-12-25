@@ -2180,12 +2180,18 @@ class ThemedToolPanelStyleTest {
     fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
-        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 379.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 380.dp, hasHeaderActions = true))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.49f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 2.0f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 599.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 600.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 800.dp, hasHeaderActions = true, fontScale = 2.0f))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = false, fontScale = 2.0f))
     }
 
     @Test
