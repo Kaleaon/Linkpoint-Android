@@ -116,6 +116,8 @@ data class ThemedControlStateTokens(
     val draggedBorderColor: Color,
     val dragElevationDelta: Dp = DRAG_ELEVATION_DELTA,
     val disabledAlpha: Float = DISABLED_ALPHA,
+    /** True when these tokens were resolved under system high contrast. */
+    val highContrast: Boolean = false,
 ) {
     companion object {
         /**
@@ -621,6 +623,7 @@ data class ThemedControlStateTokens(
                 draggedBorderColor = draggedBorderColor,
                 dragElevationDelta = DRAG_ELEVATION_DELTA,
                 disabledAlpha = resolvedDisabledAlpha,
+                highContrast = highContrast,
             )
         }
     }

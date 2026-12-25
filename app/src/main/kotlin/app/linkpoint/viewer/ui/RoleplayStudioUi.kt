@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.DiceRollSpec
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.OocBracketStyle
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
@@ -414,7 +415,7 @@ internal fun PersonaStudioSheet(
         } else {
             inventory.folders.values
                 .filter { it.parentId == myOutfitsId }
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
         }
     }
 
@@ -425,6 +426,7 @@ internal fun PersonaStudioSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

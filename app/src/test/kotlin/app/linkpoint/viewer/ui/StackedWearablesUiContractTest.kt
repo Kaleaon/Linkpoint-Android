@@ -53,8 +53,8 @@ class StackedWearablesUiContractTest {
         )
         assertTrue(
             "InventoryActionBottomSheet must pass replace = false for Add Layer and replace = true for Wear (Replace)",
-            src.contains("host.session.wearItemResult(item, replace = false)") &&
-                src.contains("host.session.wearItemResult(item, replace = true)"),
+            src.contains("itemActionController.wearItem(item, replace = false") &&
+                src.contains("itemActionController.wearItem(item, replace = true"),
         )
         assertTrue(
             "InventoryActionBottomSheet must call takeOffWearableItemResult(wornEntry.itemId) for per-item removal",

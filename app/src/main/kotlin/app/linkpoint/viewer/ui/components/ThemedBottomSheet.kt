@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -630,7 +631,7 @@ fun ThemedBottomSheet(
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
-    compactHeightScrollAdaptive: Boolean = scrollableBody,
+    compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
@@ -694,6 +695,7 @@ fun ThemedBottomSheet(
     sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     scrollableBody: Boolean = false,
+    compactHeightScrollAdaptive: Boolean = true,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -718,7 +720,7 @@ fun ThemedBottomSheet(
         closeContentDescription = null,
         headerActions = null,
         scrollableBody = scrollableBody,
-        compactHeightScrollAdaptive = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
@@ -956,31 +958,37 @@ private fun ThemedBottomSheetImpl(
                                     null
                                 }
                                 val bodyScrollState = rememberScrollState()
-                                Box(
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f, fill = false),
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .then(
-                                                if (maxMeasure != null) {
-                                                    Modifier.widthIn(max = maxMeasure)
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (currentScrollableBody) {
-                                                    Modifier.verticalScroll(bodyScrollState)
-                                                } else {
-                                                    Modifier
-                                                },
-                                            ),
-                                        content = currentContent,
-                                    )
+                                    val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                        constraints.hasBoundedHeight && maxHeight < COMPACT_HEIGHT_MIN_DP.dp
+                                    CompositionLocalProvider(
+                                        LocalCompactChromeUnifiedScroll provides useCompactUnifiedScroll,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .then(
+                                                    if (maxMeasure != null) {
+                                                        Modifier.widthIn(max = maxMeasure)
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (currentScrollableBody || useCompactUnifiedScroll) {
+                                                        Modifier.verticalScroll(bodyScrollState)
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                ),
+                                            content = currentContent,
+                                        )
+                                    }
                                 }
                             }
                         }
