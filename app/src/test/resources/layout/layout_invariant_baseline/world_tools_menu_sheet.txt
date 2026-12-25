@@ -1,0 +1,1 @@
+world_tools_menu_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Appearance'

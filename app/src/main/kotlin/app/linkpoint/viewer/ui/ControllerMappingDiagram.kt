@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -365,6 +366,7 @@ fun VisualGameControllerPanel(
         title = stringResource(R.string.settings_controller_mapping_panel_title),
         subtitle = subtitleText,
         accentColor = cs.secondary,
+        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
         modifier = modifier.testTag("visual_controller_panel"),
     ) {
         // Preset strip matching Second Life control layouts

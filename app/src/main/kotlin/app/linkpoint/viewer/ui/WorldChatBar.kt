@@ -3693,7 +3693,8 @@ private fun WorldChatMiniFeed(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(
-                                end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
                             ),
                     )
                 }
