@@ -1525,6 +1525,16 @@
     <string name="settings_graphics_status_preset">Preset: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Custom (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Raw counters like draw distance, objs, VRAM, and ping ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Advanced (Technical)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">DD %1$dm · 1,420 objs · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">World readout preview</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Center)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">View distance %1$d m · Smooth (34 fps)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Plain labels like View distance, Frame rate, and Smooth.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Simple (Friendly)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Choose plain-language labels or raw protocol telemetry for world overlays.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Telemetry verbosity</string>
     <string name="settings_graphics_tier_budget">Budget</string>
     <string name="settings_graphics_tier_high_end">High-End</string>
     <string name="settings_graphics_tier_low_ram">Low-RAM</string>

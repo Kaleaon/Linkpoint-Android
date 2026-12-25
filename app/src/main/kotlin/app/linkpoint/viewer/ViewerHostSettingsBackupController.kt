@@ -168,6 +168,7 @@ internal class ViewerHostSettingsBackupController(
         host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
         host.showRenderStats.value = prefs.showRenderStats
         host.showLagMeter.value = prefs.showLagMeter
+        host.telemetryVerbosity.value = prefs.telemetryVerbosity
         host.xrIpdMm.value = prefs.xrIpdMm
         host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()

@@ -344,6 +344,7 @@ import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
@@ -4903,6 +4904,9 @@ class ViewerHost(
 
     /** Unified in-world Lag Meter pill and expandable Statistics HUD toggle on WorldScreen. */
     val showLagMeter = MutableStateFlow(prefs.showLagMeter)
+
+    /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
+    val telemetryVerbosity = MutableStateFlow(prefs.telemetryVerbosity)
 
     /** Controls self avatar & attachment visibility while camera is in Mouselook. */
     val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
@@ -15780,6 +15784,12 @@ class ViewerHost(
         showLagMeter.value = enabled
         _hudClusterVisibility.update { it.copy(showLagMeter = enabled) }
         bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
+    }
+
+    fun setTelemetryVerbosity(verbosity: TelemetryVerbosity) {
+        prefs.telemetryVerbosity = verbosity
+        telemetryVerbosity.value = verbosity
+        bugReporter.recordBreadcrumb("settings", "Telemetry verbosity set to ${verbosity.storageKey}")
     }
 
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
