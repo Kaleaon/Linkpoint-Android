@@ -761,6 +761,14 @@ class WorldRenderer(
         0L
     }
 
+    internal fun totalTrackedGpuTextureBytes(): Long = computeTrackedGpuTextureBytes(
+        textureBytesUsed = gpuTextures.textureBytesUsed,
+        mediaTextureBytesUsed = gpuTextures.mediaTextureBytesUsed,
+        splitSpecularBytes = splitSpecularGpuBytes(),
+        splitTransmissionThicknessBytes = splitTransmissionThicknessGpuBytes(),
+        terrainTextureBytes = terrain.estimatedGpuTextureBytes,
+    )
+
     internal data class FilamentTransmissionThicknessBinding(
         val texture: Texture,
         val isPreviewMip: Boolean,
@@ -928,7 +936,12 @@ class WorldRenderer(
     )
     internal var enclosingLocalProbeObj: SimObject? = null
     internal var activeLocalProbes: List<SimObject> = emptyList()
-    internal var activeLocalProbeIds: LongArray = LongArray(0)
+    internal val activeProbeSelectionScratch = ActiveProbeSelectionScratch(LocalProbeCapturePass.MAX_CACHED_PROBES)
+    internal val activeBoxProbeSetTracker = ActiveBoxProbeSetTracker(LocalProbeCapturePass.MAX_CACHED_PROBES)
+    internal val probeCaptureCandidatesScratch = ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(LocalProbeCapturePass.MAX_CACHED_PROBES)
+    internal val boundLocalBoxProbeIdsScratch = HashSet<Long>(LocalProbeCapturePass.MAX_CACHED_PROBES * 2)
+    internal val localProbeTransformScratch = FloatArray(7)
+    internal val objectLocalProbePosScratch = FloatArray(3)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
     internal var planarMirrorTargetValid: Boolean = false
@@ -2388,6 +2401,9 @@ class WorldRenderer(
         view.isShadowingEnabled = sunShadowsEnabled(effectiveShadowDetail)
         view.colorGrading = neutralFallbackColorGrading
         view.isPostProcessingEnabled = postProcessingSupported
+        frameTelemetry.setGpuDurationSource(
+            resolveFilamentGpuDurationSource(shouldUseNativeFirstFrameCallback(postProcessingSupported)),
+        )
         view.isScreenSpaceRefractionEnabled = postProcessingSupported
         view.antiAliasing = if (postProcessingSupported) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
         view.dithering = if (postProcessingSupported && RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL) {
@@ -2815,6 +2831,13 @@ class WorldRenderer(
                 field = clamped
                 forceSync = true
             }
+        }
+
+    /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
+    override var avatarPhysicsDetail: Float
+        get() = avatarRenderer.avatarPhysicsDetail
+        set(value) {
+            avatarRenderer.avatarPhysicsDetail = value
         }
 
     internal fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = sceneSyncDelegate.faceApp(o, f)

@@ -66,6 +66,9 @@
         <item quantity="many">%1$d collegati</item>
         <item quantity="other">%1$d collegati</item>
     </plurals>
+    <string name="bom_layer_attachment_point_attached">Indossato</string>
+    <string name="bom_layer_attachment_subtitle_bom">%1$s · BoM: %2$s</string>
+    <string name="bom_layer_attachment_subtitle_hud">%1$s · HUD</string>
     <string name="bom_layer_back_to_outfits_cd">Torna agli outfit</string>
     <string name="bom_layer_cat_all">Tutti</string>
     <string name="bom_layer_cat_attachments">Oggetti collegati</string>
@@ -144,12 +147,18 @@
     <string name="bom_wardrobe_search_label">Cerca nome, slot o cartella</string>
     <string name="bom_wardrobe_status_active">Attivo</string>
     <string name="bom_wardrobe_status_synced_folders">Cartelle del guardaroba sincronizzate</string>
+    <string name="bom_wardrobe_type_body_part">Parte del corpo</string>
+    <string name="bom_wardrobe_type_clothing">Abbigliamento</string>
+    <string name="bom_wardrobe_type_item">Elemento</string>
+    <string name="bom_wardrobe_type_mesh">Mesh</string>
+    <string name="bom_wardrobe_type_object">Oggetto</string>
     <plurals name="bom_wardrobe_unloaded_folders">
         <item quantity="one">%1$d cartella del guardaroba non ancora caricata</item>
         <item quantity="many">%1$d cartelle del guardaroba non ancora caricate</item>
         <item quantity="other">%1$d cartelle del guardaroba non ancora caricate</item>
     </plurals>
     <string name="bom_wardrobe_unloaded_hint">Recupera Abbigliamento, Parti del corpo e Oggetti per esplorare tutto</string>
+    <string name="bom_wardrobe_unnamed_item">Elemento senza nome</string>
     <string name="bubble_chat_disconnected_banner">Disconnesso — apri Linkpoint per riconnetterti</string>
     <string name="bubble_chat_open_in_app">Apri in Linkpoint</string>
     <string name="bubble_chat_title_default">Chat Linkpoint</string>
@@ -1378,6 +1387,10 @@
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Cielo, riflessi e illuminazione IBL seguono il ciclo giornaliero EEP della regione</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Disattivato — cielo piatto e luce ambientale classica</string>
+    <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
+    <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Attiva — ridotta automaticamente con risparmio energetico o limiti termici.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso con transizione fluida dal basso verso l’alto al termine del caricamento</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Rivelazione Fresnel</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Mostra parti e allegati dell’avatar direttamente al loro arrivo</string>
@@ -1554,6 +1567,16 @@
     <string name="settings_graphics_status_preset">Preimpostazione: %1$s</string>
     <string name="settings_graphics_subtitle_custom">Personalizzata (~%1$s)</string>
     <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Risparmio</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_summary">Contatori grezzi come distanza di disegno, oggetti, VRAM e ping in ms.</string>
+    <string name="settings_graphics_telemetry_verbosity_advanced_title">Avanzato (Tecnico)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_advanced">DD %1$dm · 1.420 ogg · 412 MB VRAM · 48 ms</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_label">Anteprima lettura mondo</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_region">Heliotrope (Centro)</string>
+    <string name="settings_graphics_telemetry_verbosity_preview_simple">Distanza visiva %1$d m · Fluido (34 f/s)</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_summary">Etichette chiare come Distanza visiva, Fotogrammi e Fluido.</string>
+    <string name="settings_graphics_telemetry_verbosity_simple_title">Semplice (Intuitivo)</string>
+    <string name="settings_graphics_telemetry_verbosity_summary">Scegli etichette chiare o telemetria tecnica del protocollo per gli overlay del mondo.</string>
+    <string name="settings_graphics_telemetry_verbosity_title">Livello di dettaglio telemetria</string>
     <string name="settings_graphics_tier_budget">Economico</string>
     <string name="settings_graphics_tier_high_end">Fascia alta</string>
     <string name="settings_graphics_tier_low_ram">RAM ridotta</string>
@@ -1686,6 +1709,17 @@
     <string name="settings_lovense_enable_title">Abilita API standard Lovense</string>
     <string name="settings_lovense_endpoint_host_invalid">L\'host deve essere 127.0.0.1, localhost o un IP LAN privato / host .lovense.club.</string>
     <string name="settings_lovense_endpoint_saved">Endpoint salvato: %1$s</string>
+    <string name="settings_lovense_error_api_code">Errore API Lovense (%1$d).</string>
+    <string name="settings_lovense_error_api_code_detail">Errore API Lovense (%1$d): %2$s</string>
+    <string name="settings_lovense_error_command_failed">Comando Lovense non riuscito.</string>
+    <string name="settings_lovense_error_command_failed_detail">Comando Lovense non riuscito: %1$s</string>
+    <string name="settings_lovense_error_companion_unreachable">Impossibile raggiungere l\'app companion Lovense.</string>
+    <string name="settings_lovense_error_companion_unreachable_detail">Impossibile raggiungere l\'app companion Lovense: %1$s</string>
+    <string name="settings_lovense_error_disabled">L\'integrazione Lovense è disattivata.</string>
+    <string name="settings_lovense_error_http_status">L\'app companion Lovense ha restituito HTTP %1$d.</string>
+    <string name="settings_lovense_error_status">Errore: %1$s</string>
+    <string name="settings_lovense_error_test_pulse_failed">Impulso di prova non riuscito.</string>
+    <string name="settings_lovense_error_test_pulse_failed_detail">Impulso di prova non riuscito: %1$s</string>
     <plurals name="settings_lovense_found_toys">
         <item quantity="one">Trovato %1$d giocattolo: %2$s</item>
         <item quantity="many">Trovati %1$d giocattoli: %2$s</item>
@@ -1763,6 +1797,13 @@
     <string name="settings_maturity_desc_adult">Regioni e risultati di ricerca Generale, Moderato e Adulti.</string>
     <string name="settings_maturity_desc_general">Solo regioni, parcelle e risultati di ricerca con classificazione Generale.</string>
     <string name="settings_maturity_desc_moderate">Regioni, eventi e risultati di ricerca Generale e Moderato.</string>
+    <string name="settings_maturity_error_disconnected">Connettiti a una grid prima di modificare la classificazione account.</string>
+    <string name="settings_maturity_error_exceeds_eligibility">La classificazione richiesta (%1$s) supera l\'idoneità dell\'account (%2$s).</string>
+    <string name="settings_maturity_error_http_rejected">Aggiornamento classificazione rifiutato (HTTP %1$d).</string>
+    <string name="settings_maturity_error_missing_grid_limit">Questa grid non segnala un limite di classificazione account.</string>
+    <string name="settings_maturity_error_unsupported_capabilities">Questa grid non annuncia gli aggiornamenti delle preferenze di classificazione.</string>
+    <string name="settings_maturity_error_update_failed">Impossibile aggiornare la classificazione account.</string>
+    <string name="settings_maturity_error_update_failed_detail">Impossibile aggiornare la classificazione account: %1$s</string>
     <string name="settings_maturity_ineligible">Non disponibile per questo account (idoneo fino a %1$s).</string>
     <string name="settings_maturity_notice_disconnected">Connettiti a una grid per visualizzare o aggiornare la classificazione account sincronizzata con il server.</string>
     <string name="settings_maturity_notice_unsupported">Questa grid non ha annunciato controlli per le preferenze di classificazione. Le modifiche non sono disponibili qui.</string>
@@ -1992,6 +2033,25 @@
     <string name="settings_outfits_appearance_no_inventory_textures">Nessuna texture caricata nell\'inventario. Apri la cartella Texture o incolla un UUID qui sotto.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Elemento non modificabile — usa Salva come copia</string>
     <string name="settings_outfits_appearance_outfits">Outfit</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rimbalzo pancia</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Rimbalzo seno</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Seno: décolleté e oscillazione</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Glutei: rimbalzo e oscillazione</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Comprimi %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Espandi %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Cursori fisica ripristinati ai valori predefiniti</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Cursori fisica ripristinati ai valori predefiniti</string>
+    <string name="settings_outfits_appearance_physics_search_empty">Nessun cursore fisica corrisponde a “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Cerca %1$d cursore fisica…</item>
+        <item quantity="many">Cerca %1$d cursori fisica…</item>
+        <item quantity="other">Cerca %1$d cursori fisica…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d cursore</item>
+        <item quantity="many">%1$d cursori</item>
+        <item quantity="other">%1$d cursori</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Scegli</string>
     <string name="settings_outfits_appearance_pick_texture_title">Scegli %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (Non modificabile)</string>
@@ -2843,4 +2903,8 @@
     <string name="theme_studio_unsaved_message">Salva le modifiche al tema personalizzato prima di chiudere oppure scartale per ripristinare l\'ultimo tema salvato.</string>
     <string name="theme_studio_unsaved_save">Salva</string>
     <string name="theme_studio_unsaved_title">Modifiche al tema non salvate</string>
+    <string name="theme_studio_void_override_badge">Sostituito: %1$s</string>
+    <string name="theme_studio_void_override_banner_dark">%1$s applica superfici OLED Void. I colori delle superfici salvati restano invariati per altri layout.</string>
+    <string name="theme_studio_void_override_banner_light">%1$s applica superfici OLED Void e sostituzioni del testo per tavolozze chiare. I colori salvati restano invariati per altri layout.</string>
+    <string name="theme_studio_void_override_layout_fallback">Questo layout</string>
 </resources>

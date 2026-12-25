@@ -6,6 +6,7 @@ import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
+import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -65,6 +66,11 @@ if (hasTestFixtures) {
     sourceSets.named("testFixtures") {
         compileClasspath += mcpSchema.output
         runtimeClasspath += mcpSchema.output
+    }
+    tasks.named<Copy>("processTestFixturesResources") {
+        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+            into("app/linkpoint/core/benchmark")
+        }
     }
 }
 
@@ -210,6 +216,7 @@ val configuredCoreTestForkEvery =
         moduleProp = "linkpoint.coreTestForkEvery",
         defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
     )
+val coreUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
 val coreTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.coreTestMaxHeapSize")
@@ -231,7 +238,7 @@ tasks.test {
     useJUnit()
     maxHeapSize = coreTestMaxHeapSize
     configureAdaptiveMaxParallelForks(this, configuredCoreTestMaxParallelForks, coreTestDefaultMaxForksCap)
-    timeout.set(Duration.ofMinutes(10))
+    timeout.set(Duration.ofMinutes(coreUnitTestTimeoutMinutes))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL

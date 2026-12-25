@@ -320,11 +320,19 @@
     <string name="group_notice_no_subject">(Sem assunto)</string>
     <string name="group_notices_digest_banner_action">Abrir avisos</string>
     <string name="group_notices_digest_banner_empty">Navegue por avisos arquivados e presentes de grupo de todos os grupos dos quais você participa.</string>
-    <string name="group_notices_digest_banner_summary">%1$d avisos · %2$d não lidos · %3$d com anexos</string>
+    <plurals name="group_notices_digest_banner_summary">
+        <item quantity="one">%1$d aviso · %2$d não lidos · %3$d com anexos</item>
+        <item quantity="many">%1$d avisos · %2$d não lidos · %3$d com anexos</item>
+        <item quantity="other">%1$d avisos · %2$d não lidos · %3$d com anexos</item>
+    </plurals>
     <string name="group_notices_digest_banner_title">Resumo de avisos de grupo</string>
     <string name="group_notices_digest_cached_status">Mostrando avisos em cache</string>
     <string name="group_notices_digest_empty">Ainda não há avisos de grupo. Toque em Atualizar para carregar os avisos recentes dos seus grupos.</string>
-    <string name="group_notices_digest_refresh_progress">Atualizando %1$d de %2$d grupos…</string>
+    <plurals name="group_notices_digest_refresh_progress">
+        <item quantity="one">Atualizando %1$d de %2$d grupo…</item>
+        <item quantity="many">Atualizando %1$d de %2$d grupos…</item>
+        <item quantity="other">Atualizando %1$d de %2$d grupos…</item>
+    </plurals>
     <string name="group_notices_digest_title">Todos os avisos de grupo (%1$d)</string>
     <string name="group_notices_digest_unread_badge">Não lido</string>
     <string name="group_notices_digest_updated_at">Atualizado %1$s</string>
@@ -815,6 +823,9 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <string name="social_chat_lure_offline_hint">Conecte-se para responder a esta oferta de teletransporte</string>
+    <string name="social_chat_lure_status_accepted">Aceita</string>
+    <string name="social_chat_lure_status_declined">Recusada</string>
     <plurals name="social_chat_many_typing">
         <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
         <item quantity="many">%1$s e mais %2$d pessoas estão digitando…</item>
@@ -1181,6 +1192,8 @@
     <string name="social_logs_clear_cd">Limpar registros de chat</string>
     <string name="social_logs_clear_search_cd">Limpar busca nos registros</string>
     <string name="social_logs_export_open_failed">Não foi possível abrir o arquivo de destino.</string>
+    <string name="social_logs_ic_only_summary">Ocultar linhas OOC entre (( )) ou [[ ]] na prévia e exportação</string>
+    <string name="social_logs_ic_only_title">Apenas no personagem (IC)</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Carregar entradas anteriores (mais %1$d)</item>
         <item quantity="many">Carregar entradas anteriores (mais %1$d)</item>
@@ -1188,6 +1201,10 @@
     </plurals>
     <string name="social_logs_no_matching_entries">Nenhuma entrada de registro corresponde ao seu filtro atual.</string>
     <string name="social_logs_no_saved_transcripts">Ainda não há transcrições de chat salvas para esta conta.</string>
+    <string name="social_logs_range_1h">Última 1 h</string>
+    <string name="social_logs_range_24h">Últimas 24 h</string>
+    <string name="social_logs_range_3h">Últimas 3 h</string>
+    <string name="social_logs_range_all">Todo o período</string>
     <string name="social_logs_record_summary">Salvo de forma privada neste dispositivo por conta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MIs e chat de grupo</string>
     <string name="social_logs_save_text_cd">Salvar registros como arquivo de texto</string>

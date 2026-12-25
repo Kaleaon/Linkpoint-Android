@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,6 +111,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1015,7 +1015,7 @@ private fun PipBoyCommandButton(
             .padding(vertical = 4.dp)
             .background(bg)
             .themedBorder(border = border, shape = RectangleShape)
-            .alpha(if (enabled) 1f else 0.45f)
+            .themedEnabledState(enabled)
             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1635,7 +1635,7 @@ private fun PipBoyInspectorActionButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .themedEnabledState(enabled),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),

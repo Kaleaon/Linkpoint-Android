@@ -97,7 +97,7 @@ class SessionTeardownAndWorldLifecycleTest {
             "clearAccountScopedState()",
             "pendingMapRegionQuery.value = null",
             "notificationPresentation.reset()",
-            "backgroundNotifications.cancelAllBackgroundNotifications()",
+            "backgroundNotifications.cancelPrimaryBackgroundNotifications()",
             "chatTranslationController.resetSessionState()",
             "mcpPolicy.resetSessionState(",
             "mcpApprovalNotifications.cancelForSessionReset()",
