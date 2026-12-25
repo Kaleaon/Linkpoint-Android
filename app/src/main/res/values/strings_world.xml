@@ -2975,7 +2975,10 @@
     <string name="world_inspector_linkset_owner_value">Owner: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Root</string>
-    <string name="world_inspector_linkset_show_more">Show more (%1$d remaining)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Show more (%1$d part remaining)</item>
+        <item quantity="other">Show more (%1$d parts remaining)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Collapse linkset parts</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expand linkset parts</string>
     <string name="world_inspector_perm_copy_short">COPY</string>

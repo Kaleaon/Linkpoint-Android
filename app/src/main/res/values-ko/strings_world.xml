@@ -2835,7 +2835,9 @@
     <string name="world_inspector_linkset_owner_value">소유자: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">루트</string>
-    <string name="world_inspector_linkset_show_more">더 보기 (%1$d개 남음)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">더 보기 (%1$d개 남음)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">링크셋 부품 접기</string>
     <string name="world_inspector_linkset_toggle_expand_cd">링크셋 부품 펼치기</string>
     <string name="world_inspector_perm_copy_short">복사</string>

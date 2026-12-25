@@ -3061,7 +3061,11 @@
     <string name="world_inspector_linkset_owner_value">Proprietario: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Radice</string>
-    <string name="world_inspector_linkset_show_more">Mostra altro (%1$d rimanenti)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mostra altro (%1$d parte rimanente)</item>
+        <item quantity="many">Mostra altro (%1$d parti rimanenti)</item>
+        <item quantity="other">Mostra altro (%1$d parti rimanenti)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Comprimi parti del linkset</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Espandi parti del linkset</string>
     <string name="world_inspector_perm_copy_short">COPIA</string>

@@ -2948,7 +2948,10 @@
     <string name="world_inspector_linkset_owner_value">Eigentümer: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Stamm</string>
-    <string name="world_inspector_linkset_show_more">Mehr anzeigen (%1$d verbleibend)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Mehr anzeigen (noch %1$d Teil)</item>
+        <item quantity="other">Mehr anzeigen (noch %1$d Teile)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Linkset-Teile einklappen</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Linkset-Teile ausklappen</string>
     <string name="world_inspector_perm_copy_short">KOP</string>

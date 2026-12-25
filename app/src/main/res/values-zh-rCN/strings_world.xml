@@ -2835,7 +2835,9 @@
     <string name="world_inspector_linkset_owner_value">所有者：%1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">根部</string>
-    <string name="world_inspector_linkset_show_more">显示更多（剩余 %1$d 项）</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">显示更多（剩余 %1$d 项）</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">收起链接组部件</string>
     <string name="world_inspector_linkset_toggle_expand_cd">展开链接组部件</string>
     <string name="world_inspector_perm_copy_short">复制</string>
