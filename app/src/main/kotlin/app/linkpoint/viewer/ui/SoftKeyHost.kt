@@ -124,8 +124,48 @@ class SoftKeyHost(
             } else {
                 stack.addLast(entry)
             }
-            _activeEntry.value = stack.lastOrNull()
+            publishActiveEntryLocked()
         }
+    }
+
+    /**
+     * Publishes the top entry to [activeEntry] only when its visible state changed.
+     *
+     * [RegisterSoftKeys] rebuilds its entry (with fresh lambdas, so never equal) on every
+     * recomposition; republishing an identical-looking top entry would recompose
+     * [SoftKeyBar] for no visible reason. The stack itself is always updated first, so
+     * [dispatchKeyEvent] still invokes the latest action even when nothing is republished.
+     * Caller must hold [lock].
+     */
+    private fun publishActiveEntryLocked() {
+        val top = stack.lastOrNull()
+        if (!hasSameVisibleState(_activeEntry.value, top)) {
+            _activeEntry.value = top
+        }
+    }
+
+    private fun hasSameVisibleState(
+        current: SoftKeyEntry?,
+        next: SoftKeyEntry?,
+    ): Boolean {
+        if (current === next) return true
+        if (current == null || next == null) return false
+        if (current.id != next.id) return false
+        return hasSameVisibleState(current.left, next.left) &&
+            hasSameVisibleState(current.center, next.center) &&
+            hasSameVisibleState(current.right, next.right)
+    }
+
+    private fun hasSameVisibleState(
+        current: SoftKeyAction?,
+        next: SoftKeyAction?,
+    ): Boolean {
+        if (current === next) return true
+        if (current == null || next == null) return false
+        return current.label == next.label &&
+            current.enabled == next.enabled &&
+            current.legendOnly == next.legendOnly &&
+            current.sound == next.sound
     }
 
     /** Removes the entry with [id] from the stack and restores the previous top entry. */
@@ -134,7 +174,7 @@ class SoftKeyHost(
             val existingIndex = stack.indexOfFirst { it.id == id }
             if (existingIndex >= 0) {
                 stack.removeAt(existingIndex)
-                _activeEntry.value = stack.lastOrNull()
+                publishActiveEntryLocked()
             }
         }
     }
@@ -143,7 +183,7 @@ class SoftKeyHost(
     fun clear() {
         synchronized(lock) {
             stack.clear()
-            _activeEntry.value = null
+            publishActiveEntryLocked()
         }
     }
 
