@@ -6735,7 +6735,6 @@ class ViewerHost(
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
                         eventReadyKitCoordinator.cancelActive()
-                        roleplayController.resetSessionState()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -6845,6 +6844,7 @@ class ViewerHost(
                                 clearAuditLog = !willAutoReconnect,
                             )
                             mcpApprovalNotifications.cancelForSessionReset()
+                            roleplayController.resetSessionState()
                         }
                         if (!willAutoReconnect) {
                             if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
