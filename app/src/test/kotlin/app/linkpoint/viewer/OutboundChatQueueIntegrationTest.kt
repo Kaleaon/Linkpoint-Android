@@ -87,20 +87,22 @@ class OutboundChatQueueIntegrationTest {
         // Scope this structural contract to the grid-switch method; unrelated
         // transition preparations (e.g. cancelling pending Lookbook writes) may
         // legitimately appear between the same-grid guard and the queue clear.
-        val switchMethodRegex = Regex(
-            listOf(
-                "private suspend fun switchActiveGridCacheLocked(",
+        val switchBody = Regex(
+            pattern = """private suspend fun switchActiveGridCacheLocked\(.*?(?=\n    private fun clearInMemoryAssetCaches\()""",
+            option = RegexOption.DOT_MATCHES_ALL,
+        ).find(hostSrc)?.value
+        assertNotNull("ViewerHost must expose the grid-switch body", switchBody)
+        val gridSwitchOrderingRegex = Regex(
+            pattern = listOf(
                 "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
                 "\n        outboundChatQueue.clear()",
                 "\n        clearSessionNotifications()",
                 "\n        withStreamingCacheResetLocked(",
-                "\n    private fun clearInMemoryAssetCaches(",
-            ).joinToString(separator = ".*?") { Regex.escape(it) },
-            setOf(RegexOption.DOT_MATCHES_ALL),
+            ).joinToString(separator = """[\s\S]*?""") { Regex.escape(it) },
         )
-        assertTrue(
+        assertNotNull(
             "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
-            switchMethodRegex.find(hostSrc) != null,
+            gridSwitchOrderingRegex.find(switchBody!!),
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",

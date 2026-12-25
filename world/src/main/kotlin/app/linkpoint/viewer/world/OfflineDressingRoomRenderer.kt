@@ -2625,6 +2625,7 @@ class OfflineDressingRoomRenderer(
                 uploadedTextures.destroyAll { tex ->
                     engine.destroyTexture(tex)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonDressingRoomResourcesCpuOnly()

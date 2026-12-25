@@ -3,6 +3,10 @@ package app.linkpoint.viewer.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.SharedPreferences
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,9 +15,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
+import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
@@ -26,7 +34,10 @@ import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -94,6 +105,30 @@ class ChannelRotationDndTrackingRobolectricTest {
             )
         }
         UpdateNotifications.ensureChannel(app)
+    }
+
+    @Test
+    fun backgroundRotationDoesNotReportSuccessWhenRevisionPersistenceFails() {
+        val delegate = app.getSharedPreferences("rotation_failure", Context.MODE_PRIVATE)
+        var failWrites = false
+        val prefs = Prefs(object : SharedPreferences by delegate {
+            override fun edit(): SharedPreferences.Editor {
+                check(!failWrites) { "Revision persistence failed" }
+                return delegate.edit()
+            }
+        })
+        failWrites = true
+        val failure = assertThrows(IllegalStateException::class.java) {
+            val _ = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = app,
+                prefs = prefs,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                previousRevision = 1,
+                toneUri = null,
+                rotateChannel = { _, _, _, _ -> },
+            )
+        }
+        assertEquals("Revision persistence failed", failure.message)
     }
 
     @Test
@@ -329,5 +364,114 @@ class ChannelRotationDndTrackingRobolectricTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test
+    fun radarAlertImportanceMigrationRecordsLostDndOverrideInPrefsAndViewerHost() {
+        val sp = app.getSharedPreferences("radar_migration_dnd_${System.nanoTime()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        prefs.notifyRadarImportanceMigrated = false
+        prefs.setNotificationChannelRevision(BackgroundNotificationChannel.RADAR_ALERTS.channelId, 1)
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(1),
+                "Radar Alerts",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                setBypassDnd(true)
+            },
+        )
+
+        val host = ViewerHost(app = app, prefs = prefs, bugReporter = AutoBugReporter(app, prefs))
+        try {
+            runBlocking { host.backgroundNotifications.awaitInitialChannelRegistration() }
+
+            assertTrue(prefs.notifyRadarImportanceMigrated)
+            assertEquals(2, prefs.notificationChannelRevision(BackgroundNotificationChannel.RADAR_ALERTS.channelId))
+            assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
+            assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(1)))
+            val migrated = nm.getNotificationChannel(BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(2))
+            assertNotNull(migrated)
+            assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migrated!!.importance)
+            assertEquals(setOf(BackgroundNotificationChannel.RADAR_ALERTS.channelId), prefs.dndOverrideLostChannelIds())
+            assertEquals(setOf(BackgroundNotificationChannel.RADAR_ALERTS.channelId), host.dndOverrideLostChannelIds.value)
+        } finally {
+            host.close()
+        }
+
+        // Verify standalone poster default callback persists to Prefs(app) only when canBypassDnd() == true.
+        val defaultPrefs = Prefs(app)
+        defaultPrefs.setDndOverrideLostChannelIds(emptySet())
+        defaultPrefs.setNotificationChannelRevision(BackgroundNotificationChannel.RADAR_ALERTS.channelId, 3)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(3),
+                "Radar Alerts",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                setBypassDnd(false)
+            },
+        )
+        var migratedFlag = false
+        val posterWithoutDnd = AndroidBackgroundNotificationPoster(
+            context = app,
+            channelConfigProvider = backgroundNotificationChannelConfigProvider(defaultPrefs),
+            isRadarImportanceMigrated = { migratedFlag },
+            markRadarImportanceMigrated = { migratedFlag = true },
+        )
+        posterWithoutDnd.ensureChannelsRegistered()
+        assertTrue(migratedFlag)
+        assertEquals(4, defaultPrefs.notificationChannelRevision(BackgroundNotificationChannel.RADAR_ALERTS.channelId))
+        assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.channelId in defaultPrefs.dndOverrideLostChannelIds())
+    }
+
+    @Test
+    fun eventReminderEnsureChannelRotationRecordsLostDndOverrideInPrefsAndViewerHost() {
+        val defaultPrefs = Prefs(app)
+        val baseId = BackgroundNotificationChannel.EVENT_REMINDERS.channelId
+        val defaultNotifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        // Ensure ViewerHost is initialized on app.hostOrNull before rotating.
+        val host = app.host
+        host.dismissDndOverrideLostNotice()
+        runBlocking { host.backgroundNotifications.awaitInitialChannelRegistration() }
+
+        defaultPrefs.setDndOverrideLostChannelIds(emptySet())
+        defaultPrefs.setNotificationChannelRevision(baseId, 5)
+        defaultPrefs.setNotificationToneUri(baseId, Prefs.NOTIFICATION_TONE_SILENT)
+        host.syncNotificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS, 5)
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(5),
+                "Event Reminders",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultNotifUri, notifAttrs)
+                setBypassDnd(true)
+            },
+        )
+
+        val rotatedId = EventReminderNotification.ensureChannel(
+            context = app,
+            reconcileSoundMismatch = true,
+        )
+
+        assertEquals(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(6), rotatedId)
+        assertEquals(6, defaultPrefs.notificationChannelRevision(baseId))
+        assertEquals(6, host.notificationChannelRevisions.value[BackgroundNotificationChannel.EVENT_REMINDERS])
+        assertNull(nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(5)))
+        val newChannel = nm.getNotificationChannel(rotatedId)
+        assertNotNull(newChannel)
+        assertNull(newChannel!!.sound)
+        assertTrue(baseId in defaultPrefs.dndOverrideLostChannelIds())
+        assertTrue(baseId in host.dndOverrideLostChannelIds.value)
     }
 }
