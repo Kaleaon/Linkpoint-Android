@@ -228,6 +228,13 @@ private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
 
 /**
+ * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
+ * to the leading book pane, so horizontal split hosts (such as [RootSplitCockpitContent]) do not
+ * reserve bottom dock padding on the trailing pane.
+ */
+internal val LocalShellLeadingPaneBottomDock = compositionLocalOf { false }
+
+/**
  * Optional callback provided by [Main] so floating overlay shells can report their measured
  * top-chrome height (including status bar / cutout padding) for positioning [TopOverlayStack]
  * cleanly below the floating top canopy without overlapping glass chrome.
