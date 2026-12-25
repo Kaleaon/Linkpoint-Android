@@ -77,6 +77,7 @@ import app.linkpoint.viewer.lens.VisualLensSourceKind
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -299,6 +300,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     closeTestTag = "estate_top_objects_close_btn",
                     modifier = Modifier.testTag("estate_top_objects_sheet"),
                     scrollableBody = false,
+                    compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 260.dp,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     EstateTopObjectsContent(
@@ -384,6 +386,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     paneTitleText = "Maya Linden",
                     sheetState = sheetState,
                     delegateHeaderFocus = true,
+                    compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     FriendDetailSheetContent(
@@ -1101,6 +1104,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 ThemedBottomSheet(
                     onDismissRequest = {},
                     paneTitleText = "Crowded Region",
+                    compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     modifier = Modifier.testTag("pre_teleport_readiness_sheet"),
                 ) {
@@ -1534,6 +1538,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     paneTitleText = "Nearby Targets",
                     sheetState = sheetState,
                     delegateHeaderFocus = true,
+                    compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                     modifier = Modifier.testTag("world_active_tool_sheet"),
                 ) {
