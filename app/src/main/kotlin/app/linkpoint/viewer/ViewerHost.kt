@@ -365,6 +365,7 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -2211,6 +2212,22 @@ class ViewerHost(
         )
     }
 
+    /**
+     * Dispatches a pack-aware UI interaction audio cue using the active layout pack's [NavChrome],
+     * respecting [AudioSettings.effectiveUiInteractionVolume], [LocalUiSounds] rate limits, and
+     * [UiAudioPolicyCoordinator] gates.
+     */
+    fun playUiInteractionSound(
+        sound: UiInteractionSound,
+        userInitiated: Boolean = false,
+    ) {
+        uiSounds.playInteraction(
+            sound = sound,
+            navChrome = activeLayoutPack.value.navChrome,
+            userInitiated = userInitiated,
+        )
+    }
+
     internal fun dispatchUiSound(
         effect: UiSoundEffect,
         senderId: UUID? = null,
@@ -3055,6 +3072,10 @@ class ViewerHost(
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
     )
+    private val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
+        prefs.shareLanguageWithObjects,
+    )
+    val shareLanguageWithObjects: StateFlow<Boolean> = _shareLanguageWithObjects.asStateFlow()
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
@@ -5535,6 +5556,7 @@ class ViewerHost(
 
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { layoutPackController.commitLayoutState() }
         val _ = runCatching { unregisterExactAlarmPermissionReceiver() }
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
@@ -5560,6 +5582,7 @@ class ViewerHost(
      * `Job.invokeOnCompletion` may not fire while child coroutines are suspended on `Dispatchers.Main`.
      */
     fun close() {
+        val _ = runCatching { layoutPackController.commitLayoutState() }
         val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
         releaseResources()
     }
@@ -6168,6 +6191,19 @@ class ViewerHost(
             }
         }
         scope.launch {
+            combine(
+                session.capabilitiesSettled,
+                session.state,
+                session.capabilities.map { it["UpdateAgentLanguage"]?.takeIf(String::isNotBlank) },
+            ) { settled, state, capUrl ->
+                if (settled && state == ConnectionState.CONNECTED) capUrl else null
+            }.distinctUntilChanged().collect { capUrl ->
+                if (capUrl != null) {
+                    syncAgentLanguageToSession()
+                }
+            }
+        }
+        scope.launch {
             combine(session.state, networkMonitor.isOnline) { state, isOnline ->
                 state to isOnline
             }.distinctUntilChanged().collect { (state, isOnline) ->
@@ -6523,11 +6559,15 @@ class ViewerHost(
                 session.region,
                 session.simulatorAnimationEpoch,
             ) { st, region, animationEpoch -> Triple(st, region?.handle, animationEpoch) }
+            val simulatorAnimationInputsFlow = combine(
+                session.selfAnimationSources,
+                session.selfActiveAnimations,
+            ) { _, activeAnims -> activeAnims }
             val aoInputsFlow = combine(
                 session.locomotion,
                 _aoMouselookActive,
                 aoProfile,
-                session.selfAnimationSources,
+                simulatorAnimationInputsFlow,
                 session.scene.selfAttachmentRevision,
             ) { _, _, _, _, selfAttachmentRevision -> selfAttachmentRevision }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
@@ -6550,7 +6590,7 @@ class ViewerHost(
                         }
                         lastAnimationEpoch = animationEpoch
                         wasConnected = true
-                        evaluateAoNow()
+                        evaluateAoNowInternal(allowManualStopRestart = false)
                     } else {
                         if (wasConnected) {
                             handlePoseStandDisconnected()
@@ -11787,8 +11827,13 @@ class ViewerHost(
         layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp))
     }
 
-    fun floatLayoutPanel(panelId: String, rect: LpRect? = null) {
-        layoutPackController.floatPanel(panelId, rect)
+    fun floatLayoutPanel(panelId: String, rect: LpRect? = null, persist: Boolean = true) {
+        layoutPackController.floatPanel(panelId, rect, persist = persist)
+    }
+
+    /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
+    fun commitLayoutState() {
+        layoutPackController.commitLayoutState()
     }
 
     fun focusLayoutPanel(panelId: String) {
@@ -11872,11 +11917,32 @@ class ViewerHost(
                 ?: LocaleRefreshCoordinator::refresh,
         )
         refreshChatTranslationTargetLocale(app)
+        syncAgentLanguageToSession()
+    }
+
+    fun setShareLanguageWithObjects(enabled: Boolean) {
+        prefs.shareLanguageWithObjects = enabled
+        _shareLanguageWithObjects.value = enabled
+        syncAgentLanguageToSession()
+    }
+
+    internal fun syncAgentLanguageToSession(
+        systemLocale: Locale = AppLocaleController.resolveSystemLocale(app),
+    ) {
+        val languageCode = AppLanguages.toSecondLifeLanguageCode(
+            selectedTag = appLanguageTag.value,
+            systemLocale = systemLocale,
+        )
+        session.updateAgentLanguage(
+            language = languageCode,
+            isPublic = _shareLanguageWithObjects.value,
+        )
     }
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
         refreshChatTranslationTargetLocale(app)
+        syncAgentLanguageToSession()
     }
 
     fun refreshChatTranslationTargetLocale(refreshContext: Context = app) {
@@ -16114,7 +16180,7 @@ class ViewerHost(
     fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /** Returns the active mounted [WorldRenderEngine] if any, for live diagnostics capture. */
-    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: (activeRenderEngineRegistry.current() as? WorldRenderEngine)
+    internal fun currentActiveWorldRenderEngine(): WorldRenderEngine? = _activeWorldRenderEngine.value ?: activeRenderEngineRegistry.currentWorldRenderEngine()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
@@ -17569,7 +17635,7 @@ class ViewerHost(
     }
 
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
-        evaluateAoNowInternal(forceNextStand = forceNextStand)
+        evaluateAoNowInternal(forceNextStand = forceNextStand, allowManualStopRestart = true)
     }
 
     private fun evaluateAoNowInternal(
@@ -17577,6 +17643,7 @@ class ViewerHost(
         forceStepDirection: AoStepDirection? = null,
         selectSlot: AoSlot? = null,
         selectAssetId: UUID? = null,
+        allowManualStopRestart: Boolean = true,
     ) {
         if (session.state.value != ConnectionState.CONNECTED) return
         val hudSources = session.scene.activeHudAnimationSources(session.selfId)
@@ -17590,6 +17657,7 @@ class ViewerHost(
         val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
         val worldSourceActive = worldSources.isNotEmpty()
         val worldSourceName = worldSources.firstOrNull()?.let { resolveWorldAnimationSourceName(it) }
+        val simulatorActiveAnimations = session.selfActiveAnimations.value
         val updates = synchronized(aoLock) {
             if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
@@ -17604,6 +17672,8 @@ class ViewerHost(
                 forceStepDirection = forceStepDirection,
                 selectSlot = selectSlot,
                 selectAssetId = selectAssetId,
+                simulatorActiveAnimations = simulatorActiveAnimations,
+                allowManualStopRestart = allowManualStopRestart,
             )
             aoRuntime.value = runtime
             pendingUpdates
@@ -18561,6 +18631,42 @@ class ViewerHost(
             is CompanionStartResult.AlreadyActive -> {
                 selectedCompanionAccountScope.value = result.accountScope
                 altMonitorSheetOpen.value = true
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.LimitReached,
+            CompanionStartResult.MissingSavedPassword,
+            CompanionStartResult.TermsNotAccepted,
+            CompanionStartResult.MatchesPrimaryAccount,
+            -> Unit
+        }
+        return result
+    }
+
+    /**
+     * Reconnects a disconnected headless companion alt session for [profile] in place while
+     * preserving its inbox history. Callers must run [BiometricGatePolicy] before invoking this
+     * method when biometric saved-account unlock is enabled.
+     */
+    fun reconnectCompanionAccount(profile: SavedAccountProfile): CompanionStartResult {
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+        val result = companionSessionManager.reconnectCompanion(
+            profile = profile,
+            grid = targetGrid,
+            password = pwd,
+            mfaHash = mfaHash,
+            tosAccepted = prefs.tosAccepted(targetGrid.key),
+        )
+        when (result) {
+            is CompanionStartResult.Started -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.AlreadyActive -> {
+                selectedCompanionAccountScope.value = result.accountScope
                 syncForegroundService()
             }
 

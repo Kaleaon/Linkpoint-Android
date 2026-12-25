@@ -1776,6 +1776,19 @@ internal fun ConferenceParticipantPickerSheet(
     var searchQuery by remember { mutableStateOf("") }
     var selectedMap by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
     val trimmedQuery = searchQuery.trim()
+    val eligibleSelection = remember(selectedMap, excludedIds) {
+        if (excludedIds.isEmpty()) {
+            selectedMap
+        } else {
+            selectedMap.filterKeys { it !in excludedIds }
+        }
+    }
+
+    LaunchedEffect(excludedIds) {
+        if (excludedIds.isNotEmpty() && selectedMap.keys.any { it in excludedIds }) {
+            selectedMap = selectedMap - excludedIds
+        }
+    }
 
     LaunchedEffect(friends, nearby) {
         val unknownIds = buildList {
@@ -1819,10 +1832,10 @@ internal fun ConferenceParticipantPickerSheet(
 
     fun toggleResident(id: UUID, name: String) {
         if (isSubmitting) return
-        selectedMap = if (id in selectedMap) {
-            selectedMap - id
-        } else {
-            selectedMap + (id to name)
+        if (id in selectedMap) {
+            selectedMap = selectedMap - id
+        } else if (id !in excludedIds) {
+            selectedMap = selectedMap + (id to name)
         }
     }
 
@@ -1840,15 +1853,15 @@ internal fun ConferenceParticipantPickerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {
             ThemedButton(
-                onClick = { onConfirm(selectedMap.keys.toList()) },
-                enabled = selectedMap.isNotEmpty() && !isSubmitting,
+                onClick = { onConfirm(eligibleSelection.keys.toList()) },
+                enabled = eligibleSelection.isNotEmpty() && !isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("conference_picker_confirm_button"),
             ) {
                 Text(
-                    text = confirmLabel(selectedMap.size),
+                    text = confirmLabel(eligibleSelection.size),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1907,8 +1920,8 @@ internal fun ConferenceParticipantPickerSheet(
                     .testTag("conference_picker_search_input"),
             )
 
-            if (selectedMap.isNotEmpty()) {
-                val selectedEntries = selectedMap.entries.toList()
+            if (eligibleSelection.isNotEmpty()) {
+                val selectedEntries = eligibleSelection.entries.toList()
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1971,7 +1984,7 @@ internal fun ConferenceParticipantPickerSheet(
                         .testTag("conference_picker_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
-                        val isSelected = suggestion.agentId in selectedMap
+                        val isSelected = suggestion.agentId in eligibleSelection
                         ThemedClickableSurface(
                             onClick = { toggleResident(suggestion.agentId, suggestion.name) },
                             color = Color.Transparent,

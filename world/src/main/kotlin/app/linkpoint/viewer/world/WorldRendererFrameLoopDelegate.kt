@@ -731,7 +731,34 @@ internal class WorldRendererFrameLoopDelegate(
                         detachLocalProbeFromIbl()
                     },
                 )
-                probeObj = enclosingLocalProbeObj
+                val activeProbes = activeLocalProbes
+                val captureCandidates = if (activeProbes.isNotEmpty()) {
+                    ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(activeProbes.size).apply {
+                        for (candidateObj in activeProbes) {
+                            val params = candidateObj.reflectionProbe ?: continue
+                            if (params.isMirror) continue
+                            add(
+                                LocalProbeCaptureScheduler.ProbeCaptureCandidate(
+                                    localId = candidateObj.localId,
+                                    isDynamic = params.isDynamic,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+                val selectedCandidate = localProbeCapturePass.selectNextCaptureCandidate(
+                    candidates = captureCandidates,
+                    structuralVersion = structuralVer,
+                    allowCapture = true,
+                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                )
+                probeObj = if (selectedCandidate != null) {
+                    activeProbes.firstOrNull { it.localId == selectedCandidate.localId }
+                } else {
+                    enclosingLocalProbeObj
+                }
                 probeParams = probeObj?.reflectionProbe
                 probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
                     session.scene.worldTransform(probeObj)
@@ -1021,7 +1048,7 @@ internal class WorldRendererFrameLoopDelegate(
                 renderLocalProbePass = {
                     // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
                     if (allowLocalProbe) {
-                        val nextLocalProbe = localProbeCapturePass.stepAndRender(
+                        val _ = localProbeCapturePass.stepAndRender(
                             renderer = renderer,
                             probeLocalId = probeObj?.localId,
                             probeCenter = probeCenter,
@@ -1034,8 +1061,13 @@ internal class WorldRendererFrameLoopDelegate(
                             allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
                             deferStep = deferLocalProbeStep,
                         )
-                        val nextLocalCubemap = nextLocalProbe?.texture
-                        val nextLocalSh = nextLocalProbe?.shIrradiance
+                        // Keep global IndirectLightManager bound strictly to the camera-enclosing
+                        // probe for diffuse SH irradiance and sky fallback, while per-object box
+                        // probe buckets supply localized specular reflections across up to 4 probes.
+                        val cameraProbeObj = enclosingLocalProbeObj
+                        val cameraLocalProbe = cameraProbeObj?.let { localProbeCapturePass.readyResultFor(it.localId) }
+                        val nextLocalCubemap = cameraLocalProbe?.texture
+                        val nextLocalSh = cameraLocalProbe?.shIrradiance
                         if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
                             val transitionSec = if (localProbeCapturePass.hasPendingRetired) {
                                 0f
@@ -1055,26 +1087,36 @@ internal class WorldRendererFrameLoopDelegate(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        val activeBoxTexture = if (probeParams?.isBox == true) nextLocalCubemap else null
-                        val activeProbeObj = probeObj
-                        val activeProbeTransform = probeTransform
-                        if (activeBoxTexture != null && activeProbeTransform != null && activeProbeObj != null) {
+                        val boundProbeIds = HashSet<Long>(activeLocalProbes.size)
+                        val maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat()
+                        val iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale)
+                        val cameraProbeId = cameraProbeObj?.localId
+                        for (candidateObj in activeLocalProbes) {
+                            val params = candidateObj.reflectionProbe ?: continue
+                            if (params.isMirror || !params.isBox) continue
+                            val readyTex = localProbeCapturePass.readyTextureFor(candidateObj.localId) ?: continue
+                            val transform = session.scene.worldTransform(candidateObj) ?: continue
+                            val probeWeight = if (candidateObj.localId == cameraProbeId) {
+                                ibl.specularCrossFadeWeight
+                            } else {
+                                1f
+                            }
                             val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
-                                center = activeProbeTransform.first,
-                                rotation = activeProbeTransform.second,
+                                center = transform.first,
+                                rotation = transform.second,
                                 halfExtents = Vec3(
-                                    activeProbeObj.scale.x * 0.5f,
-                                    activeProbeObj.scale.y * 0.5f,
-                                    activeProbeObj.scale.z * 0.5f,
+                                    candidateObj.scale.x * 0.5f,
+                                    candidateObj.scale.y * 0.5f,
+                                    candidateObj.scale.z * 0.5f,
                                 ),
-                                maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
-                                iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale),
-                                weight = ibl.specularCrossFadeWeight,
+                                maxMipLevel = maxMipLevel,
+                                iblIntensity = iblIntensity,
+                                weight = probeWeight,
                             )
-                            materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
-                        } else {
-                            materials.bindLocalBoxProbe(null, null)
+                            materials.bindLocalBoxProbeBucket(candidateObj.localId, readyTex, boxUniforms)
+                            val _ = boundProbeIds.add(candidateObj.localId)
                         }
+                        materials.unbindInactiveLocalBoxProbes(boundProbeIds)
                         localProbeCapturePass.destroyRetired(
                             onBeforeRetire = { retired ->
                                 materials.unbindLocalBoxProbeIfRetiring(retired)

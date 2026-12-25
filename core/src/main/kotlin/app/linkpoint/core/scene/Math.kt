@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -425,4 +426,241 @@ fun computeSmoothNormals(
         fallbackNormals = fallbackNormals,
     )
     return normals
+}
+
+/** Return a new column-major 4x4 identity matrix. */
+fun identityMat4(): FloatArray = floatArrayOf(
+    1f, 0f, 0f, 0f,
+    0f, 1f, 0f, 0f,
+    0f, 0f, 1f, 0f,
+    0f, 0f, 0f, 1f,
+)
+
+/** Return true when column-major 4x4 matrix [m] is within [eps] of the 4x4 identity matrix. */
+fun isIdentityMat4(m: FloatArray, eps: Float = 1e-6f): Boolean {
+    if (m.size < 16) return false
+    for (col in 0 until 4) {
+        for (row in 0 until 4) {
+            val expected = if (col == row) 1f else 0f
+            if (abs(m[col * 4 + row] - expected) > eps) return false
+        }
+    }
+    return true
+}
+
+/** Transpose a row-major 4x4 matrix (e.g. COLLADA `<matrix>`) into a column-major 4x4 `FloatArray(16)`. */
+fun mat4FromRowMajor(rowMajor: FloatArray): FloatArray {
+    require(rowMajor.size >= 16) { "rowMajor must have at least 16 elements" }
+    val out = FloatArray(16)
+    for (row in 0 until 4) {
+        for (col in 0 until 4) {
+            out[col * 4 + row] = rowMajor[row * 4 + col]
+        }
+    }
+    return out
+}
+
+/** Build a column-major 4x4 translation matrix for `(tx, ty, tz)`. */
+fun translationMat4(tx: Float, ty: Float, tz: Float): FloatArray = floatArrayOf(
+    1f, 0f, 0f, 0f,
+    0f, 1f, 0f, 0f,
+    0f, 0f, 1f, 0f,
+    tx, ty, tz, 1f,
+)
+
+/** Build a column-major 4x4 non-uniform scale matrix for `(sx, sy, sz)`. */
+fun scaleMat4(sx: Float, sy: Float, sz: Float): FloatArray = floatArrayOf(
+    sx, 0f, 0f, 0f,
+    0f, sy, 0f, 0f,
+    0f, 0f, sz, 0f,
+    0f, 0f, 0f, 1f,
+)
+
+/** Build a column-major 4x4 rotation matrix from axis `(ax, ay, az)` and angle [angleRad] in radians. */
+fun rotationAxisAngleMat4(ax: Float, ay: Float, az: Float, angleRad: Float): FloatArray {
+    val q = Quat.fromAxisAngle(Vec3(ax, ay, az), angleRad)
+    return composeTrsMatrix(Vec3.ZERO, q, 1f)
+}
+
+/** Multiply two column-major 4x4 matrices (`out = a * b`), supporting aliased [out]. */
+fun multiplyMat4(a: FloatArray, b: FloatArray, out: FloatArray = FloatArray(16)): FloatArray {
+    require(a.size >= 16 && b.size >= 16 && out.size >= 16) { "Matrices must have at least 16 elements" }
+    val target = if (out === a || out === b) FloatArray(16) else out
+    for (col in 0 until 4) {
+        val b0 = b[col * 4]
+        val b1 = b[col * 4 + 1]
+        val b2 = b[col * 4 + 2]
+        val b3 = b[col * 4 + 3]
+        for (row in 0 until 4) {
+            target[col * 4 + row] =
+                a[row] * b0 +
+                a[4 + row] * b1 +
+                a[8 + row] * b2 +
+                a[12 + row] * b3
+        }
+    }
+    if (target !== out) {
+        target.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
+    }
+    return out
+}
+
+/** Determinant of the upper-left 3x3 linear submatrix of column-major 4x4 matrix [m]. */
+fun mat4Determinant3x3(m: FloatArray): Float {
+    require(m.size >= 16) { "Matrix must have at least 16 elements" }
+    val a00 = m[0]
+    val a10 = m[1]
+    val a20 = m[2]
+    val a01 = m[4]
+    val a11 = m[5]
+    val a21 = m[6]
+    val a02 = m[8]
+    val a12 = m[9]
+    val a22 = m[10]
+    return a00 * (a11 * a22 - a12 * a21) -
+        a01 * (a10 * a22 - a12 * a20) +
+        a02 * (a10 * a21 - a11 * a20)
+}
+
+/**
+ * Compute the column-major 3x3 inverse-transpose normal matrix of the upper-left 3x3 of column-major
+ * 4x4 matrix [m], writing into [out] and returning it, or returning `null` if [m] is singular.
+ */
+fun computeNormalMatrix3x3(m: FloatArray, out: FloatArray = FloatArray(9)): FloatArray? {
+    require(m.size >= 16) { "Matrix must have at least 16 elements" }
+    require(out.size >= 9) { "out must have at least 9 elements" }
+    val a00 = m[0]
+    val a10 = m[1]
+    val a20 = m[2]
+    val a01 = m[4]
+    val a11 = m[5]
+    val a21 = m[6]
+    val a02 = m[8]
+    val a12 = m[9]
+    val a22 = m[10]
+
+    val c00 = a11 * a22 - a12 * a21
+    val c01 = a12 * a20 - a10 * a22
+    val c02 = a10 * a21 - a11 * a20
+
+    val det = a00 * c00 + a01 * c01 + a02 * c02
+    if (!det.isFinite() || abs(det) <= 1e-12f) return null
+    val invDet = 1f / det
+
+    val c10 = a02 * a21 - a01 * a22
+    val c11 = a00 * a22 - a02 * a20
+    val c12 = a01 * a20 - a00 * a21
+
+    val c20 = a01 * a12 - a02 * a11
+    val c21 = a02 * a10 - a00 * a12
+    val c22 = a00 * a11 - a01 * a10
+
+    // Store A^-T = (1 / det) * C in column-major order.
+    out[0] = c00 * invDet
+    out[1] = c10 * invDet
+    out[2] = c20 * invDet
+    out[3] = c01 * invDet
+    out[4] = c11 * invDet
+    out[5] = c21 * invDet
+    out[6] = c02 * invDet
+    out[7] = c12 * invDet
+    out[8] = c22 * invDet
+    return out
+}
+
+/** Transform packed `(x, y, z)` vertex positions by column-major 4x4 affine [matrix]. */
+fun transformPositions(positions: FloatArray, matrix: FloatArray): FloatArray {
+    require(matrix.size >= 16) { "Matrix must have at least 16 elements" }
+    val out = FloatArray(positions.size)
+    val m00 = matrix[0]
+    val m10 = matrix[1]
+    val m20 = matrix[2]
+    val m01 = matrix[4]
+    val m11 = matrix[5]
+    val m21 = matrix[6]
+    val m02 = matrix[8]
+    val m12 = matrix[9]
+    val m22 = matrix[10]
+    val tx = matrix[12]
+    val ty = matrix[13]
+    val tz = matrix[14]
+    var i = 0
+    while (i + 2 < positions.size) {
+        val x = positions[i]
+        val y = positions[i + 1]
+        val z = positions[i + 2]
+        out[i] = m00 * x + m01 * y + m02 * z + tx
+        out[i + 1] = m10 * x + m11 * y + m12 * z + ty
+        out[i + 2] = m20 * x + m21 * y + m22 * z + tz
+        i += 3
+    }
+    return out
+}
+
+/**
+ * Transform packed `(nx, ny, nz)` vertex normals by the inverse-transpose 3x3 of column-major 4x4
+ * [matrix] and re-normalize each vector to unit length, replacing near-zero vectors with [fallback].
+ */
+fun transformNormals(
+    normals: FloatArray,
+    matrix: FloatArray,
+    fallback: Vec3 = DEFAULT_NORMAL_FALLBACK,
+): FloatArray {
+    require(matrix.size >= 16) { "Matrix must have at least 16 elements" }
+    val out = FloatArray(normals.size)
+    val nm = computeNormalMatrix3x3(matrix)
+    val n00: Float
+    val n10: Float
+    val n20: Float
+    val n01: Float
+    val n11: Float
+    val n21: Float
+    val n02: Float
+    val n12: Float
+    val n22: Float
+    if (nm != null) {
+        n00 = nm[0]
+        n10 = nm[1]
+        n20 = nm[2]
+        n01 = nm[3]
+        n11 = nm[4]
+        n21 = nm[5]
+        n02 = nm[6]
+        n12 = nm[7]
+        n22 = nm[8]
+    } else {
+        n00 = matrix[0]
+        n10 = matrix[1]
+        n20 = matrix[2]
+        n01 = matrix[4]
+        n11 = matrix[5]
+        n21 = matrix[6]
+        n02 = matrix[8]
+        n12 = matrix[9]
+        n22 = matrix[10]
+    }
+    var i = 0
+    while (i + 2 < normals.size) {
+        val x = normals[i]
+        val y = normals[i + 1]
+        val z = normals[i + 2]
+        out[i] = n00 * x + n01 * y + n02 * z
+        out[i + 1] = n10 * x + n11 * y + n12 * z
+        out[i + 2] = n20 * x + n21 * y + n22 * z
+        i += 3
+    }
+    return normalizeVec3Array(out, fallback = fallback)
+}
+
+/** Return a copy of triangle [indices] with every triangle `(i0, i1, i2)` wound as `(i0, i2, i1)`. */
+fun flipTriangleWinding(indices: IntArray): IntArray {
+    val out = indices.copyOf()
+    var i = 0
+    while (i + 2 < out.size) {
+        val tmp = out[i + 1]
+        out[i + 1] = out[i + 2]
+        out[i + 2] = tmp
+        i += 3
+    }
+    return out
 }

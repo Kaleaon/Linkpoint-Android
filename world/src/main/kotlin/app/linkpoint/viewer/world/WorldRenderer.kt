@@ -540,6 +540,9 @@ class WorldRenderer(
         /** [Materials.coreLitMaterialGeneration] active when face material instances were last applied. */
         val appliedCoreLitGeneration = IntArray(faces.size) { Int.MIN_VALUE }
 
+        /** Active local box reflection probe bucket (`0L` = none) last applied to this object. */
+        var appliedLocalProbeId: Long = 0L
+
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
@@ -924,6 +927,8 @@ class WorldRenderer(
         gpuMipmapsSupported = gpuMipmapGenerationSupported,
     )
     internal var enclosingLocalProbeObj: SimObject? = null
+    internal var activeLocalProbes: List<SimObject> = emptyList()
+    internal var activeLocalProbeIds: LongArray = LongArray(0)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
     internal var planarMirrorTargetValid: Boolean = false
@@ -3693,7 +3698,9 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
-                recorder?.destroy()
+                if (recorder?.destroy() == false) {
+                    return@destroyFilamentRendererBounded false
+                }
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 ownedDrawnGeometryTracker.clear()
@@ -3823,9 +3830,10 @@ class WorldRenderer(
                 inFlightHdrResources.drainAndReleaseAll { res ->
                     res.release(engine, textureDestroyer)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
-                recorder?.destroy(abandonSwapChain = true)
+                val _ = recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },
