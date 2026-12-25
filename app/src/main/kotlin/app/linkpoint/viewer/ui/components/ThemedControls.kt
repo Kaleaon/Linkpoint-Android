@@ -143,8 +143,6 @@ import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -155,7 +153,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -164,8 +161,6 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
@@ -5320,13 +5315,6 @@ fun ThemedCircularProgressIndicator(
 }
 
 /**
- * Returns an opaque, WCAG 2.1 AA contrast-verified `(container, content)` pair for
- * high-emphasis surfaces (active shell tabs, alert banners, status cards, and badges).
- */
-@Composable
-fun themedOpaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = MaterialTheme.colorScheme.opaqueContainerColors(tone)
-
-/**
  * Audio-wired wrapper around Material 3 [NavigationBarItem].
  *
  * Emits [sound] (defaulting to [UiInteractionSound.TAB_SWITCH]) when [playInteractionSound] is
@@ -5409,14 +5397,3 @@ fun ThemedNavigationRailItem(
         interactionSource = interactionSource,
     )
 }
-
-/**
- * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
- * and verified at >= 4.5:1 WCAG 2.1 AA contrast against `onSurface`, `onSurfaceVariant`, and
- * `primary` when composited over `surface` and `surfaceContainerHigh`.
- */
-@Composable
-fun themedSubtleContainerTint(
-    tone: ContainerTone,
-    alpha: Float = MAX_SUBTLE_CONTAINER_TINT_ALPHA,
-): Color = MaterialTheme.colorScheme.subtleContainerTint(tone, alpha)
