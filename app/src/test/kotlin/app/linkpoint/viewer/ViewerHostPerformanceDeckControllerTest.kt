@@ -315,4 +315,33 @@ class ViewerHostPerformanceDeckControllerTest {
         assertNull(controller.currentNotificationSummary())
         assertTrue(notificationSummaries.isNotEmpty())
     }
+
+    @Test
+    fun accountSwitchClearsPreviouslyObservedTrackAndBookmarkBeforeManualAnnounce() {
+        controller.onParcelAudioStateChanged(
+            ParcelAudioState(
+                activeMusicUrl = "https://stream.example.com/old-account",
+                musicMeta = StreamMeta(nowPlaying = "Old account track", station = "Old account station"),
+            ),
+        )
+        controller.selectBookmark("old-account-bookmark")
+        assertEquals("Old account track", controller.state.value.currentTrackTitle)
+        assertEquals("old-account-bookmark", controller.state.value.selectedBookmarkId)
+
+        controller.bindAccount("agni_other_account")
+        assertNull(controller.state.value.currentTrackTitle)
+        assertNull(controller.state.value.currentStation)
+        assertNull(controller.state.value.activeStreamUrl)
+        assertNull(controller.state.value.selectedBookmarkId)
+        assertFalse(controller.announceCurrentTrackNow())
+        assertTrue(sentChats.isEmpty())
+
+        controller.reset()
+        controller.onParcelAudioStateChanged(
+            ParcelAudioState(musicMeta = StreamMeta(nowPlaying = "Delayed metadata after logout")),
+        )
+        assertNull(controller.state.value.currentTrackTitle)
+        assertFalse(controller.announceCurrentTrackNow())
+        assertTrue(sentChats.isEmpty())
+    }
 }
