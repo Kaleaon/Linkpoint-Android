@@ -1169,14 +1169,14 @@ private fun DrawScope.drawFrutigerAeroGloss(
         if (outerPath != null) {
             drawPath(path = outerPath, brush = shaderBrush)
         } else {
-            drawRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner)
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
         drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawRoundRect(color = base, cornerRadius = topCorner)
-        drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
+        drawGlassRoundRect(color = base, cornerRadius = topCorner)
+        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
     if (drawRim) {
         // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
