@@ -1422,7 +1422,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             )
             return outcome.item ?: throw java.io.IOException(
                 "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-                outcome.lastFolderFetchError,
+                outcome.sanitizedFolderFetchCause(),
             )
         }
     }

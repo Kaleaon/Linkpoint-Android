@@ -622,22 +622,28 @@ class WearableUdpPersistenceTest {
                     // Drop UpdateCreateInventoryItem/BulkUpdateInventory for create, publish item to folder refresh.
                     val createPkt = sim.awaitState(what = "Msg.CreateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
                     val created = parseCreateInventoryItem(createPkt.second)
+                    val expected = InventoryItem(
+                        id = newItemId,
+                        parentId = created.folderId,
+                        name = created.name,
+                        assetType = created.assetType,
+                        invType = created.invType,
+                        description = created.description,
+                        assetId = null,
+                        flags = created.wearableType,
+                        creatorId = sim.agent,
+                        ownerId = sim.agent,
+                        baseMask = InventoryItem.PERM_ALL,
+                        ownerMask = InventoryItem.PERM_ALL,
+                    )
+                    // Concurrent folder deliveries are not proof that this creation completed.
                     serverFolderItems.set(
                         listOf(
-                            InventoryItem(
-                                id = newItemId,
-                                parentId = created.folderId,
-                                name = created.name,
-                                assetType = created.assetType,
-                                invType = created.invType,
-                                description = created.description,
-                                assetId = null,
-                                flags = created.wearableType,
-                                creatorId = sim.agent,
-                                ownerId = sim.agent,
-                                baseMask = InventoryItem.PERM_ALL,
-                                ownerMask = InventoryItem.PERM_ALL,
-                            ),
+                            expected.copy(id = UUID.randomUUID(), name = "Other Pants"),
+                            expected.copy(id = UUID.randomUUID(), flags = WearableType.SHIRT.code),
+                            expected.copy(id = UUID.randomUUID(), ownerId = UUID.randomUUID()),
+                            expected.copy(id = UUID.randomUUID(), invType = 6),
+                            expected,
                         ),
                     )
                     // Respond to AssetUploadRequest, then drop UpdateInventoryItem ack and publish updated assetId to folder refresh.
@@ -650,6 +656,7 @@ class WearableUdpPersistenceTest {
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
                     val updatePkt = sim.awaitState(what = "Msg.UpdateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
                     val upd = parseUpdateInventoryItem(updatePkt.second)
+                    assertEquals("Only the exact owned wearable may be modified", newItemId, upd.itemId)
                     serverFolderItems.set(
                         listOf(
                             InventoryItem(

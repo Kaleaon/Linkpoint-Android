@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Behavioral unit tests for hardened UDP wearable creation polling, late reply racing,
- * strict candidate disambiguation, transient fetch error recovery, and single idempotent retry.
+ * strict candidate disambiguation, transient fetch error recovery, and no ambiguous resend.
  */
 class UdpWearableCreationHardeningTest {
 
@@ -324,7 +324,10 @@ class UdpWearableCreationHardeningTest {
                         assertTrue("Expected elapsed wait in timeout message: $msg", msg.contains("waited "))
                         assertTrue("Expected poll count in timeout message: $msg", msg.contains("polls=4"))
                         assertTrue("Expected lastFolderFetchError in timeout message: $msg", msg.contains("lastFolderFetchError="))
-                        assertNotNull("Expected preserved cause from fetchInventoryFolder", e.cause)
+                        assertNotNull("Expected sanitized cause from fetchInventoryFolder", e.cause)
+                        assertTrue(e.cause?.message.orEmpty().startsWith("Inventory folder fetch failed ("))
+                        assertTrue(e.cause?.cause == null)
+                        assertTrue("Raw simulator response must not leak", !e.cause?.message.orEmpty().contains("Simulator busy"))
                     }
                     assertEquals(
                         "All-failing folder polls must not blindly resend CreateInventoryItem",
@@ -357,6 +360,7 @@ class UdpWearableCreationHardeningTest {
                     invType = 18,
                     description = "",
                     assetId = null,
+                    ownerId = sim.agent,
                     flags = WearableType.PANTS.code,
                 )
                 val newShirt = InventoryItem(
@@ -367,6 +371,7 @@ class UdpWearableCreationHardeningTest {
                     invType = 18,
                     description = "",
                     assetId = null,
+                    ownerId = sim.agent,
                     flags = WearableType.SHIRT.code,
                 )
                 val otherPants = InventoryItem(
@@ -377,6 +382,7 @@ class UdpWearableCreationHardeningTest {
                     invType = 18,
                     description = "",
                     assetId = null,
+                    ownerId = sim.agent,
                     flags = WearableType.PANTS.code,
                 )
                 val wrongInvType = InventoryItem(
@@ -387,6 +393,7 @@ class UdpWearableCreationHardeningTest {
                     invType = 6,
                     description = "",
                     assetId = null,
+                    ownerId = sim.agent,
                     flags = WearableType.PANTS.code,
                 )
                 val targetPants = InventoryItem(
@@ -397,6 +404,7 @@ class UdpWearableCreationHardeningTest {
                     invType = 18,
                     description = "",
                     assetId = null,
+                    ownerId = sim.agent,
                     flags = WearableType.PANTS.code,
                 )
 
@@ -407,7 +415,7 @@ class UdpWearableCreationHardeningTest {
                         1 -> listOf(preExistingPants)
 
                         // Distractor items only (different wearableType, different name, wrong invType).
-                        2 -> listOf(preExistingPants, newShirt, otherPants, wrongInvType)
+                        2 -> listOf(preExistingPants, newShirt, otherPants, wrongInvType, targetPants.copy(id = UUID.randomUUID(), ownerId = UUID.randomUUID()), targetPants.copy(id = UUID.randomUUID(), flags = 0))
 
                         else -> listOf(preExistingPants, newShirt, otherPants, wrongInvType, targetPants)
                     }
@@ -439,6 +447,20 @@ class UdpWearableCreationHardeningTest {
                         rejectNullItemId = true,
                     )
                     assertEquals(targetPantsId, created?.id)
+                    // Same-name/same-slot concurrent creation is ambiguous, not a safe upload target.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(targetPants, targetPants.copy(id = UUID.randomUUID())),
+                            beforeIds = emptySet(),
+                            assetType = 5,
+                            invType = 18,
+                            wearableType = WearableType.PANTS.code,
+                            name = targetPants.name,
+                            rejectNullItemId = true,
+                            folderId = clothingId,
+                            ownerId = sim.agent,
+                        ),
+                    )
 
                     // Direct checks on shape (wearableType == 0, invType == 18) rejecting non-zero body parts (SKIN = 1).
                     val skinDistractor = InventoryItem(
@@ -450,6 +472,7 @@ class UdpWearableCreationHardeningTest {
                         description = "",
                         assetId = null,
                         flags = WearableType.SKIN.code,
+                        ownerId = sim.agent,
                     )
                     assertNull(
                         session.matchCreatedInventoryCandidate(
@@ -460,6 +483,8 @@ class UdpWearableCreationHardeningTest {
                             wearableType = WearableType.SHAPE.code,
                             name = "My Shape",
                             rejectNullItemId = true,
+                            folderId = bodyPartsId,
+                            ownerId = sim.agent,
                         ),
                     )
                 } finally {
@@ -470,7 +495,7 @@ class UdpWearableCreationHardeningTest {
     }
 
     @Test
-    fun singleIdempotentRetrySendsAtMostOneRetryAfterFolderConfirmsAbsence() = runBlocking {
+    fun emptyFolderSnapshotsDoNotProveCreateFailedOrAuthorizeAnotherTransaction() = runBlocking {
         FakeSim().use { sim ->
             withTestScope { scope ->
                 val http = buildHttp { folderId -> okFolderResponse(folderId, emptyList()) }
@@ -479,65 +504,13 @@ class UdpWearableCreationHardeningTest {
                     udpInventoryFallbackPollAttempts = 4
                     udpInventoryFallbackPollDelayMs = 15L
                     udpInventoryFallbackPollMaxDelayMs = 40L
-                    udpInventoryCreateMaxRetries = 1
                 }
                 try {
                     session.connect(buildLogin(sim))
                     val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
                         it["FetchInventoryDescendents2"]
                     }
-
-                    // Part 1: Drop 1st CreateInventoryItem; reply to 2nd (the single retry) with UpdateCreateInventoryItem.
-                    val retryItemId = UUID.randomUUID()
-                    val responder = scope.launch {
-                        val secondPkt = sim.awaitState(what = "2nd Msg.CreateInventoryItem") { f ->
-                            f.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(1)
-                        }
-                        val req = parseCreateInventoryItem(secondPkt.second)
-                        sim.inject(
-                            encodeUpdateCreateInventoryItem(
-                                agentId = sim.agent,
-                                transactionId = req.transactionId,
-                                callbackId = req.callbackId,
-                                item = InventoryItem(
-                                    id = retryItemId,
-                                    parentId = req.folderId,
-                                    name = req.name,
-                                    assetType = req.assetType,
-                                    invType = req.invType,
-                                    description = req.description,
-                                    assetId = null,
-                                    flags = req.wearableType,
-                                    creatorId = sim.agent,
-                                    ownerId = sim.agent,
-                                    baseMask = InventoryItem.PERM_ALL,
-                                    ownerMask = InventoryItem.PERM_ALL,
-                                ),
-                            ),
-                        )
-                    }
-
-                    val retrySuccess = session.createInventoryItemViaUdpWithDiagnostics(
-                        circuit = session.circuit!!,
-                        folderId = clothingId,
-                        assetType = 5,
-                        invType = 18,
-                        wearableType = WearableType.PANTS.code,
-                        name = "Retried Pants",
-                        description = "",
-                        recordSyntheticItemId = false,
-                        rejectNullItemId = true,
-                    )
-                    responder.join()
-
-                    assertEquals(retryItemId, retrySuccess.item?.id)
-                    assertEquals(1, retrySuccess.retriesSent)
-                    assertEquals(2, sim.packets.count { it.first == Msg.CreateInventoryItem })
-                    assertTrue(session.pendingCreations.isEmpty())
-
-                    // Part 2: When both initial and retried requests are dropped, at most 1 retry (2 sends total) occurs.
-                    sim.packets.clear()
-                    val retryTimeout = session.createInventoryItemViaUdpWithDiagnostics(
+                    val outcome = session.createInventoryItemViaUdpWithDiagnostics(
                         circuit = session.circuit!!,
                         folderId = clothingId,
                         assetType = 5,
@@ -548,11 +521,10 @@ class UdpWearableCreationHardeningTest {
                         recordSyntheticItemId = false,
                         rejectNullItemId = true,
                     )
-
-                    assertNull(retryTimeout.item)
-                    assertEquals(1, retryTimeout.retriesSent)
-                    assertEquals(4, retryTimeout.pollAttempts)
-                    assertEquals(2, sim.packets.count { it.first == Msg.CreateInventoryItem })
+                    assertNull(outcome.item)
+                    assertEquals(0, outcome.retriesSent)
+                    assertEquals(4, outcome.pollAttempts)
+                    assertEquals(1, sim.packets.count { it.first == Msg.CreateInventoryItem })
                     assertTrue(session.pendingCreations.isEmpty())
                 } finally {
                     session.logout()

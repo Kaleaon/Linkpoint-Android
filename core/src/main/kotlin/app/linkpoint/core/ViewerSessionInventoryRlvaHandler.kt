@@ -238,17 +238,18 @@ internal class ViewerSessionInventoryRlvaHandler(
         val elapsedMs: Long,
         val pollAttempts: Int,
         val retriesSent: Int,
-        val lastFolderFetchError: Throwable? = null,
+        val lastFolderFetchErrorType: String? = null,
     ) {
         fun formatTimeoutContext(): String = buildString {
             append("waited ").append(elapsedMs).append("ms")
             append(", polls=").append(pollAttempts)
             append(", retries=").append(retriesSent)
-            lastFolderFetchError?.let { err ->
-                val detail = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-                append(", lastFolderFetchError=").append(err::class.java.simpleName).append(": ").append(detail)
+            lastFolderFetchErrorType?.let { errorType ->
+                append(", lastFolderFetchError=").append(errorType)
             }
         }
+
+        fun sanitizedFolderFetchCause(): java.io.IOException? = lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
     }
 
     internal fun matchCreatedInventoryCandidate(
@@ -259,6 +260,8 @@ internal class ViewerSessionInventoryRlvaHandler(
         wearableType: Int,
         name: String,
         rejectNullItemId: Boolean,
+        folderId: UUID,
+        ownerId: UUID,
     ): InventoryItem? {
         val baseCandidates = items.filter { candidate ->
             candidate.id !in beforeIds &&
@@ -267,20 +270,16 @@ internal class ViewerSessionInventoryRlvaHandler(
                 candidate.invType == invType
         }
         if (baseCandidates.isEmpty()) return null
-        val expectedWearableFlag = wearableType and 0xFF
-        val typeFiltered = if (expectedWearableFlag != 0) {
-            val exactFlags = baseCandidates.filter { (it.flags and 0xFF) == expectedWearableFlag }
-            if (exactFlags.isNotEmpty()) {
-                exactFlags
-            } else {
-                baseCandidates.filter { (it.flags and 0xFF) == 0 }
+        if (invType == 18) {
+            // A cache snapshot is not a correlated creation response. Do not bind
+            // an ambiguous, foreign-owned, wrong-folder or wrong-slot wearable.
+            return baseCandidates.singleOrNull {
+                it.parentId == folderId && it.ownerId == ownerId &&
+                    (it.flags and 0xFF) == (wearableType and 0xFF) &&
+                    name.isNotBlank() && it.name.equals(name, ignoreCase = true)
             }
-        } else if (invType == 18) {
-            // WearableType.SHAPE uses code 0; reject non-zero body-part/clothing slots (e.g. SKIN=1, HAIR=2).
-            baseCandidates.filter { (it.flags and 0xFF) == 0 }
-        } else {
-            baseCandidates
         }
+        val typeFiltered = baseCandidates
         if (typeFiltered.isEmpty()) return null
         if (name.isNotBlank()) {
             return typeFiltered.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -328,14 +327,22 @@ internal class ViewerSessionInventoryRlvaHandler(
             val startNanos = System.nanoTime()
             val resolvedNextOwnerMask = nextOwnerMask
                 ?: defaultCreationPermissions().forAssetTypeCode(assetType).nextOwnerMask
+            val expectedAgentId = agentId
+            val expectedSessionId = sessionId
+            fun requireCreationSession() {
+                if (session.circuit !== circuit || agentIdBacking != expectedAgentId || sessionIdBacking != expectedSessionId) {
+                    throw CancellationException("Inventory creation session changed")
+                }
+            }
+            requireCreationSession()
             val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
             val replyDeferred = CompletableDeferred<InventoryItem>()
             val registeredPending = ArrayList<PendingInventoryCreation>(2)
             var pollAttemptsExecuted = 0
-            var retriesSent = 0
-            var lastFolderFetchError: Throwable? = null
+            var lastFolderFetchErrorType: String? = null
 
             fun sendCreateRequest() {
+                requireCreationSession()
                 val callbackId = nextInventoryCallbackId()
                 val txId = UUID.randomUUID()
                 val pending = PendingInventoryCreation(
@@ -353,8 +360,8 @@ internal class ViewerSessionInventoryRlvaHandler(
                 }
                 circuit.send(
                     Messages.createInventoryItem(
-                        agentId = agentId,
-                        sessionId = sessionId,
+                        agentId = expectedAgentId,
+                        sessionId = expectedSessionId,
                         folderId = folderId,
                         transactionId = txId,
                         callbackId = callbackId,
@@ -404,6 +411,8 @@ internal class ViewerSessionInventoryRlvaHandler(
                 wearableType = wearableType,
                 name = name,
                 rejectNullItemId = rejectNullItemId,
+                folderId = folderId,
+                ownerId = expectedAgentId,
             )
 
             // Prefer the direct UpdateCreateInventoryItem server push matched by callbackId/txId.
@@ -411,61 +420,33 @@ internal class ViewerSessionInventoryRlvaHandler(
             try {
                 sendCreateRequest()
                 created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
+                requireCreationSession()
                 // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
                 if (created == null) {
                     val totalPolls = udpInventoryFallbackPollAttempts.coerceAtLeast(0)
-                    val maxRetries = udpInventoryCreateMaxRetries.coerceAtLeast(0).coerceAtMost(1)
-                    val retryTriggerPolls = if (totalPolls >= 2) {
-                        (totalPolls - 1).coerceAtMost(((totalPolls * 2) / 3).coerceAtLeast(1))
-                    } else {
-                        Int.MAX_VALUE
-                    }
                     val baseDelayMs = udpInventoryFallbackPollDelayMs.coerceAtLeast(1L)
                     val maxDelayMs = udpInventoryFallbackPollMaxDelayMs.coerceAtLeast(baseDelayMs)
-                    var lastFolderFetchSucceeded = false
-                    var passAttemptIndex = 0
                     for (attempt in 0 until totalPolls) {
-                        val backoffDelayMs = (baseDelayMs * (1L shl passAttemptIndex.coerceAtMost(10)))
+                        val backoffDelayMs = (baseDelayMs * (1L shl attempt.coerceAtMost(10)))
                             .coerceIn(1L, maxDelayMs)
-                        passAttemptIndex++
                         created = raceReplyAgainstDelay(backoffDelayMs)
+                        requireCreationSession()
                         if (created != null) break
                         pollAttemptsExecuted++
-                        try {
+                        val fetched = try {
                             fetchInventoryFolder(folderId, force = true)
-                            lastFolderFetchSucceeded = true
+                            true
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            lastFolderFetchSucceeded = false
-                            lastFolderFetchError = e
+                            lastFolderFetchErrorType = e::class.java.simpleName
+                            false
                         }
-                        created = awaitCompletedReplyOrNull() ?: findInFolder()
+                        requireCreationSession()
+                        created = awaitCompletedReplyOrNull() ?: if (fetched) findInFolder() else null
                         if (created != null) break
-
-                        // Allow at most one idempotent retry only after folder reconciliation confirms absence
-                        // and only when at least one poll remains to observe the retried creation.
-                        val canRetry = retriesSent < maxRetries &&
-                            attempt + 1 >= retryTriggerPolls &&
-                            attempt < totalPolls - 1 &&
-                            lastFolderFetchSucceeded &&
-                            !replyDeferred.isCompleted
-                        if (canRetry) {
-                            // Double-check local folder state right before resending to avoid duplicates.
-                            created = awaitCompletedReplyOrNull() ?: findInFolder()
-                            if (created != null) break
-                            retriesSent++
-                            passAttemptIndex = 0
-                            sendCreateRequest()
-                            created = try {
-                                withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (created != null) break
-                        }
+                        // An empty folder snapshot cannot prove the first non-idempotent
+                        // create did not commit. Never send a fresh transaction here.
                     }
                 }
             } finally {
@@ -473,6 +454,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                     val _ = pendingCreations.remove(pending)
                 }
             }
+            requireCreationSession()
             val finalItem = if (rejectNullItemId) created?.takeUnless { it.id == Messages.NULL_UUID } else created
             if (finalItem != null) {
                 recordLocalInventoryIds(finalItem.id)
@@ -482,8 +464,8 @@ internal class ViewerSessionInventoryRlvaHandler(
                 item = finalItem,
                 elapsedMs = elapsedMs,
                 pollAttempts = pollAttemptsExecuted,
-                retriesSent = retriesSent,
-                lastFolderFetchError = lastFolderFetchError,
+                retriesSent = 0,
+                lastFolderFetchErrorType = lastFolderFetchErrorType,
             )
         }
     }
@@ -523,7 +505,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             )
             val finalItem = outcome.item ?: throw java.io.IOException(
                 "Timed out waiting for simulator to create notecard \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-                outcome.lastFolderFetchError,
+                outcome.sanitizedFolderFetchCause(),
             )
             if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
                 val newAsset = saveNotecardText(
@@ -582,7 +564,7 @@ internal class ViewerSessionInventoryRlvaHandler(
             )
             return outcome.item ?: throw java.io.IOException(
                 "Timed out waiting for simulator to create script \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-                outcome.lastFolderFetchError,
+                outcome.sanitizedFolderFetchCause(),
             )
         }
     }

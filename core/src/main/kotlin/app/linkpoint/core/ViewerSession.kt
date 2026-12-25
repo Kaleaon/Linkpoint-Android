@@ -1827,7 +1827,6 @@ class ViewerSession(
     internal var udpInventoryFallbackPollAttempts: Int = 6
     internal var udpInventoryFallbackPollDelayMs: Long = 400L
     internal var udpInventoryFallbackPollMaxDelayMs: Long = 2_400L
-    internal var udpInventoryCreateMaxRetries: Int = 1
     internal var inventoryOfferDeliveryTimeoutMs: Long = 3_500L
     internal var logoutTimeoutMs: Long = logoutTimeoutMs
     internal val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
@@ -3314,7 +3313,9 @@ class ViewerSession(
         wearableType: Int,
         name: String,
         rejectNullItemId: Boolean,
-    ): InventoryItem? = inventoryRlvaHandler.matchCreatedInventoryCandidate(items, beforeIds, assetType, invType, wearableType, name, rejectNullItemId)
+        folderId: UUID,
+        ownerId: UUID,
+    ): InventoryItem? = inventoryRlvaHandler.matchCreatedInventoryCandidate(items, beforeIds, assetType, invType, wearableType, name, rejectNullItemId, folderId, ownerId)
     suspend fun createNotecardAsync(
         folderId: UUID,
         name: String,
