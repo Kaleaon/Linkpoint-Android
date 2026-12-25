@@ -36,6 +36,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Drawn
 import app.linkpoint.viewer.world.WorldRenderer.FilamentSpecularBinding
+import app.linkpoint.viewer.world.WorldRenderer.FilamentTransmissionThicknessBinding
 import app.linkpoint.viewer.world.WorldRenderer.MeshCacheKey
 import app.linkpoint.viewer.world.WorldRenderer.PendingStaticInstance
 import app.linkpoint.viewer.world.WorldRenderer.PrimCacheKey
@@ -52,8 +53,11 @@ import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -356,6 +360,26 @@ internal class WorldRendererSceneSyncDelegate(
                 hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
             )
             enclosingLocalProbeObj = enclosingProbe
+            val nextActiveProbes = ReflectionProbeEvaluator.selectActiveProbes(
+                scene = session.scene,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
+                culler = frustumCuller,
+                maxDistanceMeters = effectiveDrawDistanceMeters(),
+                previousCameraProbeLocalId = enclosingProbe?.localId,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+            )
+            val nextActiveProbeIds = LongArray(nextActiveProbes.size) { idx -> nextActiveProbes[idx].localId }
+            if (!activeLocalProbeIds.contentEquals(nextActiveProbeIds)) {
+                activeLocalProbes = nextActiveProbes
+                activeLocalProbeIds = nextActiveProbeIds
+                preparedStaticCandidateCache.clear()
+                forceSync = true
+            } else {
+                activeLocalProbes = nextActiveProbes
+            }
             if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
                 val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
             }
@@ -2620,6 +2644,10 @@ internal class WorldRendererSceneSyncDelegate(
         specularKhrOverride: TextureTransform? = null,
         specularChannelMask: Float? = null,
         extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
+        transmissionThicknessTextureOverride: Texture? = null,
+        transmissionKhrOverride: TextureTransform? = null,
+        thicknessKhrOverride: TextureTransform? = null,
+        transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
@@ -2820,6 +2848,7 @@ internal class WorldRendererSceneSyncDelegate(
             val extSheenNeedsSrgb = extPbr?.sheenUsesSrgb == true && extPbr.sheenTex?.requiresShaderSrgbDecode == true
             val extAnisotropyTex = extPbr?.anisotropyTex?.texture
             val extAnisotropyKhr = extPbr?.anisotropyKhr
+            val localProbeId = resolveObjectLocalProbeId(o, hud)
             val useBomSkinSubsurface = isNonPbrBomSkinFace(
                 isBom = isBom,
                 bomSlot = effectiveResolvedBase.bomSlot,
@@ -2853,6 +2882,7 @@ internal class WorldRendererSceneSyncDelegate(
                             specularKhr = specularKhr,
                             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                             specularChannelMask = effectiveSpecularChannelMask,
+                            localProbeId = localProbeId,
                         ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
                     } else {
                         materials.faceLitMasked(
@@ -2885,10 +2915,13 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit_mask",
                             hasExtendedTexture = hasExtPbrTextures,
                             extMaterialReady = materials.isPrimLitExtMaskReady,
+                            hasAnisotropyTexture = extAnisotropyTex != null,
+                            extProbeMaterialReady = materials.isPrimLitExtProbeMaskReady,
                         )
                     }
 
@@ -2929,6 +2962,7 @@ internal class WorldRendererSceneSyncDelegate(
                             specularKhr = specularKhr,
                             specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                             specularChannelMask = effectiveSpecularChannelMask,
+                            localProbeId = localProbeId,
                         ) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
                     } else {
                         materials.faceLit(
@@ -2960,10 +2994,13 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit",
                             hasExtendedTexture = hasExtPbrTextures,
                             extMaterialReady = materials.isPrimLitExtReady,
+                            hasAnisotropyTexture = extAnisotropyTex != null,
+                            extProbeMaterialReady = materials.isPrimLitExtProbeReady,
                         )
                     }
 
@@ -3003,10 +3040,13 @@ internal class WorldRendererSceneSyncDelegate(
                         sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                         anisotropyTexture = extAnisotropyTex,
                         anisotropyKhr = extAnisotropyKhr,
+                        localProbeId = localProbeId,
                     ) to WorldRenderOptimization.selectLitExtShaderPath(
                         baseShaderPath = baseBlendLabel,
                         hasExtendedTexture = hasExtPbrTextures,
                         extMaterialReady = materials.isPrimLitExtBlendReady,
+                        hasAnisotropyTexture = extAnisotropyTex != null,
+                        extProbeMaterialReady = materials.isPrimLitExtProbeBlendReady,
                     )
                 }
 
@@ -3028,6 +3068,11 @@ internal class WorldRendererSceneSyncDelegate(
                         specularKhr = specularKhr,
                         specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
                         specularChannelMask = effectiveSpecularChannelMask,
+                        localProbeId = localProbeId,
+                        transmissionThicknessTexture = transmissionThicknessTextureOverride,
+                        transmissionKhr = transmissionKhrOverride,
+                        thicknessKhr = thicknessKhrOverride,
+                        transmissionThicknessChannelMask = transmissionThicknessChannelMask,
                     ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
@@ -3461,6 +3506,22 @@ internal class WorldRendererSceneSyncDelegate(
                         mediaId = null,
                         allowSecondaryMaps = allowSecondaryMaps,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
+                    val transmissionId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            pbr.transmissionTextureId,
+                            hasOwnerAvatar = false,
+                        )
+                    } else {
+                        null
+                    }
+                    val thicknessId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                        AvatarAppearanceResolver.resolveSecondaryTexture(
+                            pbr.thicknessTextureId,
+                            hasOwnerAvatar = false,
+                        )
+                    } else {
+                        null
+                    }
                     val initialBaseColorSpace = baseColorSpaceForFace(
                         hud = false,
                         fullbright = app?.fullbright == true,
@@ -3588,6 +3649,26 @@ internal class WorldRendererSceneSyncDelegate(
                             targetDim = secondaryTargetMaxDimension,
                         )
                     }
+                    if (transmissionId != null) {
+                        referencedTextures += transmissionId
+                        val _ = fetchLinearSecondaryTexture(
+                            id = transmissionId,
+                            prioritize = false,
+                            prioTier = prioTier,
+                            distMeters = distMeters,
+                            targetDim = secondaryTargetMaxDimension,
+                        )
+                    }
+                    if (thicknessId != null && thicknessId != transmissionId) {
+                        referencedTextures += thicknessId
+                        val _ = fetchLinearSecondaryTexture(
+                            id = thicknessId,
+                            prioritize = false,
+                            prioTier = prioTier,
+                            distMeters = distMeters,
+                            targetDim = secondaryTargetMaxDimension,
+                        )
+                    }
                     val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace) else null
                     val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                     val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
@@ -3626,10 +3707,47 @@ internal class WorldRendererSceneSyncDelegate(
                         packedTransform = staticPackedEntry?.outputTransform,
                     )
                     val liveStaticExtPbr = peekResidentExtendedPbrTextures(staticExtPlan)
+                    val liveTransmissionTex = if (transmissionId != null) {
+                        gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                    } else {
+                        null
+                    }
+                    val liveThicknessTex = when {
+                        thicknessId == null -> null
+                        thicknessId == transmissionId -> liveTransmissionTex
+                        else -> gpuTextures.peekResident(thicknessId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+                    }
+                    val staticPackedRefractEntry = if (transmissionId != null && thicknessId != null && transmissionId != thicknessId && pbr != null) {
+                        val splitKey = SplitTransmissionThicknessKey(
+                            transmissionTextureId = transmissionId,
+                            transmissionTransform = pbr.transmissionTextureTransform,
+                            thicknessTextureId = thicknessId,
+                            thicknessTransform = pbr.thicknessTextureTransform,
+                            targetMaxDimension = secondaryTargetMaxDimension,
+                        )
+                        val packedCpu = splitTransmissionThicknessPackCache.getOrEnqueue(
+                            key = splitKey,
+                            fetchUncompressed = { id, dim -> textureFetcherRef.awaitTexture(id, dim) },
+                            onReady = { forceSync = true },
+                        )
+                        if (packedCpu != null) splitTransmissionThicknessGpuCache.getOrUpload(splitKey, packedCpu) else null
+                    } else {
+                        null
+                    }
+                    val staticRefractSel = resolveProgressiveTransmissionThickness(
+                        transmissionTextureId = transmissionId,
+                        transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
+                        thicknessTextureId = thicknessId,
+                        thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
+                        transmissionTexture = liveTransmissionTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                        thicknessTexture = liveThicknessTex?.let { FilamentTransmissionThicknessBinding(it.texture, it.isPreviewMip) },
+                        packedTexture = staticPackedRefractEntry?.let { FilamentTransmissionThicknessBinding(it.texture, false) },
+                        packedTransform = staticPackedRefractEntry?.outputTransform,
+                    )
                     if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
                         liveMrTex?.isPreviewMip == true || liveOcclusionTex?.isPreviewMip == true ||
                         liveEmissiveTex?.isPreviewMip == true || staticSpecSel.texture?.isPreviewMip == true ||
-                        liveStaticExtPbr.hasPreviewMip
+                        liveStaticExtPbr.hasPreviewMip || staticRefractSel.texture?.isPreviewMip == true
                     ) {
                         hasPreviewMip = true
                     }
@@ -3649,6 +3767,10 @@ internal class WorldRendererSceneSyncDelegate(
                         specularKhrOverride = if (staticSpecSel.texture != null) staticSpecSel.transform else null,
                         specularChannelMask = staticSpecSel.channelMask,
                         extendedPbrTextures = liveStaticExtPbr,
+                        transmissionThicknessTextureOverride = staticRefractSel.texture?.texture,
+                        transmissionKhrOverride = if (staticRefractSel.texture != null) staticRefractSel.transmissionTransform else null,
+                        thicknessKhrOverride = if (staticRefractSel.texture != null) staticRefractSel.thicknessTransform else null,
+                        transmissionThicknessChannelMask = staticRefractSel.channelMask,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
                     )
@@ -3969,8 +4091,22 @@ internal class WorldRendererSceneSyncDelegate(
                     d.appliedAllowSecondaryMaps[i] = false
                     d.appliedCoreLitGeneration[i] = initialCoreLitGeneration
                 }
+                d.appliedLocalProbeId = resolveObjectLocalProbeId(o, hud)
             }
         }
+    }
+
+    internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = with(host) {
+        if (hud || activeLocalProbes.isEmpty()) return@with 0L
+        val worldPos = session.scene.worldTransform(o)?.first ?: return@with 0L
+        ReflectionProbeEvaluator.findEnclosingProbeAmong(
+            scene = session.scene,
+            pointX = worldPos.x,
+            pointY = worldPos.y,
+            pointZ = worldPos.z,
+            candidates = activeLocalProbes,
+            boxOnly = true,
+        )?.localId ?: 0L
     }
 
     private fun ensureSharedAvatarMorphTargetBuffer(): MorphTargetBuffer = with(host) {

@@ -335,6 +335,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("phototools_cinematic_look_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("phototools_saved_look_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("avatar_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec("avatar_group_pose_presets_json", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("custom_camera_snap", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
 
         // ---- Controls & Audio ----
