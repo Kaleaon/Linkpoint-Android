@@ -800,6 +800,14 @@ internal object BenchmarkConfig {
         return waitForViewport(device)
     }
 
+    private fun teleportUiState(device: UiDevice): String = when {
+        device.hasObject(By.res("teleport_banner_retry_button")) -> "failed-banner"
+        device.hasObject(By.res("teleport_recovery_retry")) -> "failed-recovery"
+        device.hasObject(By.res("teleport_status_banner")) -> "status-banner"
+        device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW)) -> "viewport-only"
+        else -> "unavailable"
+    }
+
     /**
      * Delivers a single-top benchmark teleport intent to `MainActivity` so
      * `teleport-churn` workloads exercise cross-region asset/cache turnover,
@@ -840,7 +848,7 @@ internal object BenchmarkConfig {
             val context = if (details.isEmpty()) "teleport=$regionName" else "teleport=$regionName; $details"
             throw AssertionError(
                 "Timed out waiting for benchmark teleport transition and initial asset streaming " +
-                    "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = context)})",
+                    "for region '$regionName' (pkg=${device.currentPackageName}; $context; uiTeleportState=${teleportUiState(device)})",
             )
         }
     }

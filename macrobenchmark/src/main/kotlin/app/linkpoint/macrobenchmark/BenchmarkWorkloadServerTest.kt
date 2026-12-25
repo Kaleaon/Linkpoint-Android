@@ -53,6 +53,50 @@ import java.util.UUID
 class BenchmarkWorkloadServerTest {
 
     @Test
+    fun teleportRouteDiagnosticsCountRealRequestsWithoutExposingNamesOrHandles() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val login = httpGet(server.loginUrl)
+            assertEquals(200, login.first)
+            val udpPort = extractSimPort(String(login.second, Charsets.UTF_8))
+            val address = InetAddress.getByName("127.0.0.1")
+            val privateMarker = "private-unknown-region-marker"
+            DatagramSocket().use { socket ->
+                fun sendMap(seq: Int, name: String) {
+                    val packet = Messages.mapNameRequest(server.agentId, server.sessionId, name)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                fun sendLocation(seq: Int, handle: Long) {
+                    val packet = Messages.teleportLocationRequest(server.agentId, server.sessionId, handle, 128f, 128f, 25f)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                sendMap(1, server.regions[1].name)
+                sendMap(2, "Bench teleport-churn")
+                sendMap(3, privateMarker)
+                sendLocation(4, server.regions[1].regionHandle)
+                sendLocation(5, 1L)
+                val expected = mapOf(
+                    "mapNameReceived" to 3,
+                    "mapNameExact" to 1,
+                    "mapNamePartial" to 1,
+                    "mapNameMiss" to 1,
+                    "locationReceived" to 2,
+                    "locationKnown" to 1,
+                    "locationUnknownFallback" to 1,
+                )
+                val deadline = System.nanoTime() + 3_000_000_000L
+                while (server.teleportRouteDiagnostics() != expected && System.nanoTime() < deadline) {
+                    Thread.sleep(10L)
+                }
+                assertEquals(expected, server.teleportRouteDiagnostics())
+                assertFalse(server.teleportRouteDiagnostics().toString().contains(privateMarker))
+                assertEquals(0, server.completedTeleportCount)
+                assertEquals(0, server.textureHits)
+                assertEquals(0, server.meshHits)
+            }
+        }
+    }
+
+    @Test
     fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
         BenchmarkWorkloadServer(workload = BenchmarkWorkload.DENSE_PBR).start().use { server ->
             val textureId = server.regions.first().primTextureIds.first()
