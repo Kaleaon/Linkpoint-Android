@@ -729,7 +729,7 @@ class VoiceLiveCaptionUiRobolectricTest {
     }
 
     @Test
-    fun captionOverlayRetiresLegacyVerticalDragAndPositionDetentButton() {
+    fun captionOverlayGridOwnedPlacementDisablesIndependentVerticalDragAndPositionButton() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
         var persistedFractionCalls = 0
@@ -747,6 +747,7 @@ class VoiceLiveCaptionUiRobolectricTest {
                         onCopyTranscript = {},
                         onSaveTranscript = {},
                         onHideCaptions = {},
+                        positionControlsEnabled = false,
                         onVerticalOffsetFractionChange = { persistedFractionCalls++ },
                         onOffsetYPxChanged = { lastReportedOffsetPx = it },
                     )
@@ -758,7 +759,7 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.onNodeWithTag("voice_captions_position_button").assertDoesNotExist()
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
 
-        // Dragging vertically must no longer apply an ad-hoc offset; positioning is owned by Hud2dClusterId.VOICE_CAPTIONS.
+        // Dragging a grid-owned caption must not apply a second independent vertical offset.
         overlay.performTouchInput {
             down(center)
             moveBy(Offset(0f, -240f * density))
@@ -769,6 +770,56 @@ class VoiceLiveCaptionUiRobolectricTest {
         assertEquals(initialY, afterDragY, 1f)
         assertEquals(0, persistedFractionCalls)
         assertEquals(0, lastReportedOffsetPx)
+    }
+
+    @Test
+    fun captionOverlayRestoresSavedOffsetWhenGridStopsOwningPlacement() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val density = context.resources.displayMetrics.density
+        var independentPositioning by mutableStateOf(false)
+        var lastReportedOffsetPx: Int? = null
+        var persistedFractionCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.fillMaxSize().padding(top = 300.dp)) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(
+                            supported = true,
+                            enabled = true,
+                            active = true,
+                            verticalOffsetFraction = -0.5f,
+                        ),
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        verticalBounds = VoiceCaptionVerticalBounds(-200f, 24f),
+                        positionControlsEnabled = independentPositioning,
+                        onVerticalOffsetFractionChange = { persistedFractionCalls++ },
+                        onOffsetYPxChanged = { lastReportedOffsetPx = it },
+                    )
+                }
+            }
+        }
+
+        val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
+        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        positionButton.assertDoesNotExist()
+        val gridY = overlay.fetchSemanticsNode().positionInRoot.y
+        assertEquals(0, lastReportedOffsetPx)
+
+        composeRule.runOnIdle { independentPositioning = true }
+        composeRule.waitForIdle()
+        positionButton.assertIsDisplayed()
+        assertEquals(gridY - 100f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        assertEquals(-100f * density, lastReportedOffsetPx!!.toFloat(), 1f)
+
+        composeRule.runOnIdle { independentPositioning = false }
+        composeRule.waitForIdle()
+        positionButton.assertDoesNotExist()
+        assertEquals(gridY, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+        assertEquals(0, lastReportedOffsetPx)
+        assertEquals(0, persistedFractionCalls)
     }
 
     @Test

@@ -642,6 +642,29 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         ids
                     }
                 }
+                // A custom grid placement or its edit handles own movement exclusively. Default
+                // captions retain their independent accessible vertical adjustment when the
+                // viewport is not split and no one-handed layout owns the placement.
+                val captionOrientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value)
+                val positionControlsEnabled = !hud2dEditLayoutMode &&
+                    !isOneHandedActive &&
+                    !foldableSafePanes.isConstrained &&
+                    hudOverlayLayout.clusterPositionFor(Hud2dClusterId.VOICE_CAPTIONS, captionOrientation) == null
+                val captionBottomPadding = chatBarMinHeight + 12.dp + extraHudPadBottom
+                val captionHeightDp = if (liveCaptionHeightPxState.intValue > 0) {
+                    with(density) { liveCaptionHeightPxState.intValue.toDp() }
+                } else {
+                    VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
+                }
+                val captionBounds = computeVoiceCaptionVerticalBounds(
+                    viewportHeightDp = maxHeight,
+                    topChromeClearanceDp = hudTopClearance,
+                    topBannerHeightDp = activeTopBannerHeightDp,
+                    bottomChatBarHeightDp = 0.dp,
+                    captionHeightDp = captionHeightDp,
+                    bottomPaddingDp = captionBottomPadding,
+                    maxDownwardTravelDp = if (showChatBarContent) 0f else VOICE_CAPTION_MAX_OFFSET_DP,
+                )
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
@@ -650,13 +673,15 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     defaultModeModifier = Modifier.padding(
                         start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                         end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
-                        bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
+                        bottom = captionBottomPadding,
                     ),
                 ) {
                     VoiceLiveCaptionOverlay(
                         host = host,
                         scale = hudOverlayLayout.voiceCaptionsScale,
                         positionedSpeakerIds = positionedSpeakerIds,
+                        verticalBounds = captionBounds,
+                        positionControlsEnabled = positionControlsEnabled,
                         onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
                         recessed = hudEditLayoutMode,
                         modifier = Modifier

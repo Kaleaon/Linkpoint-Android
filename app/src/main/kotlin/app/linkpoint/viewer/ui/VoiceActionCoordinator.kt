@@ -4,11 +4,17 @@ import android.content.ClipData
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,19 +29,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -43,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -70,9 +93,12 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
@@ -96,6 +122,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Independent concurrency groups for network-backed voice actions so overlapping signaling
@@ -769,6 +796,7 @@ fun VoiceLiveCaptionOverlay(
     ),
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
+    positionControlsEnabled: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -833,6 +861,7 @@ fun VoiceLiveCaptionOverlay(
         onDismissModelDownload = { host.voiceLiveCaptions.dismissPendingModelDownload() },
         positionedSpeakerIds = positionedSpeakerIds,
         verticalBounds = verticalBounds,
+        positionControlsEnabled = positionControlsEnabled,
         onVerticalOffsetFractionChange = { host.setVoiceLiveCaptionsVerticalOffset(it) },
         onOffsetYPxChanged = onOffsetYPxChanged,
         scale = scale,
@@ -1010,7 +1039,6 @@ internal fun nearestVoiceCaptionDetent(
     return entries[nearestIndex]
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun VoiceLiveCaptionOverlayContent(
     state: VoiceCaptionState,
@@ -1034,6 +1062,7 @@ internal fun VoiceLiveCaptionOverlayContent(
     onVerticalOffsetFractionChange: ((Float) -> Unit)? = null,
     onOffsetYPxChanged: ((Int) -> Unit)? = null,
     recessed: Boolean = false,
+    positionControlsEnabled: Boolean = true,
 ) {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val cs = MaterialTheme.colorScheme
@@ -1041,12 +1070,141 @@ internal fun VoiceLiveCaptionOverlayContent(
     val densityTokens = look.densityTokens
     val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
     val actionIconSize = 18.dp * clampedScale
+    val density = LocalDensity.current
+    val minOffsetPx = with(density) { verticalBounds.safeMinOffsetDp.dp.toPx() }
+    val maxOffsetPx = with(density) { verticalBounds.safeMaxOffsetDp.dp.toPx() }
+    val stepPx = with(density) { VOICE_CAPTION_KEY_STEP_DP.dp.toPx() }
+    val detentsPx = remember(minOffsetPx, maxOffsetPx) {
+        resolveVoiceCaptionDetentsPx(minOffsetPx = minOffsetPx, maxOffsetPx = maxOffsetPx)
+    }
+    var isDragging by remember(positionControlsEnabled) { mutableStateOf(false) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var normalizedOffset by remember(state.verticalOffsetFraction) {
+        mutableFloatStateOf(sanitizeVoiceCaptionNormalizedOffset(state.verticalOffsetFraction))
+    }
+    val effectiveOffsetPx = if (!positionControlsEnabled) {
+        0f
+    } else if (isDragging) {
+        dragOffsetPx.coerceIn(minOffsetPx, maxOffsetPx)
+    } else {
+        denormalizeVoiceCaptionOffset(normalizedOffset, minOffsetPx, maxOffsetPx)
+    }
+    val latestEffectiveOffsetPx by rememberUpdatedState(effectiveOffsetPx)
+    val latestDetentsPx by rememberUpdatedState(detentsPx)
+    val latestMinOffsetPx by rememberUpdatedState(minOffsetPx)
+    val latestMaxOffsetPx by rememberUpdatedState(maxOffsetPx)
+    val latestStepPx by rememberUpdatedState(stepPx)
+    val latestOnVerticalOffsetFractionChange by rememberUpdatedState(onVerticalOffsetFractionChange)
+    val latestPositionControlsEnabled by rememberUpdatedState(positionControlsEnabled)
     val latestOnOffsetYPxChanged by rememberUpdatedState(onOffsetYPxChanged)
-    LaunchedEffect(Unit) {
-        latestOnOffsetYPxChanged?.invoke(0)
+    val reportedOffsetYPx = effectiveOffsetPx.roundToInt()
+    LaunchedEffect(reportedOffsetYPx) {
+        latestOnOffsetYPxChanged?.invoke(reportedOffsetYPx)
     }
     var showSpokenLanguagePicker by remember { mutableStateOf(false) }
+    val dragState = rememberDraggableState { delta ->
+        dragOffsetPx = stepVoiceCaptionOffsetPx(
+            currentOffsetPx = dragOffsetPx,
+            deltaPx = delta,
+            minOffsetPx = latestMinOffsetPx,
+            maxOffsetPx = latestMaxOffsetPx,
+        )
+    }
+    val commitOffsetPx: (Float) -> Unit = { targetOffsetPx ->
+        if (latestPositionControlsEnabled) {
+            val currentMin = latestMinOffsetPx
+            val currentMax = latestMaxOffsetPx
+            val clamped = targetOffsetPx.coerceIn(currentMin, currentMax)
+            dragOffsetPx = clamped
+            val nextNormalized = normalizeVoiceCaptionOffset(clamped, currentMin, currentMax)
+            normalizedOffset = nextNormalized
+            latestOnVerticalOffsetFractionChange?.invoke(nextNormalized)
+        }
+    }
 
+    val cyclePosition: () -> Unit = {
+        commitOffsetPx(
+            nextVoiceCaptionDetentOffsetPx(
+                currentOffsetPx = latestEffectiveOffsetPx,
+                detentsPx = latestDetentsPx,
+                minOffsetPx = latestMinOffsetPx,
+                maxOffsetPx = latestMaxOffsetPx,
+            ),
+        )
+    }
+    val moveUp: () -> Unit = {
+        commitOffsetPx(
+            stepVoiceCaptionOffsetPx(
+                currentOffsetPx = latestEffectiveOffsetPx,
+                deltaPx = -latestStepPx,
+                minOffsetPx = latestMinOffsetPx,
+                maxOffsetPx = latestMaxOffsetPx,
+            ),
+        )
+    }
+    val moveDown: () -> Unit = {
+        commitOffsetPx(
+            stepVoiceCaptionOffsetPx(
+                currentOffsetPx = latestEffectiveOffsetPx,
+                deltaPx = latestStepPx,
+                minOffsetPx = latestMinOffsetPx,
+                maxOffsetPx = latestMaxOffsetPx,
+            ),
+        )
+    }
+    val resetPosition: () -> Unit = {
+        commitOffsetPx(0f)
+    }
+    val handleResetShortcutKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.MoveHome) {
+            resetPosition()
+            true
+        } else {
+            false
+        }
+    }
+    val performUiAudio = rememberUiAudioPerformer()
+    val invokeCyclePosition: () -> Unit = {
+        performUiAudio(UiInteractionSound.BUTTON_TAP)
+        cyclePosition()
+    }
+    val latestInvokeCyclePosition by rememberUpdatedState(invokeCyclePosition)
+    val handlePositionKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown) {
+            false
+        } else {
+            when (keyEvent.key) {
+                Key.DirectionUp -> {
+                    moveUp()
+                    true
+                }
+
+                Key.DirectionDown -> {
+                    moveDown()
+                    true
+                }
+
+                Key.MoveHome -> {
+                    resetPosition()
+                    true
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    val dragCd = stringResource(R.string.social_voice_captions_drag_cd)
+    val cyclePosCd = stringResource(R.string.social_voice_captions_cycle_position_cd)
+    val moveUpLabel = stringResource(R.string.social_voice_captions_move_up)
+    val moveDownLabel = stringResource(R.string.social_voice_captions_move_down)
+    val resetPosLabel = stringResource(R.string.social_voice_captions_reset_position)
+    val positionStateLabel = when (nearestVoiceCaptionDetent(effectiveOffsetPx, detentsPx)) {
+        VoiceCaptionPositionDetent.DEFAULT -> stringResource(R.string.social_voice_captions_position_default)
+        VoiceCaptionPositionDetent.MIDDLE -> stringResource(R.string.social_voice_captions_position_middle)
+        VoiceCaptionPositionDetent.TOP -> stringResource(R.string.social_voice_captions_position_top)
+        VoiceCaptionPositionDetent.BOTTOM -> stringResource(R.string.social_voice_captions_position_bottom)
+    }
     val copyCd = stringResource(R.string.social_voice_captions_copy_cd)
     val saveCd = stringResource(R.string.social_voice_captions_save_cd)
     val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
@@ -1087,6 +1245,45 @@ internal fun VoiceLiveCaptionOverlayContent(
         modifier = modifier
             .widthIn(max = 420.dp * clampedScale)
             .fillMaxWidth()
+            .then(
+                if (positionControlsEnabled) {
+                    Modifier
+                        .offset { IntOffset(0, effectiveOffsetPx.roundToInt()) }
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = dragState,
+                            onDragStarted = {
+                                dragOffsetPx = latestEffectiveOffsetPx
+                                isDragging = true
+                            },
+                            onDragStopped = {
+                                isDragging = false
+                                commitOffsetPx(dragOffsetPx)
+                            },
+                        )
+                        .onKeyEvent(handleResetShortcutKeyEvent)
+                        .semantics {
+                            contentDescription = dragCd
+                            stateDescription = positionStateLabel
+                            customActions = listOf(
+                                CustomAccessibilityAction(moveUpLabel) {
+                                    moveUp()
+                                    true
+                                },
+                                CustomAccessibilityAction(moveDownLabel) {
+                                    moveDown()
+                                    true
+                                },
+                                CustomAccessibilityAction(resetPosLabel) {
+                                    resetPosition()
+                                    true
+                                },
+                            )
+                        }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("voice_live_caption_overlay"),
     ) {
         Column(
@@ -1102,6 +1299,39 @@ internal fun VoiceLiveCaptionOverlayContent(
             AdaptiveContentActionRow(
                 horizontalSpacing = headerSpacing,
                 content = {
+                    if (positionControlsEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .linkpointDpadCapture(
+                                    shape = MaterialTheme.shapes.small,
+                                    baseStateDescription = positionStateLabel,
+                                    onNavigationKeyEvent = handleResetShortcutKeyEvent,
+                                    onCapturedKeyEvent = handlePositionKeyEvent,
+                                )
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onTap = { latestInvokeCyclePosition() })
+                                }
+                                .semantics {
+                                    role = Role.Button
+                                    stateDescription = positionStateLabel
+                                    onClick(label = cyclePosCd) {
+                                        invokeCyclePosition()
+                                        true
+                                    }
+                                }
+                                .testTag("voice_captions_position_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Layout.DragHandle,
+                                contentDescription = cyclePosCd,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(actionIconSize),
+                            )
+                        }
+                        Spacer(Modifier.width(headerSpacing))
+                    }
                     Icon(
                         imageVector = Icons.Filled.ClosedCaption,
                         contentDescription = null,
