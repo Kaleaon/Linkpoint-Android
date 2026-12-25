@@ -168,6 +168,16 @@ class ControllerMappingAccessibilityTest {
     }
 
     @Test
+    fun compactHeightLandscapeViewportsStackControllerClustersRegardlessOfWidth() {
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(640f, isCompactHeight = true))
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(800f, isCompactHeight = true))
+        assertTrue(ControllerMappingAccessibility.shouldStackControllerClusters(915f, isCompactHeight = true))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(640f, isCompactHeight = false))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(800f, isCompactHeight = false))
+        assertFalse(ControllerMappingAccessibility.shouldStackControllerClusters(915f, isCompactHeight = false))
+    }
+
+    @Test
     fun controllerMappingDiagramWiresSelectableReflowAndStickSemantics() {
         val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt").readText()
         assertTrue(source.contains("ControllerMappingAccessibility.shouldStackControllerClusters"))
