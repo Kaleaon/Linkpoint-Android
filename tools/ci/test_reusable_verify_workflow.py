@@ -1193,12 +1193,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
             ":app:compileDebugKotlin",
+            ":app:compileDebugUnitTestKotlin",
         ):
             self.assertIn(task, compile_run)
         self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
         self.assertIn("--dependency-verification=strict", compile_run)
         self.assertIn("--build-cache", compile_run)
         self.assertIn("--no-daemon", compile_run)
+
+        prune_steps = [
+            s for s in compile_steps
+            if isinstance(s, dict) and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(prune_steps), 1)
+        prune_run = str(prune_steps[0].get("run") or "")
+        max_size_match = re.search(r"--max-size-mb\s+(\d+)", prune_run)
+        self.assertIsNotNone(max_size_match, f"Expected --max-size-mb in app-compile-debug prune step: {prune_run!r}")
+        assert max_size_match is not None
+        self.assertEqual(int(max_size_match.group(1)), 750)
+        self.assertGreater(int(max_size_match.group(1)), 450)
 
         delta_uploads = [
             s for s in compile_steps
