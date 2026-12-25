@@ -54,6 +54,7 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.classifyDeviceTier
@@ -333,6 +334,8 @@ import app.linkpoint.viewer.data.OutfitWearHistory
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.data.RoleplayPersonaStoreState
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
@@ -341,6 +344,7 @@ import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
@@ -406,6 +410,7 @@ import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
+import app.linkpoint.viewer.ui.LocalChatRange
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -2962,6 +2967,67 @@ class ViewerHost(
             )
         },
     )
+    val roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
+    val activeRoleplayPersonaId = MutableStateFlow<String?>(null)
+    val roleplayOocMode = MutableStateFlow(false)
+    val roleplayOocStyle = MutableStateFlow(OocBracketStyle.DOUBLE_PAREN)
+    val localChatRange = MutableStateFlow(LocalChatRange.SAY)
+    val roleplaySwitchStatus = MutableStateFlow<String?>(null)
+
+    internal val roleplayPersonaSwitchCoordinator = RoleplayPersonaSwitchCoordinator(
+        scope = scope,
+        isConnected = { session.state.value == ConnectionState.CONNECTED },
+        wearOutfitFolder = { folderId, replace ->
+            val res = session.wearOutfitFolderResult(folderId, replace)
+            if (res.isSuccess) {
+                recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
+            }
+            res
+        },
+        selectAoSet = { setId ->
+            val exists = aoProfile.value.sets.any { it.id == setId }
+            if (exists) {
+                selectAoSet(setId)
+            }
+            exists
+        },
+        sendTitlerCommand = { channel, command ->
+            session.sendChat(text = command, chatType = 1, channel = channel)
+        },
+        applyChatDefaults = { range, oocStyle ->
+            localChatRange.value = range
+            setRoleplayOocStyle(oocStyle)
+        },
+        formatOutfitOutcome = { result ->
+            val localizedContext = LocalizedContextProvider.wrap(app)
+            InventoryActionLogic.formatOutfitActionOutcome(
+                context = localizedContext,
+                result = result,
+                fallbackErrorMessage = localizedContext.getString(R.string.outfits_action_failed),
+            ) { ok -> ok.toUserMessage() }
+        },
+        onSwitchOutcome = { outcome ->
+            val localizedContext = LocalizedContextProvider.wrap(app)
+            val summary = if (outcome.hasPartialFailures) {
+                localizedContext.getString(
+                    R.string.roleplay_persona_switch_partial,
+                    outcome.persona.displayName,
+                    outcome.failures.joinToString("; "),
+                )
+            } else {
+                localizedContext.getString(
+                    R.string.roleplay_persona_switch_done,
+                    outcome.persona.displayName,
+                )
+            }
+            roleplaySwitchStatus.value = summary
+            if (outcome.hasPartialFailures) {
+                session.postErrorNotice(message = summary, expectedUserError = true)
+            } else {
+                session.appendSystemMessage(summary)
+            }
+        },
+    )
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
@@ -3068,7 +3134,7 @@ class ViewerHost(
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
     )
-    private val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
+    internal val _shareLanguageWithObjects: MutableStateFlow<Boolean> = MutableStateFlow(
         prefs.shareLanguageWithObjects,
     )
     val shareLanguageWithObjects: StateFlow<Boolean> = _shareLanguageWithObjects.asStateFlow()
@@ -3314,6 +3380,9 @@ class ViewerHost(
 
     /** Lumiya-style auto-reconnect: re-login at last location after an unexpected disconnect. */
     val autoReconnect = MutableStateFlow(prefs.autoReconnect)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`, default `1500`). */
+    val maxBandwidthKbps = MutableStateFlow(prefs.maxBandwidthKbps)
     val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyVipFriendIm = MutableStateFlow(prefs.notifyVipFriendIm)
@@ -4836,6 +4905,9 @@ class ViewerHost(
     /** Unified in-world Lag Meter pill and expandable Statistics HUD toggle on WorldScreen. */
     val showLagMeter = MutableStateFlow(prefs.showLagMeter)
 
+    /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
+    val telemetryVerbosity = MutableStateFlow(prefs.telemetryVerbosity)
+
     /** Controls self avatar & attachment visibility while camera is in Mouselook. */
     val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
 
@@ -4991,6 +5063,9 @@ class ViewerHost(
 
     /** Semantic Large Type typography scale across all layout packs. */
     val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
+    /** Independent Compact Density Mode override applying tighter spacing while keeping 48dp touch targets. */
+    val compactDensityEnabled = MutableStateFlow(prefs.compactDensityEnabled)
     val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
@@ -5681,6 +5756,7 @@ class ViewerHost(
         McpRuntime.sessionBridge = mcpBridge
         mcpController.startAppFunctionsSync()
         session.setActiveGrid(initialGrid)
+        session.setMaxBandwidthKbps(prefs.maxBandwidthKbps)
         syncFavoriteLandmarkOrderFromPrefs()
         syncUserProtectedFoldersFromPrefs()
         session.voice.engine = voiceEngine
@@ -6271,6 +6347,9 @@ class ViewerHost(
                         loadPendingOutboxOnConnect(accountKey)
                         chatHydrationJob?.cancel()
                         session.setServerDmSyncEnabled(serverDmHistorySyncEnabled.value)
+                        if (selfId != null) {
+                            loadRoleplayPersonasForAvatar(selfId)
+                        }
                         if (chatLogsEnabled.value && selfId != null) {
                             launchLocalChatHistoryHydration(
                                 accountKey = accountKey,
@@ -6285,6 +6364,7 @@ class ViewerHost(
                         safeArrivalOverrideController.reset()
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
+                        roleplayPersonaSwitchCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
                         groupChatHydratedForSession.set(false)
@@ -7845,7 +7925,7 @@ class ViewerHost(
             silencedIncomingCallId.value = currentCallId
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = currentCallId)
     }
 
     fun acceptIncomingVoiceCall(
@@ -7856,14 +7936,14 @@ class ViewerHost(
         val pending = session.voice.incomingCall.value
         if (pending == null) {
             incomingCallRingtone.stop()
-            VoiceCallNotifications.dismissIncomingCall(app)
+            dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
             return
         }
         if (!matchesIncomingCallForAccept(normalizedCallId, pending.callId)) {
             return
         }
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onLocalCallAnswered(normalizedCallId)
         val allowForegroundPromotion = appInForeground.value
         if (fromTelecomAnswer && !allowForegroundPromotion) {
@@ -7915,9 +7995,11 @@ class ViewerHost(
     }
 
     fun rejectIncomingVoiceCall(callId: String? = null) {
+        val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.voice.incomingCall.value?.callId
         clearBackgroundTelecomPromotion()
         incomingCallRingtone.stop()
-        VoiceCallNotifications.dismissIncomingCall(app)
+        dismissIncomingVoiceCallNotificationAsync(expectedCallId = normalizedCallId)
         voiceTelecomCoordinator.onIncomingCallRejectedLocally(callId)
         session.rejectIncomingVoiceCall(callId)
     }
@@ -8000,9 +8082,12 @@ class ViewerHost(
     }
 
     /** Dismisses any active incoming voice call notification off the main thread. */
-    internal fun dismissIncomingVoiceCallNotificationAsync() {
+    internal fun dismissIncomingVoiceCallNotificationAsync(expectedCallId: String? = null) {
         val _ = scope.launch(notificationIoDispatcher) {
-            VoiceCallNotifications.dismissIncomingCall(app)
+            VoiceCallNotifications.dismissIncomingCall(
+                context = app,
+                expectedCallId = expectedCallId,
+            )
         }
     }
 
@@ -11862,6 +11947,11 @@ class ViewerHost(
         largeTypeEnabled.value = enabled
     }
 
+    fun setCompactDensityEnabled(enabled: Boolean) {
+        prefs.compactDensityEnabled = enabled
+        compactDensityEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
         val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -12844,6 +12934,13 @@ class ViewerHost(
         pictureInPictureEnabled.value = enabled
     }
 
+    fun setMaxBandwidthKbps(kbps: Int) {
+        prefs.maxBandwidthKbps = kbps
+        val applied = prefs.maxBandwidthKbps
+        maxBandwidthKbps.value = applied
+        session.setMaxBandwidthKbps(applied)
+    }
+
     fun setAutoReconnect(on: Boolean) {
         prefs.autoReconnect = on
         autoReconnect.value = on
@@ -13233,12 +13330,81 @@ class ViewerHost(
         syncChatOutboundOptionsToSession()
     }
 
+    fun setRoleplayOocMode(enabled: Boolean) {
+        if (roleplayOocMode.value == enabled) return
+        roleplayOocMode.value = enabled
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setRoleplayOocStyle(style: OocBracketStyle) {
+        if (roleplayOocStyle.value == style) return
+        roleplayOocStyle.value = style
+        syncChatOutboundOptionsToSession()
+    }
+
+    fun setLocalChatRange(range: LocalChatRange) {
+        localChatRange.value = range
+    }
+
+    private fun resolveRoleplayAvatarId(): UUID? = session.selfId?.takeUnless { it == Messages.NULL_UUID }
+
+    fun loadRoleplayPersonasForAvatar(avatarId: UUID) {
+        val loaded = prefs.loadRoleplayPersonas(avatarId, activeGridCacheKey.value)
+        roleplayPersonas.value = loaded.personas
+        activeRoleplayPersonaId.value = loaded.activePersonaId
+        val active = loaded.personas.firstOrNull { it.id == loaded.activePersonaId }
+        if (active != null) {
+            localChatRange.value = active.defaultChatRange.toLocalChatRange()
+            setRoleplayOocStyle(active.oocBracketStyle)
+        }
+    }
+
+    private fun persistRoleplayPersonas(
+        personas: List<RoleplayPersona>,
+        activeId: String?,
+    ) {
+        roleplayPersonas.value = personas
+        activeRoleplayPersonaId.value = activeId
+        val avatarId = resolveRoleplayAvatarId() ?: return
+        prefs.saveRoleplayPersonas(
+            avatarId = avatarId,
+            state = RoleplayPersonaStoreState(
+                activePersonaId = activeId,
+                personas = personas,
+            ),
+            gridScope = activeGridCacheKey.value,
+        )
+    }
+
+    fun saveRoleplayPersona(persona: RoleplayPersona) {
+        val existing = roleplayPersonas.value
+        val updated = if (existing.any { it.id == persona.id }) {
+            existing.map { if (it.id == persona.id) persona else it }
+        } else {
+            existing + persona
+        }
+        persistRoleplayPersonas(updated, activeRoleplayPersonaId.value)
+    }
+
+    fun deleteRoleplayPersona(personaId: String) {
+        val remaining = roleplayPersonas.value.filterNot { it.id == personaId }
+        val nextActive = if (activeRoleplayPersonaId.value == personaId) null else activeRoleplayPersonaId.value
+        persistRoleplayPersonas(remaining, nextActive)
+    }
+
+    fun activateRoleplayPersona(persona: RoleplayPersona) {
+        persistRoleplayPersonas(roleplayPersonas.value, persona.id)
+        val _ = roleplayPersonaSwitchCoordinator.launchSwitch(persona)
+    }
+
     internal fun syncChatOutboundOptionsToSession() {
         session.updateChatOutboundOptions(
             ChatOutboundOptions(
                 allowMuPose = chatAllowMuPose.value,
                 autoCloseOoc = chatAutoCloseOoc.value,
                 autoSplitLongMessages = chatAutoSplitLongMessages.value,
+                wrapOutgoingOoc = roleplayOocMode.value,
+                oocBracketStyle = roleplayOocStyle.value,
             ),
         )
     }
@@ -15620,6 +15786,12 @@ class ViewerHost(
         bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
     }
 
+    fun setTelemetryVerbosity(verbosity: TelemetryVerbosity) {
+        prefs.telemetryVerbosity = verbosity
+        telemetryVerbosity.value = verbosity
+        bugReporter.recordBreadcrumb("settings", "Telemetry verbosity set to ${verbosity.storageKey}")
+    }
+
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
         prefs.mouselookSelfVisibility = mode
         mouselookSelfVisibility.value = mode
@@ -17466,6 +17638,9 @@ class ViewerHost(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
         limit: Int = defaultChatLogDisplayWindow(),
+        icOnly: Boolean = false,
+        startTimestampMs: Long? = null,
+        endTimestampMs: Long? = null,
     ): ChatLogWindow = withContext(Dispatchers.IO) {
         chatLogStore.loadWindow(
             accountKey = activeAccountKey(),
@@ -17473,6 +17648,9 @@ class ViewerHost(
             channelKey = channelKey,
             limit = limit,
             legacyAccountKey = legacyActiveAccountKey(),
+            icOnly = icOnly,
+            startTimestampMs = startTimestampMs,
+            endTimestampMs = endTimestampMs,
         )
     }
 
@@ -17481,6 +17659,9 @@ class ViewerHost(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
         channelLabel: String = "All Channels",
+        icOnly: Boolean = false,
+        startTimestampMs: Long? = null,
+        endTimestampMs: Long? = null,
     ): Int = withContext(Dispatchers.IO) {
         chatLogStore.exportPlainText(
             accountKey = activeAccountKey(),
@@ -17490,6 +17671,9 @@ class ViewerHost(
             channelKey = channelKey,
             channelLabel = channelLabel,
             legacyAccountKey = legacyActiveAccountKey(),
+            icOnly = icOnly,
+            startTimestampMs = startTimestampMs,
+            endTimestampMs = endTimestampMs,
         )
     }
 
