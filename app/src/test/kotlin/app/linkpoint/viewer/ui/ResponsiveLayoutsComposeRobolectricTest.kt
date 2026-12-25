@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -56,7 +57,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -3021,8 +3021,12 @@ class ResponsiveLayoutsComposeRobolectricTest {
             initialTopBarColors.contains(unscrolledColor),
         )
 
-        val _ = composeRule.onNodeWithTag("m3_scroll_list").performScrollToIndex(20)
+        // A semantics index jump bypasses the nested-scroll connection; use a
+        // real gesture to exercise the shell tonal behavior and verify it scrolled.
+        val scrollList = composeRule.onNodeWithTag("m3_scroll_list")
+        val _ = scrollList.performTouchInput { swipeUp() }
         composeRule.waitForIdle()
+        assertTrue(scrollList.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f)
 
         val scrolledTopBarColors = extractModifierBackgroundColors(
             composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
