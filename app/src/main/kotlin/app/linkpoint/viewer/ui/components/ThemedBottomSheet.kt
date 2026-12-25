@@ -123,8 +123,10 @@ enum class AdaptiveSheetArchetype {
     CONTENT_READER,
 
     /**
-     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, `720.dp` two-column
-     * trailing sheet `600..1023.dp`, `860.dp` centered wide modal `>= 1024.dp`.
+     * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, single-column
+     * centered modal capped at `min(640.dp, 85% viewport)` for `600..839.dp`, two-column trailing
+     * side sheet capped at `min(680.dp, 75% viewport)` for `840..1023.dp`, and `860.dp` two-column
+     * centered modal `>= 1024.dp`.
      */
     CREATIVE_STUDIO,
 }
@@ -144,6 +146,7 @@ data class AdaptiveSheetSpec(
 )
 
 internal val ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP: Dp = 600.dp
+internal val ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP: Dp = 840.dp
 internal val ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP: Dp = 1024.dp
 
 /** Current [AdaptiveSheetSpec] exposed to [ThemedBottomSheet] content. */
@@ -235,9 +238,15 @@ fun resolveAdaptiveSheetSpec(
                 twoColumn = false,
             )
 
+            windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
+                twoColumn = false,
+            )
+
             windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 720.dp,
+                maxWidth = (windowWidthDp * 0.75f).coerceAtMost(680.dp),
                 twoColumn = true,
             )
 

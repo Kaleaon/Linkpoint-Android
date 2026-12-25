@@ -13,6 +13,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
@@ -1063,6 +1064,7 @@ class BomLayerManagerLogicTest {
         // 4. InspectAvatarAttachmentsSheet search & LocaleCollation sort use localized attachment labels.
         val scene = app.linkpoint.core.scene.SceneStore()
         val headObj = SimObject(localId = 1502L, fullId = UUID.randomUUID(), parentId = 10L, attachmentPoint = 2)
+        scene.putForTest(SimObject(localId = 10L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
         scene.putForTest(chestObj)
         scene.putForTest(headObj)
         val inspected = resolveInspectedAttachments(

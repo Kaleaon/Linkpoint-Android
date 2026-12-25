@@ -821,7 +821,11 @@ class MemoryTrimPipelineTest {
 
             host.altMonitorSheetOpen.value = false
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val deadlineMs = System.currentTimeMillis() + 5_000L
+            while (host.companionAlts.value.isNotEmpty() && System.currentTimeMillis() < deadlineMs) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(25L)
+            }
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),

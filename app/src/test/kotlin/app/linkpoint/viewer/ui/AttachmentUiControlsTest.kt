@@ -142,7 +142,7 @@ class AttachmentUiControlsTest {
         assertTrue(outfitsSrc.contains("host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()"))
         assertTrue(
             outfitsSrc.contains(
-                "remember(\n            wornAttachments,\n            searchQuery,\n            attachmentFallbackLabel,\n            selfAttachmentRevision,\n            meObj,\n            sortWornByArc,\n            selfComplexity,\n        )",
+                "remember(\n            wornAttachments,\n            searchQuery,\n            attachmentFallbackLabel,\n            selfAttachmentRevision,\n            meObj,\n            sortWornByArc,\n            selfComplexity,\n            activeLocaleTags,\n        )",
             ),
         )
         assertTrue(outfitsSrc.contains("resolveTrackedPointId = host.session::resolveAttachmentPointId"))
