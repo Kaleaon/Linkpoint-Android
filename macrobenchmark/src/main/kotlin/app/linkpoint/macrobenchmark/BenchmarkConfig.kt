@@ -793,6 +793,7 @@ internal object BenchmarkConfig {
     fun triggerBenchmarkTeleport(
         device: UiDevice,
         regionName: String,
+        transitionFailureDetails: (() -> String)? = null,
         waitForTransition: (() -> Boolean)? = null,
     ) {
         val escapedRegion = regionName.replace("\"", "\\\"")
@@ -819,9 +820,11 @@ internal object BenchmarkConfig {
         }
         device.waitForIdle()
         if (waitForTransition != null && !waitForTransition()) {
+            val details = transitionFailureDetails?.invoke().orEmpty()
+            val context = if (details.isEmpty()) "teleport=$regionName" else "teleport=$regionName; $details"
             throw AssertionError(
                 "Timed out waiting for benchmark teleport transition and initial asset streaming " +
-                    "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = "teleport=$regionName")})",
+                    "for region '$regionName' (${captureDiagnosticSummary(device, extraContext = context)})",
             )
         }
     }
