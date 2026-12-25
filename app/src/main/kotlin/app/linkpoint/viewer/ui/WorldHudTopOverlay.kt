@@ -1169,6 +1169,11 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                                     onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
                                     onOpenWorldMap = onOpenWorldMap,
+                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
+                                    onLongPressDropPin = { x, y ->
+                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
+                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
+                                    },
                                 )
                             }
                         } else {

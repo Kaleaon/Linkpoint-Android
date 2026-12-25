@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -40,6 +41,8 @@ internal fun BoxScope.WorldMinimapHud(
     minimapRestoreFocusRequester: FocusRequester? = null,
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
+    onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
+    onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
 ) {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
@@ -194,6 +197,8 @@ internal fun BoxScope.WorldMinimapHud(
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
+        onSelectPin = onSelectPin,
+        onLongPressDropPin = onLongPressDropPin,
         compact = compact,
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,

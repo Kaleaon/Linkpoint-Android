@@ -2125,6 +2125,7 @@ private fun RootModalDialogs(
     UriExperienceInspectorSheetHost(host)
     UriClassifiedInspectorSheetHost(host)
     UriEventInspectorSheetHost(host)
+    UriSpatialPinImportSheetHost(host)
 }
 
 @Composable

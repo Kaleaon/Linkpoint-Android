@@ -250,6 +250,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
         get() = emptyMap()
         set(_) {}
+    var showSpatialPinLabels: Boolean
+        get() = true
+        set(_) {}
+    var spatialPins: List<app.linkpoint.core.scene.SpatialPin>
+        get() = emptyList()
+        set(_) {}
     var showPropertyLines: Boolean
         get() = false
         set(_) {}

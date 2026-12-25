@@ -1394,6 +1394,14 @@ internal fun formatCyberpunkRailTelemetryAccessibility(
     )
 }
 
+@Composable
+internal fun formatCyberpunkRailTelemetryContentDescription(
+    telemetry: ShellTelemetrySummary?,
+): String = formatCyberpunkRailTelemetryAccessibility(
+    resources = androidx.compose.ui.platform.LocalContext.current.resources,
+    telemetry = telemetry,
+)
+
 /**
  * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
  * status, and region name) only when [enabled] is true so high-frequency render stats never
