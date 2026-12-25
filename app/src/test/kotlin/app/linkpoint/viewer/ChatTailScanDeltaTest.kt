@@ -516,40 +516,33 @@ class ChatTailScanDeltaTest {
     }
 
     @Test
-    fun tailScanMatchesLegacyFullScanLocal1000AndGroup4000() {
-        // Untimed equivalence only; the timed before-vs-after microbenchmark lives in
-        // ChatTailScanDeltaBenchmarkTest (benchmarkTest source set) per the wall-clock guardrail.
-        // Warmup both paths briefly.
-        val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
-        var warmSum = 0L
-        repeat(50) {
-            warmSum += warmupLocal.filterNot { it.isHistorical }.filter { it.id > 99L }.sumOf { it.id }
-            val _ = warmupLocal.forEachNewLiveChatEntry(99L) { warmSum += it.id }
-        }
-        assertTrue(warmSum > 0L)
-
+    fun tailScanMatchesLegacyResultsWithBoundedVisitsForLocal1000AndGroup4000() {
         // 1. 1,000 local chat messages (capped at 1,000 retained entries).
         val localEntries = ArrayList<ChatEntry>(1_000)
         var legacyLocalSum = 0L
         var legacyLocalLastId = -1L
+        val legacyLocalReads = CountingList(localEntries)
         for (seq in 1L..1_000L) {
             val _ = localEntries.add(chatEntry(seq))
-            val live = localEntries.filterNot { it.isHistorical }
+            val live = legacyLocalReads.filterNot { it.isHistorical }
             val fresh = live.filter { it.id > legacyLocalLastId }
             live.maxOfOrNull { it.id }?.let { legacyLocalLastId = maxOf(legacyLocalLastId, it) }
             for (entry in fresh) {
                 legacyLocalSum += entry.id
             }
         }
+
         val tailLocalEntries = ArrayList<ChatEntry>(1_000)
         var tailLocalSum = 0L
         var tailLocalLastId = -1L
+        val tailLocalReads = CountingList(tailLocalEntries)
         for (seq in 1L..1_000L) {
             val _ = tailLocalEntries.add(chatEntry(seq))
-            tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
+            tailLocalLastId = tailLocalReads.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
                 tailLocalSum += entry.id
             }
         }
+
         assertEquals(legacyLocalSum, tailLocalSum)
         assertEquals(1_000L, tailLocalLastId)
 
@@ -559,11 +552,12 @@ class ChatTailScanDeltaTest {
         val legacyGroupLast = HashMap<UUID, Long>()
         var legacyGroupSum = 0L
         var seq = 1L
+        val legacyGroupReads = legacyBuckets.mapValues { (_, entries) -> CountingList(entries) }
         for (round in 0 until 250) {
             for (g in 0 until 16) {
                 val target = groupIds[g]
                 val _ = legacyBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in legacyBuckets) {
+                for ((gid, list) in legacyGroupReads) {
                     val live = list.filterNot { it.isHistorical }
                     if (live.isEmpty()) continue
                     val prev = legacyGroupLast[gid] ?: -1L
@@ -575,15 +569,17 @@ class ChatTailScanDeltaTest {
                 }
             }
         }
+
         val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
         val tailGroupLast = HashMap<UUID, Long>()
         var tailGroupSum = 0L
         seq = 1L
+        val tailGroupReads = tailBuckets.mapValues { (_, entries) -> CountingList(entries) }
         for (round in 0 until 250) {
             for (g in 0 until 16) {
                 val target = groupIds[g]
                 val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in tailBuckets) {
+                for ((gid, list) in tailGroupReads) {
                     if (list.latestLiveGroupChatId() == null) continue
                     val prev = tailGroupLast[gid] ?: -1L
                     tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
@@ -592,6 +588,21 @@ class ChatTailScanDeltaTest {
                 }
             }
         }
+
         assertEquals(legacyGroupSum, tailGroupSum)
+        assertEquals(legacyGroupLast, tailGroupLast)
+        assertEquals(1_000L * 1_001L / 2L, tailLocalSum)
+        assertEquals(4_000L * 4_001L / 2L, tailGroupSum)
+
+        // Each local append touches at most the tail, previous boundary and emitted entry.
+        assertTrue("Local tail reads=${tailLocalReads.getCount}", tailLocalReads.getCount <= 3_000L)
+        assertTrue(tailLocalReads.getCount < legacyLocalReads.getCount)
+
+        // Each group pass costs at most one latest-ID and one tail check per group, plus
+        // two reads for the newly appended entry and its previous boundary.
+        val tailGroupVisits = tailGroupReads.values.sumOf { it.getCount }
+        val legacyGroupVisits = legacyGroupReads.values.sumOf { it.getCount }
+        assertTrue("Group tail reads=$tailGroupVisits", tailGroupVisits <= 4_000L * (16L * 2L + 2L))
+        assertTrue(tailGroupVisits < legacyGroupVisits)
     }
 }

@@ -75,6 +75,9 @@ under app/src/test/kotlin/:
      must either read LocalAdaptiveSheetSpec.current or appear on the explicit
      CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
      action pickers like ChangeThumbnailSheet from stretching to studio widths).
+ 19. Branded loading-state contracts: only the skin-aware shared controls may
+     import/call the Material fallback; inventory, profile and recovery
+     adoption remains wired to the localized, accessible loading states.
 """
 
 from __future__ import annotations
@@ -336,7 +339,6 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
     {
         "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
     }
 )
 
@@ -1961,6 +1963,69 @@ def find_filament_effective_draw_distance_violations(
     return violations
 
 
+def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> list[str]:
+    """Migrate the legacy LinkpointLoadingStateTest repository checks without changing policy."""
+    app_prefix = MAIN_KOTLIN_REL_PATH.as_posix() + "/"
+    ui_prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+    wrapper = ui_prefix + "components/ThemedControls.kt"
+    permitted_import = (
+        "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
+    )
+    raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
+    material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
+    alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
+    errors: list[str] = []
+    for path, source in main_sources.items():
+        if not path.startswith(app_prefix):
+            continue
+        is_wrapper = path == wrapper
+        if raw_call.search(source):
+            errors.append(f"{path}: unbranded CircularProgressIndicator call")
+        imports = [m.group(0).strip() for m in material_import.finditer(source)]
+        if imports != ([permitted_import] if is_wrapper else []):
+            errors.append(f"{path}: only ThemedControls may import the Material loading fallback")
+        if len(alias_call.findall(source)) != (2 if is_wrapper else 0):
+            errors.append(f"{path}: only the two shared Material loading fallback calls are permitted")
+
+    info_paths = [
+        ui_prefix + name for name in (
+            "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
+        )
+    ]
+    profile = ui_prefix + "ProfileScreen.kt"
+    profile_extras = ui_prefix + "ProfileExtrasDialog.kt"
+    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    secondary_paths = [*info_paths, profile, profile_extras, recovery]
+    # A synthetic or sparse module fixture may contain none of these screens.
+    # Once any is present, require the entire original secondary-view contract.
+    if any(path in main_sources for path in secondary_paths):
+        for path in [wrapper, *secondary_paths]:
+            if path not in main_sources:
+                errors.append(f"{path}: missing required loading contract source")
+        info = "\n".join(main_sources.get(path, "") for path in info_paths)
+        required_groups = [
+            ("inventory/people screens", info, (
+                "LinkpointLoadingState(", "R.string.loading_folder_contents",
+                "R.plurals.inventory_folder_item_count", "LiveRegionMode.Polite",
+            )),
+            (profile, main_sources.get(profile, ""), (
+                "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
+            )),
+            (profile_extras, main_sources.get(profile_extras, ""), (
+                "R.string.loading_profile", "LinkpointLoadingState(",
+            )),
+            (recovery, main_sources.get(recovery, ""), (
+                "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
+                "R.string.error_recovery_reconnecting", "R.string.error_recovery_retrying",
+            )),
+        ]
+        for path, source, tokens in required_groups:
+            for token in tokens:
+                if token not in source:
+                    errors.append(f"{path}: required loading contract missing {token!r}")
+    return errors
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -2100,6 +2165,7 @@ def check_repo(
     )
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
+    violations.extend(find_branded_loading_state_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2124,7 +2190,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 18 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 19 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

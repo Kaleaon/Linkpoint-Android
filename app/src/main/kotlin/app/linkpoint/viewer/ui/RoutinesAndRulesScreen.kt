@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -131,6 +132,13 @@ data class RoutineOutfitOption(
 
 /** Fraction of the resolved sheet max width the routine/rule studio forms use. */
 internal fun routinesStudioFormWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+
+/** Cap the wide form before filling the remaining bounded width. Phones stay full-width. */
+internal fun Modifier.routinesStudioFormWidth(maxWidth: Dp, twoColumn: Boolean): Modifier = if (twoColumn && maxWidth != Dp.Unspecified) {
+    widthIn(max = maxWidth * routinesStudioFormWidthFraction(twoColumn)).fillMaxWidth()
+} else {
+    fillMaxWidth()
+}
 
 internal fun buildRoutineOutfitOptions(
     inventory: InventoryState,
@@ -1397,11 +1405,7 @@ private fun RoutineBuilderSheet(
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .widthIn(
-                    max = adaptiveSpec.maxWidth *
-                        routinesStudioFormWidthFraction(adaptiveSpec.twoColumn),
-                )
-                .fillMaxWidth()
+                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2169,11 +2173,7 @@ private fun AutomationRuleEditorSheet(
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .widthIn(
-                    max = adaptiveSpec.maxWidth *
-                        routinesStudioFormWidthFraction(adaptiveSpec.twoColumn),
-                )
-                .fillMaxWidth()
+                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

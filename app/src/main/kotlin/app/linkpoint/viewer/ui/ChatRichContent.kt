@@ -1469,12 +1469,14 @@ internal fun GroupRosterPanel(
                                             }
                                         }
 
+                                        val profileActionTag = personIdTestTag("group_roster_profile", p.id)
+                                        val blockActionTag = personIdTestTag("group_roster_block", p.id)
                                         val menuActions = buildList {
                                             add(
                                                 OverflowMenuAction(
                                                     label = openProfileLabel,
                                                     icon = LinkpointIcons.Avatar.Profile,
-                                                    testTag = personIdTestTag("group_roster_profile", p.id),
+                                                    testTag = profileActionTag,
                                                     onClick = { onOpenProfile(p.id, p.name) },
                                                 ),
                                             )
@@ -1483,18 +1485,19 @@ internal fun GroupRosterPanel(
                                                     label = if (p.isBlocked) unblockPersonallyLabel else blockPersonallyLabel,
                                                     icon = LinkpointIcons.Action.BlockBan,
                                                     destructive = !p.isBlocked,
-                                                    testTag = personIdTestTag("group_roster_block", p.id),
+                                                    testTag = blockActionTag,
                                                     onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
                                                 ),
                                             )
                                             if (canEject && onRequestEject != null && !p.isOwner) {
+                                                val ejectActionTag = personIdTestTag("group_roster_eject", p.id)
                                                 add(
                                                     OverflowMenuAction(
                                                         label = ejectMemberLabel,
                                                         icon = LinkpointIcons.Avatar.RemoveBlock,
                                                         enabled = p.id !in pendingEjectIds,
                                                         destructive = true,
-                                                        testTag = personIdTestTag("group_roster_eject", p.id),
+                                                        testTag = ejectActionTag,
                                                         onClick = { onRequestEject(p.id, p.name) },
                                                     ),
                                                 )
