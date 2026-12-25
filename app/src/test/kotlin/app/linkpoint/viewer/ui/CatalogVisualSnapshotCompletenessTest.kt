@@ -550,8 +550,50 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
-    fun phoneCatalogAll21NavChromePacksHaveCommittedGoldenPngs() {
+    fun phoneCatalogAll23ScreenBucketsHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
+        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val fullBucketFiles = PhoneCatalogVisualSnapshotSpec.ALL_23_SCREEN_BUCKETS.flatMap { bucket ->
+            registeredIds.map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
+        val fontScale150Files = PhoneCatalogVisualSnapshotSpec.nonOverlappingFontScale150ScreenIds().map { screenId ->
+            val bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP
+            "screen=$screenId bucket=$bucket" to
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+        }
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = fullBucketFiles + fontScale150Files,
+        )
+        assertTrue(
+            "Missing or invalid PhoneCatalogVisualSnapshotTest 23-screen golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun phoneCatalogExpandedBucketsAndAll21NavChromePacksHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeIds = PhoneCatalogVisualSnapshotSpec.REPRESENTATIVE_PHONE_SCREEN_IDS
+        for (id in representativeIds) {
+            assertTrue(
+                "Representative phone screen '$id' must exist in CatalogScreenRegistry.BY_ID",
+                id in CatalogScreenRegistry.BY_ID,
+            )
+        }
+
+        val expandedFiles = PhoneCatalogVisualSnapshotSpec.EXPANDED_REPRESENTATIVE_BUCKETS.flatMap { bucket ->
+            representativeIds.map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
         val navChromeFiles = LayoutPacks.ALL.map { pack ->
             "pack=${pack.key} (${pack.navChrome})" to
                 PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
@@ -559,10 +601,10 @@ class CatalogVisualSnapshotCompletenessTest {
 
         val missing = findMissingOrInvalidFiles(
             snapshotsDir = snapshotsDir,
-            labeledFiles = navChromeFiles,
+            labeledFiles = expandedFiles + navChromeFiles,
         )
         assertTrue(
-            "Missing or invalid NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
+            "Missing or invalid expanded phone/NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",

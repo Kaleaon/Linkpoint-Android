@@ -2338,122 +2338,123 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
-            val filterHeader: @Composable () -> Unit = {
-                RadarNearbyFilterHeader(
-                    host = host,
-                    uiState = uiState,
-                    isPortrait = isPortrait,
-                    showFilterChips = showFilterChips,
-                    nearby = nearby,
-                    isObjectMode = isObjectMode,
-                    refPos = refPos,
-                    nearbyObjects = nearbyObjects,
-                    isConnected = isConnected,
-                    autoPilot = autoPilot,
-                    hideNames = hideNames,
-                    hideLocation = hideLocation,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    avatarFilter = avatarFilter,
-                    onAvatarFilterChange = { avatarFilter = it },
-                    avatarSort = avatarSort,
-                    onAvatarSortChange = { avatarSort = it },
-                    objectFilter = objectFilter,
-                    onObjectFilterChange = { objectFilter = it },
-                    objectSort = objectSort,
-                    onObjectSortChange = { objectSort = it },
-                    radarAlertsActive = radarAlertsActive,
-                    freezeOrder = freezeOrder,
-                    onFreezeOrderChange = { freezeOrder = it },
-                    effectiveAvatarFilter = effectiveAvatarFilter,
-                    effectiveAvatarSort = effectiveAvatarSort,
-                    effectiveObjectSort = effectiveObjectSort,
-                    hasActiveAvatarFilter = hasActiveAvatarFilter,
-                    hasActiveObjectFilter = hasActiveObjectFilter,
-                    displayedNearby = displayedNearby,
-                    displayedObjects = displayedObjects,
-                    horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
-                )
-            }
-            Column(mod) {
-                if (!scrollableHeader) {
-                    filterHeader()
-                }
-                if (isObjectMode) {
-                    RadarObjectListSection(
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit =
+            { mod, isPortrait, showFilterChips, scrollableHeader ->
+                val filterHeader: @Composable () -> Unit = {
+                    RadarNearbyFilterHeader(
                         host = host,
                         uiState = uiState,
+                        isPortrait = isPortrait,
+                        showFilterChips = showFilterChips,
+                        nearby = nearby,
+                        isObjectMode = isObjectMode,
                         refPos = refPos,
-                        isConnected = isConnected,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        hideLocation = hideLocation,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        objectFilter = objectFilter,
-                        onObjectFilterChange = { objectFilter = it },
-                        objectListState = objectListState,
-                        hasActiveObjectFilter = hasActiveObjectFilter,
-                        displayedObjects = displayedObjects,
-                        headerContent = if (scrollableHeader) filterHeader else null,
-                    )
-                } else {
-                    RadarAvatarListSection(
-                        host = host,
-                        uiState = uiState,
-                        friends = friends,
-                        contactSetState = contactSetState,
-                        avatarMarkColors = avatarMarkColors,
-                        refPos = refPos,
-                        mutedIds = mutedIds,
+                        nearbyObjects = nearbyObjects,
                         isConnected = isConnected,
                         autoPilot = autoPilot,
-                        activeBeacon = activeBeacon,
-                        canModerateLand = canModerateLand,
-                        canModerateParcelAvatars = canModerateParcelAvatars,
-                        canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
                         searchQuery = searchQuery,
                         onSearchQueryChange = { searchQuery = it },
                         avatarFilter = avatarFilter,
                         onAvatarFilterChange = { avatarFilter = it },
-                        listState = listState,
-                        friendIdSet = friendIdSet,
+                        avatarSort = avatarSort,
+                        onAvatarSortChange = { avatarSort = it },
+                        objectFilter = objectFilter,
+                        onObjectFilterChange = { objectFilter = it },
+                        objectSort = objectSort,
+                        onObjectSortChange = { objectSort = it },
+                        radarAlertsActive = radarAlertsActive,
+                        freezeOrder = freezeOrder,
+                        onFreezeOrderChange = { freezeOrder = it },
+                        effectiveAvatarFilter = effectiveAvatarFilter,
+                        effectiveAvatarSort = effectiveAvatarSort,
+                        effectiveObjectSort = effectiveObjectSort,
                         hasActiveAvatarFilter = hasActiveAvatarFilter,
+                        hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedNearby = displayedNearby,
-                        selectedAvatar = selectedAvatar,
-                        nearbyComplexity = nearbyComplexity,
-                        avatarOverrides = avatarOverrides,
-                        maxAvatarComplexity = maxAvatarComplexity,
-                        headerContent = if (scrollableHeader) filterHeader else null,
+                        displayedObjects = displayedObjects,
+                        horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                     )
                 }
-                if (!isObjectMode && conferenceSelectMode) {
-                    ConferenceSelectionActionBar(
-                        selectedCount = selectedConferenceIds.size,
-                        onStart = {
-                            val sid = runCatching {
-                                host.session.startConferenceSession(selectedConferenceIds)
-                            }.getOrNull()
-                            if (sid != null) {
-                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                Column(mod) {
+                    if (!scrollableHeader) {
+                        filterHeader()
+                    }
+                    if (isObjectMode) {
+                        RadarObjectListSection(
+                            host = host,
+                            uiState = uiState,
+                            refPos = refPos,
+                            isConnected = isConnected,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            objectFilter = objectFilter,
+                            onObjectFilterChange = { objectFilter = it },
+                            objectListState = objectListState,
+                            hasActiveObjectFilter = hasActiveObjectFilter,
+                            displayedObjects = displayedObjects,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    } else {
+                        RadarAvatarListSection(
+                            host = host,
+                            uiState = uiState,
+                            friends = friends,
+                            contactSetState = contactSetState,
+                            avatarMarkColors = avatarMarkColors,
+                            refPos = refPos,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            autoPilot = autoPilot,
+                            activeBeacon = activeBeacon,
+                            canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
+                            hideLocation = hideLocation,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            avatarFilter = avatarFilter,
+                            onAvatarFilterChange = { avatarFilter = it },
+                            listState = listState,
+                            friendIdSet = friendIdSet,
+                            hasActiveAvatarFilter = hasActiveAvatarFilter,
+                            displayedNearby = displayedNearby,
+                            selectedAvatar = selectedAvatar,
+                            nearbyComplexity = nearbyComplexity,
+                            avatarOverrides = avatarOverrides,
+                            maxAvatarComplexity = maxAvatarComplexity,
+                            headerContent = if (scrollableHeader) filterHeader else null,
+                        )
+                    }
+                    if (!isObjectMode && conferenceSelectMode) {
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
                                 conferenceSelectMode = false
                                 selectedConferenceIds = emptySet()
-                                host.conferenceTarget.value = sid to title
-                            }
-                        },
-                        onCancel = {
-                            conferenceSelectMode = false
-                            selectedConferenceIds = emptySet()
-                        },
-                        barTestTag = "radar_conference_action_bar",
-                        buttonTestTag = "radar_conference_start_btn",
-                    )
+                            },
+                            barTestTag = "radar_conference_action_bar",
+                            buttonTestTag = "radar_conference_start_btn",
+                        )
+                    }
                 }
             }
-        }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current

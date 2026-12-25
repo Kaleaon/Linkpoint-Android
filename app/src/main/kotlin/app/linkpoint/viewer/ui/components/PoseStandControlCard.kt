@@ -122,7 +122,8 @@ fun PoseStandControlCard(
                             .testTag("${tagPrefix}_pose_stand_toggle"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            // guardrail-allow-literal-padding: PoseStand active status dot horizontal inset invariant across packs
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {

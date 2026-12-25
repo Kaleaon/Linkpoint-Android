@@ -1700,6 +1700,22 @@ object LookResolver {
 
     private val PILL_CORNER_SHAPE: Shape = RoundedCornerShape(999.dp)
 
+    /** Resolves the start rail shape for the Skeuomorph shell from [layout]. */
+    fun skeuomorphRailShapeFor(layout: LayoutPack): Shape = RoundedCornerShape(
+        topEnd = layout.cornerLarge,
+        bottomEnd = layout.cornerLarge,
+    )
+
+    /** Resolves the top bar shape for the Skeuomorph shell from [layout]. */
+    fun skeuomorphTopBarShapeFor(layout: LayoutPack, useStartRail: Boolean): Shape = if (useStartRail) {
+        RoundedCornerShape(bottomEnd = layout.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = layout.cornerLarge,
+            bottomEnd = layout.cornerLarge,
+        )
+    }
+
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
