@@ -2978,19 +2978,29 @@
     <string name="world_inline_cam_orbit_cd">Cambiar cámara a modo órbita</string>
     <string name="world_inline_gfx_battery_cd">Modo de batería: %1$s. Toca para alternar.</string>
     <string name="world_inline_gfx_battery_full">TOTAL</string>
+    <string name="world_inline_gfx_battery_full_simple">Potencia máxima</string>
     <string name="world_inline_gfx_battery_label">BATERÍA</string>
     <string name="world_inline_gfx_battery_saver">AHORRO</string>
+    <string name="world_inline_gfx_battery_saver_simple">Modo ahorro</string>
     <string name="world_inline_gfx_draw_cd">Distancia de dibujo: %1$s. Toca para cambiar.</string>
+    <string name="world_inline_gfx_draw_cd_simple">Distancia de visión: %1$s. Toca para cambiar.</string>
     <string name="world_inline_gfx_draw_label">DISTANCIA</string>
+    <string name="world_inline_gfx_draw_label_simple">DISTANCIA DE VISIÓN</string>
     <string name="world_inline_gfx_fps_cd">Límite de fotogramas: %1$s. Toca para cambiar.</string>
+    <string name="world_inline_gfx_fps_cd_simple">Velocidad de fotogramas: %1$s. Toca para cambiar.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">FOTOGRAMAS</string>
     <string name="world_inline_gfx_quality_cd">Calidad gráfica: %1$s. Toca para cambiar.</string>
     <string name="world_inline_gfx_quality_label">CALIDAD</string>
+    <string name="world_inline_gfx_quality_label_simple">GRÁFICOS</string>
     <string name="world_inline_gfx_shadows_all">TODAS</string>
+    <string name="world_inline_gfx_shadows_all_simple">Todas</string>
     <string name="world_inline_gfx_shadows_cd">Sombras: %1$s. Toca para cambiar.</string>
     <string name="world_inline_gfx_shadows_label">SOMBRAS</string>
     <string name="world_inline_gfx_shadows_off">NO</string>
+    <string name="world_inline_gfx_shadows_off_simple">Desactivadas</string>
     <string name="world_inline_gfx_shadows_sun">SOL</string>
+    <string name="world_inline_gfx_shadows_sun_simple">Sol</string>
     <string name="world_inline_subview_cam_cd">Ajustes rápidos de cámara</string>
     <string name="world_inline_subview_gfx_cd">Controles rápidos de gráficos</string>
     <string name="world_inspect_attachments_blacklist">Lista negra</string>
@@ -3087,6 +3097,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">Esperando telemetría del simulador.</string>
     <string name="world_lag_meter_cause_telemetry_stale">La telemetría está desactualizada (%1$s); las actualizaciones del simulador pueden retrasarse.</string>
     <string name="world_lag_meter_client_chip">Cliente %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">Fotogramas %1$s</string>
     <string name="world_lag_meter_client_details">Llamadas %1$s · %2$s kTris · Dibujados %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatares %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -3101,6 +3112,7 @@
     <string name="world_lag_meter_fps_value">%1$s IPS</string>
     <string name="world_lag_meter_hidden_state">Medidor de lag oculto</string>
     <string name="world_lag_meter_network_chip">Red %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">Conexión %1$s</string>
     <string name="world_lag_meter_network_summary">Latencia %1$s · Pérdida %2$s</string>
     <string name="world_lag_meter_region_fallback">esta región</string>
     <string name="world_lag_meter_section_causes">Causa del lag</string>
@@ -3108,6 +3120,7 @@
     <string name="world_lag_meter_section_network">Red</string>
     <string name="world_lag_meter_section_simulator">Simulador</string>
     <string name="world_lag_meter_server_chip">Servidor %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">Región %1$s</string>
     <string name="world_lag_meter_severity_critical">Crítico</string>
     <string name="world_lag_meter_severity_normal">Normal</string>
     <string name="world_lag_meter_severity_unknown">Desconocido</string>
@@ -3416,6 +3429,7 @@
         <item quantity="many">Minimap · Norte arriba · %1$d residentes cercanos</item>
         <item quantity="other">Minimap · Norte arriba · %1$d residentes cercanos</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">Minimapa · norte arriba</string>
     <string name="world_map_mini_title">Minimapa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navegación activa</string>
     <string name="world_map_no_regions_found">No hay regiones en línea que se encuentran \"%1$s\".</string>
@@ -3506,6 +3520,8 @@
     <string name="world_map_tile_current_region">%1$s, región actual</string>
     <string name="world_map_tile_named">%1$s, cuadrícula %2$d, %3$d</string>
     <string name="world_map_tile_offline_water">Casilla de agua sin conexión en %1$d, %2$d</string>
+    <string name="world_map_tile_status_cdn_unreachable">CDN de mosaicos inaccesible · cuadrícula de respaldo</string>
+    <string name="world_map_tile_status_live">Mosaico de mapa SL en vivo · z%1$d</string>
     <string name="world_map_tile_unnamed">Región en la cuadrícula %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Esperando datos de la región.</string>
     <string name="world_media_filter_action_add">Añadir</string>
@@ -4619,6 +4635,16 @@
     <string name="world_sound_world_master_note">Silencia el sonido 3D, la música y los medios de la parcela. Los tonos de la interfaz siguen independientes.</string>
     <string name="world_sound_world_master_percent">Maestro del mundo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volumen maestro del mundo</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="one">%1$d persona cerca%2$s</item>
+        <item quantity="many">%1$d personas cerca%2$s</item>
+        <item quantity="other">%1$d personas cerca%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · Modo ahorro"</string>
+    <string name="world_stats_simple_fps_measuring">Midiendo fotogramas…</string>
+    <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
+    <string name="world_stats_simple_loading">Cargando detalles de la escena…</string>
+    <string name="world_stats_simple_shadows_suffix">" · Sombras activas"</string>
     <string name="world_target_picker_close_cd">Cerrar selector de objetivos</string>
     <string name="world_target_picker_empty_all">No hay avatares ni objetos cercanos a menos de %1$s.</string>
     <string name="world_target_picker_empty_avatars">No hay avatares cercanos a menos de %1$s.</string>
@@ -4630,6 +4656,9 @@
     <string name="world_target_picker_title">Elegir objetivo</string>
     <string name="world_target_picker_type_avatar">Avatar</string>
     <string name="world_target_picker_type_object">Objeto</string>
+    <string name="world_telemetry_health_heavy">Pesado</string>
+    <string name="world_telemetry_health_moderate">Moderado</string>
+    <string name="world_telemetry_health_smooth">Fluido</string>
     <string name="world_teleport_destination_fallback">Destino</string>
     <string name="world_teleport_failed_destination">Error al teletransportarse · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Contraer lista de ubicaciones recientes de teletransporte</string>

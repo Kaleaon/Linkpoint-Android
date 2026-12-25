@@ -2754,19 +2754,29 @@
     <string name="world_inline_cam_orbit_cd">将镜头切换为环绕模式</string>
     <string name="world_inline_gfx_battery_cd">电池模式：%1$s。点按切换。</string>
     <string name="world_inline_gfx_battery_full">标准</string>
+    <string name="world_inline_gfx_battery_full_simple">全功率</string>
     <string name="world_inline_gfx_battery_label">电池</string>
     <string name="world_inline_gfx_battery_saver">省电</string>
+    <string name="world_inline_gfx_battery_saver_simple">省电模式</string>
     <string name="world_inline_gfx_draw_cd">绘制距离：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_draw_cd_simple">可视距离：%1$s。点按切换。</string>
     <string name="world_inline_gfx_draw_label">视距</string>
+    <string name="world_inline_gfx_draw_label_simple">可视距离</string>
     <string name="world_inline_gfx_fps_cd">帧率上限：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_fps_cd_simple">帧率：%1$s。点按切换。</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_fps_label_simple">帧率</string>
     <string name="world_inline_gfx_quality_cd">画面质量：%1$s。点按切换。</string>
     <string name="world_inline_gfx_quality_label">画质</string>
+    <string name="world_inline_gfx_quality_label_simple">画质</string>
     <string name="world_inline_gfx_shadows_all">全部</string>
+    <string name="world_inline_gfx_shadows_all_simple">全部</string>
     <string name="world_inline_gfx_shadows_cd">阴影：%1$s。点按切换。</string>
     <string name="world_inline_gfx_shadows_label">阴影</string>
     <string name="world_inline_gfx_shadows_off">关</string>
+    <string name="world_inline_gfx_shadows_off_simple">已关闭</string>
     <string name="world_inline_gfx_shadows_sun">太阳</string>
+    <string name="world_inline_gfx_shadows_sun_simple">太阳</string>
     <string name="world_inline_subview_cam_cd">镜头预设</string>
     <string name="world_inline_subview_gfx_cd">快速图形控制</string>
     <string name="world_inspect_attachments_blacklist">黑名单</string>
@@ -2855,6 +2865,7 @@
     <string name="world_lag_meter_cause_telemetry_no_sample">正在等待模拟器遥测数据。</string>
     <string name="world_lag_meter_cause_telemetry_stale">遥测数据已过期 (%1$s)；模拟器更新可能存在延迟。</string>
     <string name="world_lag_meter_client_chip">客户端 %1$s</string>
+    <string name="world_lag_meter_client_chip_simple">帧率 %1$s</string>
     <string name="world_lag_meter_client_details">绘制调用 %1$s · %2$s 千面 · 已绘 %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">帧间隔 p50 %1$s · p95 %2$s · 化身 %3$d</string>
     <plurals name="world_lag_meter_client_pending">
@@ -2867,6 +2878,7 @@
     <string name="world_lag_meter_fps_value">%1$s 帧/秒</string>
     <string name="world_lag_meter_hidden_state">延迟监测已隐藏</string>
     <string name="world_lag_meter_network_chip">网络 %1$s</string>
+    <string name="world_lag_meter_network_chip_simple">连接 %1$s</string>
     <string name="world_lag_meter_network_summary">延迟 %1$s · 丢包 %2$s</string>
     <string name="world_lag_meter_region_fallback">当前区域</string>
     <string name="world_lag_meter_section_causes">延迟原因</string>
@@ -2874,6 +2886,7 @@
     <string name="world_lag_meter_section_network">网络</string>
     <string name="world_lag_meter_section_simulator">模拟器</string>
     <string name="world_lag_meter_server_chip">服务器 %1$s</string>
+    <string name="world_lag_meter_server_chip_simple">区域 %1$s</string>
     <string name="world_lag_meter_severity_critical">严重</string>
     <string name="world_lag_meter_severity_normal">正常</string>
     <string name="world_lag_meter_severity_unknown">未知</string>
@@ -3164,6 +3177,7 @@
     <plurals name="world_map_mini_status">
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
+    <string name="world_map_mini_status_north_up">小地图 · 北朝上</string>
     <string name="world_map_mini_title">%1$s 微型地图</string>
     <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
@@ -3248,6 +3262,8 @@
     <string name="world_map_tile_current_region">%1$s，当前区域</string>
     <string name="world_map_tile_named">%1$s，网格 %2$d，%3$d</string>
     <string name="world_map_tile_offline_water">%1$d、%2$d 处的离线水域图块</string>
+    <string name="world_map_tile_status_cdn_unreachable">地图瓦片 CDN 不可达 · 网格回退</string>
+    <string name="world_map_tile_status_live">实时 SL 地图瓦片 · z%1$d</string>
     <string name="world_map_tile_unnamed">网格 %1$d、%2$d 处的区域</string>
     <string name="world_map_waiting_region_data">正在等待区域数据。</string>
     <string name="world_media_filter_action_add">添加</string>
@@ -4305,6 +4321,14 @@
     <string name="world_sound_world_master_note">静音 3D 音效、地块音乐和地块媒体。界面提示音保持独立。</string>
     <string name="world_sound_world_master_percent">世界主音量 %1$d%%</string>
     <string name="world_sound_world_master_volume">世界主音量</string>
+    <plurals name="world_stats_simple_avatars">
+        <item quantity="other">附近 %1$d 人%2$s</item>
+    </plurals>
+    <string name="world_stats_simple_battery_saver_suffix">" · 省电模式"</string>
+    <string name="world_stats_simple_fps_measuring">正在测量帧率…</string>
+    <string name="world_stats_simple_fps_summary">%1$s（%2$d 帧/秒）%3$s</string>
+    <string name="world_stats_simple_loading">正在加载场景详情…</string>
+    <string name="world_stats_simple_shadows_suffix">" · 阴影已开"</string>
     <string name="world_target_picker_close_cd">关闭目标选择器</string>
     <string name="world_target_picker_empty_all">%1$s 内没有附近的化身或物体。</string>
     <string name="world_target_picker_empty_avatars">%1$s 内没有附近的化身。</string>
@@ -4316,6 +4340,9 @@
     <string name="world_target_picker_title">选择目标</string>
     <string name="world_target_picker_type_avatar">化身</string>
     <string name="world_target_picker_type_object">物体</string>
+    <string name="world_telemetry_health_heavy">卡顿</string>
+    <string name="world_telemetry_health_moderate">一般</string>
+    <string name="world_telemetry_health_smooth">流畅</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">传送失败 · %1$s</string>
     <string name="world_teleport_history_collapse_cd">收起最近传送位置下拉列表</string>
