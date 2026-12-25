@@ -2432,6 +2432,7 @@
     <string name="settings_local_region_entity_invite_code">Código de convite</string>
     <string name="settings_local_region_entity_login_url">URL de login</string>
     <string name="shell_more_back_cd">Voltar</string>
+    <string name="shortcut_fallback_favorite_landmark">Marco favorito</string>
     <string name="shortcut_run_routine_long">Executar rotina: %1$s</string>
     <string name="shortcut_switch_account_long">Alternar para %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleportar para casa</string>

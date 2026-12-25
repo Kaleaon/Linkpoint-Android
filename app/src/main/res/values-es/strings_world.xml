@@ -596,6 +596,7 @@
     <string name="performance_deck_time_minutes_ago">hace %1$dm</string>
     <plurals name="performance_deck_tip_count">
         <item quantity="one">%1$d propina</item>
+        <item quantity="many">%1$d propinas</item>
         <item quantity="other">%1$d propinas</item>
     </plurals>
     <string name="performance_deck_tip_jar_empty">Inicia un set para registrar aquí las propinas entrantes.</string>
@@ -924,6 +925,8 @@
         <item quantity="other">Entregado por %1$s (%2$d objetos).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Caja devuelta al inventario.</string>
+    <string name="unpack_fallback_item">Elemento desempaquetado</string>
+    <string name="unpack_fallback_object">Objeto desempaquetado</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d objeto</item>
         <item quantity="many">%1$d objetos</item>
@@ -1057,12 +1060,14 @@
     <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
     <string name="world_action_inspect_attachments">Inspeccionar adjuntos</string>
+    <string name="world_action_inspect_picked_attachment">Inspeccionar adjunto</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Propietario</string>
     <string name="world_action_render_override_always_render">Renderizar siempre</string>
     <string name="world_action_render_override_auto">Automático</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Acciones de residente</string>
     <string name="world_action_resident_blocked">Residente bloqueado</string>
     <string name="world_action_resident_unblocked">Residente desbloqueado</string>
     <string name="world_action_scan_sign">Escanear cartel</string>
@@ -1891,6 +1896,16 @@
     <string name="world_build_studio_features_physics_density">Densidad (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Fricción</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicador de gravedad</string>
+    <string name="world_build_studio_features_physics_material">Material físico</string>
+    <string name="world_build_studio_features_physics_material_current">Material actual: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Carne</string>
+    <string name="world_build_studio_features_physics_material_glass">Vidrio</string>
+    <string name="world_build_studio_features_physics_material_metal">Metal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plástico</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caucho</string>
+    <string name="world_build_studio_features_physics_material_stone">Piedra</string>
+    <string name="world_build_studio_features_physics_material_updated">Material físico actualizado</string>
+    <string name="world_build_studio_features_physics_material_wood">Madera</string>
     <string name="world_build_studio_features_physics_restitution">Restitución</string>
     <string name="world_build_studio_features_physics_shape">Tipo de forma física</string>
     <string name="world_build_studio_features_physics_shape_convex">Envolvente convexa</string>
@@ -3304,6 +3319,7 @@
     <string name="world_map_enter_valid_destination">Introduce un nombre de región válido, Región/x/y/z o SLurl</string>
     <string name="world_map_find">Encontrar</string>
     <string name="world_map_friend_dismiss">Sueldo</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · cuadrícula %4$s, %5$s</string>
     <string name="world_map_friend_locating">Locating %1$s en el mapa…</string>
     <string name="world_map_friend_refresh">Actualizar</string>
     <string name="world_map_friend_teleport">Teleport a %1$s</string>
@@ -4288,8 +4304,10 @@
     <string name="world_radial_pie_cancel">CANCELAR</string>
     <string name="world_radial_pie_cancel_cd">Cancelar acciones para %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Cerrar menú radial</string>
+    <string name="world_radial_pie_inspect_attachment">Inspeccionar adjunto</string>
     <string name="world_radial_pie_menu_cd">Acciones de objeto para %1$s</string>
     <string name="world_radial_pie_more_actions">Más acciones</string>
+    <string name="world_radial_pie_resident">Residente</string>
     <string name="world_radial_pie_slice_inspect">INSPECCIONAR</string>
     <string name="world_radial_pie_slice_mute">SILENCIAR</string>
     <string name="world_radial_pie_slice_pay">PAGAR</string>
@@ -4470,6 +4488,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Explorador de sonidos</string>
     <string name="world_sound_head_tracked_spatial_audio">Audio espacial con seguimiento de cabeza</string>
+    <string name="world_sound_live_mixer_activity_high">Actividad alta</string>
+    <string name="world_sound_live_mixer_activity_moderate">Moderada</string>
+    <string name="world_sound_live_mixer_activity_muted">Silenciado</string>
+    <string name="world_sound_live_mixer_activity_quiet">Bajo</string>
+    <string name="world_sound_live_mixer_empty">No hay emisores de sonido 3D activos cerca.</string>
+    <string name="world_sound_live_mixer_loudness_label">Nivel en directo</string>
+    <string name="world_sound_live_mixer_mute_session">Silenciar sesión</string>
+    <string name="world_sound_live_mixer_muted_badge">Silenciado en sesión</string>
+    <string name="world_sound_live_mixer_reset_all">Restablecer todo</string>
+    <string name="world_sound_live_mixer_session_note">Controles solo para esta sesión. El silencio permanente del simulador sigue en el Explorador de sonidos.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Volumen de %1$s</string>
+    <string name="world_sound_live_mixer_title">Mezclador espacial en vivo</string>
+    <string name="world_sound_live_mixer_unmute_session">Activar sonido</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">%1$d canal activo · Cortos y bucles de 30 s</item>
         <item quantity="many">%1$d canales activos · Cortos y bucles de 30 s</item>
@@ -4495,6 +4526,10 @@
     <string name="world_sound_parcel_video_stream_title">Transmisión de vídeo de la parcela</string>
     <string name="world_sound_play_media">Reproducir medios</string>
     <string name="world_sound_play_stream">Reproducir flujo</string>
+    <string name="world_sound_radar_blip_cd">%1$s, a %2$s. Toca para abrir los controles rápidos de volumen y silencio.</string>
+    <string name="world_sound_radar_open_mixer">Abrir mezclador</string>
+    <string name="world_sound_radar_popover_close_cd">Cerrar controles rápidos de sonido</string>
+    <string name="world_sound_radar_popover_hint">Solo audio de sesión · Toca fuera para cerrar</string>
     <string name="world_sound_recent_tracks_clear">Borrar historial</string>
     <string name="world_sound_recent_tracks_clear_message">Esto elimina todo el historial de canciones guardado en este dispositivo.</string>
     <string name="world_sound_recent_tracks_clear_title">¿Borrar canciones recientes?</string>

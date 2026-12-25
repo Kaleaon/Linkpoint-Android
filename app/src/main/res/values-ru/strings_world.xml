@@ -938,6 +938,8 @@
         <item quantity="other">Доставлено от %1$s (%2$d объекта).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Коробка возвращена в инвентарь.</string>
+    <string name="unpack_fallback_item">Распакованный предмет</string>
+    <string name="unpack_fallback_object">Распакованный объект</string>
     <plurals name="unpack_item_count">
         <item quantity="one">%1$d объект</item>
         <item quantity="few">%1$d объекта</item>
@@ -1077,12 +1079,14 @@
     <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
     <string name="world_action_inspect_attachments">Осмотреть вложения</string>
+    <string name="world_action_inspect_picked_attachment">Осмотреть вложение</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
     <string name="world_action_render_override_always_render">Всегда рендерить</string>
     <string name="world_action_render_override_auto">Авто</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Действия с жителем</string>
     <string name="world_action_resident_blocked">Житель заблокирован</string>
     <string name="world_action_resident_unblocked">Житель разблокирован</string>
     <string name="world_action_scan_sign">Сканировать вывеску</string>
@@ -1974,6 +1978,16 @@
     <string name="world_build_studio_features_physics_density">Плотность (кг/м³)</string>
     <string name="world_build_studio_features_physics_friction">Трение</string>
     <string name="world_build_studio_features_physics_gravity">Множитель гравитации</string>
+    <string name="world_build_studio_features_physics_material">Физический материал</string>
+    <string name="world_build_studio_features_physics_material_current">Текущий материал: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Плоть</string>
+    <string name="world_build_studio_features_physics_material_glass">Стекло</string>
+    <string name="world_build_studio_features_physics_material_metal">Металл</string>
+    <string name="world_build_studio_features_physics_material_plastic">Пластик</string>
+    <string name="world_build_studio_features_physics_material_rubber">Резина</string>
+    <string name="world_build_studio_features_physics_material_stone">Камень</string>
+    <string name="world_build_studio_features_physics_material_updated">Физический материал обновлён</string>
+    <string name="world_build_studio_features_physics_material_wood">Дерево</string>
     <string name="world_build_studio_features_physics_restitution">Упругость</string>
     <string name="world_build_studio_features_physics_shape">Тип физической формы</string>
     <string name="world_build_studio_features_physics_shape_convex">Выпуклая оболочка</string>
@@ -3425,6 +3439,7 @@
     <string name="world_map_enter_valid_destination">Введите корректное имя региона, Region/x/y/z или SLurl</string>
     <string name="world_map_find">Найти</string>
     <string name="world_map_friend_dismiss">Закрыть</string>
+    <string name="world_map_friend_located_coords">%1$s (%2$s, %3$s) · сетка %4$s, %5$s</string>
     <string name="world_map_friend_locating">Поиск %1$s на карте…</string>
     <string name="world_map_friend_refresh">Обновить</string>
     <string name="world_map_friend_teleport">Телепорт к %1$s</string>
@@ -4438,8 +4453,10 @@
     <string name="world_radial_pie_cancel">ОТМЕНА</string>
     <string name="world_radial_pie_cancel_cd">Отменить действия для %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Закрыть радиальное меню</string>
+    <string name="world_radial_pie_inspect_attachment">Осмотреть вложение</string>
     <string name="world_radial_pie_menu_cd">Действия с объектом %1$s</string>
     <string name="world_radial_pie_more_actions">Другие действия</string>
+    <string name="world_radial_pie_resident">Житель</string>
     <string name="world_radial_pie_slice_inspect">ОСМОТР</string>
     <string name="world_radial_pie_slice_mute">БЛОК</string>
     <string name="world_radial_pie_slice_pay">ОПЛАТА</string>
@@ -4622,6 +4639,19 @@
     </plurals>
     <string name="world_sound_explorer_title">Обозреватель звуков</string>
     <string name="world_sound_head_tracked_spatial_audio">Пространственный звук с отслеживанием головы</string>
+    <string name="world_sound_live_mixer_activity_high">Высокий уровень</string>
+    <string name="world_sound_live_mixer_activity_moderate">Средний</string>
+    <string name="world_sound_live_mixer_activity_muted">Без звука</string>
+    <string name="world_sound_live_mixer_activity_quiet">Тихо</string>
+    <string name="world_sound_live_mixer_empty">Поблизости нет активных 3D-источников звука.</string>
+    <string name="world_sound_live_mixer_loudness_label">Громкость в реальном времени</string>
+    <string name="world_sound_live_mixer_mute_session">Заглушить в сеансе</string>
+    <string name="world_sound_live_mixer_muted_badge">Заглушено в сеансе</string>
+    <string name="world_sound_live_mixer_reset_all">Сбросить всё</string>
+    <string name="world_sound_live_mixer_session_note">Только для текущего сеанса. Постоянная блокировка на симуляторе остаётся в обозревателе звуков ниже.</string>
+    <string name="world_sound_live_mixer_source_volume_cd">Громкость для %1$s</string>
+    <string name="world_sound_live_mixer_title">Пространственный микшер</string>
+    <string name="world_sound_live_mixer_unmute_session">Включить звук</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="one">Активный канал: %1$d · Короткие и петли 30 с</item>
         <item quantity="few">Активных канала: %1$d · Короткие и петли 30 с</item>
@@ -4648,6 +4678,10 @@
     <string name="world_sound_parcel_video_stream_title">Видеопоток участка</string>
     <string name="world_sound_play_media">Воспроизвести медиа</string>
     <string name="world_sound_play_stream">Воспроизвести поток</string>
+    <string name="world_sound_radar_blip_cd">%1$s, на расстоянии %2$s. Нажмите для быстрого управления громкостью и заглушением.</string>
+    <string name="world_sound_radar_open_mixer">Открыть микшер</string>
+    <string name="world_sound_radar_popover_close_cd">Закрыть быстрое управление звуком</string>
+    <string name="world_sound_radar_popover_hint">Только звук сеанса · Нажмите вне окна, чтобы закрыть</string>
     <string name="world_sound_recent_tracks_clear">Очистить историю</string>
     <string name="world_sound_recent_tracks_clear_message">Это удалит всю сохранённую историю песен с этого устройства.</string>
     <string name="world_sound_recent_tracks_clear_title">Очистить недавние треки?</string>
