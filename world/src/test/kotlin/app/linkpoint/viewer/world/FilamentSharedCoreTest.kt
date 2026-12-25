@@ -1684,7 +1684,7 @@ class FilamentSharedCoreTest {
                 scale = Vec3(0.45f, 0.6f, 1.8f),
             ),
         )
-        val vp1 = VisualParams.defaultParams()
+        val vp1 = ByteArray(VisualParams.STANDARD_PARAM_COUNT) { 128.toByte() }
         scene.applyAvatarAppearance(
             avatarId = avatarId,
             textureEntryBytes = ByteArray(0),
@@ -1695,6 +1695,9 @@ class FilamentSharedCoreTest {
         )
 
         val coordinator = SharedAvatarPoseCoordinator()
+        // All-128 visual params decode an active avatar-physics profile; disable physics
+        // detail so this test isolates shape-morph / idle-cadence behaviour.
+        coordinator.avatarPhysicsDetail = 0f
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,

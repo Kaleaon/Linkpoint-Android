@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -513,7 +514,11 @@ internal fun UriSpatialPinImportSheet(
         ?: if (pending.pins.size == 1) {
             stringResource(R.string.spatial_pin_import_title_single)
         } else {
-            stringResource(R.string.spatial_pin_import_title_pack, pending.pins.size)
+            pluralStringResource(
+                R.plurals.spatial_pin_import_title_pack,
+                pending.pins.size,
+                pending.pins.size,
+            )
         }
 
     ThemedBottomSheet(

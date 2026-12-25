@@ -63,6 +63,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.util.UUID
 
@@ -760,6 +761,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val host = app.host
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var compactLayout by mutableStateOf(false)
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             val focusRequester = remember { FocusRequester() }
@@ -819,6 +821,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         )
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var voicePaletteOpened = 0
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp")
 
         composeRule.setContent {
             val focusRequester = remember { FocusRequester() }
