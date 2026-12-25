@@ -4758,4 +4758,115 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
         assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
     }
+
+    private val rawDisabledModifierAlphaExemptFiles = setOf(
+        "components/ThemedControlStateTokens.kt",
+        "components/SkinNativeControls.kt",
+    )
+
+    /**
+     * Ratcheted allowlist for pre-existing non-disabled HUD overlay/layout fades that use
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming and mini-feed
+     * expanded dimming). Do not add disabled controls or increase counts here.
+     */
+    private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
+        "WorldOverlaySheetHost.kt" to 2,
+        "WorldCamFlyActionCluster.kt" to 1,
+    )
+
+    private val inlineModifierAlphaExemptionRegex = Regex("""//\s*guardrail-allow-modifier-alpha:\s*\S+""")
+    private val rawConditionalModifierAlphaRegex = Regex(
+        """\.alpha\s*\(\s*if\s*\([^)]*\)\s*(?:(?:1(?:\.0+)?f?\s+else\s+0?\.\d+f?)|(?:0?\.\d+f?\s+else\s+1(?:\.0+)?f?))\s*\)""",
+    )
+    private val rawOutfitActionAlphaCallRegex = Regex("""\.alpha\s*\([^)]*\boutfitActionAlpha\s*\(""")
+    private val localDisabledAlphaValRegex = Regex(
+        """\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=]+)?=\s*(?:if\s*\([^)]*\)\s*(?:(?:1(?:\.0+)?f?\s+else\s+0?\.\d+f?)|(?:0?\.\d+f?\s+else\s+1(?:\.0+)?f?))|[^\n]*\boutfitActionAlpha\s*\()""",
+    )
+    private val modifierAlphaIdentifierRegex = Regex("""\.alpha\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)""")
+
+    private fun findRawDisabledModifierAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val disabledAlphaVars = mutableSetOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            if (declarationLineRegex.find(trimmed) != null) {
+                disabledAlphaVars.clear()
+            }
+            localDisabledAlphaValRegex.find(codeLine)?.let { match ->
+                disabledAlphaVars += match.groupValues[1]
+            }
+            if (inlineModifierAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val isConditionalDisabledAlpha = rawConditionalModifierAlphaRegex.find(codeLine) != null
+            val isOutfitAlphaCall = rawOutfitActionAlphaCallRegex.find(codeLine) != null
+            val isDisabledAlphaVarCall = modifierAlphaIdentifierRegex.find(codeLine)
+                ?.groupValues
+                ?.get(1)
+                ?.let { it in disabledAlphaVars } == true
+            if (isConditionalDisabledAlpha || isOutfitAlphaCall || isDisabledAlphaVarCall) {
+                violations += "$relPath:${idx + 1}: raw disabled Modifier.alpha(...) -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawDisabledModifierAlphaOutsideControlTokenHelpers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDisabledModifierAlphaExemptFiles) continue
+            val found = findRawDisabledModifierAlphaViolations(relPath, readSourceLines(file))
+            val allowedCount = nonDisabledConditionalModifierAlphaAllowlist[relPath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        assertTrue(
+            "Raw disabled Modifier.alpha(...) calls found outside ThemedControlStateTokens.kt and " +
+                "SkinNativeControls.kt. Use Modifier.themedEnabledState(enabled) for disabled controls, " +
+                "or annotate non-disabled animations/decorative fades with " +
+                "`// guardrail-allow-modifier-alpha: <reason>`:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDisabledModifierAlphaGuardrailFlagsConditionalDisabledAlphaAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleScreen(enabled: Boolean, disabled: Boolean, pulseAlpha: Float) {",
+            "    val rowAlpha = if (enabled) 1f else 0.5f",
+            "    val outfitAlpha = InventoryActionLogic.outfitActionAlpha(enabled)",
+            "    Box(modifier = Modifier.alpha(if (enabled) 1f else 0.5f)) {}",
+            "    Box(modifier = Modifier.alpha(if (disabled) 0.42f else 1f)) {}",
+            "    Box(modifier = Modifier.alpha(InventoryActionLogic.outfitActionAlpha(enabled))) {}",
+            "    Box(modifier = Modifier.alpha(rowAlpha)) {}",
+            "    Box(modifier = Modifier.alpha(outfitAlpha)) {}",
+            "    Box(modifier = Modifier.themedEnabledState(enabled)) {}",
+            "    Box(modifier = Modifier.alpha(pulseAlpha)) {}",
+            "    Box(modifier = Modifier.alpha(0f)) {}",
+            "    Box(modifier = Modifier.alpha(if (enabled) 1f else 0.4f)) {} // guardrail-allow-modifier-alpha: decorative fade",
+            "}",
+        )
+        val violations = findRawDisabledModifierAlphaViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected lines 5..9 to be flagged and themedEnabledState / animation / inline-exempt lines to pass, got: $violations",
+            5,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleScreen.kt:5: raw disabled"))
+        assertTrue(violations[1].startsWith("SampleScreen.kt:6: raw disabled"))
+        assertTrue(violations[2].startsWith("SampleScreen.kt:7: raw disabled"))
+        assertTrue(violations[3].startsWith("SampleScreen.kt:8: raw disabled"))
+        assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
+    }
 }

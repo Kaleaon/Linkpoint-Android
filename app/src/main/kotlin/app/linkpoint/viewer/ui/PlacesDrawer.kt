@@ -2372,6 +2372,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                val destinationsStateTokens = rememberThemedControlStateTokens()
                 ThemedIconButton(
                     onClick = { destinationsWebController.goBack() },
                     enabled = destinationsWebController.canGoBack,
@@ -2385,7 +2386,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                         tint = if (destinationsWebController.canGoBack) {
                             cs.onSurfaceVariant
                         } else {
-                            cs.onSurfaceVariant.copy(alpha = 0.38f)
+                            destinationsStateTokens.iconButtonDisabledContentColor
                         },
                         modifier = Modifier.size(18.dp),
                     )
