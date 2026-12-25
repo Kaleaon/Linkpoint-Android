@@ -263,8 +263,8 @@ class GroupRosterModerationComposeRobolectricTest {
                 isLiveSessionMember = true,
             ),
         )
-        var profileOpened = false
-        var blockToggled = false
+        var openedProfile: Pair<UUID, String>? = null
+        var toggledBlock: Triple<UUID, String, Boolean>? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -272,8 +272,8 @@ class GroupRosterModerationComposeRobolectricTest {
                     groupName = "Builders Guild",
                     participants = participants,
                     onClose = {},
-                    onOpenProfile = { _, _ -> profileOpened = true },
-                    onToggleBlock = { _, _, _ -> blockToggled = true },
+                    onOpenProfile = { id, name -> openedProfile = id to name },
+                    onToggleBlock = { id, name, blocked -> toggledBlock = Triple(id, name, blocked) },
                     canModerate = false,
                 )
             }
@@ -284,10 +284,12 @@ class GroupRosterModerationComposeRobolectricTest {
         composeRule.onNodeWithTag("group_roster_mute_voice_$targetId").assertDoesNotExist()
         composeRule.onNodeWithTag("group_roster_more_$targetId").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("group_roster_profile_$targetId").performClick()
-        val _ = composeRule.onNodeWithTag("group_roster_block_$targetId").performClick()
-        assertTrue(profileOpened)
-        assertTrue(blockToggled)
+        val profileAction = composeRule.onNodeWithTag("group_roster_profile_$targetId")
+        val blockAction = composeRule.onNodeWithTag("group_roster_block_$targetId")
+        val _ = profileAction.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        val _ = blockAction.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(targetId to "Marcus Thorne", openedProfile)
+        assertEquals(Triple(targetId, "Marcus Thorne", false), toggledBlock)
     }
 
     @Test
