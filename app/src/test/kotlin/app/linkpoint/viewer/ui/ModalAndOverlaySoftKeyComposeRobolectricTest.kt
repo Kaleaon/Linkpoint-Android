@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -391,6 +393,88 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithTag("soft_key_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun pushOrUpdateWithSameVisibleLabelsDoesNotRepublishButDispatchUsesLatestAction() {
+        val softKeyHost = SoftKeyHost()
+        val events = mutableListOf<String>()
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") { events += "first" },
+            ),
+        )
+        val published = softKeyHost.activeEntry.value
+        assertNotNull(published)
+
+        // RegisterSoftKeys rebuilds its entry with fresh lambdas on every recomposition;
+        // an identical-looking top entry must not republish (SoftKeyBar would recompose
+        // for no visible reason), but dispatch must still reach the newest action.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") { events += "second" },
+            ),
+        )
+        assertSame(published, softKeyHost.activeEntry.value)
+        assertTrue(
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN),
+        )
+        assertEquals(listOf("second"), events)
+
+        // A visible change (label or enabled state) still republishes.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Close") { events += "third" },
+            ),
+        )
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Close", enabled = false) { events += "fourth" },
+            ),
+        )
+        assertEquals(false, softKeyHost.activeEntry.value?.right?.enabled)
+        assertFalse(
+            softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN),
+        )
+        assertEquals(listOf("second"), events)
+    }
+
+    @Test
+    fun softKeyBarAnnouncesEachLabelExactlyOnceWithoutBarStateDescription() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "announce_once",
+                left = SoftKeyAction("Options") {},
+                center = SoftKeyAction("Select", legendOnly = true),
+                right = SoftKeyAction("Back") {},
+            ),
+        )
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost) {
+                SoftKeyBar(registry = softKeyHost)
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Each label is exposed once, by its own Text node; a joined bar-level
+        // stateDescription would repeat all three during TalkBack traversal.
+        val barConfig = composeRule.onNodeWithTag("soft_key_bar")
+            .fetchSemanticsNode().config
+        assertFalse(barConfig.contains(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+        val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals("Select")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
     }
 
     @Test
