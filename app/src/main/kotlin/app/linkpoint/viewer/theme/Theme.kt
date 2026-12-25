@@ -396,6 +396,125 @@ fun ColorScheme.hudDisabledOverlaySurface(
 ): Color = hudOverlaySurface(look = look, baseColor = baseColor, glassEnabled = glassEnabled)
 
 /**
+ * Contrast-verified color tuple for recessed (secondary-focus) floating 3D HUD overlays
+ * (e.g. camera/fly controls during expanded mini-chat, voice captions/chat bar during HUD
+ * layout edit mode, or movement pad during active hardware input).
+ *
+ * Uses a lower tonal step ([ColorScheme.surfaceContainerLow]) at or above
+ * [HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`, or `1.0f` in Brutalist mode) paired with
+ * WCAG 2.1 AA contrast-verified foreground (`>= 4.5:1`) and border (`>= 3.0:1`) tokens
+ * over `#000000` and `#FFFFFF` 3D scenes instead of whole-container `Modifier.alpha` dimming.
+ */
+@Immutable
+data class HudRecessedOverlayColors(
+    val surface: Color,
+    val content: Color,
+    val secondaryContent: Color,
+    val border: Color,
+)
+
+/**
+ * Returns a look-aware, scene-safe HUD backdrop fill for recessed (secondary-focus) floating
+ * 3D HUD overlays (defaults to [ColorScheme.surfaceContainerLow]), enforcing at least
+ * [HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`, or `1.0f` in Brutalist mode).
+ */
+fun ColorScheme.hudRecessedOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color = surfaceContainerLow,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor)
+
+/**
+ * Returns a WCAG 2.1 AA (`>= 4.5:1`) contrast-verified foreground color for recessed floating
+ * 3D HUD overlays over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes.
+ */
+fun ColorScheme.hudRecessedOverlayContentColor(
+    look: ResolvedLook,
+    baseColor: Color = onSurfaceVariant,
+    surfaceBackground: Color = hudRecessedOverlaySurface(look),
+): Color {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
+ * Returns a look-aware, contrast-verified border color (`>= 3.0:1` WCAG 2.1 AA chrome contrast)
+ * for recessed floating 3D HUD overlays over [surfaceBackground] composited against `#000000`
+ * and `#FFFFFF` scenes. Resolves to `1.0f` alpha in Brutalist mode and raises translucent alpha
+ * only as needed to maintain `>= 3.0:1` composited contrast.
+ */
+fun ColorScheme.hudRecessedOverlayBorderColor(
+    look: ResolvedLook,
+    baseColor: Color = outlineVariant,
+    surfaceBackground: Color = hudRecessedOverlaySurface(look),
+): Color {
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    val targetRatio = ColorContrast.WCAG_AA_CHROME + 0.15
+    val clamped = ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = targetRatio,
+    )
+    var alpha = look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+    while (alpha < 1f) {
+        val candidate = clamped.copy(alpha = alpha)
+        if (backgrounds.all { bg -> ColorContrast.compositedContrastRatio(candidate, bg) >= targetRatio }) {
+            return candidate
+        }
+        alpha = (alpha + 0.05f).coerceAtMost(1f)
+    }
+    return clamped.copy(alpha = 1f)
+}
+
+/**
+ * Resolves the full [HudRecessedOverlayColors] tuple (recessed tonal surface, contrast-verified
+ * primary/secondary foregrounds, and contrast-verified border) for secondary-focus 3D HUD overlays.
+ */
+fun ColorScheme.hudRecessedOverlayColors(
+    look: ResolvedLook,
+    baseSurface: Color = surfaceContainerLow,
+    baseContent: Color = onSurfaceVariant,
+    baseBorder: Color = outlineVariant,
+): HudRecessedOverlayColors {
+    val surface = hudRecessedOverlaySurface(look = look, baseColor = baseSurface)
+    return HudRecessedOverlayColors(
+        surface = surface,
+        content = hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = baseContent,
+            surfaceBackground = surface,
+        ),
+        secondaryContent = hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = onSurfaceVariant,
+            surfaceBackground = surface,
+        ),
+        border = hudRecessedOverlayBorderColor(
+            look = look,
+            baseColor = baseBorder,
+            surfaceBackground = surface,
+        ),
+    )
+}
+
+/**
  * Returns a look-aware, contrast-verified HUD overlay border color using
  * [ResolvedLook.hudOverlayBorderAlpha].
  *
@@ -703,6 +822,46 @@ private data class ResolvedThemeSurfaces(
     val mutedSurfaces: List<Color>,
 )
 
+/**
+ * Shared OLED Void surface and light-palette ink override constants applied when a layout pack
+ * enables [LayoutPack.useVoidBackground] (such as LCARS and Metro). Used by both
+ * [resolveThemeSurfaces] / [resolveDynamicThemeSurfaces] and
+ * [CustomThemeCodec.auditCustomThemeContrast] so contrast auditing and Theme Studio indicators
+ * match rendered colors.
+ */
+internal object OledVoidTokens {
+    val BG = Color(0xFF000000)
+    val SURF = Color(0xFF0E0E14)
+    val SURF2 = Color(0xFF1A1A24)
+    val LIGHT_INK = Color(0xFFF4F6FA)
+    val LIGHT_INK2 = Color(0xFFC2C9D6)
+    val SURF_LOW = ColorContrast.blend(BG, SURF, 0.55f)
+
+    const val BG_HEX = "#000000"
+    const val SURF_HEX = "#0E0E14"
+    const val SURF2_HEX = "#1A1A24"
+    const val LIGHT_INK_HEX = "#F4F6FA"
+    const val LIGHT_INK2_HEX = "#C2C9D6"
+
+    fun overrideHexForToken(tokenKey: String, isLightPalette: Boolean): String? = when (tokenKey) {
+        "bg" -> BG_HEX
+        "surf" -> SURF_HEX
+        "surf2" -> SURF2_HEX
+        "ink" -> if (isLightPalette) LIGHT_INK_HEX else null
+        "ink2" -> if (isLightPalette) LIGHT_INK2_HEX else null
+        else -> null
+    }
+
+    fun overrideColorForToken(tokenKey: String, isLightPalette: Boolean): Color? = when (tokenKey) {
+        "bg" -> BG
+        "surf" -> SURF
+        "surf2" -> SURF2
+        "ink" -> if (isLightPalette) LIGHT_INK else null
+        "ink2" -> if (isLightPalette) LIGHT_INK2 else null
+        else -> null
+    }
+}
+
 private fun resolveThemeSurfaces(
     palette: PaletteDef,
     layout: LayoutPack,
@@ -710,16 +869,16 @@ private fun resolveThemeSurfaces(
     val forceVoid = layout.useVoidBackground
     val effectiveLight = palette.light && !forceVoid
 
-    val bg = if (forceVoid) Color(0xFF000000) else palette.color("bg")
-    val surf = if (forceVoid) Color(0xFF0E0E14) else palette.color("surf")
+    val bg = if (forceVoid) OledVoidTokens.BG else palette.color("bg")
+    val surf = if (forceVoid) OledVoidTokens.SURF else palette.color("surf")
     val surf2 = if (forceVoid) {
-        Color(0xFF1A1A24)
+        OledVoidTokens.SURF2
     } else {
         palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
     }
 
-    val rawInk = if (forceVoid && palette.light) Color(0xFFF4F6FA) else palette.color("ink")
-    val rawInk2 = if (forceVoid && palette.light) Color(0xFFC2C9D6) else palette.color("ink2")
+    val rawInk = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK else palette.color("ink")
+    val rawInk2 = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK2 else palette.color("ink2")
 
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
@@ -1092,12 +1251,12 @@ private fun resolveDynamicThemeSurfaces(
     val forceVoid = layout.useVoidBackground
     val effectiveLight = isLight && !forceVoid
 
-    val bg = if (forceVoid) Color(0xFF000000) else dynamicScheme.background.copy(alpha = 1f)
-    val surf = if (forceVoid) Color(0xFF0E0E14) else dynamicScheme.surface.copy(alpha = 1f)
-    val surf2 = if (forceVoid) Color(0xFF1A1A24) else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val bg = if (forceVoid) OledVoidTokens.BG else dynamicScheme.background.copy(alpha = 1f)
+    val surf = if (forceVoid) OledVoidTokens.SURF else dynamicScheme.surface.copy(alpha = 1f)
+    val surf2 = if (forceVoid) OledVoidTokens.SURF2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
 
-    val rawInk = if (forceVoid && isLight) Color(0xFFF4F6FA) else dynamicScheme.onSurface.copy(alpha = 1f)
-    val rawInk2 = if (forceVoid && isLight) Color(0xFFC2C9D6) else dynamicScheme.onSurfaceVariant.copy(alpha = 1f)
+    val rawInk = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK else dynamicScheme.onSurface.copy(alpha = 1f)
+    val rawInk2 = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK2 else dynamicScheme.onSurfaceVariant.copy(alpha = 1f)
 
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
@@ -1603,7 +1762,7 @@ internal fun configureDialogWindowSystemBars(
     isLightUi: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION") // Required on API 29-34; deprecated in API 35+.
     window.isStatusBarContrastEnforced = false
     window.isNavigationBarContrastEnforced = false
     window.attributes = WindowManager.LayoutParams().apply {
