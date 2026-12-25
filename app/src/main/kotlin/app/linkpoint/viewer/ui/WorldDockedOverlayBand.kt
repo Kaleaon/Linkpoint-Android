@@ -228,6 +228,21 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         }
                     }
 
+                    if (buildFaceDropperActive && activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                        BuildStudioFaceDropperBar(
+                            onCancel = {
+                                buildFaceDropperActive = false
+                                buildFaceDropperPreviousDetent?.let { prev ->
+                                    dockedDetent = prev
+                                    if (prev != DockedViewportDetent.PEEK) {
+                                        lastNonPeekDetent = prev
+                                    }
+                                }
+                                buildFaceDropperPreviousDetent = null
+                            },
+                        )
+                    }
+
                     if (banner != null && pick == null) {
                         WorldQuickTouchBanner(
                             message = banner.second,

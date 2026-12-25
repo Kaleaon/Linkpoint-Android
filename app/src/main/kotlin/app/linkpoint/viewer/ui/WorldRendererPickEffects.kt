@@ -315,6 +315,54 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     }
                     quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                 }
+            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildFaceDropperActive && !hit.isAvatar) {
+                val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
+                val objName = liveObj.fullId?.let { host.session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
+                val swatchLabel = if (objName != null) {
+                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+                } else {
+                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                }
+                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                    obj = liveObj,
+                    faceIndex = sampleFaceIdx,
+                    scene = host.session.scene,
+                    label = swatchLabel,
+                    sourceObjectName = objName,
+                    baseMaterialLookup = { id -> host.materials.peek(id) },
+                    legacyMaterialLookup = { id -> host.legacyMaterials.peek(id) },
+                )
+                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                buildFaceDropperActive = false
+                buildFaceDropperPreviousDetent?.let { prev ->
+                    dockedDetent = prev
+                    if (prev != DockedViewportDetent.PEEK) {
+                        lastNonPeekDetent = prev
+                    }
+                }
+                buildFaceDropperPreviousDetent = null
+                LinkpointHaptics.perform(
+                    view = surfaceViewRef ?: hostWindowView,
+                    effect = HapticEffect.VIEWPORT_PICK,
+                    enabled = host.hapticFeedbackEnabled.value,
+                )
+                val nextSeq = (buildFaceDropperStatus?.first ?: 0) + 1
+                buildFaceDropperStatus = when (addResult) {
+                    is SwatchAddResult.Added -> nextSeq to BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.world_build_studio_swatch_sampled_status,
+                            addResult.added.label,
+                        ),
+                        isError = false,
+                    )
+
+                    is SwatchAddResult.TrayFullAllPinned -> nextSeq to BuildStudioStatus(
+                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                        isError = true,
+                    )
+                }
+                quickTouchBanner = null
             } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
                 host.session.clearObjectMediaFocus()
                 val (resolvedObj, filterEval) = evaluateBuildPick(hit)
