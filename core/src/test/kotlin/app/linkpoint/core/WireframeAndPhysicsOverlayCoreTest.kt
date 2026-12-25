@@ -11,11 +11,10 @@ import app.linkpoint.core.scene.MeshSliceDownloader
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PhysicsOverlayDataBatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -97,7 +96,7 @@ class WireframeAndPhysicsOverlayCoreTest {
     }
 
     @Test
-    fun meshSliceDownloaderGatesPhysicsFetchesAndPreservesHttpCapabilityUrlAndDiskCache() = runBlocking {
+    fun meshSliceDownloaderGatesPhysicsFetchesAndPreservesHttpCapabilityUrlAndDiskCache() = runTest {
         val (meshBytes, _, _) = buildSyntheticLlMeshWithPhysics()
         val meshId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val requestedUrls = CopyOnWriteArrayList<String>()
@@ -140,7 +139,7 @@ class WireframeAndPhysicsOverlayCoreTest {
 
         val tempDir = Files.createTempDirectory("physics_slice_cache_test").toFile()
         val diskCache = DiskByteCache(initialDir = tempDir, initialMaxBytes = 2L * 1024L * 1024L)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val fetcher = MeshFetcher(
                 http = fakeHttp,
@@ -183,7 +182,7 @@ class WireframeAndPhysicsOverlayCoreTest {
     }
 
     @Test
-    fun objectPhysicsDataBatchParserAndBatcherThrottleAndCancelOnDisable() = runBlocking {
+    fun objectPhysicsDataBatchParserAndBatcherThrottleAndCancelOnDisable() = runTest {
         val id1 = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
         val id2 = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002")
         val parsed = ObjectPhysicsData.parseBatchFromLlsdResponse(
@@ -207,7 +206,7 @@ class WireframeAndPhysicsOverlayCoreTest {
 
         val calls = AtomicInteger(0)
         val batchSizes = CopyOnWriteArrayList<Int>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val batcher = PhysicsOverlayDataBatcher(
                 scope = scope,
@@ -224,25 +223,21 @@ class WireframeAndPhysicsOverlayCoreTest {
 
             // Disabled by default: enqueueing must not dispatch anything.
             batcher.enqueueAndMaybeDispatch(listOf(id1, id2))
-            delay(40)
+            testScheduler.advanceUntilIdle()
             assertEquals(0, calls.get())
 
             // Enable and enqueue 6 UUIDs: first dispatch sends capped batch of 4.
             batcher.setEnabled(true)
             val sixIds = (1..6).map { UUID(0L, it.toLong()) }
             batcher.enqueueAndMaybeDispatch(sixIds)
-            var waited = 0
-            while (calls.get() == 0 && waited < 50) {
-                delay(15)
-                waited++
-            }
+            testScheduler.advanceUntilIdle()
             assertEquals(1, calls.get())
             assertEquals(listOf(4), batchSizes.toList())
 
             // Turning off immediately clears pending state and stops further dispatches.
             batcher.setEnabled(false)
             batcher.enqueueAndMaybeDispatch(listOf(id1, id2))
-            delay(40)
+            testScheduler.advanceUntilIdle()
             assertEquals(1, calls.get())
         } finally {
             scope.cancel()
