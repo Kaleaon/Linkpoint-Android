@@ -118,6 +118,36 @@ class SessionPhysicsLocomotionReconciliationTest {
     }
 
     @Test
+    fun navigationHandoffDiscardsPreviousRegionDebounceWithoutClearingPreservedFlight() {
+        val sc = scope()
+        try {
+            val session = createTestViewerSession(noHttp, sc)
+            val history = session.localLocomotionHysteresis
+            session._isFlying.value = true
+            history.groundContactSinceMs = 100L
+            history.airborneSinceMs = 100L
+            history.flightDropSinceMs = 100L
+            history.postureFallSinceMs = 100L
+            history.noFlySinceMs = 100L
+            history.wasFalling = true
+            history.wasJumping = true
+            // enterSimulator calls this on all handoffs, including crossings that
+            // deliberately retain the avatar's flight and seated state.
+            session.resetNavigationAndSitState(clearFlight = false, clearSeatedState = false)
+            assertTrue(session.isFlying.value)
+            assertEquals(0L, history.groundContactSinceMs)
+            assertEquals(0L, history.airborneSinceMs)
+            assertEquals(0L, history.flightDropSinceMs)
+            assertEquals(0L, history.postureFallSinceMs)
+            assertEquals(0L, history.noFlySinceMs)
+            assertFalse(history.wasFalling)
+            assertFalse(history.wasJumping)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
     fun landingOnValidCollisionPlaneWithCustomAoClearsFlightAllowsGroundSitAndUpdatesLslBridge() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
