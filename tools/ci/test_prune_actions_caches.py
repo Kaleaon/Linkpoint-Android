@@ -18,6 +18,7 @@ from prune_actions_caches import (
     BYTES_PER_MIB,
     MAIN_REF,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
+    _extract_ccache_v2_scope,
     main,
     select_caches_to_delete,
 )
@@ -137,6 +138,48 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertNotIn(12, deleted_ids)
         self.assertNotIn(26, deleted_ids)
         self.assertNotIn(27, deleted_ids)
+
+    def test_dual_canonical_anchors_prune_older_app_checks_after_green_app_build(self) -> None:
+        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Older app-checks anchor written first in the same green main run -> prune.
+            _cache(10, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-23T01:30:00Z"),
+            # Newer app-build anchor written after app-checks succeeds -> retain as single anchor.
+            _cache(11, "gradle-home-v2|Linux-X64|app-build-bbbb2222", created_at="2026-12-23T02:00:00Z"),
+            # Sub-caches written by app-checks (inside 60m save window of 02:00:00Z) and app-build -> retain.
+            _cache(20, "gradle-transforms-v2-app-checks", created_at="2026-12-23T01:29:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
+            _cache(21, "gradle-transforms-v2-app-build", created_at="2026-12-23T01:59:00Z", last_accessed_at="2026-12-23T01:59:00Z"),
+            # Stale sub-cache older than 01:00:00Z save window -> prune.
+            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {10, 22})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
+
+    def test_dual_canonical_anchors_retain_app_checks_anchor_and_subcaches_when_app_build_skipped(self) -> None:
+        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Previous green app-build anchor from earlier run -> prune.
+            _cache(10, "gradle-home-v2|Linux-X64|app-build-old1111", created_at="2026-12-22T02:00:00Z"),
+            # Newer app-checks anchor from main run where app-checks failed and app-build skipped -> retain.
+            _cache(11, "gradle-home-v2|Linux-X64|app-checks-new2222", created_at="2026-12-23T02:00:00Z"),
+            # Sub-caches written or reused by app-checks within its save window -> retain.
+            _cache(20, "gradle-transforms-v2-app-checks-fresh", created_at="2026-12-23T01:58:00Z", last_accessed_at="2026-12-23T01:58:00Z"),
+            _cache(21, "gradle-dependencies-v2-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-23T01:45:00Z"),
+            # Old unaccessed sub-cache from previous run -> prune.
+            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-22T01:59:00Z", last_accessed_at="2026-12-22T01:59:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {10, 22})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
+        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
 
     def test_prunes_refresh_opensim_baseline_orphan_subcaches_and_preserves_canonical(self) -> None:
         self.assertIn("gradle-generated-gradle-jars-v2-", SETUP_GRADLE_SUBCACHE_PREFIXES)
@@ -491,6 +534,118 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[310], "superseded-android-gmd")
         self.assertEqual(reasons[311], "superseded-android-gmd")
         self.assertEqual(reasons[313], "pr-duplicate-android-gmd")
+
+    def test_extract_ccache_v2_scope_parses_valid_keys_and_rejects_malformed_keys(self) -> None:
+        self.assertEqual(
+            _extract_ccache_v2_scope("ccache-v2-Linux-app-build-ndk-28.2.13676358-deadbeef"),
+            "Linux-app-build",
+        )
+        self.assertEqual(
+            _extract_ccache_v2_scope(
+                "ccache-v2-Linux-app-instrumentation-ndk-28.2.13676358-1234abcd"
+            ),
+            "Linux-app-instrumentation",
+        )
+        self.assertEqual(
+            _extract_ccache_v2_scope(
+                "ccache-v2-Linux-app-benchmark-arm64-ndk-29.0.123456-beta1-abcdef01"
+            ),
+            "Linux-app-benchmark-arm64",
+        )
+        for malformed in (
+            "ccache-v1-Linux-app-build-ndk-28.2.13676358-deadbeef",
+            "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
+            "ccache-v2-Linux-app-build-deadbeef",
+            "ccache-v2-Linux-app-build-ndk-28.2.13676358",
+            "ccache-v2-Linux-app-build-ndk-28.2.13676358-",
+            "ccache-v2-Linux-app-build-ndk--deadbeef",
+            "ccache-v2-ndk-28.2.13676358-deadbeef",
+            "ccache-v2-Linux-ndk-28.2.13676358-deadbeef",
+            "ccache-v2-Linux--ndk-28.2.13676358-deadbeef",
+        ):
+            with self.subTest(key=malformed):
+                self.assertIsNone(_extract_ccache_v2_scope(malformed))
+
+    def test_prunes_superseded_ccache_v2_caches_per_scope_and_pr_duplicates(self) -> None:
+        caches = [
+            # app-instrumentation on main: older C++ hash (401) superseded by newer hash (402).
+            _cache(
+                401,
+                "ccache-v2-Linux-app-instrumentation-ndk-28.2.13676358-oldhash1",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                402,
+                "ccache-v2-Linux-app-instrumentation-ndk-28.2.13676358-newhash2",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # app-build on main: NDK version bump groups under the same scope (403 pruned, 404 kept).
+            _cache(
+                403,
+                "ccache-v2-Linux-app-build-ndk-27.2.12479018-samehash",
+                created_at="2026-12-18T00:00:00Z",
+            ),
+            _cache(
+                404,
+                "ccache-v2-Linux-app-build-ndk-28.2.13676358-samehash",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Distinct native scopes remain isolated and keep their newest entry (405, 406, 407).
+            _cache(
+                405,
+                "ccache-v2-Linux-app-macrobenchmark-ndk-28.2.13676358-macrohash",
+                created_at="2026-12-19T00:00:00Z",
+            ),
+            _cache(
+                406,
+                "ccache-v2-Linux-import-build-compile-ndk-28.2.13676358-importhash",
+                created_at="2026-12-19T00:00:00Z",
+            ),
+            _cache(
+                407,
+                "ccache-v2-Linux-publish-release-ndk-28.2.13676358-pubhash",
+                created_at="2026-12-19T00:00:00Z",
+            ),
+            # Exact-key PR duplicate of a main baseline -> prune (408).
+            _cache(
+                408,
+                "ccache-v2-Linux-app-instrumentation-ndk-28.2.13676358-newhash2",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # PR with a new C++ hash not on main -> preserve (409).
+            _cache(
+                409,
+                "ccache-v2-Linux-app-instrumentation-ndk-28.2.13676358-prunique",
+                ref="refs/pull/43/merge",
+                created_at="2026-12-22T02:00:00Z",
+            ),
+            # Malformed ccache-v2-* keys on main and PR refs -> leave untouched (410, 411, 412).
+            _cache(
+                410,
+                "ccache-v2-Linux-app-build-missing-ndk-segment",
+                created_at="2026-12-10T00:00:00Z",
+            ),
+            _cache(
+                411,
+                "ccache-v2-Linux-app-build-ndk-28.2.13676358",
+                created_at="2026-12-11T00:00:00Z",
+            ),
+            _cache(
+                412,
+                "ccache-v2-Linux-app-build-missing-ndk-segment",
+                ref="refs/pull/44/merge",
+                created_at="2026-12-12T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {401, 403, 408})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[401], "superseded-ccache-v2:Linux-app-instrumentation")
+        self.assertEqual(reasons[403], "superseded-ccache-v2:Linux-app-build")
+        self.assertEqual(reasons[408], "pr-duplicate-ccache-v2")
 
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

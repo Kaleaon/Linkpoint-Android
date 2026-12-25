@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
@@ -313,6 +314,7 @@ class WorldLagMeterComposeRobolectricTest {
                     nowMsOverride = nowMs,
                     circuitPingRttMs = 450L,
                     circuitPacketLossRatio = 0.08f,
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
                 )
             }
         }

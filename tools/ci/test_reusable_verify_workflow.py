@@ -32,7 +32,7 @@ THERMAL_STABILITY_BASELINE_REFRESH_YML = (
 PUBLISH_YML = REPO_ROOT / ".github" / "workflows" / "publish.yml"
 EXPECTED_CACHE_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
-CANONICAL_SETUP_GRADLE_WRITERS = {"app-build"}
+CANONICAL_SETUP_GRADLE_WRITERS = {"app-checks", "app-build"}
 
 CANONICAL_BUILD_CACHE_WRITERS = {
     "core-and-mockgrid": (
@@ -481,21 +481,41 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
-
-                    gradle_runs = [
-                        str(s.get("run") or "")
-                        for s in steps
-                        if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
-                    ]
-                    self.assertTrue(
-                        any("--init-script tools/ci/gradle-cache-retention.init.gradle.kts" in r for r in gradle_runs),
-                        f"{job_id}: canonical writer must pass Gradle 9 cache retention init script",
-                    )
                 else:
                     self.assertEqual(
                         len(build_saves),
                         0,
                         f"{job_id}: non-canonical job must not save gradle-build-cache-v2",
+                    )
+
+                gradle_invocations: list[str] = []
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    run_script = str(step.get("run") or "")
+                    if "./gradlew" not in run_script:
+                        continue
+                    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+                    for line in unfolded.splitlines():
+                        stripped = line.strip()
+                        if not stripped or stripped.startswith("#"):
+                            continue
+                        if "./gradlew" in stripped:
+                            gradle_invocations.append(stripped)
+                self.assertTrue(
+                    gradle_invocations,
+                    f"{job_id}: expected at least one ./gradlew invocation",
+                )
+                expected_init_script = (
+                    '--init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts"'
+                    if job_id == "import-build-compile"
+                    else "--init-script tools/ci/gradle-cache-retention.init.gradle.kts"
+                )
+                for invocation in gradle_invocations:
+                    self.assertIn(
+                        expected_init_script,
+                        invocation,
+                        f"{job_id}: every ./gradlew invocation must pass {expected_init_script!r}; got {invocation!r}",
                     )
 
                 expected_config_path = (
@@ -726,6 +746,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 prefix,
                 f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
             )
+        self.assertEqual(
+            set(prune_actions_caches.CANONICAL_SETUP_GRADLE_JOBS),
+            CANONICAL_SETUP_GRADLE_WRITERS,
+            "prune_actions_caches.py must register the exact canonical setup-gradle writers",
+        )
 
     def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
         wf = _load_workflow(OPENSIM_LIVE_YML)
@@ -3220,6 +3245,124 @@ fi
             seen_canonical_writers,
             canonical_writers,
             "Canonical setup-gradle writer(s) not found in expected workflow(s)",
+        )
+
+    def test_canonical_setup_gradle_writers_include_ungated_writer_and_are_strictly_ordered(self) -> None:
+        def _normalize_needs(raw_needs: object) -> list[str]:
+            if isinstance(raw_needs, str):
+                return [raw_needs]
+            if isinstance(raw_needs, list):
+                return [str(item) for item in raw_needs if item is not None]
+            return []
+
+        def _is_gradle_job(job: object) -> bool:
+            if not isinstance(job, dict):
+                return False
+            for step in job.get("steps") or []:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                run_script = str(step.get("run") or "")
+                if uses.startswith("gradle/actions/setup-gradle@") or "./gradlew" in run_script:
+                    return True
+            return False
+
+        def _compute_ancestors(jobs: dict[str, dict]) -> dict[str, set[str]]:
+            direct = {
+                job_id: _normalize_needs(job.get("needs"))
+                for job_id, job in jobs.items()
+                if isinstance(job, dict)
+            }
+            memo: dict[str, set[str]] = {}
+
+            def resolve(job_id: str, visiting: set[str]) -> set[str]:
+                if job_id in memo:
+                    return memo[job_id]
+                if job_id in visiting:
+                    return set()
+                visiting.add(job_id)
+                found: set[str] = set()
+                for parent in direct.get(job_id, []):
+                    found.add(parent)
+                    if parent in direct:
+                        found.update(resolve(parent, visiting))
+                visiting.remove(job_id)
+                memo[job_id] = found
+                return found
+
+            for job_id in direct:
+                resolve(job_id, set())
+            return memo
+
+        def _find_canonical_writer_contract_violations(
+            jobs: dict[str, dict],
+            writers: set[str],
+        ) -> list[str]:
+            violations: list[str] = []
+            if not writers:
+                return ["Expected at least one canonical setup-gradle writer"]
+            missing = sorted(w for w in writers if w not in jobs)
+            if missing:
+                return [f"Canonical setup-gradle writer(s) missing from workflow: {missing}"]
+
+            gradle_jobs = {job_id for job_id, job in jobs.items() if _is_gradle_job(job)}
+            ancestors = _compute_ancestors(jobs)
+
+            ungated_writers = [
+                writer
+                for writer in sorted(writers)
+                if ancestors.get(writer, set()).isdisjoint(gradle_jobs)
+            ]
+            if not ungated_writers:
+                violations.append(
+                    "At least one canonical setup-gradle writer must have no Gradle job in its "
+                    f"needs: graph (writers={sorted(writers)})"
+                )
+
+            ordered_writers = sorted(writers)
+            for idx, writer_a in enumerate(ordered_writers):
+                for writer_b in ordered_writers[idx + 1 :]:
+                    a_before_b = writer_a in ancestors.get(writer_b, set())
+                    b_before_a = writer_b in ancestors.get(writer_a, set())
+                    if a_before_b == b_before_a:
+                        violations.append(
+                            f"Canonical setup-gradle writers '{writer_a}' and '{writer_b}' must "
+                            "be strictly ordered by needs: so they never write caches in parallel"
+                        )
+            return violations
+
+        violations = _find_canonical_writer_contract_violations(
+            self._jobs,
+            CANONICAL_SETUP_GRADLE_WRITERS,
+        )
+        self.assertEqual(violations, [], "\n".join(violations))
+
+        # Negative regression: fail if every canonical writer depends on another Gradle job.
+        mutated_all_gated = copy.deepcopy(self._jobs)
+        mutated_all_gated["app-checks"]["needs"] = [
+            "detect-changes",
+            "repo-guardrails",
+            "core-and-mockgrid",
+        ]
+        gated_violations = _find_canonical_writer_contract_violations(
+            mutated_all_gated,
+            CANONICAL_SETUP_GRADLE_WRITERS,
+        )
+        self.assertTrue(
+            any("no Gradle job in its needs: graph" in err for err in gated_violations),
+            f"Expected contract check to flag all-gated canonical writers, got {gated_violations}",
+        )
+
+        # Negative regression: fail if two canonical writers can run in parallel.
+        mutated_parallel = copy.deepcopy(self._jobs)
+        mutated_parallel["app-build"]["needs"] = ["detect-changes", "repo-guardrails"]
+        parallel_violations = _find_canonical_writer_contract_violations(
+            mutated_parallel,
+            CANONICAL_SETUP_GRADLE_WRITERS,
+        )
+        self.assertTrue(
+            any("strictly ordered by needs:" in err for err in parallel_violations),
+            f"Expected contract check to flag parallel canonical writers, got {parallel_violations}",
         )
 
 
