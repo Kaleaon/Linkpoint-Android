@@ -5923,6 +5923,22 @@ class LocalGridServerTest {
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+            // CONNECTED is not the server's AgentMovementComplete barrier. Its first
+            // CompleteAgentMovement resets the peer to spawn before sending the initial
+            // scene, so wait for the scene prims and avatar at spawn before teleporting.
+            val _ = session.scene.awaitSceneValue(what = "avatar at spawn and rotated linkset in initial scene") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (
+                    scene.findByFullId(rootPrim.fullId) != null &&
+                    scene.findByFullId(childPrim.fullId) != null &&
+                    hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) <= 0.5f
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
             val childWorldRot = (rootRot * childRot).normalized()
