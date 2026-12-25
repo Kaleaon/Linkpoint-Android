@@ -4777,29 +4777,34 @@ class UiSemanticTokenGuardrailTest {
                 ')' -> {
                     depth--
                     if (depth == 0) {
-                        return text.substring(openParenIndex + 1, i)
+                        return text.slice((openParenIndex + 1) until i)
                     }
                 }
             }
         }
-        return text.substring(openParenIndex + 1)
+        return text.drop(openParenIndex + 1)
     }
 
     private fun hasLowAlphaOnContainerCopy(line: String): Boolean {
-        for (match in onContainerCopyCallStartRegex.findAll(line)) {
+        var match = onContainerCopyCallStartRegex.find(line)
+        while (match != null) {
             val openParenIdx = match.range.last
-            val args = extractBalancedParenContent(line, openParenIdx) ?: continue
-            val alphaMatch = alphaParamStartRegex.find(args)
-            val alphaExpr = if (alphaMatch != null) {
-                args.substring(alphaMatch.range.last + 1)
-            } else {
-                args
+            val args = extractBalancedParenContent(line, openParenIdx)
+            if (args != null) {
+                val alphaMatch = alphaParamStartRegex.find(args)
+                val alphaExpr = if (alphaMatch != null) {
+                    args.drop(alphaMatch.range.last + 1)
+                } else {
+                    args
+                }
+                val hasLowLiteral = generateSequence(floatNumericLiteralRegex.find(alphaExpr)) { it.next() }
+                    .any { numMatch ->
+                        val value = numMatch.groupValues[1].toFloatOrNull()
+                        value != null && value < 1.0f
+                    }
+                if (hasLowLiteral) return true
             }
-            val hasLowLiteral = floatNumericLiteralRegex.findAll(alphaExpr).any { numMatch ->
-                val value = numMatch.groupValues[1].toFloatOrNull()
-                value != null && value < 1.0f
-            }
-            if (hasLowLiteral) return true
+            match = match.next()
         }
         return false
     }
