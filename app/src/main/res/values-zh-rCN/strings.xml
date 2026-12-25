@@ -1660,7 +1660,7 @@
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_active_resident_label">当前居民：%1$s</string>
     <string name="offline_grid_asset_add_btn">添加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">通过 NewFileAgentInventory 将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">通过库存上传服务将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">在此网格上将 %1$s（%2$s）上传到 Second Life 免费（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">确认上传到 Second Life</string>
     <string name="offline_grid_asset_quoting">正在请求 Second Life 上传费用报价…</string>
@@ -1675,7 +1675,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供 NewFileAgentInventory 上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
