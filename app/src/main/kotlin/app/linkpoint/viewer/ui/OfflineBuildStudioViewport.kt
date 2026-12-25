@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -410,11 +411,13 @@ internal fun OfflineBuildStudioViewport(
                     }
                     .testTag("offline_build_studio_3d_surface"),
             ) {
-                AndroidView(
-                    factory = { ctx -> SurfaceView(ctx) },
-                    update = { view -> activeRenderer.attach(view) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(activeRenderer) {
+                    AndroidView(
+                        factory = { ctx -> SurfaceView(ctx) },
+                        update = { view -> activeRenderer.attach(view) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             ViewportGizmoOverlay(
