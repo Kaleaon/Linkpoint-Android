@@ -1017,17 +1017,21 @@ internal fun resolveProjectedBubbleChromeColors(
         voiceBubbleBaseFill.alpha >= 1f -> listOf(voiceBubbleBaseFill.copy(alpha = 1f))
 
         else -> {
-            val overBlack = compositeOverOpaque(voiceBubbleBaseFill, Color.Black)
-            val overWhite = compositeOverOpaque(voiceBubbleBaseFill, Color.White)
+            val overBlackSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.Black)
+            val overWhiteSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.White)
+            val overBlackCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.Black)
+            val overWhiteCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.White)
             if (aeroHighlightOrNull != null) {
                 listOf(
-                    overBlack,
-                    overWhite,
-                    ColorContrast.aeroGlossCompositedSurface(overBlack, aeroHighlightOrNull),
-                    ColorContrast.aeroGlossCompositedSurface(overWhite, aeroHighlightOrNull),
+                    overBlackSrgb,
+                    overWhiteSrgb,
+                    overBlackCanonical,
+                    overWhiteCanonical,
+                    ColorContrast.aeroGlossCompositedSurface(overBlackSrgb, aeroHighlightOrNull),
+                    ColorContrast.aeroGlossCompositedSurface(overWhiteSrgb, aeroHighlightOrNull),
                 )
             } else {
-                listOf(overBlack, overWhite)
+                listOf(overBlackSrgb, overWhiteSrgb, overBlackCanonical, overWhiteCanonical)
             }
         }
     }
