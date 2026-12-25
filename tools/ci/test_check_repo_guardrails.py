@@ -5800,10 +5800,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-checks",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
@@ -5811,10 +5813,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-unit-tests",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
@@ -5822,10 +5828,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-roborazzi",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
+                "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
@@ -5862,8 +5870,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (

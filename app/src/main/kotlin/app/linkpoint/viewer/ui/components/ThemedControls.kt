@@ -749,6 +749,7 @@ fun ThemedTextField(
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
+        readOnly = readOnly,
         textStyle = textStyle,
         label = label,
         supportingText = supportingText,
@@ -857,6 +858,7 @@ fun ThemedTextField(
     ThemedTextFieldShell(
         modifier = modifier,
         enabled = enabled,
+        readOnly = readOnly,
         textStyle = textStyle,
         label = label,
         supportingText = supportingText,
@@ -965,6 +967,7 @@ private typealias RetroTextFieldDecorationRenderer = @Composable (
 private fun ThemedTextFieldShell(
     modifier: Modifier,
     enabled: Boolean,
+    readOnly: Boolean,
     textStyle: TextStyle,
     label: (@Composable () -> Unit)?,
     supportingText: (@Composable () -> Unit)?,
@@ -1027,7 +1030,7 @@ private fun ThemedTextFieldShell(
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
         val retroModifier = modifier
-            .autoWorldTextInputFocus()
+            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .semantics(mergeDescendants = true) {}
@@ -1065,7 +1068,7 @@ private fun ThemedTextFieldShell(
         }
     } else {
         val resolvedModifier = modifier
-            .autoWorldTextInputFocus()
+            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
             .themedTextFieldChromeModifier(
@@ -4449,6 +4452,8 @@ fun ThemedFilledTonalIconButton(
     colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    active: Boolean = false,
+    drawBevelRim: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4622,8 +4627,9 @@ fun ThemedFilledTonalIconButton(
                     .clip(shape)
                     .roundedTactileBevel(
                         cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !isPressed,
-                        drawRim = true,
+                        raised = !active && !isPressed,
+                        drawRim = drawBevelRim,
+                        enabled = enabled,
                     )
             } else {
                 Modifier
@@ -4841,7 +4847,13 @@ private fun Modifier.popupOverlayPreviewKeyEvent(
     canDismiss: Boolean,
     onDismiss: () -> Unit,
 ): Modifier = onPreviewKeyEvent { keyEvent ->
-    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = focusedView) == true) {
+    if (
+        softKeyRegistry?.dispatchComposeKeyEvent(
+            keyEvent,
+            focusedView = focusedView,
+            ignoreTextInputLock = true,
+        ) == true
+    ) {
         true
     } else if (
         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -4954,15 +4966,7 @@ fun ThemedDropdownMenu(
                 handleDismissRequest()
             }
         },
-        modifier = modifier
-            .then(surfaceModifier)
-            .popupOverlayPreviewKeyEvent(
-                softKeyRegistry = softKeyRegistry,
-                focusedView = LocalView.current,
-                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                canDismiss = properties.dismissOnBackPress,
-                onDismiss = handleDismissRequest,
-            ),
+        modifier = modifier.then(surfaceModifier),
         offset = offset,
         scrollState = scrollState,
         properties = properties,
@@ -4972,7 +4976,7 @@ fun ThemedDropdownMenu(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
-        val columnScope = this
+        val popupView = LocalView.current
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = properties.dismissOnBackPress,
@@ -4986,7 +4990,17 @@ fun ThemedDropdownMenu(
                 glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ) {
-                columnScope.content()
+                Column(
+                    modifier = Modifier.popupOverlayPreviewKeyEvent(
+                        softKeyRegistry = softKeyRegistry,
+                        focusedView = popupView,
+                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                        canDismiss = properties.dismissOnBackPress,
+                        onDismiss = handleDismissRequest,
+                    ),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -5174,14 +5188,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         },
         modifier = modifier
             .semantics { testTagsAsResourceId = true }
-            .then(surfaceModifier)
-            .popupOverlayPreviewKeyEvent(
-                softKeyRegistry = softKeyRegistry,
-                focusedView = LocalView.current,
-                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                canDismiss = true,
-                onDismiss = handleDismissRequest,
-            ),
+            .then(surfaceModifier),
         scrollState = scrollState,
         matchTextFieldWidth = matchTextFieldWidth,
         shape = shape,
@@ -5190,14 +5197,24 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         shadowElevation = surfacePolicy.shadowElevation,
         border = surfacePolicy.surfaceBorder,
     ) {
-        val columnScope = this
+        val popupView = LocalView.current
         PopupOverlaySoftKeyHost(
             enabled = expanded,
             canDismiss = true,
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            columnScope.content()
+            Column(
+                modifier = Modifier.popupOverlayPreviewKeyEvent(
+                    softKeyRegistry = softKeyRegistry,
+                    focusedView = popupView,
+                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                    canDismiss = true,
+                    onDismiss = handleDismissRequest,
+                ),
+            ) {
+                content()
+            }
         }
     }
 }
