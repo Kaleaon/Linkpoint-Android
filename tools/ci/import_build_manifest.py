@@ -53,6 +53,7 @@ IMPORT_BUILD_EXACT_FILES: frozenset[str] = frozenset(
 
 IMPORT_BUILD_EXCLUDED_PREFIXES: tuple[str, ...] = (
     "app/src/main/design-tokens/",
+    "build-logic/src/test/",
 )
 
 IMPORT_BUILD_EXCLUDED_EXACT_FILES: frozenset[str] = frozenset(

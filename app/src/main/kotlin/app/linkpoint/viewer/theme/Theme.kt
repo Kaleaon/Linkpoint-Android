@@ -1729,7 +1729,7 @@ internal fun configureDialogWindowSystemBars(
     isLightUi: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION") // Required on API 29-34; deprecated in API 35+.
     window.isStatusBarContrastEnforced = false
     window.isNavigationBarContrastEnforced = false
     window.attributes = WindowManager.LayoutParams().apply {

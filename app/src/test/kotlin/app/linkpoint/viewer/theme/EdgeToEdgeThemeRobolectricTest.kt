@@ -201,6 +201,7 @@ class EdgeToEdgeThemeRobolectricTest {
 
     @Test
     @Config(qualifiers = "+night")
+    @Suppress("DEPRECATION")
     fun syncDialogWindowSystemBarsUpdatesPolarityAndDisablesContrastEnforcement() {
         var activePalette by mutableStateOf(lightPalette)
         var capturedDialogWindow: Window? = null
