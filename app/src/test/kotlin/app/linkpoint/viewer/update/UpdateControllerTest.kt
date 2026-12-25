@@ -152,7 +152,7 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `completing download in foreground launches installer immediately without posting notification`() {
+    fun `completing download in foreground asks before installing without posting notification`() {
         val foreground = MutableStateFlow(true)
         val poster = RecordingNotificationPoster()
         val launched = mutableListOf<File>()
@@ -165,9 +165,16 @@ class UpdateControllerTest {
 
         controller.downloadAndInstall(release)
 
+        val state = controller.state.value
+        assertTrue("Expected ReadyToInstall but was $state", state is UpdateUiState.ReadyToInstall)
+        assertEquals(release, (state as UpdateUiState.ReadyToInstall).release)
+        assertTrue("Installer must wait for the explicit Install tap", launched.isEmpty())
+        assertTrue(poster.postedReleases.isEmpty())
+
+        controller.installReady()
+
         assertEquals(UpdateUiState.Idle, controller.state.value)
         assertEquals(1, launched.size)
-        assertTrue(poster.postedReleases.isEmpty())
     }
 
     @Test
@@ -839,6 +846,11 @@ class UpdateControllerTest {
         controller.downloadAndInstall(sampleRelease())
 
         assertEquals(1, reclaimCalls.get())
+        assertTrue(controller.state.value is UpdateUiState.ReadyToInstall)
+        assertTrue("Installer must wait for the explicit Install tap", launched.isEmpty())
+
+        controller.installReady()
+
         assertEquals(UpdateUiState.Idle, controller.state.value)
         assertEquals(1, launched.size)
     }

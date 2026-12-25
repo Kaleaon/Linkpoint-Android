@@ -94,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -273,6 +274,7 @@ fun RoutinesAndRulesDialog(
         showCloseButton = true,
         closeTestTag = "routines_rules_close_button",
         scrollableBody = false,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("routines_rules_dialog"),
@@ -291,7 +293,7 @@ fun RoutinesAndRulesDialog(
             bannerState = bannerState,
             initialTab = initialTab,
             onBack = onDismiss,
-            onRunRoutine = host::startQuickRoutine,
+            onRunRoutine = { host.startQuickRoutine(it) },
             onStopRoutine = host::stopQuickRoutine,
             onSaveRoutine = host::saveCustomRoutine,
             onDeleteRoutine = host::deleteCustomRoutine,
@@ -487,7 +489,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = errorColors.container,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -692,7 +694,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
@@ -731,7 +733,7 @@ fun RoutinesAndRulesContent(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(bannerState.message)

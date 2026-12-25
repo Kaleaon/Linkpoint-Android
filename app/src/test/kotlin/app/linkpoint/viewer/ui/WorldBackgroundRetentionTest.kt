@@ -169,6 +169,8 @@ class WorldBackgroundRetentionTest {
         val worldSrc =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenActiveContent.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt",
             ).joinToString("\n") { resolveAppFile(it).readText() }
@@ -178,14 +180,17 @@ class WorldBackgroundRetentionTest {
             ).readText()
         val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
 
-        assertTrue(Regex("""val worldViewport\s*=\s*remember\(host\)""").containsMatchIn(rootSrc))
-        assertTrue(rootSrc.contains("movableContentOf"))
+        assertTrue(
+            "The real viewport must be remembered by host and optional test override, not destination",
+            Regex("""val worldViewport\s*=\s*remember\(host,\s*worldViewportOverride\)\s*\{\s*movableContentOf""")
+                .containsMatchIn(rootSrc),
+        )
         assertTrue(rootSrc.contains("if (currentDestination != NavDestination.WORLD && mountWorldViewport)"))
         assertTrue(rootSrc.contains("worldViewport(false, false, toggleZen)"))
 
         assertTrue(worldSrc.contains("isActive: Boolean = true"))
         assertTrue(worldSrc.contains("if (isActive) View.VISIBLE else View.GONE"))
-        assertTrue(worldSrc.contains("BackHandler(enabled = isActive &&"))
+        assertTrue(worldSrc.contains("PredictiveBackHandler(enabled = isActive &&"))
         assertTrue(
             worldSrc.contains("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)"),
         )

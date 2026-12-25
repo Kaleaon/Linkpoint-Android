@@ -2,9 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,15 +16,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.input.WorldInputController
@@ -83,6 +82,7 @@ class SoftKeyHost(
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
     private val _activeEntry = MutableStateFlow<SoftKeyEntry?>(null)
+    private var textInputFocusCount = 0
 
     /** Currently active (top-of-stack) soft-key entry, or `null` when the stack is empty. */
     val activeEntry: StateFlow<SoftKeyEntry?> = _activeEntry.asStateFlow()
@@ -90,6 +90,24 @@ class SoftKeyHost(
     /** Number of registered entries currently on the LIFO stack. */
     val depth: Int
         get() = synchronized(lock) { stack.size }
+
+    /** True while one or more Compose text inputs registered with this host currently hold focus. */
+    val isTextInputFocused: Boolean
+        get() = synchronized(lock) { textInputFocusCount > 0 }
+
+    /** Increments the active text-input focus reference count to block soft-key interception while typing. */
+    fun acquireTextInputFocus() {
+        synchronized(lock) {
+            textInputFocusCount += 1
+        }
+    }
+
+    /** Decrements the active text-input focus reference count when a text input blurs or detaches. */
+    fun releaseTextInputFocus() {
+        synchronized(lock) {
+            textInputFocusCount = (textInputFocusCount - 1).coerceAtLeast(0)
+        }
+    }
 
     /**
      * Pushes [entry] onto the top of the LIFO stack, or updates it in place if an entry with
@@ -136,9 +154,10 @@ class SoftKeyHost(
         keyCode: Int,
         action: Int,
         repeatCount: Int = 0,
+        isTextEditorFocused: Boolean = false,
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
-        if (isInterceptBlocked()) return false
+        if (isInterceptBlocked() || isTextInputFocused || isTextEditorFocused) return false
         val targetAction = synchronized(lock) {
             val top = stack.lastOrNull() ?: return false
             when (keyCode) {
@@ -166,13 +185,17 @@ class SoftKeyHost(
         }
     }
 
-    /** Convenience overload for Compose `onPreviewKeyEvent` handlers inside Dialog/Sheet windows. */
-    fun dispatchComposeKeyEvent(event: ComposeKeyEvent): Boolean {
+    /** Convenience overload for Compose `onPreviewKeyEvent` handlers inside Dialog/Sheet/Popup windows. */
+    fun dispatchComposeKeyEvent(
+        event: ComposeKeyEvent,
+        focusedView: View? = null,
+    ): Boolean {
         val native = event.nativeKeyEvent
         return dispatchKeyEvent(
             keyCode = native.keyCode,
             action = native.action,
             repeatCount = native.repeatCount,
+            isTextEditorFocused = focusedView?.findFocus()?.onCheckIsTextEditor() == true,
         )
     }
 }
@@ -293,6 +316,97 @@ internal fun softKeySlotColor(
     else -> disabledColor
 }
 
+internal data class SoftKeySlotPlacements(
+    val leftWidth: Int,
+    val centerWidth: Int,
+    val rightWidth: Int,
+    val leftX: Int,
+    val centerX: Int,
+    val rightX: Int,
+)
+
+/**
+ * Pure slot-width and horizontal placement solver for [SoftKeyBar].
+ *
+ * Blank slots reserve `0` width (and no inter-slot gap) so populated labels receive the full
+ * available width on compact `320dp` displays at `2.0x` font scale, falling back to proportional
+ * allocation only when the sum of populated intrinsic widths exceeds [availableWidth].
+ */
+internal fun computeSoftKeySlotPlacements(
+    availableWidth: Int,
+    gap: Int,
+    leftIntrinsicWidth: Int,
+    centerIntrinsicWidth: Int,
+    rightIntrinsicWidth: Int,
+    hasLeft: Boolean,
+    hasCenter: Boolean,
+    hasRight: Boolean,
+): SoftKeySlotPlacements {
+    val safeAvailable = availableWidth.coerceAtLeast(0)
+    val safeGap = gap.coerceAtLeast(0)
+    val wL = if (hasLeft) leftIntrinsicWidth.coerceAtLeast(0) else 0
+    val wC = if (hasCenter) centerIntrinsicWidth.coerceAtLeast(0) else 0
+    val wR = if (hasRight) rightIntrinsicWidth.coerceAtLeast(0) else 0
+    val populatedCount = (if (hasLeft) 1 else 0) + (if (hasCenter) 1 else 0) + (if (hasRight) 1 else 0)
+    if (populatedCount == 0 || safeAvailable == 0) {
+        return SoftKeySlotPlacements(0, 0, 0, 0, 0, safeAvailable)
+    }
+    val totalGaps = (populatedCount - 1) * safeGap
+    val usableWidth = (safeAvailable - totalGaps).coerceAtLeast(0)
+    val totalIntrinsic = wL + wC + wR
+
+    val leftWidth: Int
+    val centerWidth: Int
+    val rightWidth: Int
+    if (totalIntrinsic <= usableWidth) {
+        leftWidth = wL
+        centerWidth = wC
+        rightWidth = wR
+    } else if (totalIntrinsic == 0) {
+        leftWidth = 0
+        centerWidth = 0
+        rightWidth = 0
+    } else {
+        var allocL = if (hasLeft) ((usableWidth.toLong() * wL) / totalIntrinsic).toInt() else 0
+        var allocC = if (hasCenter) ((usableWidth.toLong() * wC) / totalIntrinsic).toInt() else 0
+        var allocR = if (hasRight) ((usableWidth.toLong() * wR) / totalIntrinsic).toInt() else 0
+        val remainder = (usableWidth - allocL - allocC - allocR).coerceAtLeast(0)
+        if (remainder > 0) {
+            when {
+                hasCenter && wC >= wL && wC >= wR -> allocC += remainder
+                hasLeft && wL >= wR -> allocL += remainder
+                hasRight -> allocR += remainder
+                hasCenter -> allocC += remainder
+                else -> allocL += remainder
+            }
+        }
+        leftWidth = allocL
+        centerWidth = allocC
+        rightWidth = allocR
+    }
+
+    val leftX = 0
+    val rightX = (safeAvailable - rightWidth).coerceAtLeast(0)
+    val centerX = if (!hasCenter) {
+        0
+    } else {
+        val minCenterX = if (hasLeft) leftWidth + safeGap else 0
+        val maxCenterX = (if (hasRight) rightX - safeGap - centerWidth else safeAvailable - centerWidth)
+            .coerceAtLeast(minCenterX)
+        val idealCenterX = (safeAvailable - centerWidth) / 2
+        idealCenterX.coerceIn(minCenterX, maxCenterX)
+    }
+
+    return SoftKeySlotPlacements(
+        leftWidth = leftWidth,
+        centerWidth = centerWidth,
+        rightWidth = rightWidth,
+        leftX = leftX,
+        centerX = centerX,
+        rightX = rightX,
+    )
+}
+
 /**
  * Compact, theme-aware bottom soft-key legend bar for flip phones and keypad handsets.
  *
@@ -323,6 +437,7 @@ internal fun SoftKeyBar(
     val leftLabel = activeEntry?.left?.label.orEmpty()
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
+    val slotSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
     ThemedSurface(
         modifier = modifier
@@ -344,50 +459,112 @@ internal fun SoftKeyBar(
                 .then(if (applySystemBarPadding) Modifier.safeBottomBarPadding() else Modifier),
         ) {
             ThemedHorizontalDivider()
-            Row(
+            Layout(
+                content = {
+                    Text(
+                        text = leftLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = softKeySlotColor(activeEntry?.left, foregroundColor, disabledColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.testTag("${tagPrefix}_left"),
+                    )
+                    Text(
+                        text = centerLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = softKeySlotColor(activeEntry?.center, foregroundColor, disabledColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("${tagPrefix}_center"),
+                    )
+                    Text(
+                        text = rightLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = softKeySlotColor(activeEntry?.right, foregroundColor, disabledColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.testTag("${tagPrefix}_right"),
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
                     .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = leftLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = softKeySlotColor(activeEntry?.left, foregroundColor, disabledColor),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("${tagPrefix}_left"),
+            ) { measurables, constraints ->
+                val hasLeft = leftLabel.isNotBlank()
+                val hasCenter = centerLabel.isNotBlank()
+                val hasRight = rightLabel.isNotBlank()
+                val gapPx = slotSpacing.roundToPx()
+                val maxHeight = constraints.maxHeight
+                val leftIntrinsic = if (hasLeft) measurables[0].maxIntrinsicWidth(maxHeight) else 0
+                val centerIntrinsic = if (hasCenter) measurables[1].maxIntrinsicWidth(maxHeight) else 0
+                val rightIntrinsic = if (hasRight) measurables[2].maxIntrinsicWidth(maxHeight) else 0
+                val availableWidth = if (constraints.hasBoundedWidth) {
+                    constraints.maxWidth
+                } else {
+                    val populatedCount = (if (hasLeft) 1 else 0) + (if (hasCenter) 1 else 0) + (if (hasRight) 1 else 0)
+                    leftIntrinsic + centerIntrinsic + rightIntrinsic + (populatedCount - 1).coerceAtLeast(0) * gapPx
+                }
+                val placements = computeSoftKeySlotPlacements(
+                    availableWidth = availableWidth,
+                    gap = gapPx,
+                    leftIntrinsicWidth = leftIntrinsic,
+                    centerIntrinsicWidth = centerIntrinsic,
+                    rightIntrinsicWidth = rightIntrinsic,
+                    hasLeft = hasLeft,
+                    hasCenter = hasCenter,
+                    hasRight = hasRight,
                 )
-                Text(
-                    text = centerLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = softKeySlotColor(activeEntry?.center, foregroundColor, disabledColor),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("${tagPrefix}_center"),
+                val leftPlaceable = measurables[0].measure(
+                    Constraints(
+                        minWidth = 0,
+                        maxWidth = placements.leftWidth,
+                        minHeight = 0,
+                        maxHeight = maxHeight,
+                    ),
                 )
-                Text(
-                    text = rightLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = softKeySlotColor(activeEntry?.right, foregroundColor, disabledColor),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("${tagPrefix}_right"),
+                val centerPlaceable = measurables[1].measure(
+                    Constraints(
+                        minWidth = 0,
+                        maxWidth = placements.centerWidth,
+                        minHeight = 0,
+                        maxHeight = maxHeight,
+                    ),
                 )
+                val rightPlaceable = measurables[2].measure(
+                    Constraints(
+                        minWidth = 0,
+                        maxWidth = placements.rightWidth,
+                        minHeight = 0,
+                        maxHeight = maxHeight,
+                    ),
+                )
+                val barHeight = maxOf(
+                    constraints.minHeight,
+                    leftPlaceable.height,
+                    centerPlaceable.height,
+                    rightPlaceable.height,
+                ).coerceAtMost(maxHeight)
+                layout(availableWidth, barHeight) {
+                    leftPlaceable.placeRelative(
+                        x = placements.leftX,
+                        y = (barHeight - leftPlaceable.height) / 2,
+                    )
+                    centerPlaceable.placeRelative(
+                        x = placements.centerX,
+                        y = (barHeight - centerPlaceable.height) / 2,
+                    )
+                    rightPlaceable.placeRelative(
+                        x = placements.rightX,
+                        y = (barHeight - rightPlaceable.height) / 2,
+                    )
+                }
             }
         }
     }

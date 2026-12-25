@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -46,17 +45,37 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+object WinampVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "WinampVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactLandscape640dpWinampShell",
+        "compactPhone360dpRetroBevelTextFields",
+        "compactPhone360dpWinampControlGallery",
+        "compactPhone360dpWinampDialogOverlay",
+        "compactPhone360dpWinampLoginDeck",
+        "compactPhone360dpWinampShell",
+        "compactPhone360dpWinampShellLight",
+        "compactPhone360dpWinampSnackbarOverlay",
+        "desktop1440dpWinampShell",
+        "tablet1024dpWideRailWinampShellAndPanelChrome",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Winamp Classic layout pack
@@ -84,9 +103,25 @@ class WinampVisualSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @get:Rule
+    val testName = TestName()
+
+    private lateinit var previousTimeZone: TimeZone
+
     private val winampPack by lazy { LayoutPacks.WINAMP }
     private val winampPalette by lazy { Palettes.byKey("winamp_classic") }
     private val lightPalette by lazy { Palettes.ALL.first { it.light } }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -103,7 +138,12 @@ class WinampVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = WinampVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     @Composable
@@ -358,6 +398,26 @@ class WinampVisualSnapshotTest {
                             onSelect = {},
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Main") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                text = { Text("Playlist") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                text = { Text("Presets") },
+                            )
+                        }
                         ThemedToolPanel(
                             title = "Audio Controls",
                             subtitle = "WINAMP_LED & WINAMP_FADER",
@@ -470,7 +530,14 @@ class WinampVisualSnapshotTest {
             }
         }
         advanceDeterministicFrames(settleTimeMs = 300L)
-        composeRule.onNode(isDialog()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = WinampVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            targetNode = composeRule.onNode(isDialog()),
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Test
@@ -662,13 +729,5 @@ class WinampVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

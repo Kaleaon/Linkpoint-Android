@@ -227,6 +227,36 @@
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
     <string name="event_planner_upcoming_title">Próximos eventos</string>
+    <string name="event_ready_kit_accordion_title">Kit pronto (Opcional)</string>
+    <string name="event_ready_kit_clear_none">Nenhum</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="one">%1$s amigo</item>
+        <item quantity="many">%1$s amigos</item>
+        <item quantity="other">%1$s amigos</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">Nenhum amigo disponível</string>
+    <string name="event_ready_kit_friends_label">Amigos para convidar</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selecionados</string>
+    <string name="event_ready_kit_friends_picker_title">Selecionar amigos para convidar</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="one">%1$s amigo selecionado</item>
+        <item quantity="many">%1$s amigos selecionados</item>
+        <item quantity="other">%1$s amigos selecionados</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">Venha comigo neste evento</string>
+    <string name="event_ready_kit_invite_message_with_title">Venha comigo em %1$s</string>
+    <string name="event_ready_kit_look_empty">Nenhuma predefinição de visual salva</string>
+    <string name="event_ready_kit_look_label">Predefinição de visual</string>
+    <string name="event_ready_kit_look_picker_title">Selecionar predefinição de visual</string>
+    <string name="event_ready_kit_missing_look_notice">A predefinição de visual \"%1$s\" não está mais salva; continuando o kit.</string>
+    <string name="event_ready_kit_missing_outfit_notice">O traje \"%1$s\" está indisponível; continuando o kit.</string>
+    <string name="event_ready_kit_offline_slurl_toggle">Enviar MI com SLURL para amigos offline</string>
+    <string name="event_ready_kit_outfit_empty">Nenhum traje salvo disponível</string>
+    <string name="event_ready_kit_outfit_label">Traje</string>
+    <string name="event_ready_kit_outfit_picker_title">Selecionar traje</string>
+    <string name="event_ready_kit_picker_done">Concluído</string>
+    <string name="event_reminder_action_edit_kit">Editar kit</string>
+    <string name="event_reminder_action_launch_ready_kit">Iniciar kit pronto</string>
     <string name="event_reminder_action_snooze_10_min">Adiar 10 min</string>
     <string name="event_reminder_action_teleport_now">Teleportar agora</string>
     <string name="event_reminder_cancel_action">Cancelar lembrete</string>
@@ -251,6 +281,7 @@
     <string name="event_reminder_notification_body">Começa às %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">As notificações estão desativadas nas configurações do Android. Lembrete salvo, mas os alertas só aparecerão quando forem permitidos.</string>
     <string name="event_reminder_picker_title">Agendar lembrete de teleporte</string>
+    <string name="event_reminder_save_action">Salvar lembrete</string>
     <string name="event_reminder_scheduled_approximate_feedback">Lembrete de teletransporte salvo com horário aproximado. Permita Alarmes e lembretes nas configurações do Android para alertas exatos.</string>
     <string name="event_reminder_scheduled_feedback">Lembrete de teleporte agendado.</string>
     <string name="event_reminder_starts_at">Início: %1$s</string>
@@ -422,6 +453,8 @@
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
     <string name="more_parcel_label">Land &amp; pacote admin</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
+    <string name="more_performance_deck_label">Mesa de performance</string>
+    <string name="more_performance_deck_subtitle">Anunciador DJ, pote de gorjetas, falas do host e stream do local</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
     <string name="more_section_social_and_grid">Social e Grid</string>
@@ -475,6 +508,7 @@
     <string name="offline_build_collada_format_single_dae">Arquivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Verificando limites de faces dos prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Não há espaço livre suficiente para exportar COLLADA (é necessário pelo menos %1$s livres, %2$s disponíveis). Libere espaço no dispositivo ou limpe o cache do app e tente novamente.</string>
     <string name="offline_build_collada_policy_fail">Falhar (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remapear excesso</string>
     <string name="offline_build_collada_policy_split">Dividir malhas</string>
@@ -530,13 +564,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">Em branco</string>
-    <string name="offline_build_studio_clear_texture">Limpar</string>
     <string name="offline_build_studio_create_prim">Criar prim</string>
     <string name="offline_build_studio_delete">Excluir</string>
     <string name="offline_build_studio_empty_scene">Ainda não há prims na cena local. Toque em Criar prim para começar.</string>
-    <string name="offline_build_studio_position_section">Posição (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selecionado</item>
         <item quantity="many">%1$d prims · %2$d selecionados</item>
@@ -544,7 +574,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Selecionar tudo</string>
     <string name="offline_build_studio_subtitle">Espaço local de prims · Sem conta ou rede</string>
-    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estúdio de construção offline</string>
     <string name="offline_build_studio_viewport_cd">Visualizador 3D do Estúdio de Construção Offline</string>
     <string name="offline_build_studio_viewport_fallback_body">A prévia 3D está pausada ou indisponível neste dispositivo. Os controles numéricos de Objeto, Textura e Alinhamento permanecem totalmente ativos.</string>
@@ -598,6 +627,8 @@
     <string name="offline_grid_iar_limit_entries">O arquivo excede o limite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Uma entrada excede o limite de tamanho (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">O arquivo excede o limite de pastas (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidade do armazenamento local de recursos atingida (%1$s); recursos existentes preservados</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Limite de recursos locais atingido (%1$s); recursos existentes preservados</string>
     <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
@@ -1009,6 +1040,11 @@
     <string name="service_live_update_rally_content_short">Reunião · %1$d/%2$d chegaram</string>
     <string name="service_region_restart_content">Região reiniciando</string>
     <string name="service_status_audio_muted">Áudio do mundo silenciado</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt online</item>
+        <item quantity="many">%1$d alts online</item>
+        <item quantity="other">%1$d alts online</item>
+    </plurals>
     <string name="service_status_connected">Conectado</string>
     <string name="service_status_connecting_grid">Conectando à grade…</string>
     <string name="service_status_connecting_region">Conectando a %1$s…</string>
@@ -1348,6 +1384,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Carregando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal do Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d qps</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Desconectado</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Conectado</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconectando</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulador lento</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulador estável</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Aviso do simulador</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Conectando</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Taxa de quadros: %1$s, Status: %2$s, Região: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Indisponível</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>
@@ -1639,6 +1685,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">muitas tentativas. Aguarde um momento ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">a solicitação expirou. Tente novamente ou digite sua senha manualmente.</string>
     <string name="shell_login_biometric_not_found">Nenhuma senha salva foi encontrada para esta conta. Digite sua senha manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Desbloqueio biométrico não cadastrado</string>
+    <string name="shell_login_biometric_readiness_off">Desbloqueio biométrico desativado</string>
+    <string name="shell_login_biometric_readiness_ready">Desbloqueio biométrico pronto</string>
+    <string name="shell_login_biometric_readiness_security_update">Atualização de segurança biométrica necessária</string>
+    <string name="shell_login_biometric_readiness_unavailable">Desbloqueio biométrico indisponível</string>
     <string name="shell_login_biometric_subtitle">Verifique sua identidade para preencher a senha salva de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear conta salva</string>
     <string name="shell_login_biometric_unavailable">O desbloqueio biométrico não está disponível. Digite sua senha manualmente.</string>
@@ -1684,6 +1735,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuando transferência (aba %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar senha</string>
     <string name="shell_login_home">Casa</string>
+    <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Digite um URI de login http:// ou https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última localização.</string>
@@ -1732,6 +1784,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Remover</string>
     <string name="shell_login_reset_password">Reinicie a senha</string>
     <string name="shell_login_save_password_encrypted">Salvar senha (criptografada)</string>
+    <string name="shell_login_save_profile">Salvar perfil</string>
+    <string name="shell_login_save_profile_name_required">Digite um nome de residente antes de salvar um perfil.</string>
+    <string name="shell_login_save_profile_saved">Perfil salvo para %1$s em %2$s.</string>
     <string name="shell_login_saved_accounts">Contas salvas</string>
     <string name="shell_login_send_bug_report_cd">Enviar relatório de erro para o GitHub ou ver relatórios de falha salvos</string>
     <plurals name="shell_login_send_bug_report_saved">
@@ -1845,6 +1900,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
     <string name="shell_more_visual_game_controller_key_mapping">Controlador de jogo visual e mapeamento de chaves (defaults deSL)</string>
     <string name="shell_more_where_region_slurl">Onde (região / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="one">%1$s por perto</item>
+        <item quantity="many">%1$s por perto</item>
+        <item quantity="other">%1$s por perto</item>
+    </plurals>
     <string name="shell_notification_badge_new">NOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Não perturbe ativado</string>
     <string name="shell_notification_bell_security_warning_cd">aviso de segurança pendente</string>
@@ -2042,6 +2102,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_people_offline_short">DESC</string>
     <string name="shell_subview_people_online_short">CON</string>
     <string name="shell_subview_search_classifieds_short">ANÚN</string>
+    <string name="shell_subview_search_destinations_short">GUIA</string>
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">PESS</string>
     <string name="shell_subview_search_places_short">LUG</string>

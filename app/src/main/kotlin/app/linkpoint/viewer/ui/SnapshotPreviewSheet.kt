@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -600,7 +601,7 @@ fun SnapshotPreviewSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         headerFocusRequester = headerFocusRequester,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
         val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
@@ -1616,6 +1617,11 @@ private fun SnapshotPreviewPostcardSection(
                 .testTag("snapshot_preview_postcard_to"),
             enabled = enabled,
             isError = recipientEmailInvalid,
+            errorMessage = if (recipientEmailInvalid) {
+                stringResource(R.string.snapshot_preview_postcard_to_invalid)
+            } else {
+                null
+            },
             label = { Text(stringResource(R.string.snapshot_preview_postcard_to_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_postcard_to_placeholder)) },
             supportingText = if (recipientEmailInvalid) {
@@ -2288,44 +2294,49 @@ private fun SnapshotPreviewImageCard(
                 )
             }
 
-            // Segmented Crop / Fit toggle in bottom-right corner
-            val segShape = LocalLinkpointLook.current.segShape
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
-                    .clip(segShape)
-                    .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .themedBorder(color = cs.outlineVariant, shape = segShape)
-                    .padding(2.dp)
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SnapshotFramingMode.entries.forEach { mode ->
-                    val selected = framingMode == mode
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .themedEnabledState(!isUploadingOrQuoting)
-                            .clip(segShape)
-                            .background(
-                                if (selected) cs.primaryContainer else Color.Transparent,
+            // Segmented Crop / Fit toggle in bottom-right corner. Hidden while
+            // capturing / before a bitmap exists: there is no frame to crop yet,
+            // and the toggle overlapped the centered capturing label.
+            if (!retaking && displayBmp != null && !displayBmp.isRecycled) {
+                val look = LocalLinkpointLook.current
+                val segShape = look.segShape
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                        .clip(segShape)
+                        .background(cs.hudOverlaySurface(look))
+                        .themedBorder(color = cs.outlineVariant, shape = segShape)
+                        .padding(2.dp)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SnapshotFramingMode.entries.forEach { mode ->
+                        val selected = framingMode == mode
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .themedEnabledState(!isUploadingOrQuoting)
+                                .clip(segShape)
+                                .background(
+                                    if (selected) cs.primaryContainer else Color.Transparent,
+                                )
+                                .audioSelectable(
+                                    selected = selected,
+                                    enabled = !isUploadingOrQuoting,
+                                    role = Role.RadioButton,
+                                    onClick = { onFramingModeChange(mode) },
+                                )
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                                .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(mode.labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             )
-                            .audioSelectable(
-                                selected = selected,
-                                enabled = !isUploadingOrQuoting,
-                                role = Role.RadioButton,
-                                onClick = { onFramingModeChange(mode) },
-                            )
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
-                            .testTag("snapshot_preview_frame_${mode.name.lowercase()}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(mode.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        )
+                        }
                     }
                 }
             }

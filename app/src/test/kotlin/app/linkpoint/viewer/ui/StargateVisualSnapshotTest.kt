@@ -13,7 +13,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -26,18 +25,31 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+
+object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "StargateVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpStargateAtlantisDock",
+        "compactPhone360dpStargateDestinyDock",
+        "compactPhone360dpStargateLightDock",
+        "compactPhone360dpStargateSg1Dock",
+        "tablet1024dpStargateAtlantisRail",
+        "tablet1024dpStargateAtlantisRailRtl",
+        "tablet1024dpStargateDestinyRail",
+        "tablet1024dpStargateSg1Rail",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Stargate Command layout pack across
@@ -62,6 +74,9 @@ class StargateVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private lateinit var previousTimeZone: TimeZone
 
@@ -97,7 +112,12 @@ class StargateVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = StargateVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     @Composable
@@ -269,13 +289,5 @@ class StargateVisualSnapshotTest {
             )
         }
         captureRootSnapshot()
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

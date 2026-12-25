@@ -21,7 +21,10 @@ class WorldGesturesSourceTest {
 
     @Test
     fun worldScreenHasThemedGesturesChipOpeningQuickPlaySheet() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        // Routing was extracted from WorldScreen: the chip lives in
+        // WorldToolsMenuSheet, the sheet host in WorldOverlaySheetHost.
+        val toolsMenu = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt")
+        val overlayHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
         val sheet = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt",
         )
@@ -30,11 +33,15 @@ class WorldGesturesSourceTest {
         // labels are covered behaviourally by WorldGesturesSheetComposeRobolectricTest.
         assertTrue(
             "Gestures chip must open the in-world quick-play sheet tool",
-            world.contains("onSelectTool(ActiveWorldTool.GESTURES)"),
+            toolsMenu.contains("onSelectTool(ActiveWorldTool.GESTURES)"),
+        )
+        assertTrue(
+            "Overlay host must render WorldGesturesSheet for the GESTURES tool",
+            "ActiveWorldTool.GESTURES -> WorldGesturesSheet(" in overlayHost,
         )
         assertTrue(
             "Sheet must link through to the canonical MoreScreen GESTURES destination",
-            world.contains("onOpenMoreDestination(\"GESTURES\")"),
+            overlayHost.contains("onOpenMoreDestination(\"GESTURES\")"),
         )
         assertTrue(
             "Sheet must expose the localized manager link",

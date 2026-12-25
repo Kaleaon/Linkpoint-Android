@@ -1,0 +1,729 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.NavChrome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/**
+ * Parameterized rail chrome budget contract suite covering all 21 [NavChrome] shells across
+ * `600.dp`–`800.dp` viewport heights (plus compact merged `560.dp`) and `1.0x`–`1.5x` font scales.
+ *
+ * Verifies that every shell's resolved rail chrome budget matches its rendered headers, dividers,
+ * gaps, and telemetry blocks, enforces the `48.dp` minimum primary touch target floor, and sets
+ * [FitRailMetrics.requiresScroll] before silent vertical overflow can occur.
+ */
+@RunWith(Parameterized::class)
+class All21ShellsRailChromeBudgetContractTest(
+    private val chrome: NavChrome,
+) {
+
+    private data class ShellRailBudgetSpec(
+        val itemCount: Int,
+        val baseItemHeight: Dp,
+        val baseGap: Dp,
+        val verticalPadding: Dp,
+        val baseHeaderHeight: Dp,
+        val minHeaderHeight: Dp,
+        val extraFixedHeight: Dp,
+        val expectedMinChromeHeight: Dp,
+    )
+
+    private fun resolveSpec(
+        mergeHeaderIntoRail: Boolean,
+        fontScale: Float,
+    ): ShellRailBudgetSpec {
+        val pack = LayoutPacks.ALL.first { it.navChrome == chrome }
+        val packGeometry = LpLayoutModel.geometryFor(pack.key)
+        val spacingUnit = pack.spacingUnit
+        val listSpacing = pack.look.gap
+        val panelGap = packGeometry.panelGapDp.dp
+        val defaultItemCount = NavDestination.ALL_ITEMS.size
+
+        return when (chrome) {
+            NavChrome.BOTTOM_DOCK -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val budget = resolveCompactDockRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 64.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + divider + railBaseGap
+                    } else {
+                        0.dp
+                    },
+                )
+            }
+
+            NavChrome.BOTTOM_TERMINAL -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.dp)
+                val budget = resolveTerminalRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 48.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 24.dp + divider + railBaseGap * 2
+                    } else {
+                        24.dp
+                    },
+                )
+            }
+
+            NavChrome.LCARS_SPLIT_FRAME -> {
+                val railBaseGap = (listSpacing * 0.5f).coerceIn(2.dp, 4.dp)
+                val baseHeader = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
+                val minHeader = if (mergeHeaderIntoRail) baseHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 58.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = baseHeader,
+                    minHeaderHeight = minHeader,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp,
+                )
+            }
+
+            NavChrome.TOP_PIVOT -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 48.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = 0.dp,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = 0.dp,
+                )
+            }
+
+            NavChrome.LEFT_RAIL -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val minHeader = resolveRuleAndRailMinHeaderHeight(
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    fontScale = fontScale,
+                )
+                val baseHeader = maxOf(
+                    resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail),
+                    minHeader,
+                )
+                val wordmarkMin = 8.dp + 32.dp * fontScale.coerceAtLeast(1f)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 68.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp) * 2,
+                    baseHeaderHeight = baseHeader,
+                    minHeaderHeight = minHeader,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + wordmarkMin
+                    } else {
+                        wordmarkMin
+                    },
+                )
+            }
+
+            NavChrome.BOTTOM_EDITORIAL -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val safeScale = fontScale.coerceAtLeast(1f)
+                val budget = resolvePressRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                    fontScale = safeScale,
+                )
+                val contentsRuleThickness = (divider * 1.5f).coerceAtLeast(1.5.dp)
+                val expectedContentsMin = maxOf(
+                    SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    16.dp * safeScale + contentsRuleThickness + 4.dp,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 48.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = spacingUnit.coerceIn(8.dp, 14.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedContentsMin + 12.dp + divider + railBaseGap * 2
+                    } else {
+                        expectedContentsMin + 12.dp
+                    },
+                )
+            }
+
+            NavChrome.ORBITAL_HUD -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val budget = resolveOrbitalRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 68.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 10.dp + divider + railBaseGap * 2
+                    } else {
+                        10.dp
+                    },
+                )
+            }
+
+            NavChrome.COMPACT_DOCK -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                val budget = resolveCompactDockRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 66.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + divider + railBaseGap
+                    } else {
+                        0.dp
+                    },
+                )
+            }
+
+            NavChrome.PIP_BOY -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.5.dp)
+                val safeScale = fontScale.coerceAtLeast(1f)
+                val budget = resolvePipBoyRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dockTelemetryInRail = true,
+                    dividerThickness = divider,
+                    fontScale = safeScale,
+                )
+                val expectedHeader = 28.dp * safeScale +
+                    if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
+                val expectedTelemetry = 168.dp * safeScale + divider + railBaseGap * 2
+                val expectedHeaderExtra = if (mergeHeaderIntoRail) {
+                    divider * 2 + railBaseGap * 3
+                } else {
+                    divider + railBaseGap
+                }
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 48.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = expectedHeader + expectedHeaderExtra + expectedTelemetry,
+                )
+            }
+
+            NavChrome.STARGATE_COMMAND -> {
+                val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.25.dp)
+                val budget = resolveStargateRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 68.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 20.dp + divider * 2 + railBaseGap * 3
+                    } else {
+                        20.dp + divider + railBaseGap
+                    },
+                )
+            }
+
+            NavChrome.LIQUID_GLASS -> {
+                val railBaseGap = (panelGap * 0.4f).coerceIn(2.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val budget = resolveLiquidGlassRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 64.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + divider + railBaseGap
+                    } else {
+                        0.dp
+                    },
+                )
+            }
+
+            NavChrome.M3_EXPRESSIVE -> {
+                val railBaseGap = (panelGap * 0.4f).coerceIn(0.dp, 6.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val budget = resolveM3ExpressiveRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 68.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 4.dp + divider + railBaseGap
+                    } else {
+                        4.dp
+                    },
+                )
+            }
+
+            NavChrome.WINAMP_CLASSIC -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 4.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 1.dp)
+                val budget = resolveWinampRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 66.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 20.dp + divider + railBaseGap * 2
+                    } else {
+                        20.dp
+                    },
+                )
+            }
+
+            NavChrome.WIN95_CLASSIC -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 4.dp)
+                val baseHeader = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
+                val extraFixed = if (mergeHeaderIntoRail) 4.dp else 0.dp
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 48.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 6.dp) * 2,
+                    baseHeaderHeight = baseHeader,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = extraFixed,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) 28.dp + 4.dp else 0.dp,
+                )
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                val railItemGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                val railVerticalPadding = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount - 1,
+                    baseItemHeight = 58.dp,
+                    baseGap = railItemGap,
+                    verticalPadding = (if (mergeHeaderIntoRail) railItemGap else railVerticalPadding) + railVerticalPadding,
+                    baseHeaderHeight = 48.dp,
+                    minHeaderHeight = 48.dp,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = 48.dp,
+                )
+            }
+
+            NavChrome.PSP_XMB -> {
+                val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth, fallback = 0.75.dp)
+                val budget = resolveCompactDockRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                )
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 71.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 1.2f).coerceIn(10.dp, 16.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + divider + railBaseGap
+                    } else {
+                        0.dp
+                    },
+                )
+            }
+
+            NavChrome.MAC_AQUA -> {
+                val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 70.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = 0.dp,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = 0.dp,
+                )
+            }
+
+            NavChrome.SWISS_GRID -> {
+                val railBaseGap = 4.dp
+                val baseHeader = resolveSwissGridBaseHeaderHeight(mergeHeaderIntoRail)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 68.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = baseHeader,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = if (baseHeader > 0.dp) SHELL_FIT_RAIL_MIN_HEADER_HEIGHT else 0.dp,
+                )
+            }
+
+            NavChrome.BRUTALIST -> {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 66.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp) * 2,
+                    baseHeaderHeight = 0.dp,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = 16.dp,
+                    expectedMinChromeHeight = 16.dp,
+                )
+            }
+
+            NavChrome.SKEUOMORPH -> {
+                val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 66.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = 0.dp,
+                    minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                    extraFixedHeight = 0.dp,
+                    expectedMinChromeHeight = 0.dp,
+                )
+            }
+
+            NavChrome.CYBERPUNK -> {
+                val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
+                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val safeScale = fontScale.coerceAtLeast(1f)
+                val budget = resolveCyberpunkRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    dividerThickness = divider,
+                    fontScale = safeScale,
+                )
+                val expectedTelemetryAndAccent = 3.dp + 68.dp * safeScale + railBaseGap * 2
+                ShellRailBudgetSpec(
+                    itemCount = defaultItemCount,
+                    baseItemHeight = 66.dp,
+                    baseGap = railBaseGap,
+                    verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
+                    baseHeaderHeight = budget.baseHeaderHeight,
+                    minHeaderHeight = budget.minHeaderHeight,
+                    extraFixedHeight = budget.extraFixedHeight,
+                    expectedMinChromeHeight = if (mergeHeaderIntoRail) {
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedTelemetryAndAccent + divider + railBaseGap
+                    } else {
+                        expectedTelemetryAndAccent
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun railChromeBudget_coversRenderedChromeAndTriggersScrollBeforeOverflowAcrossHeightsAndFontScales() {
+        assertEquals("Expected all 21 NavChrome shells in enum", 21, NavChrome.entries.size)
+
+        val viewportHeights = listOf(560.dp, 600.dp, 640.dp, 700.dp, 768.dp, 800.dp)
+        val fontScales = listOf(1.0f, 1.3f, 1.5f)
+
+        for (viewportHeight in viewportHeights) {
+            val mergeHeaderIntoRail = viewportHeight <= 560.dp
+            for (fontScale in fontScales) {
+                val spec = resolveSpec(
+                    mergeHeaderIntoRail = mergeHeaderIntoRail,
+                    fontScale = fontScale,
+                )
+                val availableHeight = (viewportHeight - spec.verticalPadding).coerceAtLeast(0.dp)
+                val metrics = computeFitRailMetrics(
+                    availableHeight = availableHeight,
+                    itemCount = spec.itemCount,
+                    baseItemHeight = spec.baseItemHeight,
+                    baseHeaderHeight = spec.baseHeaderHeight,
+                    baseGap = spec.baseGap,
+                    minHeaderHeight = spec.minHeaderHeight,
+                    extraFixedHeight = spec.extraFixedHeight,
+                )
+
+                assertTrue(
+                    "$chrome ($viewportHeight, ${fontScale}x): primary itemHeight (${metrics.itemHeight}) must preserve 48dp touch target floor",
+                    metrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                )
+
+                val budgetedChrome = metrics.headerHeight + spec.extraFixedHeight
+                assertTrue(
+                    "$chrome ($viewportHeight, ${fontScale}x): budgeted chrome ($budgetedChrome) must cover expected minimum rendered chrome (${spec.expectedMinChromeHeight})",
+                    budgetedChrome >= spec.expectedMinChromeHeight - 0.01.dp,
+                )
+
+                if (spec.baseHeaderHeight > 0.dp) {
+                    val expectedHeaderFloor = minOf(spec.baseHeaderHeight, spec.minHeaderHeight)
+                    assertTrue(
+                        "$chrome ($viewportHeight, ${fontScale}x): solved headerHeight (${metrics.headerHeight}) must not shrink below floor ($expectedHeaderFloor)",
+                        metrics.headerHeight >= expectedHeaderFloor,
+                    )
+                }
+
+                val slotCount = spec.itemCount + if (spec.baseHeaderHeight > 0.dp) 1 else 0
+                val gapCount = (slotCount - 1).coerceAtLeast(0)
+                val minGap = minOf(spec.baseGap, SHELL_FIT_RAIL_MIN_GAP)
+                val minRequiredTotal = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT * spec.itemCount +
+                    spec.expectedMinChromeHeight +
+                    minGap * gapCount
+
+                if (availableHeight < minRequiredTotal - 0.01.dp) {
+                    assertTrue(
+                        "$chrome ($viewportHeight, ${fontScale}x): requiresScroll must trigger when availableHeight ($availableHeight) < minRequiredTotal ($minRequiredTotal)",
+                        metrics.requiresScroll,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun fourFixedShells_satisfyExplicitRegressionContracts() {
+        when (chrome) {
+            NavChrome.M3_EXPRESSIVE -> {
+                val unmerged = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                assertEquals(0.dp, unmerged.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, unmerged.minHeaderHeight)
+                assertEquals(4.dp, unmerged.extraFixedHeight)
+
+                val merged = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, merged.minHeaderHeight)
+                assertTrue(
+                    "M3Expressive merged extraFixedHeight (${merged.extraFixedHeight}) must exceed baseline 4dp",
+                    merged.extraFixedHeight > 4.dp,
+                )
+            }
+
+            NavChrome.PIP_BOY -> {
+                val scale10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                val scale13 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.3f)
+                val scale15 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.5f)
+                assertTrue(
+                    "PipBoy 1.3x telemetry budget (${scale13.extraFixedHeight}) must exceed 1.0x (${scale10.extraFixedHeight})",
+                    scale13.extraFixedHeight > scale10.extraFixedHeight + 30.dp,
+                )
+                assertTrue(
+                    "PipBoy 1.5x telemetry budget (${scale15.extraFixedHeight}) must exceed 1.3x (${scale13.extraFixedHeight})",
+                    scale15.extraFixedHeight > scale13.extraFixedHeight + 20.dp,
+                )
+                val merged15 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.5f)
+                assertTrue(
+                    "PipBoy merged 1.5x header (${merged15.baseHeaderHeight}) must include 48dp compact header",
+                    merged15.baseHeaderHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 28.dp * 1.5f,
+                )
+            }
+
+            NavChrome.LEFT_RAIL -> {
+                val spec = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                assertEquals(0.dp, spec.extraFixedHeight)
+                assertEquals(40.dp, spec.minHeaderHeight)
+
+                val metrics768 = computeFitRailMetrics(
+                    availableHeight = 768.dp - spec.verticalPadding,
+                    itemCount = spec.itemCount,
+                    baseItemHeight = spec.baseItemHeight,
+                    baseHeaderHeight = spec.baseHeaderHeight,
+                    baseGap = spec.baseGap,
+                    minHeaderHeight = spec.minHeaderHeight,
+                    extraFixedHeight = spec.extraFixedHeight,
+                )
+                assertFalse(
+                    "RuleAndRailShell must not prematurely require scroll at 1024x768",
+                    metrics768.requiresScroll,
+                )
+
+                val metrics800 = computeFitRailMetrics(
+                    availableHeight = 800.dp - spec.verticalPadding,
+                    itemCount = spec.itemCount,
+                    baseItemHeight = spec.baseItemHeight,
+                    baseHeaderHeight = spec.baseHeaderHeight,
+                    baseGap = spec.baseGap,
+                    minHeaderHeight = spec.minHeaderHeight,
+                    extraFixedHeight = spec.extraFixedHeight,
+                )
+                assertFalse(
+                    "RuleAndRailShell must not require scroll at 1280x800",
+                    metrics800.requiresScroll,
+                )
+                assertTrue(
+                    "RuleAndRailShell at 1280x800 must keep itemHeight >= 58dp for two-line labels, got ${metrics800.itemHeight}",
+                    metrics800.itemHeight >= 58.dp,
+                )
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                val spec = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                assertEquals(48.dp, spec.baseHeaderHeight)
+                assertEquals(48.dp, spec.minHeaderHeight)
+
+                // Verify the former 578dp..597dp silent overflow band now triggers requiresScroll == true.
+                for (availableHeightDp in 578..597) {
+                    val metrics = computeFitRailMetrics(
+                        availableHeight = availableHeightDp.dp,
+                        itemCount = spec.itemCount,
+                        baseItemHeight = spec.baseItemHeight,
+                        baseHeaderHeight = spec.baseHeaderHeight,
+                        baseGap = spec.baseGap,
+                        minHeaderHeight = spec.minHeaderHeight,
+                        extraFixedHeight = spec.extraFixedHeight,
+                    )
+                    assertEquals(48.dp, metrics.headerHeight)
+                    assertTrue(
+                        "FrutigerAeroShell must require scroll at ${availableHeightDp}dp available height (former silent overflow band)",
+                        metrics.requiresScroll,
+                    )
+                }
+            }
+
+            NavChrome.BOTTOM_EDITORIAL -> {
+                val unmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f)
+                assertEquals(32.dp, unmerged10.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, unmerged10.minHeaderHeight)
+                assertEquals(12.dp, unmerged10.extraFixedHeight)
+
+                val merged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 32.dp, merged10.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, merged10.minHeaderHeight)
+                assertTrue(
+                    "PressEditorialShell merged 1.0x extraFixedHeight (${merged10.extraFixedHeight}) must exceed baseline 12dp",
+                    merged10.extraFixedHeight > 12.dp,
+                )
+
+                val unmerged15 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.5f)
+                assertTrue(
+                    "PressEditorialShell unmerged 1.5x baseHeaderHeight (${unmerged15.baseHeaderHeight}) must exceed 32dp",
+                    unmerged15.baseHeaderHeight > 32.dp,
+                )
+                assertTrue(
+                    "PressEditorialShell unmerged 1.5x minHeaderHeight (${unmerged15.minHeaderHeight}) must exceed 28dp",
+                    unmerged15.minHeaderHeight > SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+                )
+                assertEquals(12.dp, unmerged15.extraFixedHeight)
+
+                val merged15 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.5f)
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + unmerged15.baseHeaderHeight,
+                    merged15.baseHeaderHeight,
+                )
+                assertEquals(
+                    SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + unmerged15.minHeaderHeight,
+                    merged15.minHeaderHeight,
+                )
+                assertEquals(merged10.extraFixedHeight, merged15.extraFixedHeight)
+
+                val sanitized = resolvePressRailChromeBudget(
+                    baseGap = (-4).dp,
+                    mergeHeaderIntoRail = true,
+                    dividerThickness = (-2).dp,
+                    fontScale = Float.NaN,
+                )
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 32.dp, sanitized.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, sanitized.minHeaderHeight)
+                assertEquals(12.dp, sanitized.extraFixedHeight)
+
+                val subScale = resolvePressRailChromeBudget(
+                    baseGap = 0.dp,
+                    mergeHeaderIntoRail = false,
+                    dividerThickness = 1.dp,
+                    fontScale = 0.5f,
+                )
+                assertEquals(32.dp, subScale.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, subScale.minHeaderHeight)
+                assertEquals(12.dp, subScale.extraFixedHeight)
+            }
+
+            else -> Unit
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "{0}")
+        fun shells(): List<Array<Any>> = NavChrome.entries.map { arrayOf(it) }
+    }
+}

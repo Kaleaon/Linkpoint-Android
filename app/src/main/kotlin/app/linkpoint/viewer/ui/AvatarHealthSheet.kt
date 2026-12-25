@@ -48,7 +48,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.AvatarHealthSnapshot
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
@@ -384,18 +383,22 @@ fun AvatarHealthSheet(
                         } else {
                             entries.take(5)
                         }
+                        val inventory by host.session.inventory.collectAsStateWithLifecycle()
                         val detachLabel = stringResource(R.string.world_avatar_health_complexity_detach)
                         for ((idx, entry) in visibleEntries.withIndex()) {
                             if (idx > 0) {
                                 ThemedHorizontalDivider()
                             }
+                            val fallbackAttachmentLabel = stringResource(R.string.enum_attachment_point_generic)
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = host.session.inventory.value,
+                                inv = inventory,
+                                pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(context) },
+                                fallbackAttachmentLabel = fallbackAttachmentLabel,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
-                                AttachmentPoints.nameOf(entry.attachmentPoint)
+                                attachmentPointLabelUiText(entry.attachmentPoint).asString()
                             } else {
                                 ""
                             }
@@ -782,6 +785,8 @@ internal fun resolveComplexityAttachmentName(
     entry: AttachmentComplexity,
     host: ViewerHost,
     inv: InventoryState,
+    pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = null, pointId = pt) },
+    fallbackAttachmentLabel: String = "Attachment",
 ): String {
     entry.displayName?.takeIf { it.isNotBlank() }?.let { return it }
     host.session.objectPropertiesFor(entry.localId, entry.fullId)?.name?.takeIf { it.isNotBlank() }?.let { return it }
@@ -791,8 +796,8 @@ internal fun resolveComplexityAttachmentName(
         }
     }
     return if (entry.attachmentPoint > 0) {
-        AttachmentPoints.nameOf(entry.attachmentPoint)
+        pointLabelResolver(entry.attachmentPoint)
     } else {
-        "Attachment"
+        fallbackAttachmentLabel
     }
 }

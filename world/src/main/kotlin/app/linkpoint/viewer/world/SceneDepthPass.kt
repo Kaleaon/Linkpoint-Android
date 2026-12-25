@@ -104,6 +104,31 @@ internal fun <T : Any> selectParticleSceneDepthTexture(
 }
 
 /**
+ * Decide whether particle scene-depth bindings must be cleared (`bindParticleSceneDepthMap(null)`)
+ * before mono offscreen scene passes execute.
+ *
+ * - Always unbinds when [redrawRefraction] is `true` so [RefractionPass] never writes to a depth
+ *   texture while particle materials still sample it.
+ * - When [redrawRefraction] is `false`, unbinds only if a particle scene-depth texture is currently
+ *   bound ([hasBoundParticleSceneDepthTexture]), active particles are present ([hasActiveParticles]),
+ *   and at least one secondary scene pass ([redrawLocalProbe], [redrawPlanarMirror], or
+ *   [redrawWaterPlanarReflection]) will redraw on this frame.
+ */
+internal fun shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+    redrawRefraction: Boolean,
+    redrawLocalProbe: Boolean,
+    redrawPlanarMirror: Boolean,
+    redrawWaterPlanarReflection: Boolean,
+    hasBoundParticleSceneDepthTexture: Boolean,
+    hasActiveParticles: Boolean,
+): Boolean {
+    if (redrawRefraction) return true
+    val anySecondarySceneRedraw =
+        redrawLocalProbe || redrawPlanarMirror || redrawWaterPlanarReflection
+    return anySecondarySceneRedraw && hasBoundParticleSceneDepthTexture && hasActiveParticles
+}
+
+/**
  * Pure-Kotlin half-resolution depth-only target lifecycle state for [SceneDepthPass].
  *
  * Probing order matches [ProjectorShadowPingPong]:

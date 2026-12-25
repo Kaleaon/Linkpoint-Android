@@ -1445,6 +1445,7 @@ internal fun InventoryPickerBrowserContent(
                                 }
                             }
                             if (folderAction != null) {
+                                val stateTokens = rememberThemedControlStateTokens()
                                 ThemedIconButton(
                                     enabled = folderAction.enabled,
                                     onClick = folderAction.onClick,
@@ -1458,7 +1459,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (folderAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }
@@ -1555,7 +1556,7 @@ internal fun InventoryPickerBrowserContent(
                                         tint = if (itemAction.canTrigger) {
                                             cs.primary
                                         } else {
-                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            stateTokens.iconButtonDisabledContentColor
                                         },
                                     )
                                 }

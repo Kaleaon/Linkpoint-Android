@@ -174,9 +174,9 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 17 verified horizontalScroll sites under
+        // Explicit allowlist of the 17 verified raw horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
-        // Other chip and button rows must use ThemedFlowActionRow (or ThemedOverflowActionMenu) instead.
+        // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Build studio feature tab horizontal strip
             "BuildStudioFeaturesTab.kt" to 1,
@@ -184,8 +184,6 @@ class ReflowAndOverflowUiTest {
             "ClassicAppShells.kt" to 1,
             // 3: Desktop chrome menu/toolbar/status strips
             "DesktopChrome.kt" to 3,
-            // 1: Unbounded minimised desktop floater restore dock (desktop_minimised_tray)
-            "DesktopFloatersHost.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
@@ -196,8 +194,8 @@ class ReflowAndOverflowUiTest {
             "PipBoyInventoryTerminal.kt" to 3,
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
-            // 1: AR camera passthrough viewfinder pill button strip (ar_passthrough_chip_row)
-            "WorldCameraPassthroughOverlay.kt" to 1,
+            // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
+            "components/AccessibleControls.kt" to 1,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )
@@ -216,10 +214,38 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 18 documented non-chip horizontalScroll sites are permitted under ui/. " +
-                "Migrate chip/button strips to ThemedFlowActionRow.",
+            "Only the 17 documented raw horizontalScroll sites are permitted under ui/. " +
+                "Migrate focusable strips to LinkpointHorizontalScrollStrip or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
+        )
+    }
+
+    @Test
+    fun everyHorizontalScrollFileWiresFocusAutoScroll() {
+        val root = uiRootDir()
+        val missingFocusAutoScroll = mutableListOf<String>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val src = uiFile(relPath)
+                if (src.split(".horizontalScroll(").size > 1) {
+                    val hasFocusAutoScroll = ("LinkpointHorizontalScrollStrip" in src) ||
+                        ("linkpointBringIntoViewOnFocus" in src) ||
+                        ("BringIntoViewRequester" in src)
+                    if (!hasFocusAutoScroll) {
+                        missingFocusAutoScroll += relPath
+                    }
+                }
+            }
+
+        assertEquals(
+            "Every ui/ file using .horizontalScroll(...) must use LinkpointHorizontalScrollStrip, " +
+                "linkpointBringIntoViewOnFocus, or BringIntoViewRequester so D-pad focus stays visible.",
+            emptyList<String>(),
+            missingFocusAutoScroll,
         )
     }
 

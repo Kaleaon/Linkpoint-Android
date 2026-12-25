@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorRenderer
 import app.linkpoint.viewer.world.ArSpatialInspectorState
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialInspectorViewportRenderer
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.ArSpatialScalePreset
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -147,12 +149,13 @@ internal fun ArSpatialInspectorSheet(
     availabilityProber: (suspend (Context) -> ArCoreAvailabilityStatus)? = null,
     initialPermissionGranted: Boolean? = null,
     enableNativeRenderer: Boolean = true,
+    rendererFactory: ((Context, DeviceTier) -> ArSpatialInspectorViewportRenderer?)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var state by remember(subject) {
-        mutableStateOf(ArSpatialInspectorReducer.initial(subject))
+        mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
     var cameraPermissionGranted by remember(context, initialPermissionGranted) {
@@ -230,16 +233,18 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
-    val activeRenderer = remember(
+    val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        deviceTier,
         memoryBudgetProfile,
         assetCacheManager,
         gridKey,
         preFlight,
         filamentApiPreference,
+        rendererFactory,
     ) {
-        if (preFlight == null || !preFlight.isFilamentSupported) {
+        if (rendererFactory != null) {
+            rendererFactory(context, deviceTier)
+        } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
         } else {
             runCatching {
@@ -266,6 +271,10 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
+    LaunchedEffect(activeRenderer, deviceTier) {
+        activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.destroy()
@@ -284,7 +293,8 @@ internal fun ArSpatialInspectorSheet(
     }
 
     val currentRenderer by rememberUpdatedState(activeRenderer)
-    LaunchedEffect(trimEventFlow) {
+    LaunchedEffect(trimEventFlow, registerAsActiveEngine) {
+        if (registerAsActiveEngine != null) return@LaunchedEffect
         val events = trimEventFlow ?: return@LaunchedEffect
         events.drop(1).collect { event ->
             currentRenderer?.trimMemory(event.tier)
@@ -403,7 +413,7 @@ internal fun ArSpatialInspectorSheet(
 internal fun ArSpatialInspectorContent(
     subject: ArSpatialInspectorSubject,
     state: ArSpatialInspectorState,
-    renderer: ArSpatialInspectorRenderer?,
+    renderer: ArSpatialInspectorViewportRenderer?,
     onDismiss: () -> Unit,
     onSelectScalePreset: (ArSpatialScalePreset) -> Unit,
     onPinchScale: (Float) -> Unit,
@@ -661,8 +671,8 @@ private fun ArInspectorTopPill(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit,
-    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    isCompactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -745,8 +755,7 @@ private fun ArInspectorMetricCallouts(
     ) {
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -829,7 +838,7 @@ private fun MetricCalloutPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", lineHeight = 16.sp),
             color = cs.primary,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )
@@ -881,7 +890,7 @@ private fun ArInspectorBottomDock(
                 val trueScaleCd = stringResource(R.string.ar_inspector_scale_true_cd)
 
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.segShape,
                     containerColor = look.segInactiveContainer,
                     borderColor = cs.hudOverlayBorderColor(look),
@@ -933,10 +942,9 @@ private fun ArInspectorBottomDock(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
+                    LinkpointHorizontalScrollStrip(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
@@ -963,10 +971,9 @@ private fun ArInspectorBottomDock(
             }
 
             // Row 3: Action Buttons (48dp touch targets; hides AR surface controls in 3D fallback)
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .testTag("ar_spatial_inspector_actions_row"),
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
@@ -1071,6 +1078,7 @@ private fun InspectorDockActionPill(
         label = label,
         icon = icon,
         active = active,
+        checked = active,
         role = Role.Button,
         contentDescription = contentDescriptionText,
         onClick = onClick,

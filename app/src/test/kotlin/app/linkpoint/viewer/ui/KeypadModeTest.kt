@@ -533,4 +533,109 @@ class KeypadModeTest {
             escapeJob.cancel()
         }
     }
+
+    @Test
+    fun shouldEnableWorldSoftKeysSuppressesWorldEntryInZenMode() {
+        assertTrue(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                zenMode = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                zenMode = true,
+                theaterCockpitActive = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+    }
+
+    @Test
+    fun softKeyHostBlocksDispatchWhileTextInputOrTextEditorFocused() {
+        val host = SoftKeyHost()
+        var rightInvoked = 0
+        host.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal",
+                right = SoftKeyAction("Close") { rightInvoked++ },
+            ),
+        )
+
+        host.acquireTextInputFocus()
+        assertTrue(host.isTextInputFocused)
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(0, rightInvoked)
+
+        // Nested focus handoff keeps blocking until all holders release.
+        host.acquireTextInputFocus()
+        host.releaseTextInputFocus()
+        assertTrue(host.isTextInputFocused)
+        assertFalse(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+
+        host.releaseTextInputFocus()
+        assertFalse(host.isTextInputFocused)
+
+        // Focused-editor fallback blocks dispatch even without explicit text-input focus tracking.
+        assertFalse(
+            host.dispatchKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                action = KeyEvent.ACTION_DOWN,
+                isTextEditorFocused = true,
+            ),
+        )
+        assertEquals(0, rightInvoked)
+
+        // Once unfocused, dispatch succeeds normally.
+        assertTrue(host.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(1, rightInvoked)
+    }
+
+    @Test
+    fun computeSoftKeySlotPlacementsReallocatesBlankSlotSpaceAndScalesProportionally() {
+        // Blank left slot reserves 0 width so center and right can use the full 304px width.
+        val blankLeft = computeSoftKeySlotPlacements(
+            availableWidth = 304,
+            gap = 8,
+            leftIntrinsicWidth = 0,
+            centerIntrinsicWidth = 110,
+            rightIntrinsicWidth = 130,
+            hasLeft = false,
+            hasCenter = true,
+            hasRight = true,
+        )
+        assertEquals(0, blankLeft.leftWidth)
+        assertEquals(110, blankLeft.centerWidth)
+        assertEquals(130, blankLeft.rightWidth)
+        assertEquals(304 - 130, blankLeft.rightX)
+        assertTrue(
+            "Center slot must not overlap right slot (center end=${blankLeft.centerX + blankLeft.centerWidth}, rightX=${blankLeft.rightX})",
+            blankLeft.centerX + blankLeft.centerWidth + 8 <= blankLeft.rightX,
+        )
+
+        // Overflowing intrinsic widths scale proportionally within usableWidth.
+        val overflowing = computeSoftKeySlotPlacements(
+            availableWidth = 300,
+            gap = 8,
+            leftIntrinsicWidth = 200,
+            centerIntrinsicWidth = 100,
+            rightIntrinsicWidth = 100,
+            hasLeft = true,
+            hasCenter = true,
+            hasRight = true,
+        )
+        assertEquals(300 - 16, overflowing.leftWidth + overflowing.centerWidth + overflowing.rightWidth)
+        assertTrue(overflowing.leftWidth > overflowing.centerWidth)
+        assertTrue(overflowing.leftWidth + 8 <= overflowing.centerX)
+        assertTrue(overflowing.centerX + overflowing.centerWidth + 8 <= overflowing.rightX)
+    }
 }

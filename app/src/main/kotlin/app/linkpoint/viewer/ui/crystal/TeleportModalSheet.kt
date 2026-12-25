@@ -55,6 +55,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.ResolvedMotionTokens
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -68,6 +70,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -360,19 +363,36 @@ fun TeleportModalSheetContent(
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val look = LocalLinkpointLook.current
         val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
         val progressPaneTitle = stringResource(R.string.teleport_progress_cd)
+        val bannerContainerColor = if (isFailed) {
+            cs.errorContainer.copy(alpha = look.hudBannerSurfaceAlpha)
+        } else {
+            cs.hudOverlaySurface(look)
+        }
         ThemedSurface(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
-            role = ThemedSurfaceRole.CARD,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = MaterialTheme.shapes.medium,
-            containerColor = if (isFailed) cs.errorContainer.copy(alpha = 0.96f) else cs.surfaceContainerHigh.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+            containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
-            border = LocalLinkpointLook.current.borderStroke(color = if (isFailed) errColor else cs.primary.copy(alpha = 0.55f)),
+            border = look.borderStroke(
+                color = if (isFailed) {
+                    errColor
+                } else {
+                    cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = cs.primary,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = bannerContainerColor,
+                    )
+                },
+            ),
         ) {
             Column(
                 modifier = Modifier
@@ -383,16 +403,25 @@ fun TeleportModalSheetContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
+                    val heroBadgeContainerColor = if (isFailed) {
+                        errColor.copy(alpha = 0.14f)
+                    } else {
+                        cs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
+                    }
                     ThemedSurface(
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         shape = MaterialTheme.shapes.small,
-                        containerColor = if (isFailed) {
-                            errColor.copy(alpha = 0.14f)
-                        } else {
-                            cs.surfaceContainerHighest.copy(alpha = 0.72f)
-                        },
-                        border = LocalLinkpointLook.current.borderStroke(color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f)),
+                        containerColor = heroBadgeContainerColor,
+                        border = look.borderStroke(
+                            color = cs.hudOverlayBorderColor(
+                                look = look,
+                                baseColor = if (isFailed) errColor else cs.primary,
+                                minAlpha = look.hudBannerBorderAlpha,
+                                surfaceBackground = heroBadgeContainerColor,
+                            ),
+                        ),
                     ) {
                         Box(
                             modifier = Modifier
@@ -600,10 +629,11 @@ fun TeleportModalSheetContent(
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )
                     }
-                    if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
+                    val maturityErrorReason = accountMaturity.lastErrorReason
+                    if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = accountMaturity.lastError.orEmpty(),
+                            text = maturityErrorReason.formatLocalized(),
                             style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )

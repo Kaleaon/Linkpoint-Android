@@ -135,14 +135,14 @@ class AccountMaturityUiContractTest {
 
     @Test
     fun settingsTeleportAndGridSearchWireMaturityControlsAndRecovery() {
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText() +
+        val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText() +
             "\n" +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
-        assertTrue(moreSrc.contains("SETTINGS_MATURITY_PANEL_KEY"))
-        assertTrue(moreSrc.contains("AccountMaturitySettingsPanel"))
-        assertTrue(moreSrc.contains("ThemedToolPanel("))
-        assertTrue(moreSrc.contains("ThemedRadioRow("))
-        assertTrue(moreSrc.contains(".selectableGroup()"))
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt").readText()
+        assertTrue(settingsSrc.contains("SETTINGS_MATURITY_PANEL_KEY"))
+        assertTrue(settingsSrc.contains("AccountMaturitySettingsPanel"))
+        assertTrue(settingsSrc.contains("ThemedToolPanel("))
+        assertTrue(settingsSrc.contains("ThemedRadioRow("))
+        assertTrue(settingsSrc.contains(".selectableGroup()"))
 
         val teleportSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt").readText()
         assertTrue(teleportSrc.contains("TeleportMessages.CODE_MATURITY_RESTRICTED"))

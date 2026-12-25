@@ -92,6 +92,14 @@ class WorldRenderOptimizationTest {
                 "${curr.label} terrain triplanar should not regress",
                 !prev.terrainTriplanarEnabled || curr.terrainTriplanarEnabled,
             )
+            assertTrue(
+                "${curr.label} terrain triplanar fade start should not regress",
+                curr.terrainTriplanarFadeStartMeters >= prev.terrainTriplanarFadeStartMeters,
+            )
+            assertTrue(
+                "${curr.label} terrain triplanar fade end should not regress",
+                curr.terrainTriplanarFadeEndMeters >= prev.terrainTriplanarFadeEndMeters,
+            )
         }
 
         assertEquals(0f, GraphicsPreset.LOW.anisotropyLevel, 0.001f)
@@ -100,11 +108,25 @@ class WorldRenderOptimizationTest {
         assertEquals(4f, GraphicsPreset.MID_HIGH.anisotropyLevel, 0.001f)
         for (preset in listOf(GraphicsPreset.LOW, GraphicsPreset.LOW_MID, GraphicsPreset.MID, GraphicsPreset.MID_HIGH)) {
             assertFalse("${preset.label} should disable terrain triplanar", preset.terrainTriplanarEnabled)
+            assertEquals("${preset.label} should zero triplanar fade start", 0f, preset.terrainTriplanarFadeStartMeters, 0.001f)
+            assertEquals("${preset.label} should zero triplanar fade end", 0f, preset.terrainTriplanarFadeEndMeters, 0.001f)
         }
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(8f, preset.anisotropyLevel, 0.001f)
             assertTrue("${preset.label} should enable terrain triplanar", preset.terrainTriplanarEnabled)
+            assertTrue(
+                "${preset.label} triplanar fade end must exceed fade start and stay within draw distance",
+                preset.terrainTriplanarFadeStartMeters > 0f &&
+                    preset.terrainTriplanarFadeEndMeters > preset.terrainTriplanarFadeStartMeters &&
+                    preset.terrainTriplanarFadeEndMeters < preset.drawDistanceMeters,
+            )
         }
+        assertEquals(64f, GraphicsPreset.HIGH.terrainTriplanarFadeStartMeters, 0.001f)
+        assertEquals(96f, GraphicsPreset.HIGH.terrainTriplanarFadeEndMeters, 0.001f)
+        assertEquals(96f, GraphicsPreset.HIGH_ULTRA.terrainTriplanarFadeStartMeters, 0.001f)
+        assertEquals(144f, GraphicsPreset.HIGH_ULTRA.terrainTriplanarFadeEndMeters, 0.001f)
+        assertEquals(128f, GraphicsPreset.ULTRA.terrainTriplanarFadeStartMeters, 0.001f)
+        assertEquals(192f, GraphicsPreset.ULTRA.terrainTriplanarFadeEndMeters, 0.001f)
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(24, preset.maxFilamentLocalLights)
@@ -2598,13 +2620,31 @@ class WorldRenderOptimizationTest {
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
             java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
         )
-        return candidates.first { it.isFile }.readText()
+        val f = candidates.first { it.isFile }
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
         val src = readWorldSource("WorldRenderer.kt")
-        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
+        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
         assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))
@@ -3049,11 +3089,31 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer, DevicePowerDisplayMonitor, and MainActivity wire LUT precision and Display P3 wide gamut`() {
-        fun readSrc(relPath: String): String = listOf(
-            java.io.File(relPath),
-            java.io.File("app/$relPath"),
-            java.io.File("../app/$relPath"),
-        ).first { it.isFile }.readText()
+        fun readSrc(relPath: String): String {
+            val f = listOf(
+                java.io.File(relPath),
+                java.io.File("app/$relPath"),
+                java.io.File("../app/$relPath"),
+            ).first { it.isFile }
+            val files = when (f.name) {
+                "WorldRenderer.kt" -> listOf(
+                    f,
+                    java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                )
+
+                else -> listOf(f)
+            }
+            return files.joinToString("\n") { it.readText() }
+        }
 
         val worldRenderer = readSrc("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(
@@ -4016,6 +4076,20 @@ class WorldRenderOptimizationTest {
 
                 val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
                 assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
+                val expectedFadeStart = if (expectTriplanar) preset.terrainTriplanarFadeStartMeters else 0f
+                val expectedFadeEnd = if (expectTriplanar) preset.terrainTriplanarFadeEndMeters else 0f
+                assertEquals(
+                    "${preset.name} on $tier profile terrainTriplanarFadeStartMeters",
+                    expectedFadeStart,
+                    profile.terrainTriplanarFadeStartMeters,
+                    0.001f,
+                )
+                assertEquals(
+                    "${preset.name} on $tier profile terrainTriplanarFadeEndMeters",
+                    expectedFadeEnd,
+                    profile.terrainTriplanarFadeEndMeters,
+                    0.001f,
+                )
 
                 val directionalContactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
                     shadowDetail = preset.shadowDetail,
@@ -4126,6 +4200,8 @@ class WorldRenderOptimizationTest {
             assertFalse("$label profile ssct must be disabled", profile.ssaoSsctEnabled)
             assertFalse("$label view ssct must be disabled", resolvedSsao.ssctEnabled)
             assertFalse("$label profile terrainTriplanarEnabled must be disabled", profile.terrainTriplanarEnabled)
+            assertEquals("$label profile terrainTriplanarFadeStartMeters must be 0", 0f, profile.terrainTriplanarFadeStartMeters, 0.001f)
+            assertEquals("$label profile terrainTriplanarFadeEndMeters must be 0", 0f, profile.terrainTriplanarFadeEndMeters, 0.001f)
         }
 
         // Dirty-tracking equality: identical inputs produce equal profiles/plans, while HDR/SSCT transitions differ.
