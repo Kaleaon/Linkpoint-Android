@@ -1101,7 +1101,7 @@ if updates.is_a?(Array)
       "androidx.media3:media3-exoplayer" => "androidx",
       "org.jetbrains.kotlinx:kotlinx-coroutines-core" => "kotlinx",
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
-      "io.coil-kt.coil3:coil-compose" => "app-libraries",
+      "io.coil-kt.coil3:coil" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
       "junit:junit" => "app-libraries"
     }
