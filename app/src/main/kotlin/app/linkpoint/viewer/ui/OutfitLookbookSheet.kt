@@ -65,6 +65,7 @@ import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -613,12 +614,13 @@ fun OutfitLookbookSheet(
         }
 
         if (visibleOutfits.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("outfit_lookbook_empty"),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -631,6 +633,20 @@ fun OutfitLookbookSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
+                if (outfitFolders.isEmpty() && !pinnedOnly) {
+                    ThemedButton(
+                        onClick = {
+                            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+                            host.requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lookbook_choose_starter_button"),
+                    ) {
+                        Text(stringResource(R.string.outfits_choose_starter_avatar))
+                    }
+                }
             }
         } else {
             LazyVerticalGrid(
