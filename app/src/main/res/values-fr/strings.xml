@@ -361,6 +361,7 @@
     <string name="core_notice_no_copy_permission">Impossible de copier %1$s car il n\'est pas copiable.</string>
     <string name="core_notice_no_modify_object">Vous n\'avez pas l\'autorisation de modifier cet objet.</string>
     <string name="core_notice_no_modify_script">Vous n\'avez pas l\'autorisation de modifier ce script.</string>
+    <string name="core_notice_no_transfer_object_drop">Impossible d\'ajouter %1$s à un objet qui ne vous appartient pas car il n\'est pas transférable.</string>
     <string name="core_notice_not_connected">Non connecté à un simulateur.</string>
     <string name="core_notice_outfit_folder_load_failed">Impossible de charger le dossier de tenue.</string>
     <string name="core_notice_outfit_op_in_progress">Un autre changement de tenue est déjà en cours.</string>
@@ -1133,8 +1134,10 @@
         <item quantity="many">Déplacer les éléments %1$d</item>
         <item quantity="other">Déplacer les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_past_copied">Copié</string>
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
+    <string name="inventory_bulk_past_linked">Lié</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
@@ -1218,8 +1221,10 @@
         <item quantity="many">Partager les éléments %1$d</item>
         <item quantity="other">Partager les éléments %1$d</item>
     </plurals>
+    <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
+    <string name="inventory_bulk_verb_linking">Création de liens</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>

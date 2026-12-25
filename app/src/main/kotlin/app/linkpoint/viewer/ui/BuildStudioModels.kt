@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -81,6 +82,7 @@ internal data class BuildFeaturesSnapshot(
     val physicsData: ObjectPhysicsData?,
     val reflectionProbe: ReflectionProbeParams? = null,
     val isAnimesh: Boolean = false,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
 ) {
     companion object {
         fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
@@ -90,6 +92,7 @@ internal data class BuildFeaturesSnapshot(
             physicsData = obj.physicsData ?: ObjectPhysicsData(),
             reflectionProbe = obj.reflectionProbe,
             isAnimesh = obj.isAnimesh,
+            physicalMaterial = obj.physicalMaterial,
         )
     }
 }
@@ -227,6 +230,9 @@ internal fun replayBuildSnapshotToSimulator(
             }
             if (from.features.isAnimesh != target.features.isAnimesh) {
                 ok = ok && backend.updateObjectAnimesh(localId, target.features.isAnimesh, onError = onDisconnected)
+            }
+            if (from.features.physicalMaterial != target.features.physicalMaterial) {
+                ok = ok && backend.updateObjectMaterial(localId, target.features.physicalMaterial, onError = onDisconnected)
             }
             ok
         }
@@ -393,6 +399,7 @@ internal fun filterAddToTaskInventoryCandidates(
     query: String,
     limit: Int = 80,
     locale: Locale = Locale.getDefault(),
+    requireTransferable: Boolean = false,
 ): List<InventoryItem> {
     if (limit <= 0 || inventoryState.items.isEmpty()) return emptyList()
     val q = query.trim()
@@ -415,6 +422,7 @@ internal fun filterAddToTaskInventoryCandidates(
         for (i in 0 until folderSize) {
             val item = folderItems[i]
             if (item.isLink || !InventoryItem.isTaskDroppableAssetType(item.assetType)) continue
+            if (requireTransferable && !item.canOwnerTransfer) continue
             if (!isKnownPersonalFolder || item.parentId != folderId) {
                 if (inventoryState.isItemInTrash(item) || inventoryState.isLibraryItem(item)) continue
             }
@@ -456,12 +464,14 @@ internal suspend fun filterAddToTaskInventoryCandidatesOffMainThread(
     limit: Int = 80,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     locale: Locale = Locale.getDefault(),
+    requireTransferable: Boolean = false,
 ): List<InventoryItem> = withContext(dispatcher) {
     filterAddToTaskInventoryCandidates(
         inventoryState = inventoryState,
         query = query,
         limit = limit,
         locale = locale,
+        requireTransferable = requireTransferable,
     )
 }
 

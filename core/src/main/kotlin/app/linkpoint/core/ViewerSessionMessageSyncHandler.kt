@@ -66,6 +66,7 @@ internal class ViewerSessionMessageSyncHandler(
                     }
                 }
                 followOwnAvatar()
+                onSceneObjectsUpdatedForPostRezPermissions()
                 val killed = scene.drainKilledObjects()
                 if (killed.nonAttachedFullIds.isNotEmpty()) {
                     for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)

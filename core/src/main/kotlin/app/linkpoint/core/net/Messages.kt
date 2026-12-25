@@ -47,6 +47,7 @@ import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
@@ -1351,7 +1352,7 @@ object Messages {
         sessionId: UUID,
         groupId: UUID = UUID(0, 0),
         pcode: Int = 9,
-        material: Int = 3,
+        material: Int = PhysicalMaterial.WOOD,
         addFlags: Long = 0,
         pathCurve: Int = 16,
         profileCurve: Int = 0,
@@ -3318,6 +3319,25 @@ object Messages {
             w.u32(localId).u8(clickAction and 0xFF)
         }
         return Outgoing(Msg.ObjectClickAction, w.toByteArray(), reliable = true, zeroCoded = false)
+    }
+
+    /**
+     * Update object physical material (`ObjectMaterial`, Low 97, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID }`, `ObjectData Variable { ObjectLocalID U32, Material U8 }`.
+     */
+    fun objectMaterial(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        material: Int,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectMaterial requires between 1 and 255 localIds" }
+        val normalized = material and PhysicalMaterial.MASK
+        val w = agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).u8(normalized)
+        }
+        return Outgoing(Msg.ObjectMaterial, w.toByteArray(), reliable = true, zeroCoded = true)
     }
 
     /**
@@ -5610,7 +5630,7 @@ object Messages {
                     val creatorId = r.uuid().takeIf { it != NULL_UUID }
                     val ownerId = r.uuid().takeIf { it != NULL_UUID }
                     val groupId = r.uuid().takeIf { it != NULL_UUID }
-                    r.u64() // CreationDate
+                    val creationDate = r.u64() // CreationDate
                     val baseMask = r.u32()
                     val ownerMask = r.u32()
                     val groupMask = r.u32()
@@ -5651,6 +5671,7 @@ object Messages {
                             description = description,
                             touchName = touchName,
                             sitName = sitName,
+                            creationDate = creationDate,
                         )
                     }
                 }

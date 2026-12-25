@@ -172,6 +172,9 @@ object Msg {
     /** ObjectClickAction: Low 95, NotTrusted, Unencoded (message_template.msg). Updates the default left-click action on selected objects. */
     val ObjectClickAction = low(95)
     val ObjectImage = low(96)
+
+    /** ObjectMaterial: Low 97, NotTrusted, Zerocoded (message_template.msg). Updates the physical material code on selected objects. */
+    val ObjectMaterial = low(97)
     val ObjectShape = low(98)
     val ObjectExtraParams = low(99)
 
