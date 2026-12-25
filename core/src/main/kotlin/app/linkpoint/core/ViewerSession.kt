@@ -67,7 +67,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
-import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
@@ -1081,6 +1080,26 @@ class ViewerSession(
     internal fun clearParcelOverlayState() = mediaVoiceHandler.clearParcelOverlayState()
     internal val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
+    internal val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
+
+    /** Bounded session-scoped history of accepted and declined teleport lures for IM transcripts. */
+    val resolvedLures: StateFlow<List<ResolvedLure>> = _resolvedLures
+
+    internal fun recordResolvedLure(lure: PendingOffer.Lure, status: LureResponseStatus) {
+        val entry = ResolvedLure(
+            lure = lure,
+            status = status,
+            resolvedAtMs = clock(),
+        )
+        _resolvedLures.update { existing ->
+            val updated = existing.filterNot { it.id == lure.id } + entry
+            if (updated.size > MAX_RESOLVED_LURES) {
+                updated.takeLast(MAX_RESOLVED_LURES)
+            } else {
+                updated
+            }
+        }
+    }
     internal val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
 
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
@@ -4131,7 +4150,13 @@ class ViewerSession(
         attachmentItems: List<InventoryItem>,
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
-    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(attachmentItems, inv, recordOptimisticCofAdds)
+        attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+    ): Set<UUID> = groupNotecardHandler.transmitBatchAttachments(
+        attachmentItems = attachmentItems,
+        inv = inv,
+        recordOptimisticCofAdds = recordOptimisticCofAdds,
+        attachmentPointByItemId = attachmentPointByItemId,
+    )
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = groupNotecardHandler.copyTaskInventoryToFolder(localId, folderId, itemId)
     fun sendAnimations(updates: List<Pair<UUID, Boolean>>) = shapeAppearanceHandler.sendAnimations(updates)
     fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean = shapeAppearanceHandler.playSoundInWorld(soundId, gain)
@@ -4522,6 +4547,7 @@ class ViewerSession(
         override: Boolean = false,
     ) = buildStudioHandler.updateObjectPermissions(localId, field, set, mask, override)
     fun updateObjectClickAction(localId: Long, clickAction: Int) = buildStudioHandler.updateObjectClickAction(localId, clickAction)
+    fun updateObjectMaterial(localId: Long, material: Int) = buildStudioHandler.updateObjectMaterial(localId, material)
     fun setObjectGroup(localId: Long, groupId: UUID) = buildStudioHandler.setObjectGroup(localId, groupId)
     fun deedObjectToGroup(localId: Long, groupId: UUID) = buildStudioHandler.deedObjectToGroup(localId, groupId)
     fun setObjectPermissionMask(
@@ -5826,6 +5852,7 @@ class ViewerSession(
         ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
+        const val MAX_RESOLVED_LURES = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8

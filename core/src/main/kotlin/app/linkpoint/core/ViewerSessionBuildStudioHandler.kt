@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PARAMS_SCULPT
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
@@ -368,6 +369,19 @@ internal class ViewerSessionBuildStudioHandler(
             val normalized = clickAction and 0xFF
             circuit!!.send(Messages.objectClickAction(agentId, sessionId, listOf(localId), normalized))
             scene.updateObjectLocal(localId) { it.copy(clickAction = normalized) }
+        }
+    }
+
+    /**
+     * Update an object's physical material (`ObjectMaterial`, Low 97) and optimistically
+     * update [SceneStore].
+     */
+    fun updateObjectMaterial(localId: Long, material: Int) {
+        with(session) {
+            requireConnected()
+            val normalized = material and PhysicalMaterial.MASK
+            circuit!!.send(Messages.objectMaterial(agentId, sessionId, listOf(localId), normalized))
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
         }
     }
 

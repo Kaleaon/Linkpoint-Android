@@ -334,7 +334,6 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/AbuseReportTest.kt",
                 "app/linkpoint/core/AccountMaturitySessionTest.kt",
                 "app/linkpoint/core/AgentUpdateCoordinatorTest.kt",
-                "app/linkpoint/core/AgentWearablesAndCofSyncTest.kt",
                 "app/linkpoint/core/AgentWearablesAndCofTest.kt",
                 "app/linkpoint/core/AppearanceBakingPipelineTest.kt",
                 "app/linkpoint/core/AreaPrefetchAndResidentLookupTest.kt",
