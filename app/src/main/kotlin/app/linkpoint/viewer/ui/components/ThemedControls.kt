@@ -2336,11 +2336,15 @@ internal data class ResolvedThemedDividerStyle(
     val isEtchedBevel: Boolean = false,
 )
 
+private const val HIGH_CONTRAST_DIVIDER_CHROME_FLOOR = 4.5
+
 internal fun resolveThemedDividerStyle(
     look: ResolvedLook,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
     surfaceColor: Color = look.cardSurface,
+    highContrast: Boolean = false,
 ): ResolvedThemedDividerStyle {
+    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
     val bgRef = when {
         surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
             look.cardContrastSurface.copy(alpha = 1f)
@@ -2353,7 +2357,7 @@ internal fun resolveThemedDividerStyle(
     val verifiedColor = ColorContrast.ensureMinContrast(
         look.headerDividerColor,
         bgRef,
-        ColorContrast.WCAG_AA_CHROME,
+        chromeFloor,
     )
     val baseThickness = look.controlBorderWidth
     return when (style) {
@@ -2369,7 +2373,7 @@ internal fun resolveThemedDividerStyle(
             val primaryColor = ColorContrast.ensureMinContrast(
                 look.cardContentColor,
                 bgRef,
-                ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
             ResolvedThemedDividerStyle(
                 color = primaryColor,
@@ -2407,7 +2411,11 @@ fun ThemedHorizontalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
-    val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
+    val resolvedStyle = resolveThemedDividerStyle(
+        look = LocalLinkpointLook.current,
+        style = style,
+        highContrast = LocalHighContrastEnabled.current,
+    )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
     val useEtchedBevel = resolvedStyle.isEtchedBevel &&
@@ -2473,7 +2481,11 @@ fun ThemedVerticalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
-    val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
+    val resolvedStyle = resolveThemedDividerStyle(
+        look = LocalLinkpointLook.current,
+        style = style,
+        highContrast = LocalHighContrastEnabled.current,
+    )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
     val useEtchedBevel = resolvedStyle.isEtchedBevel &&
@@ -2902,7 +2914,7 @@ fun ThemedTab(
                         else -> Modifier
                     },
                 )
-                .themedEnabledState(enabled),
+                .themedEnabledState(enabled, stateTokens.disabledAlpha),
             enabled = enabled,
             text = styledText,
             icon = icon,

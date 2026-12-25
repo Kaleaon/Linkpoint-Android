@@ -2574,7 +2574,7 @@ fun SkinSlider(
             thumb = {
                 Box(
                     modifier = Modifier
-                        .themedEnabledState(enabled)
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
                             shape = resolved.controlThumbShape,
@@ -2873,7 +2873,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
-                        .themedEnabledState(enabled)
+                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {

@@ -1,11 +1,20 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.FloaterCaptionButton
+import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +29,34 @@ class SystemHighContrastComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun collectSubtreeAlphas(root: LayoutInfo): List<Float> {
+        val alphas = mutableListOf<Float>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            current.getModifierInfo().forEach { info ->
+                val mod = info.modifier
+                val alphaField = mod.javaClass.declaredFields.firstOrNull {
+                    it.name == "alpha" && (it.type == Float::class.javaPrimitiveType || it.type == Float::class.java)
+                }
+                if (alphaField != null) {
+                    alphaField.isAccessible = true
+                    val value = (alphaField.get(mod) as? Float)
+                    if (value != null && value < 1f) {
+                        alphas.add(value)
+                    }
+                }
+            }
+            val getChildren = current.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren$")) && it.parameterCount == 0
+            }
+            val children = (getChildren?.invoke(current) as? List<*>)?.filterIsInstance<LayoutInfo>().orEmpty()
+            queue.addAll(children)
+        }
+        return alphas
+    }
 
     @Test
     fun linkpointThemePropagatesHighContrastAndDisablesGlassAndBlur() {
@@ -81,5 +118,90 @@ class SystemHighContrastComposeRobolectricTest {
         assertTrue("Glass effects must re-enable when high contrast turns off", observedGlass)
         assertTrue("Backdrop blur must re-enable when high contrast turns off", observedBlur)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens.disabledAlpha, 0.0001f)
+    }
+
+    @Test
+    fun disabledFloaterCaptionButtonTabAndEditorialSliderUseHighContrastDisabledAlpha() {
+        var highContrastOverride by mutableStateOf(true)
+        var observedThumbStyle: SliderThumbStyle? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrastOverride,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedThumbStyle = look.controlProfile.sliderThumbStyle
+                val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                Column {
+                    FloaterCaptionButton(
+                        chrome = chrome,
+                        icon = LinkpointIcons.Action.Close,
+                        contentDescription = "Close",
+                        onClick = {},
+                        enabled = false,
+                        chromeTestTag = "hc_disabled_caption_button",
+                    )
+                    ThemedTab(
+                        selected = false,
+                        onClick = {},
+                        enabled = false,
+                        text = { Text("Disabled Tab") },
+                        modifier = Modifier.testTag("hc_disabled_tab"),
+                    )
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("hc_disabled_slider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(SliderThumbStyle.EDITORIAL_MARKER, observedThumbStyle)
+
+        val hcAlpha = ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+        val captionAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_caption_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("Disabled FloaterCaptionButton must use $hcAlpha alpha in high contrast, got $captionAlphas", captionAlphas.any { kotlin.math.abs(it - hcAlpha) < 0.001f })
+
+        val tabAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_tab", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("Disabled ThemedTab must use $hcAlpha alpha in high contrast, got $tabAlphas", tabAlphas.any { kotlin.math.abs(it - hcAlpha) < 0.001f })
+
+        val sliderAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_slider", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Disabled SkinSlider thumb and track must use $hcAlpha alpha in high contrast, got $sliderAlphas",
+            sliderAlphas.count { kotlin.math.abs(it - hcAlpha) < 0.001f } >= 2,
+        )
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+
+        val stdAlpha = ThemedControlStateTokens.DISABLED_ALPHA
+        val stdCaptionAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_caption_button", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("Disabled FloaterCaptionButton must use $stdAlpha alpha in standard mode, got $stdCaptionAlphas", stdCaptionAlphas.any { kotlin.math.abs(it - stdAlpha) < 0.001f })
+
+        val stdTabAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_tab", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("Disabled ThemedTab must use $stdAlpha alpha in standard mode, got $stdTabAlphas", stdTabAlphas.any { kotlin.math.abs(it - stdAlpha) < 0.001f })
+
+        val stdSliderAlphas = collectSubtreeAlphas(
+            composeRule.onNodeWithTag("hc_disabled_slider", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Disabled SkinSlider thumb and track must use $stdAlpha alpha in standard mode, got $stdSliderAlphas",
+            stdSliderAlphas.count { kotlin.math.abs(it - stdAlpha) < 0.001f } >= 2,
+        )
     }
 }
