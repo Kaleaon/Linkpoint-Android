@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -1398,14 +1399,14 @@ internal fun resolveLiquidGlassCanvasTokens(
     } else {
         opaqueBase
     }
-    val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+    val calibratedTint = resolveLiquidGlassCanvasTint(
         baseTint = overlaidBase,
         alpha = alpha,
         highlight = highlight,
         isLight = isLight,
         refractionStrength = refractionStrength,
     )
-    val compositeEnvelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
+    val compositeEnvelope = listOf(opaqueBase) + liquidGlassCanvasCompositeEnvelope(
         tint = calibratedTint,
         highlight = highlight,
         isLight = isLight,
@@ -1424,6 +1425,66 @@ internal fun resolveLiquidGlassCanvasTokens(
         compositeEnvelope = compositeEnvelope,
         glassEnabled = true,
     )
+}
+
+private fun liquidGlassCanvasTopSpecularAlpha(isLight: Boolean): Float = if (isLight) 0.18f else 0.06f
+
+/**
+ * Include the actual Canvas source-over specular extremes as well as the shared AGSL model.
+ * The Canvas gradient is a separate overlay, not a change to the fill shader's RGB/alpha.
+ */
+private fun liquidGlassCanvasCompositeEnvelope(
+    tint: Color,
+    highlight: Color,
+    isLight: Boolean,
+    refractionStrength: Float,
+): List<Color> {
+    val plainOverBlack = tint.compositeOver(Color.Black)
+    val plainOverWhite = tint.compositeOver(Color.White)
+    val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
+    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
+        listOf(
+            plainOverBlack,
+            plainOverWhite,
+            specular.compositeOver(plainOverBlack),
+            specular.compositeOver(plainOverWhite),
+        )
+}
+
+internal fun resolveLiquidGlassCanvasTint(
+    baseTint: Color,
+    alpha: Float,
+    highlight: Color,
+    isLight: Boolean,
+    refractionStrength: Float,
+): Color {
+    val initial = ColorContrast.resolveLiquidGlassTint(baseTint, alpha, highlight, isLight, refractionStrength)
+    val ink = if (isLight) Color.Black else Color.White
+    fun feasible(tint: Color): Boolean =
+        liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
+            ColorContrast.contrastRatio(ink, it) >= ColorContrast.WCAG_AA_TEXT
+        }
+    if (feasible(initial)) return initial
+
+    // Only deepen/lighten a tint (and, if necessary, raise opacity) when actual Canvas ink
+    // would otherwise fall below the established text contrast floor.
+    val target = if (isLight) Color.White else Color.Black
+    fun candidate(t: Float, targetAlpha: Float): Color = Color(
+        red = initial.red + (target.red - initial.red) * t,
+        green = initial.green + (target.green - initial.green) * t,
+        blue = initial.blue + (target.blue - initial.blue) * t,
+        alpha = initial.alpha + (targetAlpha - initial.alpha) * t,
+    )
+    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) initial.alpha else {
+        ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
+    }
+    var lo = 0f
+    var hi = 1f
+    repeat(16) {
+        val mid = (lo + hi) * 0.5f
+        if (feasible(candidate(mid, fixedAlpha))) hi = mid else lo = mid
+    }
+    return candidate(hi, fixedAlpha)
 }
 
 /**
@@ -1491,7 +1552,7 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
         cornerRadius = corner,
     )
 
-    val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
+    val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * clampedScale
     val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
     val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
     val specularBrush = Brush.verticalGradient(
