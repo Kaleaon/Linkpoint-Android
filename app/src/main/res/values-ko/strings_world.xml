@@ -1730,6 +1730,16 @@
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">마찰</string>
     <string name="world_build_studio_features_physics_gravity">중력 배수</string>
+    <string name="world_build_studio_features_physics_material">물리 재질</string>
+    <string name="world_build_studio_features_physics_material_current">현재 재질: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">생체</string>
+    <string name="world_build_studio_features_physics_material_glass">유리</string>
+    <string name="world_build_studio_features_physics_material_metal">금속</string>
+    <string name="world_build_studio_features_physics_material_plastic">플라스틱</string>
+    <string name="world_build_studio_features_physics_material_rubber">고무</string>
+    <string name="world_build_studio_features_physics_material_stone">돌</string>
+    <string name="world_build_studio_features_physics_material_updated">물리 재질이 업데이트되었습니다</string>
+    <string name="world_build_studio_features_physics_material_wood">나무</string>
     <string name="world_build_studio_features_physics_restitution">탄성</string>
     <string name="world_build_studio_features_physics_shape">물리 형태 유형</string>
     <string name="world_build_studio_features_physics_shape_convex">볼록 껍질</string>

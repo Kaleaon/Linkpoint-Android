@@ -1894,6 +1894,16 @@
     <string name="world_build_studio_features_physics_density">Densité (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Frottement</string>
     <string name="world_build_studio_features_physics_gravity">Multiplicateur de gravité</string>
+    <string name="world_build_studio_features_physics_material">Matériau physique</string>
+    <string name="world_build_studio_features_physics_material_current">Matériau actuel : %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Chair</string>
+    <string name="world_build_studio_features_physics_material_glass">Verre</string>
+    <string name="world_build_studio_features_physics_material_metal">Métal</string>
+    <string name="world_build_studio_features_physics_material_plastic">Plastique</string>
+    <string name="world_build_studio_features_physics_material_rubber">Caoutchouc</string>
+    <string name="world_build_studio_features_physics_material_stone">Pierre</string>
+    <string name="world_build_studio_features_physics_material_updated">Matériau physique mis à jour</string>
+    <string name="world_build_studio_features_physics_material_wood">Bois</string>
     <string name="world_build_studio_features_physics_restitution">Rebond</string>
     <string name="world_build_studio_features_physics_shape">Type de forme physique</string>
     <string name="world_build_studio_features_physics_shape_convex">Enveloppe convexe</string>

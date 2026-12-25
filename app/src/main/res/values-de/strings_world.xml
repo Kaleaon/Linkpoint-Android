@@ -1812,6 +1812,16 @@
     <string name="world_build_studio_features_physics_density">Dichte (kg/m³)</string>
     <string name="world_build_studio_features_physics_friction">Reibung</string>
     <string name="world_build_studio_features_physics_gravity">Schwerkraftfaktor</string>
+    <string name="world_build_studio_features_physics_material">Physikalisches Material</string>
+    <string name="world_build_studio_features_physics_material_current">Aktuelles Material: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Fleisch</string>
+    <string name="world_build_studio_features_physics_material_glass">Glas</string>
+    <string name="world_build_studio_features_physics_material_metal">Metall</string>
+    <string name="world_build_studio_features_physics_material_plastic">Kunststoff</string>
+    <string name="world_build_studio_features_physics_material_rubber">Gummi</string>
+    <string name="world_build_studio_features_physics_material_stone">Stein</string>
+    <string name="world_build_studio_features_physics_material_updated">Physikalisches Material aktualisiert</string>
+    <string name="world_build_studio_features_physics_material_wood">Holz</string>
     <string name="world_build_studio_features_physics_restitution">Elastizität</string>
     <string name="world_build_studio_features_physics_shape">Physik-Formtyp</string>
     <string name="world_build_studio_features_physics_shape_convex">Konvexe Hülle</string>

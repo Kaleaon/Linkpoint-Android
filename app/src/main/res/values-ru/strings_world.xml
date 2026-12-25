@@ -1976,6 +1976,16 @@
     <string name="world_build_studio_features_physics_density">Плотность (кг/м³)</string>
     <string name="world_build_studio_features_physics_friction">Трение</string>
     <string name="world_build_studio_features_physics_gravity">Множитель гравитации</string>
+    <string name="world_build_studio_features_physics_material">Физический материал</string>
+    <string name="world_build_studio_features_physics_material_current">Текущий материал: %1$s</string>
+    <string name="world_build_studio_features_physics_material_flesh">Плоть</string>
+    <string name="world_build_studio_features_physics_material_glass">Стекло</string>
+    <string name="world_build_studio_features_physics_material_metal">Металл</string>
+    <string name="world_build_studio_features_physics_material_plastic">Пластик</string>
+    <string name="world_build_studio_features_physics_material_rubber">Резина</string>
+    <string name="world_build_studio_features_physics_material_stone">Камень</string>
+    <string name="world_build_studio_features_physics_material_updated">Физический материал обновлён</string>
+    <string name="world_build_studio_features_physics_material_wood">Дерево</string>
     <string name="world_build_studio_features_physics_restitution">Упругость</string>
     <string name="world_build_studio_features_physics_shape">Тип физической формы</string>
     <string name="world_build_studio_features_physics_shape_convex">Выпуклая оболочка</string>
