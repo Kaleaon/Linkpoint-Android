@@ -33,6 +33,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.MainActivity
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
@@ -1732,5 +1733,136 @@ class EventCalendarAndReminderTest {
         assertEquals(defaultUri, existingChannel?.sound)
         assertTrue(existingChannel!!.canBypassDnd())
         assertFalse(baseId in prefs.dndOverrideLostChannelIds())
+    }
+
+    @Test
+    fun eventReadyKitRoundTripAndSanitizationEnforcesTwentyFriendCap() {
+        val rawFriendIds = (1..25).map { idx -> "00000000-0000-0000-0000-%012d".format(idx) } +
+            listOf("00000000-0000-0000-0000-000000000001", "   ")
+        val kit = EventReadyKit(
+            outfitFolderId = "  folder-gala-1  ",
+            outfitLabel = "  Black Tie Gala  ",
+            lookPresetId = "  look-neon-1  ",
+            lookPresetName = "  Neon Club  ",
+            inviteFriendIds = rawFriendIds,
+            sendOfflineSlurl = true,
+        ).sanitized()
+        assertNotNull(kit)
+        assertEquals("folder-gala-1", kit!!.outfitFolderId)
+        assertEquals("Black Tie Gala", kit.outfitLabel)
+        assertEquals("look-neon-1", kit.lookPresetId)
+        assertEquals("Neon Club", kit.lookPresetName)
+        assertEquals(EventReadyKit.MAX_INVITE_FRIENDS, kit.inviteFriendIds.size)
+        assertTrue(kit.sendOfflineSlurl)
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "ready_kit_roundtrip_1",
+            title = "Gala Night",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 30L * 60_000L,
+            endTimeUtcMs = nowMs + 90L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 15L * 60_000L,
+            readyKit = kit,
+        )
+        val _ = EventReminderStore.upsert(app, reminder)
+
+        val loaded = EventReminderStore.loadAll(app).firstOrNull { it.id == reminder.id }
+        assertNotNull(loaded)
+        assertTrue(loaded!!.hasReadyKit)
+        assertEquals(kit, loaded.readyKit)
+    }
+
+    @Test
+    fun legacyScheduledRemindersV1WithoutReadyKitDecodesCleanly() {
+        val nowMs = System.currentTimeMillis()
+        val legacyJson = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("id", "legacy_v1_reminder")
+                    put("title", "Legacy Reminder")
+                    put("regionName", "Ahern")
+                    put("localX", 128)
+                    put("localY", 128)
+                    put("localZ", 25)
+                    put("slurl", "secondlife://Ahern/128/128/25")
+                    put("startTimeUtcMs", nowMs + 30L * 60_000L)
+                    put("endTimeUtcMs", nowMs + 90L * 60_000L)
+                    put("leadTimeMinutes", 15)
+                    put("triggerAtUtcMs", nowMs + 15L * 60_000L)
+                },
+            )
+        }.toString()
+        app.getSharedPreferences("linkpoint_event_reminders", Context.MODE_PRIVATE).edit {
+            putString("scheduled_reminders_v1", legacyJson)
+        }
+
+        val loaded = EventReminderStore.loadAll(app)
+        assertEquals(1, loaded.size)
+        assertEquals("legacy_v1_reminder", loaded.first().id)
+        assertNull(loaded.first().readyKit)
+        assertFalse(loaded.first().hasReadyKit)
+    }
+
+    @Test
+    fun notificationIncludesReminderIdExtraAndLaunchReadyKitActionLabelWhenKitAttached() {
+        val nowMs = System.currentTimeMillis()
+        val baseReminder = ScheduledEventReminder(
+            id = "notif_kit_1",
+            title = "Rooftop Party",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 15L * 60_000L,
+            endTimeUtcMs = nowMs + 75L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+        )
+        val kitReminder = baseReminder.copy(
+            id = "notif_kit_2",
+            readyKit = EventReadyKit(outfitFolderId = "outfit-1", outfitLabel = "Clubwear"),
+        )
+
+        val plainNotif = EventReminderNotification.buildNotification(app, baseReminder, nowMs = nowMs)
+        assertEquals(
+            app.getString(R.string.event_reminder_action_teleport_now),
+            plainNotif.actions?.firstOrNull()?.title?.toString(),
+        )
+
+        val kitNotif = EventReminderNotification.buildNotification(app, kitReminder, nowMs = nowMs)
+        assertEquals(
+            app.getString(R.string.event_reminder_action_launch_ready_kit),
+            kitNotif.actions?.firstOrNull()?.title?.toString(),
+        )
+
+        val pendingIntent = EventReminderNotification.buildTeleportNowPendingIntent(app, kitReminder)
+        assertNotNull(pendingIntent)
+        val launchedIntent = shadowOf(pendingIntent).savedIntent
+        assertEquals("notif_kit_2", launchedIntent.getStringExtra(EventReminderNotification.EXTRA_REMINDER_ID))
+    }
+
+    @Test
+    fun crossGridReminderTeleportPreservesReminderIdOnPrompt() {
+        val host = app.host
+        host.activeGridCacheKey.value = "agni"
+        host.pendingCrossGridReminderTeleport.value = null
+
+        val handled = host.handleReminderSlurl(
+            rawUri = "secondlife://Calleta/128/128/25",
+            reminderGridScope = "osgrid",
+            reminderId = "cross_grid_kit_reminder_1",
+        )
+
+        assertTrue(handled)
+        val prompt = host.pendingCrossGridReminderTeleport.value
+        assertNotNull(prompt)
+        assertEquals("cross_grid_kit_reminder_1", prompt!!.reminderId)
     }
 }

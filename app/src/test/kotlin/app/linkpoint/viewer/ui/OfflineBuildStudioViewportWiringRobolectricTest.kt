@@ -88,6 +88,7 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
+        val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
         val attachedSurfaces = ArrayList<SurfaceView>()
         val appliedCameras = ArrayList<BuildStudioCameraState>()
         val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
@@ -139,6 +140,14 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
 
         override fun trimMemory(tier: MemoryTrimTier) {
             val _ = trimmedTiers.add(tier)
+        }
+
+        override fun invalidateGpuCaches(
+            flushTextures: Boolean,
+            flushGeometry: Boolean,
+            flushMedia: Boolean,
+        ) {
+            val _ = gpuCacheInvalidations.add(Triple(flushTextures, flushGeometry, flushMedia))
         }
 
         override fun applyDeviceTier(tier: DeviceTier) {
