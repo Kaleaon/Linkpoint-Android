@@ -1823,7 +1823,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                     }
                 }
             }
-
         }
     }
 }

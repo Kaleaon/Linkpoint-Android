@@ -70,13 +70,15 @@ data class InventoryWardrobeCandidate(
     val isAlreadyWorn: Boolean,
 ) {
     val isAttachableObject: Boolean get() = wearableType == null && InventoryState.isAttachableAssetType(effectiveAssetType)
-    val typeBadgeLabel: String
-        get() = wearableType?.label ?: when (effectiveAssetType) {
-            49 -> "Mesh"
-            6 -> "Object"
-            13 -> "Body Part"
-            5 -> "Clothing"
-            else -> "Item"
+
+    @get:StringRes
+    val typeBadgeLabelRes: Int
+        get() = wearableType?.labelRes() ?: when (effectiveAssetType) {
+            49 -> R.string.bom_wardrobe_type_mesh
+            6 -> R.string.bom_wardrobe_type_object
+            13 -> R.string.bom_wardrobe_type_body_part
+            5 -> R.string.bom_wardrobe_type_clothing
+            else -> R.string.bom_wardrobe_type_item
         }
 }
 
@@ -105,9 +107,6 @@ object BomLayerManagerLogic {
         WearableType.EYES,
     )
 
-    private val CHANNEL_SHORT_LABEL_BY_SLOT: Map<Int, String> =
-        AvatarTextureSlots.BOM_CHANNELS.associate { it.bakedSlot to it.shortLabel }
-
     fun displaySlotOrder(): List<WearableType> = DISPLAY_SLOT_ORDER
 
     /**
@@ -120,6 +119,7 @@ object BomLayerManagerLogic {
         inv: InventoryState,
         resolveSlot: (InventoryItem, InventoryState) -> WearableType?,
         isWearable: (InventoryItem, InventoryState) -> Boolean,
+        slotLabelResolver: (WearableType) -> String = { it.label },
     ): List<WornWearable> {
         val merged = ArrayList<WornWearable>(liveMap.values.sumOf { it.size } + cofItems.size)
         val seenKeys = HashSet<Pair<WearableType, UUID>>()
@@ -130,7 +130,7 @@ object BomLayerManagerLogic {
                     val resolved = inv.findItem(worn.itemId)?.let { inv.resolveItem(it) }
                     val resolvedName = resolved?.name?.takeIf { it.isNotBlank() }
                         ?: worn.name.takeIf { it.isNotBlank() }
-                        ?: slot.label
+                        ?: slotLabelResolver(slot)
                     val _ = merged.add(worn.copy(wearableType = slot, name = resolvedName))
                 }
             }
@@ -157,7 +157,7 @@ object BomLayerManagerLogic {
             val targetId = inv.linkTargetId(item)
             if (targetId in knownItemIds || item.id in knownItemIds) continue
             val resolved = inv.resolveItem(item)
-            val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { slot.label }
+            val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { slotLabelResolver(slot) }
             if (seenKeys.add(slot to targetId)) {
                 val _ = knownItemIds.add(targetId)
                 val _ = merged.add(
@@ -211,6 +211,7 @@ object BomLayerManagerLogic {
         wornLayers: List<WornWearable>,
         category: LayerManagerCategory,
         selectedBakedSlot: Int? = null,
+        channelShortLabelResolver: (Int) -> String? = { bakedSlot -> bomChannelShortLabel(context = null, bakedSlot = bakedSlot) },
     ): List<WearableSlotStack> {
         if (category == LayerManagerCategory.ATTACHMENTS) return emptyList()
         val bySlot = wornLayers.groupBy { it.wearableType }
@@ -226,7 +227,7 @@ object BomLayerManagerLogic {
                     wearableType = slot,
                     layers = layers,
                     allowsStacking = slot.allowsMultipleLayers,
-                    targetBakeLabels = affectedSlots.mapNotNull { CHANNEL_SHORT_LABEL_BY_SLOT[it] },
+                    targetBakeLabels = affectedSlots.mapNotNull(channelShortLabelResolver),
                 ),
             )
         }
@@ -265,7 +266,17 @@ object BomLayerManagerLogic {
         resolveTrackedPointId: ((UUID) -> Int?)? = null,
         context: android.content.Context? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pointLabelResolver: (Int) -> String = { pt -> attachmentPointLabel(context = context, pointId = pt) },
+        channelShortLabelResolver: (Int) -> String? = { bakedSlot -> bomChannelShortLabel(context = context, bakedSlot = bakedSlot) },
     ): List<WornAttachmentSummary> {
+        val genericAttachmentLabel = context?.getString(R.string.enum_attachment_point_generic) ?: "Attachment"
+        val attachedFallbackLabel = context?.getString(R.string.bom_layer_attachment_point_attached) ?: "Attached"
+        fun formatPointFallbackName(pointId: Int, pointLabel: String): String = if (pointId > 0) {
+            context?.getString(R.string.world_attachment_point_fallback, pointLabel)
+                ?: "$pointLabel $genericAttachmentLabel"
+        } else {
+            genericAttachmentLabel
+        }
         val sceneSummaries = ArrayList<WornAttachmentSummary>()
         val sceneByAttachItemId = HashMap<UUID, MutableList<WornAttachmentSummary>>()
         val sceneByLowerName = HashMap<String, MutableList<WornAttachmentSummary>>()
@@ -305,17 +316,16 @@ object BomLayerManagerLogic {
                     baseColorResolver = baseColorResolver,
                     hasPbrOverrides = hasPbrOverrides,
                     faceCountLookup = faceCountLookup,
+                    channelShortLabelResolver = channelShortLabelResolver,
                 )
                 val pt = obj.attachmentPoint
-                val ptLabel = AttachmentPoints.nameOf(pt)
+                val ptLabel = pointLabelResolver(pt)
                 val propName = obj.fullId?.let { objectProperties[it]?.name }?.takeIf { it.isNotBlank() }
                 val attachId = obj.attachItemId
                 val summary = WornAttachmentSummary(
                     key = "scene_${obj.localId}",
                     detachItemId = attachId,
-                    name = propName
-                        ?: context?.getString(app.linkpoint.viewer.R.string.world_attachment_point_fallback, ptLabel)
-                        ?: "$ptLabel Attachment",
+                    name = propName ?: formatPointFallbackName(pt, ptLabel),
                     attachmentPoint = pt,
                     attachmentPointLabel = ptLabel,
                     isHud = AttachmentPoints.isHud(pt),
@@ -379,7 +389,7 @@ object BomLayerManagerLogic {
             val _ = seenItemIds.add(item.id)
             val _ = seenItemIds.add(targetId)
             val resolved = inv.resolveItem(item)
-            val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { "Attachment" }
+            val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { genericAttachmentLabel }
             val matchedScene = matchSceneSummary(
                 primaryId = targetId,
                 secondaryId = item.id,
@@ -392,9 +402,9 @@ object BomLayerManagerLogic {
             val pt = resolvePoint(matchedScene = matchedScene, primaryId = targetId, secondaryId = item.id)
             val ptLabel = when {
                 matchedScene != null && matchedScene.attachmentPoint > 0 -> matchedScene.attachmentPointLabel
-                pt > 0 -> AttachmentPoints.nameOf(pt)
+                pt > 0 -> pointLabelResolver(pt)
                 matchedScene != null -> matchedScene.attachmentPointLabel
-                else -> "Attached"
+                else -> attachedFallbackLabel
             }
             val isHud = if (pt > 0) AttachmentPoints.isHud(pt) else false
             val _ = out.add(
@@ -446,13 +456,13 @@ object BomLayerManagerLogic {
                 val pt = resolvePoint(matchedScene = matchedScene, primaryId = targetId, secondaryId = attachmentId)
                 val ptLabel = when {
                     matchedScene != null && matchedScene.attachmentPoint > 0 -> matchedScene.attachmentPointLabel
-                    pt > 0 -> AttachmentPoints.nameOf(pt)
+                    pt > 0 -> pointLabelResolver(pt)
                     matchedScene != null -> matchedScene.attachmentPointLabel
-                    else -> "Attached"
+                    else -> attachedFallbackLabel
                 }
                 val isHud = if (pt > 0) AttachmentPoints.isHud(pt) else false
                 val displayName = baseName.ifBlank {
-                    matchedScene?.name ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} Attachment" else "Attachment"
+                    matchedScene?.name ?: formatPointFallbackName(pt, ptLabel)
                 }
                 val _ = out.add(
                     WornAttachmentSummary(
@@ -476,13 +486,12 @@ object BomLayerManagerLogic {
                 val pt = resolvePoint(matchedScene = matchedScene, primaryId = attachmentId)
                 val ptLabel = when {
                     matchedScene != null && matchedScene.attachmentPoint > 0 -> matchedScene.attachmentPointLabel
-                    pt > 0 -> AttachmentPoints.nameOf(pt)
+                    pt > 0 -> pointLabelResolver(pt)
                     matchedScene != null -> matchedScene.attachmentPointLabel
-                    else -> "Attached"
+                    else -> attachedFallbackLabel
                 }
                 val isHud = if (pt > 0) AttachmentPoints.isHud(pt) else false
-                val displayName = matchedScene?.name
-                    ?: if (pt > 0) "${AttachmentPoints.nameOf(pt)} Attachment" else "Attachment"
+                val displayName = matchedScene?.name ?: formatPointFallbackName(pt, ptLabel)
                 val _ = out.add(
                     WornAttachmentSummary(
                         key = "tracked_$attachmentId",
@@ -513,12 +522,13 @@ object BomLayerManagerLogic {
         baseColorResolver: ((SimObject, Int) -> UUID?)?,
         hasPbrOverrides: ((SimObject) -> Boolean)?,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        channelShortLabelResolver: (Int) -> String?,
     ): List<String> = AvatarAppearanceResolver.hiddenClassicSlots(
         attachments = linkset,
         baseColorResolver = baseColorResolver,
         hasPbrOverrides = hasPbrOverrides,
         faceCountLookup = faceCountLookup,
-    ).sorted().mapNotNull { CHANNEL_SHORT_LABEL_BY_SLOT[it] }
+    ).sorted().mapNotNull(channelShortLabelResolver)
 
     /**
      * Collect wearable & attachable items from all loaded inventory folders (excluding Trash & Current Outfit),
@@ -532,6 +542,8 @@ object BomLayerManagerLogic {
         category: LayerManagerCategory = LayerManagerCategory.ALL,
         query: String = "",
         locale: Locale = Locale.getDefault(),
+        slotLabelResolver: (WearableType) -> String = { it.label },
+        unnamedItemLabel: String = "Unnamed item",
     ): List<InventoryWardrobeCandidate> {
         val cofId = inv.currentOutfitFolderId()
         val normalizedQuery = query.trim()
@@ -555,11 +567,11 @@ object BomLayerManagerLogic {
                 val resolved = inv.resolveItem(item)
                 if (inv.isLibraryItem(resolved)) continue
                 if (inv.isItemOrTargetInTrash(item, resolved)) continue
-                val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { "Unnamed item" }
+                val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { unnamedItemLabel }
                 if (normalizedQuery.isNotEmpty() &&
                     !resolvedName.contains(normalizedQuery, ignoreCase = true) &&
                     !breadcrumb.contains(normalizedQuery, ignoreCase = true) &&
-                    !(slot?.label?.contains(normalizedQuery, ignoreCase = true) == true)
+                    !(slot?.let(slotLabelResolver)?.contains(normalizedQuery, ignoreCase = true) == true)
                 ) {
                     continue
                 }
@@ -600,6 +612,8 @@ object BomLayerManagerLogic {
         query: String = "",
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
         locale: Locale = Locale.getDefault(),
+        slotLabelResolver: (WearableType) -> String = { it.label },
+        unnamedItemLabel: String = "Unnamed item",
     ): List<InventoryWardrobeCandidate> = withContext(dispatcher) {
         collectWardrobeCandidates(
             inv = inv,
@@ -609,6 +623,8 @@ object BomLayerManagerLogic {
             category = category,
             query = query,
             locale = locale,
+            slotLabelResolver = slotLabelResolver,
+            unnamedItemLabel = unnamedItemLabel,
         )
     }
 
