@@ -36,13 +36,18 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class DefaultCreationPermissionsProtocolTest {
 
     private class CapturingUdpSim : Closeable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val packets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+        private val packetLock = ReentrantLock()
+        private val packetArrived = packetLock.newCondition()
 
         @Volatile
         private var running = true
@@ -59,7 +64,10 @@ class DefaultCreationPermissionsProtocolTest {
                     return@Thread
                 }
                 val p = PacketCodec.decode(buf, dp.length)
-                val _ = packets.add(p.messageId to p.body)
+                packetLock.withLock {
+                    val _ = packets.add(p.messageId to p.body)
+                    packetArrived.signalAll()
+                }
             }
         }.apply {
             isDaemon = true
@@ -69,13 +77,14 @@ class DefaultCreationPermissionsProtocolTest {
         val port: Int get() = socket.localPort
 
         fun awaitPacket(messageId: Int, minCount: Int = 1, timeoutMs: Long = 2_000L): List<ByteArray> {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                val matches = packets.filter { it.first == messageId }.map { it.second }
-                if (matches.size >= minCount) return matches
-                Thread.sleep(10)
+            var remainingNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+            packetLock.withLock {
+                while (true) {
+                    val matches = packets.filter { it.first == messageId }.map { it.second }
+                    if (matches.size >= minCount || remainingNanos <= 0L) return matches
+                    remainingNanos = packetArrived.awaitNanos(remainingNanos)
+                }
             }
-            return packets.filter { it.first == messageId }.map { it.second }
         }
 
         override fun close() {
@@ -181,7 +190,7 @@ class DefaultCreationPermissionsProtocolTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = fakeHttp,
             scope = scope,
             defaultCreationPermissions = { customPerms },
@@ -244,7 +253,7 @@ class DefaultCreationPermissionsProtocolTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = StubHttp(),
             scope = scope,
             defaultCreationPermissions = { customPerms },
@@ -339,7 +348,7 @@ class DefaultCreationPermissionsProtocolTest {
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sim = CapturingUdpSim()
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = StubHttp(),
             scope = scope,
             monotonicClock = { clockMs.get() },
@@ -435,8 +444,7 @@ class DefaultCreationPermissionsProtocolTest {
             )
             seedSceneObject(session.scene, unrelatedPrim)
             session.onSceneObjectsUpdatedForPostRezPermissions()
-            Thread.sleep(60)
-            assertTrue(sim.packets.none { it.first == Msg.ObjectPermissions })
+            assertTrue(sim.awaitPacket(Msg.ObjectPermissions, minCount = 1, timeoutMs = 60L).isEmpty())
         } finally {
             circuit.close()
             sim.close()

@@ -1503,6 +1503,7 @@ private fun TouchCockpitDrivePadColumn(
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurface,
                 ),
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1544,6 +1545,8 @@ private fun TouchCockpitDrivePadColumn(
                     containerColor = if (isStrafe) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
                 ),
+                active = isStrafe,
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1809,6 +1812,8 @@ private fun TouchCockpitPostureRow(
                     containerColor = if (driveState.alwaysRun) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (driveState.alwaysRun) cs.onPrimaryContainer else cs.onSurface,
                 ),
+                active = driveState.alwaysRun,
+                drawBevelRim = !drawExplicitBorder,
                 modifier = Modifier
                     .size(48.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

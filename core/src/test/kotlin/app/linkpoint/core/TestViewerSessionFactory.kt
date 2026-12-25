@@ -118,6 +118,9 @@ internal fun createTestViewerSession(
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    defaultCreationPermissions: () -> app.linkpoint.core.model.DefaultCreationPermissions = {
+        app.linkpoint.core.model.DefaultCreationPermissions.DEFAULT
+    },
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -159,6 +162,7 @@ internal fun createTestViewerSession(
         presenceNoticeFormatter = presenceNoticeFormatter,
         initialChatOutboundOptions = initialChatOutboundOptions,
         studioLocalAssets = studioLocalAssets,
+        defaultCreationPermissions = defaultCreationPermissions,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs
