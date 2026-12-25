@@ -1570,6 +1570,8 @@
     <string name="settings_language_no_results">No languages match \"%1$s\".</string>
     <string name="settings_language_search_placeholder">Search languages</string>
     <string name="settings_language_selected_cd">Selected</string>
+    <string name="settings_language_share_with_objects_summary">In-world HUDs and scripted objects can read your active language.</string>
+    <string name="settings_language_share_with_objects_title">Share language with scripted objects</string>
     <string name="settings_language_system_default">System default</string>
     <string name="settings_language_system_default_summary">System default (%1$s)</string>
     <string name="settings_language_title">Language</string>
