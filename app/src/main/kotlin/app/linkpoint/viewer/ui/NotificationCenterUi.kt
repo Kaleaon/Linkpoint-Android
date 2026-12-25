@@ -536,8 +536,7 @@ fun AlertToastHost(
                 else -> cs.primary
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 contentColor = cs.onSurface,
                 modifier = with(AlertToastAccessibility) {
                     Modifier

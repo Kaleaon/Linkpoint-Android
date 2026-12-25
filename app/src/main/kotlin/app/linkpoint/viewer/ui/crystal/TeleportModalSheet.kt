@@ -376,7 +376,7 @@ fun TeleportModalSheetContent(
                 .fillMaxWidth()
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
-            role = ThemedSurfaceRole.CARD,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = MaterialTheme.shapes.medium,
             containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
@@ -410,6 +410,7 @@ fun TeleportModalSheetContent(
                         cs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
                     }
                     ThemedSurface(
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         shape = MaterialTheme.shapes.small,
                         containerColor = heroBadgeContainerColor,
                         border = look.borderStroke(

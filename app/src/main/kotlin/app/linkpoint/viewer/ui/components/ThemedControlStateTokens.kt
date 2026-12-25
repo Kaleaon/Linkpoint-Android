@@ -1083,7 +1083,7 @@ internal fun shouldSuppressSurfaceRoleBorder(
         ThemedSurfaceRole.TILE ->
             shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
-        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> false
     }
 }
 
@@ -1228,6 +1228,7 @@ internal fun resolveThemedSurfacePolicy(
         ThemedSurfaceRole.TILE -> look.tileSurface
         ThemedSurfaceRole.BADGE -> look.sectionSurface
         ThemedSurfaceRole.PANEL -> look.panelSurface
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
     }
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
         look = look,
@@ -1265,6 +1266,7 @@ internal fun resolveThemedSurfacePolicy(
     )
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val resolvedTonalElevation = resolveThemedSurfaceTonalElevation(

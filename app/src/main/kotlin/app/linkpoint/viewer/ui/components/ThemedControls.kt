@@ -2763,6 +2763,7 @@ enum class ThemedSurfaceRole {
     TILE,
     BADGE,
     PANEL,
+    VIEWPORT_OVERLAY,
 }
 
 @Immutable
@@ -2825,13 +2826,14 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD -> look.cardShape
         ThemedSurfaceRole.TILE -> look.tileShape
         ThemedSurfaceRole.BADGE -> look.badgeShape
-        ThemedSurfaceRole.PANEL -> look.panelShape
+        ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
     }
     val resolvedContainer = containerColor ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardSurface
         ThemedSurfaceRole.TILE -> look.tileSurface
         ThemedSurfaceRole.BADGE -> look.sectionSurface
         ThemedSurfaceRole.PANEL -> look.panelSurface
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
     }
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
@@ -2863,6 +2865,7 @@ internal fun resolveThemedSurfaceStyle(
     }
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
+        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
@@ -2892,7 +2895,7 @@ internal fun resolveThemedSurfaceStyle(
         0.dp
     } else {
         tonalElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardTonalElevation
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardTonalElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
@@ -2911,7 +2914,7 @@ internal fun resolveThemedSurfaceStyle(
         0.dp
     } else {
         shadowElevation ?: elevation ?: when (role) {
-            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL -> look.cardShadowElevation
+            ThemedSurfaceRole.CARD, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.cardShadowElevation
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
@@ -3235,7 +3238,7 @@ internal fun resolveThemedSurfaceCornerGeometry(
     val defaultCornerRadius = when {
         shape == RectangleShape -> 0.dp
         role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
-        role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
+        role == ThemedSurfaceRole.PANEL || role == ThemedSurfaceRole.VIEWPORT_OVERLAY -> layout.cornerLarge
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
@@ -3560,7 +3563,7 @@ internal fun resolveThemedBorderShape(
     ThemedSurfaceRole.CARD -> look.cardShape
     ThemedSurfaceRole.TILE -> look.tileShape
     ThemedSurfaceRole.BADGE -> look.badgeShape
-    ThemedSurfaceRole.PANEL -> look.panelShape
+    ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
 }
 
 internal fun resolveThemedBorderSpec(
