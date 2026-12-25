@@ -317,6 +317,40 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun chatComposerRetainsReadableEditorAt412dpWithRoleplayActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_region", RegionInfo(name = "Ahern", access = 13, handle = 1L))
+
+        composeRule.setContent {
+            WithFontScale(fontScale = 1.0f) {
+                Box(Modifier.fillMaxSize()) {
+                    ChatScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_input")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(160.dp)
+        val _ = composeRule.onNodeWithTag("chat_composer_send")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("chat_composer_more_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_more_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_shout_switch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("chat_composer_roleplay_toggle").assertIsDisplayed()
+    }
+
+    @Test
     fun groupChatHeaderCollapsesSecondaryButtonsIntoOverflowAt360dpAnd2xFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

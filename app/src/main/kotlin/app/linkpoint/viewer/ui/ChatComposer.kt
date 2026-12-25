@@ -368,6 +368,10 @@ internal fun Composer(
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                     horizontalSpacing = 6.dp,
+                    // A 412dp phone can fit the controls, but not a readable editor beside them.
+                    // Preserve direct access through the overflow until there is room for the
+                    // local range/channel pill, four optional actions and the 160dp editor.
+                    compactWidthThreshold = if (leadingControl != null) 600.dp else 480.dp,
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,
                     secondaryActions = composerSecondaryActions,
