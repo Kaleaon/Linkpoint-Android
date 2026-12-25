@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
  * Host-provided dual-pane and multi-window capabilities for [InventoryScreen].
@@ -15,6 +16,8 @@ internal data class InventoryHostContext(
     val hasMultipleWindows: Boolean = false,
     val onOpenNewWindow: (() -> Unit)? = null,
     val onCloseAllWindows: (() -> Unit)? = null,
+    val onCollapseSidePane: (() -> Unit)? = null,
+    val collapseIcon: ImageVector? = null,
 )
 
 internal val LocalInventoryHostContext = staticCompositionLocalOf { InventoryHostContext() }

@@ -603,7 +603,12 @@ fun InventoryTexturePreviewDialog(
                     onFailure = { err ->
                         exportStatus = context.getString(
                             R.string.commerce_inv_texture_export_failed,
-                            err.message ?: context.getString(R.string.commerce_inv_texture_export_encode_failed),
+                            err.toUserFacingError(
+                                context,
+                                fallbackMessage = context.getString(
+                                    R.string.commerce_inv_texture_export_encode_failed,
+                                ),
+                            ),
                         )
                         exportStatusIsError = true
                     },
@@ -665,7 +670,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: loadFailedError
+            error = e.toUserFacingError(context, fallbackMessage = loadFailedError)
         } finally {
             loading = false
         }
@@ -1382,7 +1387,7 @@ fun NotecardEditorDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: saveFailedFallback
+                            error = e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
                         } finally {
                             saving = false
                         }

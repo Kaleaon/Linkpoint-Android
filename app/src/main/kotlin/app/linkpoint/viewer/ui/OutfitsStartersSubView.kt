@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,7 +77,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -132,13 +133,13 @@ internal fun filterStarterOutfits(
     query: String,
     selectedCategory: StarterAvatarCategory?,
 ): List<StarterOutfitEntry> {
-    val trimmed = query.trim().lowercase(Locale.US)
+    val trimmed = query.trim().lowercase()
     return entries.filter { entry ->
         val matchesCategory = selectedCategory == null || entry.category == selectedCategory
         val matchesQuery =
             trimmed.isEmpty() ||
-                entry.folder.name.lowercase(Locale.US).contains(trimmed) ||
-                entry.categoryLabel.lowercase(Locale.US).contains(trimmed)
+                entry.folder.name.lowercase().contains(trimmed) ||
+                entry.categoryLabel.lowercase().contains(trimmed)
         matchesCategory && matchesQuery
     }
 }
@@ -437,7 +438,13 @@ internal fun OutfitsStartersSubView(
                         }
                     }
                     for ((cat, labelRes) in categories) {
-                        val chipKey = cat?.name?.lowercase(Locale.US) ?: "all"
+                        val chipKey = when (cat) {
+                            StarterAvatarCategory.MESH -> "mesh"
+                            StarterAvatarCategory.CLASSIC -> "classic"
+                            StarterAvatarCategory.FANTASY -> "fantasy"
+                            StarterAvatarCategory.OTHER -> "other"
+                            null -> "all"
+                        }
                         val isSelected = effectiveCategory == cat
                         ThemedHudChip(
                             label = stringResource(labelRes),
@@ -842,12 +849,16 @@ private fun StarterAvatarWearButton(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val wearStateDescription = stringResource(
+        if (isThisStarterBusy) R.string.outfits_starters_equipping else R.string.outfits_starters_wear,
+    )
     ThemedButton(
         onClick = onWear,
         enabled = isConnected && !isOutfitMutationBusy && !isThisStarterBusy,
         variant = if (isThisStarterBusy) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .semantics { stateDescription = wearStateDescription }
             .testTag("starter_wear_$folderId"),
     ) {
         if (isThisStarterBusy) {

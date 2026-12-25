@@ -142,7 +142,11 @@ class LinkpointDesignExpansionTest {
 
         val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         assertTrue("ThemedToolChrome must adapt for PIP_BOY", chrome.contains("NavChrome.PIP_BOY"))
-        assertTrue("ThemedToolChrome must adapt for STARGATE_COMMAND", chrome.contains("NavChrome.STARGATE_COMMAND"))
+        assertTrue(
+            "ThemedToolChrome must adapt for STARGATE_COMMAND",
+            chrome.contains("StargateTacticalColors") &&
+                chrome.contains("resolveStargateTacticalFrameColors("),
+        )
         assertTrue("ThemedToolChrome must adapt for LIQUID_GLASS", chrome.contains("NavChrome.LIQUID_GLASS"))
         // M3/PSP chrome is token-resolved (LookResolver leading badge /
         // section indicator) and rendered by ThemedToolChrome badge slots.

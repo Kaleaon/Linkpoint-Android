@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -562,12 +564,20 @@ private fun SupporterTipRow(
             )
         },
         trailing = {
+            val thankStateDescription = stringResource(
+                if (supporter.thanked) {
+                    R.string.performance_deck_thanked_action
+                } else {
+                    R.string.performance_deck_thank_action
+                },
+            )
             ThemedButton(
                 onClick = onThank,
                 enabled = thankEnabled,
                 variant = if (supporter.thanked) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .semantics { stateDescription = thankStateDescription }
                     .testTag("performance_deck_thank_btn_${supporter.noticeId}"),
             ) {
                 Text(
@@ -603,6 +613,11 @@ private fun HostCuePadGrid(
             ) {
                 rowCues.forEach { cue ->
                     val isEditingThis = editingCueId == cue.id
+                    val cueStateDescription = if (isEditingThis) {
+                        stringResource(R.string.performance_deck_edit_cues)
+                    } else {
+                        cue.label
+                    }
                     ThemedButton(
                         onClick = { onCueTap(cue) },
                         enabled = editingCueId != null || chatEnabled,
@@ -610,6 +625,7 @@ private fun HostCuePadGrid(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
+                            .semantics { stateDescription = cueStateDescription }
                             .testTag("performance_deck_cue_btn_${cue.id}"),
                     ) {
                         Text(

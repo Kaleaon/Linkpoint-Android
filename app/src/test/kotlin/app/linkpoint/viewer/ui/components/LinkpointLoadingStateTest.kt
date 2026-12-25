@@ -155,7 +155,7 @@ class LinkpointLoadingStateTest {
             val text = file.readText()
             assertFalse(
                 "Unbranded CircularProgressIndicator found in ${file.path}",
-                text.contains("CircularProgressIndicator"),
+                Regex("""(?<![A-Za-z])CircularProgressIndicator\s*\(""").containsMatchIn(text),
             )
         }
 

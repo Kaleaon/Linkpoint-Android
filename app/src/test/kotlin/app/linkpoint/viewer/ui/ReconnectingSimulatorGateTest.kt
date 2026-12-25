@@ -436,17 +436,17 @@ class ReconnectingSimulatorGateTest {
             "ChatScreen IM composer must preserve draft unless runConnectedSessionAction succeeds",
             chat.contains(
                 listOf(
-                    "                    } else if (runConnectedSessionAction(",
-                    "                            session = host.session,",
-                    "                            disconnectedMessage = disconnectedMsg,",
-                    "                            onDisconnected = { imError = it },",
-                    "                        ) {",
-                    "                            host.session.sendInstantMessage(id, payload, peerName = openName)",
-                    "                        }",
-                    "                    ) {",
-                    "                        imError = null",
-                    "                        recordSentAndClearDraft(host, imDraftKey, outgoingText)",
-                    "                    }",
+                    "        } else if (runConnectedSessionAction(",
+                    "                session = host.session,",
+                    "                disconnectedMessage = disconnectedMsg,",
+                    "                onDisconnected = onImErrorChange,",
+                    "            ) {",
+                    "                host.session.sendInstantMessage(id, payload, peerName = openName)",
+                    "            }",
+                    "        ) {",
+                    "            onImErrorChange(null)",
+                    "            recordSentAndClearDraft(host, imDraftKey, outgoingText)",
+                    "        }",
                 ).joinToString("\n"),
             ) &&
                 chat.contains(
