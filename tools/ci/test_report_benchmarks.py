@@ -4092,7 +4092,8 @@ jobs:
         self.assertIn("thermal_stability_baseline_physical_candidate.json", text)
         self.assertIn("refresh_baselines:", text)
         self.assertIn("--no-fail-on-regression", text)
-        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:", text)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", text)
+        self.assertIn("physicalMacrobenchmarkFailOnNew", text)
         self.assertIn("BENCHMARK_ARGS+=(--fail-on-new)", text)
         self.assertIn("--check-refresh-workflow .github/workflows/physical-device-lab.yml", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
@@ -5569,8 +5570,85 @@ jobs:
                 "--require-max-spread",
                 "--check-refresh-workflow", workflow_path,
                 "--check-suites-root", repo_root,
+                "--require-static-benchmark-metrics",
             ])
         self.assertEqual(rc, 0)
+
+    def test_validate_baseline_requires_run_provenance_with_static_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "app", "linkpoint", "core", "ProvenanceBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_file), exist_ok=True)
+            with open(suite_file, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'package app.linkpoint.core\n'
+                    'class ProvenanceBenchmarkTest {\n'
+                    '    fun run() {\n'
+                    '        BenchmarkReporter.recordNanos(suite = "ProvenanceBenchmarkTest", metric = "tracked_op", samplesNanos = longArrayOf())\n'
+                    '    }\n'
+                    '}\n'
+                )
+            benchmarks = {
+                "ProvenanceBenchmarkTest::tracked_op": {
+                    "suite": "ProvenanceBenchmarkTest",
+                    "metric": "tracked_op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.4,
+                },
+            }
+            digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+            baseline_doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "commit": {
+                    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+                    "ref": "main",
+                    "timestampUtc": "2026-12-24T07:00:00Z",
+                    "benchmarksSha256": digest,
+                },
+                "benchmarks": benchmarks,
+            }
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline_doc)
+
+            # Without workflow/runId, --require-run-provenance fails.
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_no_prov = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--require-max-spread",
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_no_prov, 1)
+            self.assertIn("commit.workflow", stderr_buf.getvalue())
+
+            # With workflow + runId + matching static metric, strict validation passes.
+            baseline_doc["commit"]["workflow"] = "Benchmark Baseline Refresh"
+            baseline_doc["commit"]["runId"] = "51532623902"
+            _write_json(baseline_path, baseline_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_ok = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--require-commit",
+                    "--require-run-provenance",
+                    "--require-max-spread",
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_ok, 0)
 
     def test_unbaselined_renderer_trace_metrics_emit_step_summary_warning_banner(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

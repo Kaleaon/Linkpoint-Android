@@ -82,6 +82,7 @@ import app.linkpoint.viewer.ui.OfflineHubAccountOption
 import app.linkpoint.viewer.ui.SystemDialogSheetHost
 import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldModalToolSheet
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1911,6 +1912,367 @@ class HingeSafeModalFrameComposeRobolectricTest {
             imeHeightDp >= 180.dp,
         )
         val _ = composeRule.onNodeWithTag("sheet_book_ime_text_input").assertTextContains("Book draft")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun tabletopLowerPaneConsumesHingeFacingTopInsetsWhilePreservingOuterEdges() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "tabletop_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("tabletop_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 48.dp.roundToPx() }
+        val navBottomPx = with(density) { 36.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 16.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("Tabletop lower pane must report consumedTopInsetPx > 0", metrics.consumedTopInsetPx > 0)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("tabletop_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("tabletop_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing top inset must be consumed in TABLETOP lower pane",
+            with(density) { paneBounds.top.toPx() },
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer left cutout inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer right cutout inset must be preserved in TABLETOP lower pane",
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookLtrTrailingPaneConsumesPhysicalLeftHingeInsetsWhilePreservingOuterEdges() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "book_ltr_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("book_ltr_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 32.dp.roundToPx() }
+        val navBottomPx = with(density) { 24.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 28.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("BOOK LTR trailing pane must report consumedLeftInsetPx > 0", metrics.consumedLeftInsetPx > 0)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("book_ltr_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("book_ltr_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing physical left inset must be consumed in BOOK LTR",
+            with(density) { paneBounds.left.toPx() },
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer physical right cutout inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer top status bar inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in BOOK LTR",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookRtlTrailingPaneConsumesPhysicalRightHingeInsetsWhilePreservingOuterEdges() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "book_rtl_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("book_rtl_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 32.dp.roundToPx() }
+        val navBottomPx = with(density) { 24.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 28.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertTrue("BOOK RTL trailing pane must report consumedRightInsetPx > 0", metrics.consumedRightInsetPx > 0)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("book_rtl_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("book_rtl_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Hinge-facing physical right inset must be consumed in BOOK RTL",
+            with(density) { paneBounds.right.toPx() },
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer physical left cutout inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer top status bar inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            "Outer bottom navigation bar inset must be preserved in BOOK RTL",
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun flatPosturePreservesAllFourSafeAreaChromeInsets() {
+        lateinit var density: Density
+        var hostView: View? = null
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "flat_inset_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeAreaChromePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("flat_inset_child"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+        val statusTopPx = with(density) { 48.dp.roundToPx() }
+        val navBottomPx = with(density) { 36.dp.roundToPx() }
+        val cutoutLeftPx = with(density) { 16.dp.roundToPx() }
+        val cutoutRightPx = with(density) { 20.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                .setInsets(
+                    WindowInsetsCompat.Type.displayCutout(),
+                    Insets.of(cutoutLeftPx, statusTopPx, cutoutRightPx, 0),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        composeRule.waitForIdle()
+
+        val metrics = checkNotNull(observedMetrics)
+        assertFalse(metrics.hasConsumedInsets)
+        assertEquals(0, metrics.consumedLeftInsetPx)
+        assertEquals(0, metrics.consumedTopInsetPx)
+        assertEquals(0, metrics.consumedRightInsetPx)
+        assertEquals(0, metrics.consumedBottomInsetPx)
+
+        val paneBounds = composeRule.onNodeWithTag("flat_inset_pane").getUnclippedBoundsInRoot()
+        val childBounds = composeRule.onNodeWithTag("flat_inset_child").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            with(density) { paneBounds.left.toPx() } + cutoutLeftPx,
+            with(density) { childBounds.left.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.top.toPx() } + statusTopPx,
+            with(density) { childBounds.top.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.right.toPx() } - cutoutRightPx,
+            with(density) { childBounds.right.toPx() },
+            1.5f,
+        )
+        assertEquals(
+            with(density) { paneBounds.bottom.toPx() } - navBottomPx,
+            with(density) { childBounds.bottom.toPx() },
+            1.5f,
+        )
     }
 
     private class DynamicWindowInfo(

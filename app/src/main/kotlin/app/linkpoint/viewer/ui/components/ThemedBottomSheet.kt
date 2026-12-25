@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -68,7 +68,6 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -81,6 +80,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
@@ -555,7 +555,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .themedChromeSurfaceDecoration(
+                .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
                     accentColor = accentColor,
                     colorScheme = cs,
@@ -594,14 +594,13 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            if (isFrostedHost) {
-                CompositionLocalProvider(
-                    LocalFrostedBackdropHost provides true,
-                    LocalContentColor provides resolvedLook.liquidGlassForeground,
-                ) {
-                    content()
-                }
-            } else {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = resolvedLook.liquidGlassForeground,
+                glassAlpha = 0.88f,
+                refractionStrength = 0.95f,
+            ) {
                 content()
             }
         }
@@ -1090,6 +1089,7 @@ private fun ThemedBottomSheetImpl(
             containerColor = Color.Transparent,
             contentColor = tokens.contentColor,
             dragHandle = null,
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             properties = ModalBottomSheetProperties(
                 shouldDismissOnBackPress = slotInModalBottomSheet && (canDismiss || onDismissBlocked != null),
             ),
@@ -1102,21 +1102,28 @@ private fun ThemedBottomSheetImpl(
                 }
             }
             if (slotInModalBottomSheet) {
+                val topSafeInsetDp = with(density) { safeAreaChromeInsets().getTop(density).toDp() }
                 val bottomSheetHeightBound = if (windowHeightDp > 0.dp) {
-                    Modifier.heightIn(max = windowHeightDp)
+                    Modifier.heightIn(max = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp))
                 } else {
                     Modifier
                 }
                 CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
-                    movableSheetSurfaceContent(
-                        SheetSurfaceSlotParams(
-                            surfaceModifier = bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
-                            displayDragHandle = showDragHandle,
-                            surfaceInsetsModifier = null,
-                            applySurfaceImePadding = true,
-                            applyPaneTitle = true,
-                        ),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .safeAreaChromePadding(WindowInsetsSides.Top),
+                    ) {
+                        movableSheetSurfaceContent(
+                            SheetSurfaceSlotParams(
+                                surfaceModifier = bottomSheetHeightBound.testTag("adaptive_bottom_sheet"),
+                                displayDragHandle = showDragHandle,
+                                surfaceInsetsModifier = null,
+                                applySurfaceImePadding = true,
+                                applyPaneTitle = true,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -1199,11 +1206,18 @@ private fun ThemedBottomSheetImpl(
                         Modifier
                     }
                     val innerBoxModifier = when (presentation) {
-                        AdaptiveSheetPresentation.BOTTOM_SHEET ->
+                        AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+                            val topSafeInsetPx = safeAreaChromeInsets().getTop(density)
+                            val remainingTopClearanceDp = with(density) {
+                                (topSafeInsetPx - activePane.safePanePx.topPx).coerceAtLeast(0f).toDp()
+                            }
+                            val foldableMaxHeightDp =
+                                (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
                             modifier
                                 .widthIn(max = activePane.paneWidthDp)
                                 .fillMaxWidth()
-                                .heightIn(max = activePane.paneHeightDp)
+                                .heightIn(max = foldableMaxHeightDp)
+                        }
 
                         AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> {
                             val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {

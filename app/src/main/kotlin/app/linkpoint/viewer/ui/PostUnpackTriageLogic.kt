@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 import java.util.UUID
 
@@ -143,6 +144,7 @@ internal object PostUnpackTriageLogic {
         inv: InventoryState,
         folderId: UUID,
         sourceBoxItemId: UUID? = null,
+        skippedItemCount: Int = 0,
         locale: Locale = Locale.getDefault(),
     ): PostUnpackTriagePlan? {
         val folder = inv.folders[folderId] ?: return null
@@ -181,7 +183,8 @@ internal object PostUnpackTriageLogic {
             ?.takeIf { !inv.isItemInTrash(it) && !inv.isLibraryItem(it) }
         val resolvedSourceBox = sourceBox?.let { inv.resolveItem(it) }
         val sourceBoxIsNoCopy = resolvedSourceBox != null && !resolvedSourceBox.canOwnerCopy
-        val defaultTrashSourceBox = resolvedSourceBox != null && resolvedSourceBox.canOwnerCopy
+        val defaultTrashSourceBox =
+            resolvedSourceBox != null && resolvedSourceBox.canOwnerCopy && skippedItemCount <= 0
         val defaultTrashItemIds = classified
             .asSequence()
             .filter { it.suggestedForTrash && !it.isNoCopy }
@@ -279,42 +282,62 @@ internal object PostUnpackTriageLogic {
 
         if (validTrashItems.size == 1) {
             val single = validTrashItems.first()
-            executor.trashItem(single.id)
-            trashedCount = 1
-            subCommands.add(
-                InventoryUndoCommand.Trash(
-                    entries = listOf(
-                        InventoryUndoCommand.TrashedEntry(
-                            id = single.id,
-                            isFolder = false,
-                            name = single.name,
-                            previousParentId = single.parentId,
+            try {
+                executor.trashItem(single.id)
+                trashedCount = 1
+                subCommands.add(
+                    InventoryUndoCommand.Trash(
+                        entries = listOf(
+                            InventoryUndoCommand.TrashedEntry(
+                                id = single.id,
+                                isFolder = false,
+                                name = single.name,
+                                previousParentId = single.parentId,
+                            ),
                         ),
                     ),
-                ),
-            )
+                )
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                failedCount += 1
+                errors.add(
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move \"${single.name}\" to Trash.",
+                )
+            }
         } else if (validTrashItems.size > 1) {
-            val bulk = executor.trashBulk(
-                folderIds = emptyList(),
-                itemIds = validTrashItems.map { it.id },
-            )
-            trashedCount += bulk.succeeded
-            failedCount += bulk.failed
-            errors.addAll(bulk.errors)
-            val failedSet = bulk.failedIds
-            val succeededEntries = validTrashItems
-                .filter { it.id !in failedSet }
-                .take(bulk.succeeded)
-                .map { item ->
-                    InventoryUndoCommand.TrashedEntry(
-                        id = item.id,
-                        isFolder = false,
-                        name = item.name,
-                        previousParentId = item.parentId,
-                    )
+            try {
+                val bulk = executor.trashBulk(
+                    folderIds = emptyList(),
+                    itemIds = validTrashItems.map { it.id },
+                )
+                trashedCount += bulk.succeeded
+                failedCount += bulk.failed
+                errors.addAll(bulk.errors)
+                val failedSet = bulk.failedIds
+                val succeededEntries = validTrashItems
+                    .filter { it.id !in failedSet }
+                    .take(bulk.succeeded)
+                    .map { item ->
+                        InventoryUndoCommand.TrashedEntry(
+                            id = item.id,
+                            isFolder = false,
+                            name = item.name,
+                            previousParentId = item.parentId,
+                        )
+                    }
+                if (succeededEntries.isNotEmpty()) {
+                    subCommands.add(InventoryUndoCommand.Trash(entries = succeededEntries))
                 }
-            if (succeededEntries.isNotEmpty()) {
-                subCommands.add(InventoryUndoCommand.Trash(entries = succeededEntries))
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                failedCount += validTrashItems.size
+                errors.add(
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move selected items to Trash.",
+                )
             }
         }
 
@@ -323,33 +346,50 @@ internal object PostUnpackTriageLogic {
         val prevParentId = folder?.parentId
         if (folder != null &&
             destinationFolderId != null &&
-            prevParentId != null &&
-            destinationFolderId != prevParentId &&
-            !folder.isProtectedDefault &&
-            !inv.isLibraryFolder(folderId) &&
-            inv.isValidDestinationFolder(
-                destinationFolderId = destinationFolderId,
-                movingFolderId = folderId,
-                allowTrash = false,
-            )
+            destinationFolderId != prevParentId
         ) {
-            val destName = inv.folders[destinationFolderId]?.name.orEmpty()
-            executor.moveFolder(folderId, destinationFolderId)
-            movedFolders = 1
-            subCommands.add(
-                InventoryUndoCommand.Move(
-                    entries = listOf(
-                        InventoryUndoCommand.MovedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParentId,
-                        ),
-                    ),
+            val mutabilityError = folderMutabilityError(inv, folder)
+            if (mutabilityError != null) {
+                failedCount += 1
+                errors.add(mutabilityError)
+            } else if (prevParentId == null ||
+                !inv.isValidDestinationFolder(
                     destinationFolderId = destinationFolderId,
-                    destinationName = destName,
-                ),
-            )
+                    movingFolderId = folderId,
+                    allowTrash = false,
+                )
+            ) {
+                failedCount += 1
+                errors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
+            } else {
+                val destName = inv.folders[destinationFolderId]?.name.orEmpty()
+                try {
+                    executor.moveFolder(folderId, destinationFolderId)
+                    movedFolders = 1
+                    subCommands.add(
+                        InventoryUndoCommand.Move(
+                            entries = listOf(
+                                InventoryUndoCommand.MovedEntry(
+                                    id = folder.id,
+                                    isFolder = true,
+                                    name = folder.name,
+                                    previousParentId = prevParentId,
+                                ),
+                            ),
+                            destinationFolderId = destinationFolderId,
+                            destinationName = destName,
+                        ),
+                    )
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    failedCount += 1
+                    errors.add(
+                        err.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not move folder \"${folder.name}\".",
+                    )
+                }
+            }
         }
 
         val recorded = when (subCommands.size) {
@@ -380,78 +420,129 @@ internal object PostUnpackTriageLogic {
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
     ): TriageBatchExecutionResult {
-        val eligible = folderIds
-            .distinct()
-            .mapNotNull { inv.folders[it] }
-            .filter { folder ->
-                val prevParent = folder.parentId
-                prevParent != null &&
-                    prevParent != destinationFolderId &&
-                    !folder.isProtectedDefault &&
-                    !inv.isLibraryFolder(folder.id) &&
-                    !inv.isCurrentOutfitFolder(folder.id) &&
-                    !inv.isFolderInTrash(folder.id) &&
-                    inv.isValidDestinationFolder(
-                        destinationFolderId = destinationFolderId,
-                        movingFolderId = folder.id,
-                        allowTrash = false,
-                    )
+        val eligible = ArrayList<InventoryFolder>()
+        var precheckFailed = 0
+        val precheckErrors = ArrayList<String>()
+
+        for (folder in folderIds.distinct().mapNotNull { inv.folders[it] }) {
+            val prevParent = folder.parentId
+            if (prevParent == destinationFolderId || inv.isFolderInTrash(folder.id)) continue
+            val mutabilityError = folderMutabilityError(inv, folder)
+            if (mutabilityError != null) {
+                precheckFailed += 1
+                precheckErrors.add(mutabilityError)
+                continue
             }
-        if (eligible.isEmpty()) return TriageBatchExecutionResult()
+            if (prevParent == null ||
+                !inv.isValidDestinationFolder(
+                    destinationFolderId = destinationFolderId,
+                    movingFolderId = folder.id,
+                    allowTrash = false,
+                )
+            ) {
+                precheckFailed += 1
+                precheckErrors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
+                continue
+            }
+            eligible.add(folder)
+        }
+
+        if (eligible.isEmpty()) {
+            return TriageBatchExecutionResult(
+                failedCount = precheckFailed,
+                failureDetails = normalizeFailureDetails(precheckErrors),
+            )
+        }
         val destName = inv.folders[destinationFolderId]?.name.orEmpty()
 
         return if (eligible.size == 1) {
             val single = eligible.first()
-            val prevParent = single.parentId ?: return TriageBatchExecutionResult()
-            executor.moveFolder(single.id, destinationFolderId)
-            val command = InventoryUndoCommand.Move(
-                entries = listOf(
-                    InventoryUndoCommand.MovedEntry(
-                        id = single.id,
-                        isFolder = true,
-                        name = single.name,
-                        previousParentId = prevParent,
+            val prevParent = single.parentId ?: return TriageBatchExecutionResult(
+                failedCount = precheckFailed,
+                failureDetails = normalizeFailureDetails(precheckErrors),
+            )
+            try {
+                executor.moveFolder(single.id, destinationFolderId)
+                val command = InventoryUndoCommand.Move(
+                    entries = listOf(
+                        InventoryUndoCommand.MovedEntry(
+                            id = single.id,
+                            isFolder = true,
+                            name = single.name,
+                            previousParentId = prevParent,
+                        ),
                     ),
-                ),
-                destinationFolderId = destinationFolderId,
-                destinationName = destName,
-            )
-            undoCoordinator.record(command)
-            TriageBatchExecutionResult(movedFolderCount = 1, recordedUndoCommand = command)
-        } else {
-            val bulk = executor.moveBulk(
-                folderIds = eligible.map { it.id },
-                itemIds = emptyList(),
-                destinationFolderId = destinationFolderId,
-            )
-            val failedSet = bulk.failedIds
-            val succeededEntries = eligible
-                .filter { it.id !in failedSet }
-                .take(bulk.succeeded)
-                .mapNotNull { folder ->
-                    val prevParent = folder.parentId ?: return@mapNotNull null
-                    InventoryUndoCommand.MovedEntry(
-                        id = folder.id,
-                        isFolder = true,
-                        name = folder.name,
-                        previousParentId = prevParent,
-                    )
-                }
-            val command = if (succeededEntries.isNotEmpty()) {
-                InventoryUndoCommand.Move(
-                    entries = succeededEntries,
                     destinationFolderId = destinationFolderId,
                     destinationName = destName,
-                ).also(undoCoordinator::record)
-            } else {
-                null
+                )
+                undoCoordinator.record(command)
+                TriageBatchExecutionResult(
+                    movedFolderCount = 1,
+                    failedCount = precheckFailed,
+                    failureDetails = normalizeFailureDetails(precheckErrors),
+                    recordedUndoCommand = command,
+                )
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                val allErrors = precheckErrors + (
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move folder \"${single.name}\"."
+                    )
+                TriageBatchExecutionResult(
+                    movedFolderCount = 0,
+                    failedCount = precheckFailed + 1,
+                    failureDetails = normalizeFailureDetails(allErrors),
+                )
             }
-            TriageBatchExecutionResult(
-                movedFolderCount = bulk.succeeded,
-                failedCount = bulk.failed,
-                failureDetails = bulk.errors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-                recordedUndoCommand = command,
-            )
+        } else {
+            try {
+                val bulk = executor.moveBulk(
+                    folderIds = eligible.map { it.id },
+                    itemIds = emptyList(),
+                    destinationFolderId = destinationFolderId,
+                )
+                val failedSet = bulk.failedIds
+                val succeededEntries = eligible
+                    .filter { it.id !in failedSet }
+                    .take(bulk.succeeded)
+                    .mapNotNull { folder ->
+                        val prevParent = folder.parentId ?: return@mapNotNull null
+                        InventoryUndoCommand.MovedEntry(
+                            id = folder.id,
+                            isFolder = true,
+                            name = folder.name,
+                            previousParentId = prevParent,
+                        )
+                    }
+                val command = if (succeededEntries.isNotEmpty()) {
+                    InventoryUndoCommand.Move(
+                        entries = succeededEntries,
+                        destinationFolderId = destinationFolderId,
+                        destinationName = destName,
+                    ).also(undoCoordinator::record)
+                } else {
+                    null
+                }
+                TriageBatchExecutionResult(
+                    movedFolderCount = bulk.succeeded,
+                    failedCount = precheckFailed + bulk.failed,
+                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    recordedUndoCommand = command,
+                )
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                val allErrors = precheckErrors + (
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move selected folders."
+                    )
+                TriageBatchExecutionResult(
+                    movedFolderCount = 0,
+                    failedCount = precheckFailed + eligible.size,
+                    failureDetails = normalizeFailureDetails(allErrors),
+                )
+            }
         }
     }
 
@@ -465,63 +556,135 @@ internal object PostUnpackTriageLogic {
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
     ): TriageBatchExecutionResult {
-        val eligible = folderIds
-            .distinct()
-            .mapNotNull { inv.folders[it] }
-            .filter { folder ->
-                folder.parentId != null &&
-                    !folder.isProtectedDefault &&
-                    !inv.isLibraryFolder(folder.id) &&
-                    !inv.isCurrentOutfitFolder(folder.id) &&
-                    !inv.isFolderInTrash(folder.id)
+        val eligible = ArrayList<InventoryFolder>()
+        var precheckFailed = 0
+        val precheckErrors = ArrayList<String>()
+
+        for (folder in folderIds.distinct().mapNotNull { inv.folders[it] }) {
+            if (inv.isFolderInTrash(folder.id)) continue
+            val mutabilityError = folderMutabilityError(inv, folder)
+            if (mutabilityError != null) {
+                precheckFailed += 1
+                precheckErrors.add(mutabilityError)
+                continue
             }
-        if (eligible.isEmpty()) return TriageBatchExecutionResult()
+            if (folder.parentId == null) continue
+            eligible.add(folder)
+        }
+
+        if (eligible.isEmpty()) {
+            return TriageBatchExecutionResult(
+                failedCount = precheckFailed,
+                failureDetails = normalizeFailureDetails(precheckErrors),
+            )
+        }
 
         return if (eligible.size == 1) {
             val single = eligible.first()
-            val prevParent = single.parentId ?: return TriageBatchExecutionResult()
-            executor.trashFolder(single.id)
-            val command = InventoryUndoCommand.Trash(
-                entries = listOf(
-                    InventoryUndoCommand.TrashedEntry(
-                        id = single.id,
-                        isFolder = true,
-                        name = single.name,
-                        previousParentId = prevParent,
+            val prevParent = single.parentId ?: return TriageBatchExecutionResult(
+                failedCount = precheckFailed,
+                failureDetails = normalizeFailureDetails(precheckErrors),
+            )
+            try {
+                executor.trashFolder(single.id)
+                val command = InventoryUndoCommand.Trash(
+                    entries = listOf(
+                        InventoryUndoCommand.TrashedEntry(
+                            id = single.id,
+                            isFolder = true,
+                            name = single.name,
+                            previousParentId = prevParent,
+                        ),
                     ),
-                ),
-            )
-            undoCoordinator.record(command)
-            TriageBatchExecutionResult(trashedCount = 1, recordedUndoCommand = command)
-        } else {
-            val bulk = executor.trashBulk(
-                folderIds = eligible.map { it.id },
-                itemIds = emptyList(),
-            )
-            val failedSet = bulk.failedIds
-            val succeededEntries = eligible
-                .filter { it.id !in failedSet }
-                .take(bulk.succeeded)
-                .mapNotNull { folder ->
-                    val prevParent = folder.parentId ?: return@mapNotNull null
-                    InventoryUndoCommand.TrashedEntry(
-                        id = folder.id,
-                        isFolder = true,
-                        name = folder.name,
-                        previousParentId = prevParent,
+                )
+                undoCoordinator.record(command)
+                TriageBatchExecutionResult(
+                    trashedCount = 1,
+                    failedCount = precheckFailed,
+                    failureDetails = normalizeFailureDetails(precheckErrors),
+                    recordedUndoCommand = command,
+                )
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                val allErrors = precheckErrors + (
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move folder \"${single.name}\" to Trash."
                     )
-                }
-            val command = if (succeededEntries.isNotEmpty()) {
-                InventoryUndoCommand.Trash(entries = succeededEntries).also(undoCoordinator::record)
-            } else {
-                null
+                TriageBatchExecutionResult(
+                    trashedCount = 0,
+                    failedCount = precheckFailed + 1,
+                    failureDetails = normalizeFailureDetails(allErrors),
+                )
             }
-            TriageBatchExecutionResult(
-                trashedCount = bulk.succeeded,
-                failedCount = bulk.failed,
-                failureDetails = bulk.errors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-                recordedUndoCommand = command,
-            )
+        } else {
+            try {
+                val bulk = executor.trashBulk(
+                    folderIds = eligible.map { it.id },
+                    itemIds = emptyList(),
+                )
+                val failedSet = bulk.failedIds
+                val succeededEntries = eligible
+                    .filter { it.id !in failedSet }
+                    .take(bulk.succeeded)
+                    .mapNotNull { folder ->
+                        val prevParent = folder.parentId ?: return@mapNotNull null
+                        InventoryUndoCommand.TrashedEntry(
+                            id = folder.id,
+                            isFolder = true,
+                            name = folder.name,
+                            previousParentId = prevParent,
+                        )
+                    }
+                val command = if (succeededEntries.isNotEmpty()) {
+                    InventoryUndoCommand.Trash(entries = succeededEntries).also(undoCoordinator::record)
+                } else {
+                    null
+                }
+                TriageBatchExecutionResult(
+                    trashedCount = bulk.succeeded,
+                    failedCount = precheckFailed + bulk.failed,
+                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    recordedUndoCommand = command,
+                )
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                val allErrors = precheckErrors + (
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not move selected folders to Trash."
+                    )
+                TriageBatchExecutionResult(
+                    trashedCount = 0,
+                    failedCount = precheckFailed + eligible.size,
+                    failureDetails = normalizeFailureDetails(allErrors),
+                )
+            }
         }
     }
+
+    private fun folderMutabilityError(inv: InventoryState, folder: InventoryFolder): String? {
+        if (inv.isLibraryFolder(folder.id)) {
+            return "Library folder \"${folder.name}\" is read-only and cannot be modified."
+        }
+        if (inv.isSystemProtectedFolder(folder.id)) {
+            return "System folder \"${folder.name}\" is protected and cannot be renamed, moved, or deleted."
+        }
+        if (inv.isCurrentOutfitFolder(folder.id)) {
+            return "Folders inside Current Outfit cannot be renamed, moved, or deleted."
+        }
+        if (inv.isUserProtectedFolder(folder.id)) {
+            return "Protected folder \"${folder.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
+        }
+        val protectedDescendant = inv.firstProtectedDescendant(folder.id)
+        if (protectedDescendant != null) {
+            return "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."
+        }
+        return null
+    }
+
+    private fun normalizeFailureDetails(errors: List<String>): List<String> = errors
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
 }
