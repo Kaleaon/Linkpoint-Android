@@ -6,8 +6,11 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.HudPick
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.MultiHudState
@@ -15,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import java.util.concurrent.Executor
 
 class SharedViewportPickCoordinatorMouseGuardTest {
@@ -111,6 +115,33 @@ class SharedViewportPickCoordinatorMouseGuardTest {
                 coordinator.dispatchAltFocusPick(500f, 500f, 1000, 1000) { it() },
             )
             assertEquals("HUD edit must block entering FOCUS mode on Alt+Primary", CameraMode.ORBIT, rig.mode)
+
+            // A valid in-flight world pick can finish after HUD edit is activated.
+            scene.putForTest(
+                SimObject(
+                    localId = 700L,
+                    fullId = UUID(0L, 700L),
+                    pcode = PCode.PRIM,
+                    position = Vec3(0f, 0f, 2f),
+                    scale = Vec3(2f, 2f, 2f),
+                    params = PrimParams(),
+                ),
+            )
+            val deliveries = ArrayList<() -> Unit>()
+            hudControls.hudEditLayoutMode = false
+            assertTrue(coordinator.dispatchSecondaryPick(500f, 500f, 1000, 1000) { deliveries += it })
+            assertEquals(1, deliveries.size)
+            hudControls.hudEditLayoutMode = true
+            deliveries.removeAt(0).invoke()
+            assertEquals(0, secondaryPickCallbacks)
+
+            hudControls.hudEditLayoutMode = false
+            assertTrue(coordinator.dispatchAltFocusPick(500f, 500f, 1000, 1000) { deliveries += it })
+            assertEquals(1, deliveries.size)
+            val previousTarget = rig.focusTarget
+            hudControls.hudEditLayoutMode = true
+            deliveries.removeAt(0).invoke()
+            assertEquals(previousTarget, rig.focusTarget)
         } finally {
             pool.clear()
         }
