@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
@@ -38,103 +39,117 @@ class ChatTailScanDeltaBenchmarkTest {
         isHistorical = id < 0L,
     )
 
+    private fun measureLocalPass(legacy: Boolean): Long {
+        val entries = ArrayList<ChatEntry>(1_000)
+        var sum = 0L
+        var lastId = -1L
+        val startNs = System.nanoTime()
+        for (seq in 1L..1_000L) {
+            val _ = entries.add(chatEntry(seq))
+            if (legacy) {
+                val live = entries.filterNot { it.isHistorical }
+                val fresh = live.filter { it.id > lastId }
+                live.maxOfOrNull { it.id }?.let { lastId = maxOf(lastId, it) }
+                for (entry in fresh) {
+                    sum += entry.id
+                }
+            } else {
+                lastId = entries.forEachNewLiveChatEntry(lastId) { entry -> sum += entry.id }
+            }
+        }
+        val elapsedNs = System.nanoTime() - startNs
+        assertEquals(500_500L, sum)
+        assertEquals(1_000L, lastId)
+        return elapsedNs
+    }
+
+    private fun measureGroupPass(legacy: Boolean): Long {
+        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
+        val buckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
+        val lastIds = HashMap<UUID, Long>()
+        var sum = 0L
+        var seq = 1L
+        val startNs = System.nanoTime()
+        repeat(250) {
+            for (target in groupIds) {
+                val _ = buckets.getValue(target).add(groupEntry(seq++, target))
+                for ((gid, list) in buckets) {
+                    val prev = lastIds[gid] ?: -1L
+                    if (legacy) {
+                        val live = list.filterNot { it.isHistorical }
+                        if (live.isEmpty()) continue
+                        val fresh = live.filter { it.id > prev }
+                        lastIds[gid] = maxOf(prev, live.maxOf { it.id })
+                        for (entry in fresh) {
+                            sum += entry.id
+                        }
+                    } else {
+                        if (list.latestLiveGroupChatId() == null) continue
+                        lastIds[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry -> sum += entry.id }
+                    }
+                }
+            }
+        }
+        val elapsedNs = System.nanoTime() - startNs
+        assertEquals(8_002_000L, sum)
+        for ((index, gid) in groupIds.withIndex()) {
+            assertEquals(3_985L + index, lastIds.getValue(gid))
+        }
+        return elapsedNs
+    }
+
     @Test
     fun microbenchmarkBeforeVsAfterLocal1000AndGroup4000() {
-        // Warmup both paths briefly.
-        val warmupLocal = List(100) { idx -> chatEntry(idx.toLong() + 1L) }
-        var warmSum = 0L
-        repeat(50) {
-            warmSum += warmupLocal.filterNot { it.isHistorical }.filter { it.id > 99L }.sumOf { it.id }
-            val _ = warmupLocal.forEachNewLiveChatEntry(99L) { warmSum += it.id }
+        // Isolate optimized-path samples before legacy allocation-heavy phases.
+        // Recreate the full retained history and watermark state for every pass.
+        repeat(10) {
+            val _ = measureLocalPass(legacy = false)
+            val _ = measureGroupPass(legacy = false)
         }
-        assertTrue(warmSum > 0L)
-
-        // 1. 1,000 local chat messages (capped at 1,000 retained entries).
-        val localEntries = ArrayList<ChatEntry>(1_000)
-        var legacyLocalSum = 0L
-        var legacyLocalLastId = -1L
-        val legacyLocalStartNs = System.nanoTime()
-        for (seq in 1L..1_000L) {
-            val _ = localEntries.add(chatEntry(seq))
-            val live = localEntries.filterNot { it.isHistorical }
-            val fresh = live.filter { it.id > legacyLocalLastId }
-            live.maxOfOrNull { it.id }?.let { legacyLocalLastId = maxOf(legacyLocalLastId, it) }
-            for (entry in fresh) {
-                legacyLocalSum += entry.id
-            }
+        val sampleCount = 30
+        val localTail = LongArray(sampleCount) { measureLocalPass(legacy = false) }
+        val groupTail = LongArray(sampleCount) { measureGroupPass(legacy = false) }
+        repeat(5) {
+            val _ = measureLocalPass(legacy = true)
+            val _ = measureGroupPass(legacy = true)
         }
-        val legacyLocalNs = System.nanoTime() - legacyLocalStartNs
+        val localLegacy = LongArray(sampleCount) { measureLocalPass(legacy = true) }
+        val groupLegacy = LongArray(sampleCount) { measureGroupPass(legacy = true) }
 
-        val tailLocalEntries = ArrayList<ChatEntry>(1_000)
-        var tailLocalSum = 0L
-        var tailLocalLastId = -1L
-        val tailLocalStartNs = System.nanoTime()
-        for (seq in 1L..1_000L) {
-            val _ = tailLocalEntries.add(chatEntry(seq))
-            tailLocalLastId = tailLocalEntries.forEachNewLiveChatEntry(tailLocalLastId) { entry ->
-                tailLocalSum += entry.id
-            }
+        // Record optimized-path latencies independently; the guardrails evaluate the
+        // measured distributions, while legacy timings remain a comparative control.
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "local_tail_scan_1000",
+            samplesNanos = localTail,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group_tail_scan_4000",
+            samplesNanos = groupTail,
+            unit = "ms",
+        )
+
+        fun medianNanos(values: LongArray): Double {
+            val sorted = values.sortedArray()
+            val middle = sorted.size / 2
+            return (sorted[middle - 1].toDouble() + sorted[middle].toDouble()) / 2.0
         }
-        val tailLocalNs = System.nanoTime() - tailLocalStartNs
 
-        assertEquals(legacyLocalSum, tailLocalSum)
-        assertEquals(1_000L, tailLocalLastId)
-
-        // 2. 4,000 group chat messages across 16 groups (250 entries per group).
-        val groupIds = List(16) { idx -> UUID(10L, idx.toLong() + 1L) }
-        val legacyBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
-        val legacyGroupLast = HashMap<UUID, Long>()
-        var legacyGroupSum = 0L
-        var seq = 1L
-        val legacyGroupStartNs = System.nanoTime()
-        for (round in 0 until 250) {
-            for (g in 0 until 16) {
-                val target = groupIds[g]
-                val _ = legacyBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in legacyBuckets) {
-                    val live = list.filterNot { it.isHistorical }
-                    if (live.isEmpty()) continue
-                    val prev = legacyGroupLast[gid] ?: -1L
-                    val fresh = live.filter { it.id > prev }
-                    legacyGroupLast[gid] = maxOf(prev, live.maxOf { it.id })
-                    for (entry in fresh) {
-                        legacyGroupSum += entry.id
-                    }
-                }
-            }
-        }
-        val legacyGroupNs = System.nanoTime() - legacyGroupStartNs
-
-        val tailBuckets = groupIds.associateWith { ArrayList<GroupChatEntry>(250) }
-        val tailGroupLast = HashMap<UUID, Long>()
-        var tailGroupSum = 0L
-        seq = 1L
-        val tailGroupStartNs = System.nanoTime()
-        for (round in 0 until 250) {
-            for (g in 0 until 16) {
-                val target = groupIds[g]
-                val _ = tailBuckets.getValue(target).add(groupEntry(seq++, target))
-                for ((gid, list) in tailBuckets) {
-                    if (list.latestLiveGroupChatId() == null) continue
-                    val prev = tailGroupLast[gid] ?: -1L
-                    tailGroupLast[gid] = list.forEachNewLiveGroupChatEntry(prev) { entry ->
-                        tailGroupSum += entry.id
-                    }
-                }
-            }
-        }
-        val tailGroupNs = System.nanoTime() - tailGroupStartNs
-
-        assertEquals(legacyGroupSum, tailGroupSum)
+        val legacyLocalMedianNs = medianNanos(localLegacy)
+        val tailLocalMedianNs = medianNanos(localTail)
+        val legacyGroupMedianNs = medianNanos(groupLegacy)
+        val tailGroupMedianNs = medianNanos(groupTail)
         println(
-            "ChatTailScanDelta microbenchmark: " +
-                "local1000 legacy=${legacyLocalNs / 1_000}us tail=${tailLocalNs / 1_000}us; " +
-                "group4000 legacy=${legacyGroupNs / 1_000}us tail=${tailGroupNs / 1_000}us",
+            "ChatTailScanDelta microbenchmark median: " +
+                "local1000 legacy=${legacyLocalMedianNs / 1_000}us tail=${tailLocalMedianNs / 1_000}us; " +
+                "group4000 legacy=${legacyGroupMedianNs / 1_000}us tail=${tailGroupMedianNs / 1_000}us",
         )
         assertTrue(
             "Expected tail scan to outperform legacy full scan on 4,000 group messages " +
-                "(legacy=${legacyGroupNs}ns, tail=${tailGroupNs}ns)",
-            tailGroupNs < legacyGroupNs,
+                "(legacy=${legacyGroupMedianNs}ns, tail=${tailGroupMedianNs}ns)",
+            tailGroupMedianNs < legacyGroupMedianNs,
         )
     }
 }
