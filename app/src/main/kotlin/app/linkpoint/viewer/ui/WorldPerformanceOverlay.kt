@@ -986,6 +986,18 @@ private fun PerfOverlayNetworkSection(
     }
 }
 
+internal fun formatGpuFrameText(
+    gpuFrameMs: Float,
+    gpuDurationSource: String?,
+): String = if (gpuFrameMs > 0f) {
+    formatGpuTimeText(
+        gpuDurationMeanMs = gpuFrameMs,
+        gpuDurationSource = gpuDurationSource,
+    )
+} else {
+    "—"
+}
+
 internal fun formatGpuTimeText(
     gpuDurationMeanMs: Float?,
     gpuDurationSource: String?,
@@ -993,6 +1005,7 @@ internal fun formatGpuTimeText(
     val formattedMs = gpuDurationMeanMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: return "—"
     val qualifier = when (gpuDurationSource) {
         FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME -> " (wall)"
+        FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK -> " (swap wall)"
         FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED -> " (GL)"
         else -> ""
     }

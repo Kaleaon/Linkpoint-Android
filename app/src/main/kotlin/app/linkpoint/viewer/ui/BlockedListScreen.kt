@@ -577,7 +577,7 @@ private fun BlockedSummaryCard(
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("blocked_summary_card"),
         accentBarColor = lp.warn,
-        borderColor = lp.warn.copy(alpha = 0.6f),
+        borderColor = lp.warn,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

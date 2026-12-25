@@ -42,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -98,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -659,7 +659,7 @@ internal fun NotificationsSettingsPanel(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
@@ -912,7 +912,7 @@ internal fun FriendPresenceAlertsSubsection(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (localChatEnabled) 1f else 0.45f)
+                .themedEnabledState(localChatEnabled)
                 .testTag("${testTagPrefix}_local_chat_preview"),
         ) {
             Text(
