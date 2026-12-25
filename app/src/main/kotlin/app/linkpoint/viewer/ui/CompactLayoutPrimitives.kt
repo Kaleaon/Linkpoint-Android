@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -124,30 +125,13 @@ internal fun AdaptiveCompactEntityHeader(
     title: @Composable ColumnScope.() -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    if (!isUltraCompact || trailing == null) {
-        Row(
-            modifier = modifier.fillMaxWidth(),
-            verticalAlignment = verticalAlignment,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-        ) {
-            leading?.invoke(this)
-            Column(modifier = Modifier.weight(1f)) {
-                title()
-            }
-            if (trailing != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = trailingHorizontalArrangement,
-                ) {
-                    trailing()
-                }
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-        ) {
+    // Pane-aware: a narrow pane (split-screen / foldable dual-pane sheet) stacks
+    // trailing content even when the window itself is wide, so an uncapped
+    // trailing slot can never starve the weighted title column to zero width.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val effectiveUltraCompact =
+            isUltraCompact || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+        if (!effectiveUltraCompact || trailing == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = verticalAlignment,
@@ -157,13 +141,37 @@ internal fun AdaptiveCompactEntityHeader(
                 Column(modifier = Modifier.weight(1f)) {
                     title()
                 }
+                if (trailing != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = trailingHorizontalArrangement,
+                    ) {
+                        trailing()
+                    }
+                }
             }
-            Row(
+        } else {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = trailingHorizontalArrangement,
+                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                trailing()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = verticalAlignment,
+                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                ) {
+                    leading?.invoke(this)
+                    Column(modifier = Modifier.weight(1f)) {
+                        title()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = trailingHorizontalArrangement,
+                ) {
+                    trailing()
+                }
             }
         }
     }

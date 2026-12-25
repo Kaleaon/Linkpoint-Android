@@ -48,7 +48,7 @@ jobs:
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
-            --build-cache \
+            --no-build-cache \
             --no-daemon \
             --stacktrace
           git diff --binary > spotless.patch

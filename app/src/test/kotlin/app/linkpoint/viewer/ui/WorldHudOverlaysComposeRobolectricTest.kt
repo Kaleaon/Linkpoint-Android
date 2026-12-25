@@ -2409,6 +2409,7 @@ class WorldHudOverlaysComposeRobolectricTest {
                             hapticsEnabled = false,
                             joystickHorizontalMode = horizontalMode,
                             isNarrowActionStack = false,
+                            isTabletViewport = true,
                             joystickDiameter = 128.dp,
                             dpadButtonSize = 48.dp,
                             movementButtonSize = 48.dp,
