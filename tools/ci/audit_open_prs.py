@@ -66,6 +66,12 @@ LABEL_MERGE_CONFLICT = "merge-conflict"
 LABEL_STALE_BRANCH = "stale-branch"
 LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
 LABEL_DUPLICATE_PR = "duplicate-pr"
+DRAFT_MANAGED_LABELS: frozenset[str] = frozenset(
+    {
+        LABEL_MERGE_CONFLICT,
+        LABEL_STALE_BRANCH,
+    }
+)
 
 DUPLICATE_JACCARD_THRESHOLD = 0.70
 DUPLICATE_MIN_OVERLAPPING_FILES = 2
@@ -1669,6 +1675,41 @@ def classify_pr(
         or bool(pr.conflicting_files)
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
+    if pr.is_draft:
+        draft_labels: set[str] = set()
+        if is_conflicting:
+            draft_labels.add(LABEL_MERGE_CONFLICT)
+        if is_stale:
+            draft_labels.add(LABEL_STALE_BRANCH)
+        return AuditDecision(
+            classification="conflicting" if is_conflicting else "draft",
+            is_conflicting=is_conflicting,
+            is_stale=is_stale,
+            is_excluded=False,
+            exclusion_reasons=(),
+            protected_paths=(),
+            passing_checks=(),
+            failing_checks=(),
+            pending_checks=(),
+            unresolved_thread_count=0,
+            behind_by=pr.behind_by,
+            conflicting_files=pr.conflicting_files,
+            desired_labels=frozenset(draft_labels),
+            should_enable_auto_merge=False,
+            waiting_reasons=(),
+            review_decision="",
+            changes_requested_by=(),
+            has_blocking_review=False,
+            should_disable_auto_merge=False,
+            is_empty_diff=False,
+            should_direct_merge=False,
+            active_pending_checks=(),
+            missing_checks=(),
+            is_duplicate=False,
+            duplicate_info=None,
+            should_close=False,
+            close_reason=None,
+        )
     is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
     # Preserve an explicit label unless a previous bot triage identifies its source.
     manual_duplicate_label = (
@@ -2512,6 +2553,16 @@ def plan_actions(
     )
 
     current_labels = set(pr.labels)
+    if pr.is_draft:
+        desired_draft_labels = decision.desired_labels & DRAFT_MANAGED_LABELS
+        labels_to_add = tuple(sorted(desired_draft_labels - current_labels))
+        labels_to_remove = tuple(
+            sorted((current_labels & DRAFT_MANAGED_LABELS) - desired_draft_labels)
+        )
+        return AuditActionPlan(
+            labels_to_add=labels_to_add,
+            labels_to_remove=labels_to_remove,
+        )
     managed_names = set(MANAGED_LABELS.keys())
 
     if decision.should_close:
@@ -2846,15 +2897,64 @@ class GitHubClient:
             for node in pr_conn.get("nodes") or []:
                 if not isinstance(node, dict):
                     continue
-                if bool(node.get("isDraft")):
-                    continue
+                is_draft = bool(node.get("isDraft"))
                 number = int(node["number"])
+                title_text = str(node.get("title") or "")
+                if is_draft:
+                    if pr_number is not None and number != pr_number:
+                        continue
+                    pr_id = str(node["id"])
+                    head_oid = str(node.get("headRefOid") or "").strip()
+                    labels = tuple(
+                        str(lbl["name"])
+                        for lbl in ((node.get("labels") or {}).get("nodes") or [])
+                        if isinstance(lbl, dict) and lbl.get("name")
+                    )
+                    behind_by = (
+                        self.fetch_compare_behind_by(base_branch, head_oid)
+                        if head_oid
+                        else None
+                    )
+                    snapshots.append(
+                        PullRequestSnapshot(
+                            node_id=pr_id,
+                            number=number,
+                            title=title_text,
+                            url=str(node.get("url") or ""),
+                            is_draft=True,
+                            is_cross_repository=bool(node.get("isCrossRepository")),
+                            mergeable=str(node.get("mergeable") or "UNKNOWN"),
+                            merge_state_status=str(node.get("mergeStateStatus") or "UNKNOWN"),
+                            base_ref_name=str(node.get("baseRefName") or base_branch),
+                            base_ref_oid=str(node.get("baseRefOid") or ""),
+                            head_ref_name=str(node.get("headRefName") or ""),
+                            head_ref_oid=head_oid,
+                            auto_merge_enabled=node.get("autoMergeRequest") is not None,
+                            in_merge_queue=node.get("mergeQueueEntry") is not None,
+                            labels=labels,
+                            changed_files=(),
+                            files_complete=False,
+                            unresolved_thread_count=0,
+                            threads_complete=False,
+                            check_contexts=(),
+                            comments=(),
+                            behind_by=behind_by,
+                            review_decision="",
+                            latest_reviews=(),
+                            reviews_complete=False,
+                            check_contexts_complete=False,
+                            author_login=str((node.get("author") or {}).get("login") or ""),
+                            replaces_pr_number=None,
+                            updated_at=str(node.get("updatedAt") or ""),
+                            head_commit_committed_at="",
+                        )
+                    )
+                    continue
                 raw_files_conn = node.get("files") or {}
                 raw_file_nodes = raw_files_conn.get("nodes") or []
                 raw_files_complete = not bool(
                     (raw_files_conn.get("pageInfo") or {}).get("hasNextPage")
                 )
-                title_text = str(node.get("title") or "")
                 parsed_replaces = extract_replaces_pr_number(title_text)
                 if parsed_replaces == number:
                     parsed_replaces = None
@@ -3689,9 +3789,13 @@ def audit_pull_requests(
             "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
             file=sys.stderr,
         )
-    duplicate_pool: list[PullRequestSnapshot | DuplicatePrCandidate] = list(pull_requests)
+    duplicate_pool: list[PullRequestSnapshot | DuplicatePrCandidate] = [
+        pr for pr in pull_requests if not pr.is_draft
+    ]
     if all_open_prs:
-        duplicate_pool.extend(all_open_prs)
+        duplicate_pool.extend(
+            item for item in all_open_prs if not getattr(item, "is_draft", False)
+        )
     duplicate_map = detect_duplicate_prs(duplicate_pool)
 
     git_unshallowed: bool | None = None
@@ -3714,6 +3818,23 @@ def audit_pull_requests(
     evaluated: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
+        if pr.is_draft:
+            decision = classify_pr(
+                enriched,
+                required_checks=required_checks,
+                stale_threshold=stale_threshold,
+                sensitive_policy=resolved_policy,
+                policy_error=policy_error,
+            )
+            evaluated.append(
+                {
+                    "pr": enriched,
+                    "duplicate_info": None,
+                    "close_reason": None,
+                    "decision": decision,
+                }
+            )
+            continue
         if repo_root and (pr.behind_by is None or pr.behind_by > 0):
             if git_unshallowed is None:
                 git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
@@ -4098,6 +4219,8 @@ def audit_pull_requests(
         result_item = {
             "number": enriched.number,
             "title": enriched.title,
+            "is_draft": enriched.is_draft,
+            "head_ref_name": enriched.head_ref_name,
             "classification": decision.classification,
             "behind_by": decision.behind_by,
             "desired_labels": sorted(decision.desired_labels),
@@ -4232,8 +4355,10 @@ def format_step_summary(
 ) -> str:
     """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
     mode = "Dry-Run" if dry_run else "Live"
+    non_draft_results = [item for item in results if not item.get("is_draft")]
+    draft_results = [item for item in results if item.get("is_draft")]
     error_count = sum(1 for item in results if item.get("error"))
-    refreshes_triggered = sum(1 for item in results if item.get("branch_updated"))
+    refreshes_triggered = sum(1 for item in non_draft_results if item.get("branch_updated"))
     token_source_label = _format_token_source_label(
         branch_update_token_configured,
         branch_update_token_source,
@@ -4246,7 +4371,7 @@ def format_step_summary(
     lines = [
         f"## PR Conflict & Merge Queue Audit ({mode})",
         "",
-        f"Audited **{len(results)}** open non-draft pull request(s).",
+        f"Audited **{len(non_draft_results)}** open non-draft pull request(s).",
         "",
         f"- **Refresh token source**: `{token_source_label}`",
         f"- **Branch refreshes triggered**: {budget_text}",
@@ -4281,59 +4406,104 @@ def format_step_summary(
             f"Encountered errors on **{error_count}** pull request(s); remaining pull requests were still audited."
         )
         lines.append("")
-    if not results:
+    if not non_draft_results:
         lines.append("No open non-draft pull requests found.")
-        return "\n".join(lines) + "\n"
-
-    lines.extend(
-        [
-            "| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |",
-            "| --- | --- | ---: | --- | --- | --- |",
+    else:
+        lines.extend(
+            [
+                "| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |",
+                "| --- | --- | ---: | --- | --- | --- |",
+            ]
+        )
+        for item in non_draft_results:
+            behind = "—" if item["behind_by"] is None else str(item["behind_by"])
+            auto_merge_raw = item.get("auto_merge_action", "none")
+            auto_merge = (
+                f"`{auto_merge_raw}`"
+                if auto_merge_raw in ("enable", "disable", "skip", "direct-merge", "skip-merge")
+                else "—"
+            )
+            labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
+            actions = (
+                "; ".join(_sanitize_markdown_cell(str(action)) for action in item["actions"])
+                or "no changes"
+            )
+            lines.append(
+                f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
+            )
+        duplicate_items = [item for item in non_draft_results if item.get("is_duplicate")]
+        if duplicate_items:
+            lines.extend(["", "### Duplicate Pull Requests", ""])
+            for item in duplicate_items:
+                canonical = item.get("duplicate_of")
+                reason = _sanitize_markdown_cell(str(item.get("duplicate_reason") or ""))
+                if canonical is not None:
+                    reason_suffix = f" ({reason})" if reason else ""
+                    lines.append(
+                        f"- PR #{item['number']} duplicates canonical PR #{canonical}{reason_suffix}"
+                    )
+                else:
+                    reason_suffix = f" ({reason})" if reason else ""
+                    lines.append(
+                        f"- PR #{item['number']} has a possible duplicate requiring review{reason_suffix}"
+                    )
+        closed_items = [item for item in non_draft_results if item.get("should_close")]
+        if closed_items:
+            heading = (
+                "### Superseded Pull Requests Flagged for Closure (Dry-Run)"
+                if dry_run
+                else "### Superseded Pull Requests Auto-Closed"
+            )
+            lines.extend(["", heading, ""])
+            for item in closed_items:
+                reason = _sanitize_markdown_cell(str(item.get("close_reason") or "superseded"))
+                lines.append(f"- PR #{item['number']}: {reason}")
+    if draft_results:
+        conflicting_drafts = [
+            item
+            for item in draft_results
+            if item.get("classification") == "conflicting"
+            or LABEL_MERGE_CONFLICT in (item.get("desired_labels") or ())
         ]
-    )
-    for item in results:
-        behind = "—" if item["behind_by"] is None else str(item["behind_by"])
-        auto_merge_raw = item.get("auto_merge_action", "none")
-        auto_merge = (
-            f"`{auto_merge_raw}`"
-            if auto_merge_raw in ("enable", "disable", "skip", "direct-merge", "skip-merge")
-            else "—"
+        stale_drafts = [
+            item
+            for item in draft_results
+            if LABEL_STALE_BRANCH in (item.get("desired_labels") or ())
+        ]
+        prefix_counts: dict[str, dict[str, int]] = {}
+        for item in draft_results:
+            head_ref = str(item.get("head_ref_name") or "").strip()
+            prefix = f"{head_ref.split('/', 1)[0]}/" if "/" in head_ref else "(no prefix)"
+            bucket = prefix_counts.setdefault(prefix, {"total": 0, "conflicting": 0, "stale": 0})
+            bucket["total"] += 1
+            desired = item.get("desired_labels") or ()
+            if item.get("classification") == "conflicting" or LABEL_MERGE_CONFLICT in desired:
+                bucket["conflicting"] += 1
+            if LABEL_STALE_BRANCH in desired:
+                bucket["stale"] += 1
+        lines.extend(
+            [
+                "",
+                "### Draft Pull Requests",
+                "",
+                f"- **Total open drafts**: **{len(draft_results)}**",
+                f"- **Conflicting drafts (`{LABEL_MERGE_CONFLICT}`)**: **{len(conflicting_drafts)}**",
+                f"- **Stale drafts (`{LABEL_STALE_BRANCH}`)**: **{len(stale_drafts)}**",
+                "",
+                "| Branch Prefix | Total Drafts | Conflicting | Stale |",
+                "| --- | ---: | ---: | ---: |",
+            ]
         )
-        labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
-        actions = (
-            "; ".join(_sanitize_markdown_cell(str(action)) for action in item["actions"])
-            or "no changes"
-        )
-        lines.append(
-            f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
-        )
-    duplicate_items = [item for item in results if item.get("is_duplicate")]
-    if duplicate_items:
-        lines.extend(["", "### Duplicate Pull Requests", ""])
-        for item in duplicate_items:
-            canonical = item.get("duplicate_of")
-            reason = _sanitize_markdown_cell(str(item.get("duplicate_reason") or ""))
-            if canonical is not None:
-                reason_suffix = f" ({reason})" if reason else ""
-                lines.append(
-                    f"- PR #{item['number']} duplicates canonical PR #{canonical}{reason_suffix}"
-                )
-            else:
-                reason_suffix = f" ({reason})" if reason else ""
-                lines.append(
-                    f"- PR #{item['number']} has a possible duplicate requiring review{reason_suffix}"
-                )
-    closed_items = [item for item in results if item.get("should_close")]
-    if closed_items:
-        heading = (
-            "### Superseded Pull Requests Flagged for Closure (Dry-Run)"
-            if dry_run
-            else "### Superseded Pull Requests Auto-Closed"
-        )
-        lines.extend(["", heading, ""])
-        for item in closed_items:
-            reason = _sanitize_markdown_cell(str(item.get("close_reason") or "superseded"))
-            lines.append(f"- PR #{item['number']}: {reason}")
+        for prefix, counts in sorted(
+            prefix_counts.items(),
+            key=lambda pair: (-pair[1]["total"], pair[0]),
+        ):
+            lines.append(
+                f"| `{_sanitize_markdown_cell(prefix)}` | {counts['total']} | {counts['conflicting']} | {counts['stale']} |"
+            )
+        if conflicting_drafts:
+            pr_refs = ", ".join(f"#{item['number']}" for item in conflicting_drafts)
+            lines.extend(["", f"- **Conflicting draft PRs**: {pr_refs}"])
     return "\n".join(lines) + "\n"
 
 
@@ -4617,15 +4787,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(results, indent=2, sort_keys=True))
     else:
         mode = "dry-run" if args.dry_run else "live"
+        non_draft_count = sum(1 for item in results if not item.get("is_draft"))
+        draft_count = sum(1 for item in results if item.get("is_draft"))
+        draft_clause = f" and {draft_count} open draft PR(s)" if draft_count else ""
         print(
-            f"[audit_open_prs] Audited {len(results)} open non-draft PR(s) in {args.repo} "
+            f"[audit_open_prs] Audited {non_draft_count} open non-draft PR(s){draft_clause} in {args.repo} "
             f"(mode={mode}, merge_method={merge_method}, stale_threshold={args.stale_threshold}, "
             f"refresh_token_source={branch_update_token_source})."
         )
         for item in results:
             actions_text = "; ".join(item["actions"]) if item["actions"] else "no changes"
+            draft_tag = " [draft]" if item.get("is_draft") else ""
             print(
-                f"  PR #{item['number']}: classification={item['classification']} "
+                f"  PR #{item['number']}{draft_tag}: classification={item['classification']} "
                 f"behind={item['behind_by']} labels={item['desired_labels']} actions=[{actions_text}]"
             )
 

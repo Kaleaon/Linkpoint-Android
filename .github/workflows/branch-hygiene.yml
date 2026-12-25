@@ -11,8 +11,11 @@ name: Branch Hygiene
 #   least `min_commits_behind` commits behind `origin/main` (default: 250) or older than
 #   7 days for PR-less `stitch/*` branches, using fail-closed GitHub PR-state verification.
 # - Always protects `main`, `master`, `HEAD`, `stitch/pr-assets`, `import-build`,
-#   `tests-only`, and all open pull request branches, and writes candidate counts,
-#   full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
+#   `tests-only`, and all non-expired open pull request branches, and runs an
+#   opt-in bounded TTL expiry pass for stale conflicting/drifted automated draft
+#   PRs under `dot/` and `stitch/` (two-step 48h grace window, `keep-draft`
+#   opt-out, per-run cap of 20, archive ref + 40-character SHA recovery). Writes
+#   candidate counts, full 40-character SHAs, and recovery commands to `GITHUB_STEP_SUMMARY`.
 
 on:
   schedule:
@@ -43,6 +46,22 @@ on:
         description: 'Optional lightweight archive ref/tag prefix pushed before expiring clean post-merge branches when PR_AUTOMATION_TOKEN is unset'
         type: string
         default: 'archive/post-merge/'
+      expire_stale_drafts:
+        description: 'Run bounded TTL expiry pass for stale conflicting/drifted automated draft PRs (dot/, stitch/)'
+        type: boolean
+        default: true
+      draft_ttl_days:
+        description: 'Minimum inactivity days before an automated draft PR is eligible for expiry'
+        type: number
+        default: 7
+      draft_grace_hours:
+        description: 'Grace window in hours after posting an idempotent expiry warning comment before closing a draft PR'
+        type: number
+        default: 48
+      draft_max_closures:
+        description: 'Maximum number of expired automated draft PRs to close per run'
+        type: number
+        default: 20
 
 permissions:
   contents: read
@@ -76,6 +95,10 @@ jobs:
           INPUT_CLEAN_GRACE_DAYS: ${{ inputs.clean_grace_days }}
           INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS: ${{ inputs.closed_sha_mismatch_max_age_days }}
           INPUT_ARCHIVE_REF_PREFIX: ${{ inputs.archive_ref_prefix }}
+          INPUT_EXPIRE_STALE_DRAFTS: ${{ inputs.expire_stale_drafts }}
+          INPUT_DRAFT_TTL_DAYS: ${{ inputs.draft_ttl_days }}
+          INPUT_DRAFT_GRACE_HOURS: ${{ inputs.draft_grace_hours }}
+          INPUT_DRAFT_MAX_CLOSURES: ${{ inputs.draft_max_closures }}
           MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
@@ -92,20 +115,31 @@ jobs:
             PRUNE_STALE="false"
           fi
 
+          EXPIRE_STALE_DRAFTS="true"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_EXPIRE_STALE_DRAFTS:-true}" != "true" ]; then
+            EXPIRE_STALE_DRAFTS="false"
+          fi
+
           MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"
           CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"
           CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
           ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"
+          DRAFT_TTL_DAYS="${INPUT_DRAFT_TTL_DAYS:-7}"
+          DRAFT_GRACE_HOURS="${INPUT_DRAFT_GRACE_HOURS:-48}"
+          DRAFT_MAX_CLOSURES="${INPUT_DRAFT_MAX_CLOSURES:-20}"
 
           MERGED_LOG="${RUNNER_TEMP}/branch-hygiene-merged.log"
           RECOVERY_LOG="${RUNNER_TEMP}/branch-hygiene-recovery.log"
           STALE_LOG="${RUNNER_TEMP}/branch-hygiene-stale.log"
+          DRAFT_LOG="${RUNNER_TEMP}/branch-hygiene-drafts.log"
           MERGED_REPORT="${RUNNER_TEMP}/branch-hygiene-merged.json"
           STALE_REPORT="${RUNNER_TEMP}/branch-hygiene-stale.json"
+          DRAFT_REPORT="${RUNNER_TEMP}/branch-hygiene-drafts.json"
           : > "${MERGED_LOG}"
           : > "${RECOVERY_LOG}"
           : > "${STALE_LOG}"
-          rm -f "${MERGED_REPORT}" "${STALE_REPORT}"
+          : > "${DRAFT_LOG}"
+          rm -f "${MERGED_REPORT}" "${STALE_REPORT}" "${DRAFT_REPORT}"
 
           MERGED_ARGS=(
             --fetch
@@ -165,7 +199,33 @@ jobs:
             python3 tools/ci/prune_merged_branches.py "${STALE_ARGS[@]}" 2>&1 | tee "${STALE_LOG}" || STALE_EXIT=$?
           fi
 
-          export DRY_RUN PRUNE_STALE MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX MERGED_LOG RECOVERY_LOG STALE_LOG MERGED_REPORT STALE_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN
+          DRAFT_EXIT=0
+          DRAFT_RAN="false"
+          if [ "${MERGED_EXIT}" -eq 0 ] && [ "${EXPIRE_STALE_DRAFTS}" = "true" ]; then
+            DRAFT_RAN="true"
+            DRAFT_ARGS=(
+              --expire-stale-drafts
+              --draft-prefix dot/
+              --draft-prefix stitch/
+              --min-commits-behind "${MIN_COMMITS_BEHIND}"
+              --draft-ttl-days "${DRAFT_TTL_DAYS}"
+              --draft-grace-hours "${DRAFT_GRACE_HOURS}"
+              --draft-max-closures "${DRAFT_MAX_CLOSURES}"
+              --repo "${GITHUB_REPOSITORY}"
+              --protect import-build
+              --protect tests-only
+              --report-json "${DRAFT_REPORT}"
+            )
+            if [ -n "${ARCHIVE_REF_PREFIX}" ]; then
+              DRAFT_ARGS+=(--archive-ref-prefix "${ARCHIVE_REF_PREFIX}")
+            fi
+            if [ "${DRY_RUN}" = "true" ]; then
+              DRAFT_ARGS+=(--dry-run)
+            fi
+            python3 tools/ci/prune_merged_branches.py "${DRAFT_ARGS[@]}" 2>&1 | tee "${DRAFT_LOG}" || DRAFT_EXIT=$?
+          fi
+
+          export DRY_RUN PRUNE_STALE EXPIRE_STALE_DRAFTS MIN_COMMITS_BEHIND CLEAN_GRACE_DAYS CLOSED_SHA_MISMATCH_MAX_AGE_DAYS ARCHIVE_REF_PREFIX DRAFT_TTL_DAYS DRAFT_GRACE_HOURS DRAFT_MAX_CLOSURES MERGED_LOG RECOVERY_LOG STALE_LOG DRAFT_LOG MERGED_REPORT STALE_REPORT DRAFT_REPORT MERGED_EXIT RECOVERY_EXIT RECOVERY_RAN STALE_EXIT STALE_RAN DRAFT_EXIT DRAFT_RAN
           python3 - <<'PY'
           import json
           import os
@@ -184,10 +244,15 @@ jobs:
           dry_run = os.environ.get("DRY_RUN", "false") == "true"
           prune_stale = os.environ.get("PRUNE_STALE", "true") == "true"
           stale_ran = os.environ.get("STALE_RAN", "false") == "true"
+          expire_stale_drafts = os.environ.get("EXPIRE_STALE_DRAFTS", "true") == "true"
+          draft_ran = os.environ.get("DRAFT_RAN", "false") == "true"
           min_behind = os.environ.get("MIN_COMMITS_BEHIND", "250")
           clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "2")
           closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
           archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
+          draft_ttl_days = os.environ.get("DRAFT_TTL_DAYS", "7")
+          draft_grace_hours = os.environ.get("DRAFT_GRACE_HOURS", "48")
+          draft_max_closures = os.environ.get("DRAFT_MAX_CLOSURES", "20")
           gh_token = (os.environ.get("GH_TOKEN") or "").strip()
           pr_create_token = (os.environ.get("PR_CREATE_TOKEN") or "").strip()
           pr_create_token_configured = bool(pr_create_token and pr_create_token != gh_token)
@@ -196,10 +261,12 @@ jobs:
           recovery_exit = int(os.environ.get("RECOVERY_EXIT", "0"))
           recovery_ran = os.environ.get("RECOVERY_RAN", "false") == "true"
           stale_exit = int(os.environ.get("STALE_EXIT", "0"))
+          draft_exit = int(os.environ.get("DRAFT_EXIT", "0"))
 
           merged_text = Path(os.environ["MERGED_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           recovery_text = Path(os.environ["RECOVERY_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
           stale_text = Path(os.environ["STALE_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
+          draft_text = Path(os.environ["DRAFT_LOG"]).read_text(encoding="utf-8", errors="replace").strip()
 
           def load_report(env_key: str):
               raw_path = os.environ.get(env_key)
@@ -215,6 +282,7 @@ jobs:
 
           merged_report = load_report("MERGED_REPORT")
           stale_report = load_report("STALE_REPORT")
+          draft_report = load_report("DRAFT_REPORT")
 
           def parse_counts(log_text: str) -> str:
               m_dry = re.search(r"Dry-run:\s+(\d+)\s+.+?branch\(es\)\s+eligible", log_text)
@@ -259,7 +327,31 @@ jobs:
           else:
               stale_summary = parse_counts(stale_text)
 
-          recovery_cmds = extract_recovery_commands(merged_text) + extract_recovery_commands(stale_text)
+          if not expire_stale_drafts:
+              draft_summary = "skipped (`expire_stale_drafts: false`)"
+          elif not draft_ran:
+              draft_summary = "skipped (merged pruning failed)"
+          elif draft_exit != 0:
+              draft_summary = f"failed (exit {draft_exit})"
+          elif isinstance(draft_report, dict):
+              warn_c = len(draft_report.get("warn_candidates") or [])
+              close_c = len(draft_report.get("close_candidates") or [])
+              if dry_run:
+                  draft_summary = f"{warn_c} warn, {close_c} close eligible (dry-run)"
+              else:
+                  draft_summary = (
+                      f"{draft_report.get('warned', 0)} warned, "
+                      f"{draft_report.get('closed', 0)}/{close_c} closed, "
+                      f"{draft_report.get('deleted_branches', 0)} branch(es) deleted"
+                  )
+          else:
+              draft_summary = "completed"
+
+          recovery_cmds = (
+              extract_recovery_commands(merged_text)
+              + extract_recovery_commands(stale_text)
+              + extract_recovery_commands(draft_text)
+          )
           preserved_post_merge = list(dict.fromkeys(
               extract_preserved_post_merge(merged_text) + extract_preserved_post_merge(stale_text)
           ))
@@ -295,6 +387,7 @@ jobs:
               f"- **Merged / closed-PR reconciliation result:** {merged_summary}",
               f"- **Post-merge clean diff recovery result:** {recovery_summary}",
               f"- **Stale PR-less reconciliation result:** {stale_summary}",
+              f"- **Automated draft PR expiry (`dot/`, `stitch/`):** `{str(expire_stale_drafts).lower()}` (`ttl={draft_ttl_days}d`, `grace={draft_grace_hours}h`, `max_closures={draft_max_closures}`) -> {draft_summary}",
               f"- **Preserved post-merge commit branches:** `{len(preserved_post_merge)}`",
               "",
               *triage_lines,
@@ -315,6 +408,18 @@ jobs:
               lines.extend([
                   "```text",
                   stale_text or "(no output)",
+                  "```",
+              ])
+
+          lines.extend(["", "#### Automated draft PR expiry output"])
+          if not expire_stale_drafts:
+              lines.append("Skipped because `expire_stale_drafts` was set to `false`.")
+          elif not draft_ran:
+              lines.append("Skipped because the preceding merged-branch pruning step failed.")
+          else:
+              lines.extend([
+                  "```text",
+                  draft_text or "(no output)",
                   "```",
               ])
 
@@ -347,4 +452,7 @@ jobs:
           fi
           if [ "${STALE_EXIT}" -ne 0 ]; then
             exit "${STALE_EXIT}"
+          fi
+          if [ "${DRAFT_EXIT}" -ne 0 ]; then
+            exit "${DRAFT_EXIT}"
           fi
