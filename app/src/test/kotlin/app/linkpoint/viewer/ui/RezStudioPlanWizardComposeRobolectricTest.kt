@@ -960,6 +960,71 @@ class RezStudioPlanWizardComposeRobolectricTest {
             .assertTextContains("1", substring = true)
     }
 
+    @Test
+    fun wideLinksetExceeding54mDisplaysLocalizedBlockerAndDisablesRez() {
+        val sandboxParcel = ParcelInfo(
+            localId = 1,
+            name = "Open Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val session = FakeUiRezSession(sandboxParcel)
+        val wideProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-ui-wide", projectName = "Wide Bridge"),
+            regionName = "Sandbox",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root Pier",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Far Pier",
+                    x = 188f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 1L,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = wideProject,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("60.0", substring = true)
+            .assertTextContains("54", substring = true)
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

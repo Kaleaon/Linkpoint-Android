@@ -2653,6 +2653,7 @@ internal class WorldRendererSceneSyncDelegate(
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
+        canonicalUntinted: Boolean = false,
     ): Pair<MaterialInstance, String> {
         with(host) {
             if (o.isAvatar) {
@@ -2915,6 +2916,7 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit_mask",
@@ -2994,6 +2996,7 @@ internal class WorldRendererSceneSyncDelegate(
                             sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                             anisotropyTexture = extAnisotropyTex,
                             anisotropyKhr = extAnisotropyKhr,
+                            stripTint = canonicalUntinted,
                             localProbeId = localProbeId,
                         ) to WorldRenderOptimization.selectLitExtShaderPath(
                             baseShaderPath = "prim_lit",
@@ -3040,6 +3043,7 @@ internal class WorldRendererSceneSyncDelegate(
                         sheenTextureRequiresShaderSrgbDecode = extSheenNeedsSrgb,
                         anisotropyTexture = extAnisotropyTex,
                         anisotropyKhr = extAnisotropyKhr,
+                        stripTint = canonicalUntinted,
                         localProbeId = localProbeId,
                     ) to WorldRenderOptimization.selectLitExtShaderPath(
                         baseShaderPath = baseBlendLabel,
@@ -3093,6 +3097,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to "prim_mask"
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
@@ -3113,6 +3118,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to Materials.selectUnlitMaterialName(
                         blend = true,
                         masked = false,
@@ -3138,6 +3144,7 @@ internal class WorldRendererSceneSyncDelegate(
                         emissiveTexture = emissiveTex?.texture,
                         emissiveKhr = emissiveKhr,
                         emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        stripTint = canonicalUntinted,
                     ) to "prim"
             }
         }
@@ -3291,6 +3298,7 @@ internal class WorldRendererSceneSyncDelegate(
                 castShadows = castShadows,
                 faces = cached.faces,
                 materialInstances = cached.materialInstances,
+                faceColors = cached.faceColors,
                 shaderPaths = cached.shaderPaths,
                 referencedTextures = cached.referencedTextures,
                 hasPreviewMip = false,
@@ -3352,6 +3360,7 @@ internal class WorldRendererSceneSyncDelegate(
                     castShadows = castShadows,
                     faces = cached.faces,
                     materialInstances = cached.materialInstances,
+                    faceColors = cached.faceColors,
                     shaderPaths = cached.shaderPaths,
                     referencedTextures = cached.referencedTextures,
                     hasPreviewMip = false,
@@ -3400,6 +3409,7 @@ internal class WorldRendererSceneSyncDelegate(
             val allowLitBlend = fingerprint.allowLitBlend
             val prioTier = if (distMeters <= 36f) PriorityTextureLoadQueue.TIER_WORLD_NEAR else PriorityTextureLoadQueue.TIER_WORLD_DISTANT
             val materialInstances = ArrayList<MaterialInstance>(faces.size)
+            val faceColors = FloatArray(faces.size * 4) { 1f }
             val shaderPaths = Array(faces.size) { "uninitialized" }
             val referencedTextures = HashSet<UUID>()
             var hasPreviewMip = false
@@ -3773,9 +3783,18 @@ internal class WorldRendererSceneSyncDelegate(
                         transmissionThicknessChannelMask = staticRefractSel.channelMask,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
+                        canonicalUntinted = true,
                     )
                     mi = resolvedPair.first
                     shaderLabel = resolvedPair.second
+                    if (StaticInstancingPolicy.supportsPerInstanceTint(shaderLabel)) {
+                        val tint = LitMaterial.resolveFaceTint(app ?: WHITE_APPEARANCE, pbr)
+                        val colorBase = i * 4
+                        faceColors[colorBase] = tint[0]
+                        faceColors[colorBase + 1] = tint[1]
+                        faceColors[colorBase + 2] = tint[2]
+                        faceColors[colorBase + 3] = tint[3]
+                    }
                 }
                 materialInstances += mi
                 shaderPaths[i] = shaderLabel
@@ -3783,10 +3802,11 @@ internal class WorldRendererSceneSyncDelegate(
                 matSig = matSig * 31 + miHandle.hashCode()
                 matSig = matSig * 31 + shaderLabel.hashCode()
             }
-            // Route any candidate with an alpha-blended face to the per-object buildDrawn path so
-            // Filament sorts individual transparent instances back-to-front and Issue #51 hiding stays exact.
-            val hasBlendFace = !StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)
-            if (hasBlendFace) {
+            // Route all-alpha-blend candidates to the per-object buildDrawn path so Filament sorts
+            // individual transparent instances back-to-front and Issue #51 hiding stays exact.
+            // Mixed-blend candidates (at least one opaque/masked/hidden face + blended face(s))
+            // proceed into resolveSplitRenderablePlan with a companion blendEntity.
+            if (!StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths)) {
                 preparedStaticCandidateCache.remove(o.localId)
                 return null
             }
@@ -3808,6 +3828,7 @@ internal class WorldRendererSceneSyncDelegate(
                 value = CachedPreparedStaticCandidate(
                     faces = faces,
                     materialInstances = materialInstances,
+                    faceColors = faceColors,
                     shaderPaths = shaderPaths,
                     referencedTextures = referencedTextures,
                     localHalfExtents = localHalfExtents,
@@ -3829,6 +3850,7 @@ internal class WorldRendererSceneSyncDelegate(
                 castShadows = castShadows,
                 faces = faces,
                 materialInstances = materialInstances,
+                faceColors = faceColors,
                 shaderPaths = shaderPaths,
                 referencedTextures = referencedTextures,
                 hasPreviewMip = hasPreviewMip,
