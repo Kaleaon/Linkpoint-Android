@@ -422,6 +422,8 @@
     <string name="more_outfits_subtitle">Estilos, accesorios y forma</string>
     <string name="more_parcel_label">Administración de terrenos y parcelas</string>
     <string name="more_parcel_subtitle">Información de parcela, medios y herramientas de acceso</string>
+    <string name="more_performance_deck_label">Consola de actuación</string>
+    <string name="more_performance_deck_subtitle">Anunciador DJ, bote de propinas, avisos y stream del local</string>
     <string name="more_report_abuse_label">Denuncia de abusos</string>
     <string name="more_report_abuse_subtitle">Informar acoso, sabotaje e infracciones de los términos de servicio</string>
     <string name="more_section_social_and_grid">Social y Grid</string>

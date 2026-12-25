@@ -139,7 +139,11 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     } else if (!renderer.activateFocusedHudPrim()) {
                         renderer.pickCenter()?.let { hit ->
                             val targetId = hit.fullId ?: hit.obj.fullId
-                            if (!hit.isAvatar) host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            if (!hit.isAvatar) {
+                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                            } else if (targetId != null) {
+                                host.session.requestAgentName(targetId)
+                            }
                             openPick(hit)
                         }
                     }

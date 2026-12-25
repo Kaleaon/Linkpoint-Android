@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -495,15 +494,6 @@ fun ParcelAudioBarContent(
             glassEnabled = true,
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
-
-        look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
-            val edgePx = ruleWidth.toPx()
-            drawRect(
-                color = highlightColor.copy(alpha = 0.16f),
-                topLeft = Offset.Zero,
-                size = Size(size.width, edgePx),
-            )
-        }
 
         else -> Modifier
     }

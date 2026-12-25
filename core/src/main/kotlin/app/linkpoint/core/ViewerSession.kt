@@ -339,6 +339,10 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    internal val _maxBandwidthKbps = MutableStateFlow(Messages.DEFAULT_MAX_BANDWIDTH_KBPS)
+
+    /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
+    val maxBandwidthKbps: StateFlow<Int> = _maxBandwidthKbps
 
     internal val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal val watchdogWake = Channel<Unit>(Channel.CONFLATED)
@@ -1076,6 +1080,26 @@ class ViewerSession(
     internal fun clearParcelOverlayState() = mediaVoiceHandler.clearParcelOverlayState()
     internal val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers
+    internal val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
+
+    /** Bounded session-scoped history of accepted and declined teleport lures for IM transcripts. */
+    val resolvedLures: StateFlow<List<ResolvedLure>> = _resolvedLures
+
+    internal fun recordResolvedLure(lure: PendingOffer.Lure, status: LureResponseStatus) {
+        val entry = ResolvedLure(
+            lure = lure,
+            status = status,
+            resolvedAtMs = clock(),
+        )
+        _resolvedLures.update { existing ->
+            val updated = existing.filterNot { it.id == lure.id } + entry
+            if (updated.size > MAX_RESOLVED_LURES) {
+                updated.takeLast(MAX_RESOLVED_LURES)
+            } else {
+                updated
+            }
+        }
+    }
     internal val _dialogs = MutableStateFlow<List<ScriptDialog>>(emptyList())
 
     /** Script dialogs (llDialog / llTextBox) waiting for an answer, oldest first; the UI shows the first. Unanswered ones past the cap drop off the front, as in React-Linkpoint's queue. */
@@ -1097,11 +1121,6 @@ class ViewerSession(
         maxAgeMs: Long = OverheadChatBuffer.DEFAULT_FADE_DURATION_MS,
         includeObjects: Boolean = false,
     ): Map<UUID, List<OverheadChatUtterance>> = mediaVoiceHandler.activeOverheadChatUtterances(nowMs, maxAgeMs, includeObjects)
-
-    /** Clears all buffered overhead chat bubble utterances for the current session. */
-    fun clearOverheadChatBuffer() {
-        overheadChatBuffer.clear()
-    }
 
     /** Marks all script debug entries (or entries for [objectId]) as read. */
     fun markScriptDebugRead(objectId: UUID? = null) {
@@ -1332,33 +1351,6 @@ class ViewerSession(
         folderId: UUID? = null,
         block: suspend () -> T,
     ): T = mediaVoiceHandler.withOutfitMutationLock(folderId, block)
-    internal inline fun <T> tryWithOutfitMutationLock(
-        folderId: UUID? = null,
-        onBusy: () -> T,
-        block: () -> T,
-    ): T {
-        if (!outfitMutationMutex.tryLock()) {
-            val _ = emitOutfitMutationBusyError()
-            return onBusy()
-        }
-        val generation = synchronized(outfitMutationStateLock) {
-            outfitMutationGeneration += 1
-            _isOutfitMutationBusy.value = true
-            _activeOutfitOperationFolderId.value = folderId
-            outfitMutationGeneration
-        }
-        try {
-            return block()
-        } finally {
-            outfitMutationMutex.unlock()
-            synchronized(outfitMutationStateLock) {
-                if (outfitMutationGeneration == generation) {
-                    _activeOutfitOperationFolderId.value = null
-                    _isOutfitMutationBusy.value = false
-                }
-            }
-        }
-    }
 
     /**
      * True when wearing [item] only needs its unloaded link target prefetched:
@@ -1374,7 +1366,6 @@ class ViewerSession(
     internal fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() &&
         wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
-    internal fun emitOutfitMutationBusyError(): OutfitActionResult.Failed = mediaVoiceHandler.emitOutfitMutationBusyError()
     internal fun outfitMutationBusyResult(): OutfitActionResult.Failed? = mediaVoiceHandler.outfitMutationBusyResult()
     internal val nextXferId = AtomicLong(0x4D555445_00000001L)
 
@@ -1907,8 +1898,6 @@ class ViewerSession(
 
     internal fun onSimStats(stats: Map<Int, Float>, nowMs: Long = clock()): Boolean = mediaVoiceHandler.onSimStats(stats, nowMs)
 
-    /** The simulator's space-time counter now, dead-reckoned from the last message; null before the first message. */
-    fun spaceTimeUsecNow(): Long? = _viewerTime.value?.spaceTimeUsecAt(clock())
     internal val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
@@ -2055,11 +2044,6 @@ class ViewerSession(
     suspend fun declineVoiceCallResult(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
     ): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.declineVoiceCallResult(call)
-
-    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
-    suspend fun declineVoiceCall(
-        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean = declineVoiceCallResult(call).isSuccess
 
     suspend fun switchToSpatialVoiceResult(): app.linkpoint.core.voice.VoiceActionResult = mediaVoiceHandler.switchToSpatialVoiceResult()
 
@@ -2342,7 +2326,6 @@ class ViewerSession(
     internal val childCircuitCount: Int get() = children.size
     internal val pendingChildCount: Int get() = pendingChildren.size
     internal fun hasChildCircuit(ip: String, port: Int): Boolean = children.containsKey("$ip:$port")
-    internal fun hasPendingChild(ip: String, port: Int): Boolean = pendingChildren.containsKey("$ip:$port")
 
     internal data class PendingInventoryCreation(
         val callbackId: Long,
@@ -3947,9 +3930,6 @@ class ViewerSession(
     fun requestGroupProfile(groupId: UUID) = groupNotecardHandler.requestGroupProfile(groupId)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = groupNotecardHandler.requestGroupProfileAsync(groupId)
 
-    /** Alias for [requestGroupProfileAsync] used by directory search inspectors. */
-    suspend fun awaitGroupProfile(groupId: UUID): GroupProfile? = requestGroupProfileAsync(groupId)
-
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = groupNotecardHandler.refreshGroupNoticeDigest(throttleMs)
@@ -4526,9 +4506,6 @@ class ViewerSession(
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
     ) = notificationMuteHandler.applyEnvironmentToGrid(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset)
-
-    /** Fetch and parse an EEP Settings asset (`AssetType = 56`) using the cached `ViewerAsset` fetcher. */
-    suspend fun fetchSettingsAsset(assetId: UUID): ParsedEnvironmentSettings = settingsAssets.fetch(assetId)
 
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = notificationMuteHandler.applySettingsAssetLocally(assetId)
     suspend fun applySettingsAssetToGrid(
@@ -5861,6 +5838,7 @@ class ViewerSession(
         ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
+        const val MAX_RESOLVED_LURES = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
@@ -5911,7 +5889,31 @@ class ViewerSession(
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
     ) = messageSyncHandler.onBackgroundHeartbeatAndFlush(timeoutMs)
-    internal fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    /**
+     * Updates the foreground simulator UDP bandwidth cap in kbps (clamped to
+     * [Messages.MIN_MAX_BANDWIDTH_KBPS]..[Messages.MAX_MAX_BANDWIDTH_KBPS]). When connected in
+     * [BackgroundPowerProfile.FOREGROUND], immediately transmits the scaled `AgentThrottle` to
+     * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
+     * [Messages.BACKGROUND_THROTTLE].
+     */
+    fun setMaxBandwidthKbps(kbps: Int) {
+        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
+        if (_maxBandwidthKbps.value == clamped) return
+        _maxBandwidthKbps.value = clamped
+        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
+            messageSyncHandler.sendActiveThrottleToAllCircuits()
+        }
+    }
+
+    internal fun activeThrottleBps(): List<Float> {
+        val profile = _powerProfile.value
+        return if (profile == BackgroundPowerProfile.FOREGROUND) {
+            Messages.throttleForMaxBandwidthKbps(_maxBandwidthKbps.value)
+        } else {
+            profile.throttleBps
+        }
+    }
 
     fun setForeground(inForeground: Boolean) = messageSyncHandler.setForeground(inForeground)
 
