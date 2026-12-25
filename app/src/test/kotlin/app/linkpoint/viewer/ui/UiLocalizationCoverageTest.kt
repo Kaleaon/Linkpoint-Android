@@ -5340,7 +5340,7 @@ class UiLocalizationCoverageTest {
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+\${'$'}d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
+            """%\d+[$]d\s+(?:[A-Za-z]+\s+){0,2}(?:assets|bytes|faces|groups|layers|notices|prims|seconds|sliders|slots|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(

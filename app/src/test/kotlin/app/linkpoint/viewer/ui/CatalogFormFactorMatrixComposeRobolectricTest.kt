@@ -1725,6 +1725,93 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpAll23CanonicalScreensRespectHorizontalHingeAndShellChrome() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpOrbitalHudFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_orbital_hud",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpPolishedGlassFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_polished_glass",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.POLISHED,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpOrbitalHudFloatingChromeClearsHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_orbital_hud",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpPolishedGlassFloatingChromeClearsHorizontalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_polished_glass",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                layoutPack = LayoutPacks.POLISHED,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h900dp-port")
     fun flatFoldable720dpAll23CanonicalScreensRenderWithinViewportAndWideSplit() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -2337,8 +2424,13 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome_lcars_compact",
             "tablet_1024dp_shell_chrome_terminal_standard",
             "foldable_book_600dp",
+            "foldable_book_600dp_orbital_hud",
+            "foldable_book_600dp_polished_glass",
             "foldable_tabletop_600dp",
             "foldable_tabletop_600dp_collapsed",
+            "foldable_tabletop_840dp",
+            "foldable_tabletop_840dp_orbital_hud",
+            "foldable_tabletop_840dp_polished_glass",
             "flat_foldable_720dp",
             "tablet_1024dp",
             "tablet_portrait_800dp",

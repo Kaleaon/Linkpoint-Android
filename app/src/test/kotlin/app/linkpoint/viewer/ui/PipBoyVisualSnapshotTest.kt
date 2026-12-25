@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +14,29 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -93,14 +104,19 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyChatTranscriptManualLight",
         "compactPhone360dpPipBoyInventoryTerminal",
         "compactPhone360dpPipBoyInventoryTerminalManualLight",
+        "compactPhone360dpPipBoyInventoryTerminalMultiSelect",
         "compactPhone360dpPipBoyShell",
         "compactPhone360dpPipBoyShellFontScale150",
+        "compactPhone360dpPipBoyShellFontScale200",
         "compactPhone360dpPipBoyShellManualLight",
         "compactPhone360dpPipBoySoundRadarOverlay",
+        "compactPhone360dpPipBoySoundRadarOverlayManualLight",
         "compactPhone360dpPipBoyWorldHud",
         "compactPhone360dpPipBoyWorldHudManualLight",
         "compactPhone360dpPipBoyWorldInShellHud",
         "compactPhone360dpPipBoyWorldInShellHudFontScale150",
+        "compactPhone360dpPipBoyWorldInShellHudFontScale200",
+        "compactPhone360dpPipBoyWorldInShellHudManualLight",
         "compactPhone360dpPipBoyWorldInShellHudTelemetryExpanded",
         "compactPhone360dpPipBoyWorldLagMeterOverlay",
         "compactPhone360dpPipBoyWorldMapScreen",
@@ -109,28 +125,36 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyWorldRadialPieMenu",
         "compactPhone360dpPipBoyWorldRadialPieMenuManualLight",
         "compactPhone360dpPipBoyWorldStatsAndPerformanceOverlay",
+        "compactPhone360dpPipBoyWorldTelemetrySimpleManualLight",
         "compactPhone360dpPipBoyWorldTouchCockpit",
+        "compactPhone360dpPipBoyWorldTouchCockpitManualLight",
+        "foldable720dpBookPosturePipBoySplitHost",
+        "foldable720dpTabletopPosturePipBoyCockpitPane",
         "tablet1024dpPipBoyInventoryTerminalSplitPane",
         "tablet1024dpPipBoyWideRailShell",
         "tablet1024x600dpPipBoyWorldInShellHud",
+        "wideCompactLandscape844dpPipBoyShellMergedHeaderRail",
     ),
 )
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Pip-Boy layout pack
  * ([LayoutPacks.PIP_BOY] / [NavChrome.PIP_BOY]) across compact portrait phone
- * (`w360dp-h800dp`), compact landscape rail (`w640dp-h360dp-land`), wide-rail tablet
- * (`w1024dp-h768dp-land`), `1.5x` accessibility font scaling, the light `pipboy_manual`
- * palette with CRT scanlines, compact and split-pane [PipBoyInventoryTerminal], Pip-Boy world HUD
+ * (`w360dp-h800dp`), compact landscape rail (`w640dp-h360dp-land`), wide compact-height
+ * merged-header rail (`w844dp-h390dp-land`), foldable `BOOK` and `TABLETOP` postures
+ * (`w720dp-h900dp-port`), wide-rail tablet (`w1024dp-h768dp-land`, `w1024dp-h600dp-land`),
+ * `1.5x` and `2.0x` accessibility font scaling, the light `pipboy_manual` palette with CRT
+ * scanlines, compact, multi-select, and split-pane [PipBoyInventoryTerminal], Pip-Boy world HUD
  * overlays ([WorldMinimapOverlay], [VirtualTouchJoystick], [WorldChatBar]), tactical and map
  * surfaces ([SoundRadarOverlay], [WorldTouchCockpit], [MapScreen]), telemetry HUDs
  * ([AvatarHealthSheet], [WorldPerformanceMonitorOverlay], [WorldLagMeterOverlay],
- * [WorldStatsAndPerformanceOverlay]), and Pip-Boy chat transcripts ([TranscriptList]).
+ * [WorldStatsAndPerformanceOverlay] in both `SIMPLE` and `ADVANCED` verbosity), and Pip-Boy chat
+ * transcripts ([TranscriptList]).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned
- *   `1.0f` font scale (except the `1.5x` accessibility scaling test), UTC timezone, and
- *   native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
+ *   `1.0f` font scale (except the `1.5x` and `2.0x` accessibility scaling tests), UTC timezone,
+ *   and native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
  * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) to absorb sub-pixel font
  *   antialiasing differences across host JVMs while catching CRT scanline, telemetry bar,
  *   notched dock, split-pane inspector, and HUD regressions.
@@ -184,6 +208,8 @@ class PipBoyVisualSnapshotTest {
     private fun captureRootSnapshot(
         frameCount: Int = 4,
         settleTimeMs: Long = 0L,
+        fontScale: Float? = null,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = PipBoyVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -191,6 +217,8 @@ class PipBoyVisualSnapshotTest {
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            fontScale = fontScale,
+            postureKind = postureKind,
         )
     }
 
@@ -1017,9 +1045,10 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(frameCount = 6)
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpPipBoySoundRadarOverlay() {
+    private fun captureSoundRadarOverlaySnapshot(
+        palette: PaletteDef = pipBoyGreenPalette,
+        crtEffectsEnabled: Boolean = true,
+    ) {
         val blipsFlow = MutableStateFlow(
             listOf(
                 SoundRadarBlip(
@@ -1035,7 +1064,10 @@ class PipBoyVisualSnapshotTest {
         )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            PipBoyDeterministicFixture {
+            PipBoyDeterministicFixture(
+                palette = palette,
+                crtEffectsEnabled = crtEffectsEnabled,
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1053,9 +1085,10 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(frameCount = 6)
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpPipBoyWorldTouchCockpit() {
+    private fun captureWorldTouchCockpitSnapshot(
+        palette: PaletteDef = pipBoyGreenPalette,
+        crtEffectsEnabled: Boolean = true,
+    ) {
         val cameraRig = CameraRig()
         val presentationState = ExternalPresentationState(
             theaterModeEnabled = true,
@@ -1067,7 +1100,10 @@ class PipBoyVisualSnapshotTest {
         )
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            PipBoyDeterministicFixture {
+            PipBoyDeterministicFixture(
+                palette = palette,
+                crtEffectsEnabled = crtEffectsEnabled,
+            ) {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
@@ -1082,6 +1118,24 @@ class PipBoyVisualSnapshotTest {
             }
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoySoundRadarOverlay() {
+        captureSoundRadarOverlaySnapshot(
+            palette = pipBoyGreenPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldTouchCockpit() {
+        captureWorldTouchCockpitSnapshot(
+            palette = pipBoyGreenPalette,
+            crtEffectsEnabled = true,
+        )
     }
 
     @Test
@@ -1423,6 +1477,337 @@ class PipBoyVisualSnapshotTest {
             }
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    fun wideCompactLandscape844dpPipBoyShellMergedHeaderRail() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = true,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Comms",
+                subtitle = "Ahern Sandbox",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Merged Header Start Rail",
+                        subtitle = "Wide Compact-Height Landscape",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Header actions and compact telemetry fold into the start rail at 844x390dp.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldable720dpBookPosturePipBoySplitHost() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                PipBoyDeterministicFixture {
+                    val snack = remember { SnackbarHostState() }
+                    val activeLayout = LocalLinkpointLayout.current
+                    val activeLook = LocalLinkpointLook.current
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isWide = shouldUseWideNavChrome(
+                            availWidthDp = maxWidth.value,
+                            posture = bookPosture,
+                        )
+                        val chromeState = ShellChromeState(
+                            title = "Inventory",
+                            subtitle = "Ahern (128, 128)",
+                            balance = "L$ 1,250",
+                            isWide = isWide,
+                            snack = snack,
+                            host = host,
+                            destinationBadges = mapOf(NavDestination.CHAT to 3),
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.INVENTORY,
+                            onSelectDestination = {},
+                            layout = activeLayout,
+                            look = activeLook,
+                        )
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = chromeState,
+                        ) {
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                    },
+                            ) {
+                                NonWorldSplitHost(
+                                    host = host,
+                                    destination = NavDestination.INVENTORY,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = bookPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = constraints.maxWidth.toFloat(),
+                                    containerHeightPx = constraints.maxHeight.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    Text("Inventory Primary")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            postureKind = DevicePostureKind.BOOK,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldable720dpTabletopPosturePipBoyCockpitPane() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                PipBoyDeterministicFixture {
+                    AdaptiveSplitCockpitPane(
+                        host = host,
+                        selected = SplitCockpitPane.CHAT,
+                        onSelect = {},
+                        onCollapse = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            postureKind = DevicePostureKind.TABLETOP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShellFontScale200() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                fontScale = 2.0f,
+                selectedDestination = NavDestination.CHAT,
+                title = "Status",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Accessibility 2.0x",
+                        subtitle = "Telemetry & Bottom Dock Fit",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Telemetry strip and notched bottom tabs remain legible at 2.0x font scale.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(fontScale = 2.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldInShellHudFontScale200() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                fontScale = 2.0f,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(
+                    host = host,
+                    nearbyAvatars = nearbyAvatars,
+                    compactChatBar = true,
+                )
+            }
+        }
+        captureRootSnapshot(frameCount = 6, fontScale = 2.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldInShellHudManualLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(
+                    host = host,
+                    nearbyAvatars = nearbyAvatars,
+                    compactChatBar = true,
+                )
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoySoundRadarOverlayManualLight() {
+        captureSoundRadarOverlaySnapshot(
+            palette = pipBoyManualPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldTouchCockpitManualLight() {
+        captureWorldTouchCockpitSnapshot(
+            palette = pipBoyManualPalette,
+            crtEffectsEnabled = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldTelemetrySimpleManualLight() {
+        val statsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    WorldLagMeterOverlay(
+                        worldStats = sampleWorldStats(),
+                        simTelemetry = sampleLiveHealthySimTelemetry(FIXED_TIMESTAMP_MS),
+                        regionName = "Vault 101",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = true,
+                        nowMsOverride = FIXED_TIMESTAMP_MS,
+                        telemetryVerbosity = TelemetryVerbosity.SIMPLE,
+                    )
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = true,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                        telemetryVerbosity = TelemetryVerbosity.SIMPLE,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyInventoryTerminalMultiSelect() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        setSessionFlow(host.session, "_inventory", sampleInventoryState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceDeterministicFrames(frameCount = 6)
+        val _ = composeRule.onNodeWithText("Gear Locker").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performTouchInput { longClick() }
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithTag("inventory_bulk_action_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
+        captureRootSnapshot(frameCount = 4)
     }
 
     private companion object {

@@ -2447,13 +2447,12 @@ class WorldChatBarTest {
         assertEquals(6, pub.spec.sides)
         assertEquals(3, pub.spec.modifier)
 
-        val defaultRoll = parseViewerSlashCommand("/roll")
-        assertTrue(defaultRoll is SlashCommandAction.RollDice)
-        val def = defaultRoll as SlashCommandAction.RollDice
-        assertFalse(def.isPrivate)
-        assertEquals(1, def.spec.count)
-        assertEquals(20, def.spec.sides)
-        assertEquals(0, def.spec.modifier)
+        // Bare /roll has no dice expression: parse rejects it and validation reports usage.
+        assertNull(parseViewerSlashCommand("/roll"))
+        assertEquals(
+            "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+            validateSlashCommandError("/roll"),
+        )
 
         val privateRoll = parseViewerSlashCommand("/roll private 1d20-2")
         assertTrue(privateRoll is SlashCommandAction.RollDice)
