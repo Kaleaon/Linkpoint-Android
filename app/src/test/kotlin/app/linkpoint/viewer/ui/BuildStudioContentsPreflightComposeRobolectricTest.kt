@@ -35,9 +35,11 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
     private fun recordingLiveBackend(
         delegate: BuildMutationBackend,
         recorded: MutableList<Pair<UUID, Long>>,
+        actorId: UUID,
     ): BuildMutationBackend = object : BuildMutationBackend by delegate {
         override val isLiveSession: Boolean = true
         override val canMutate: Boolean = true
+        override val selfId: UUID = actorId
         override fun updateTaskInventoryItemPermissions(
             localId: Long,
             objectId: UUID,
@@ -54,11 +56,12 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
     fun displaysPerRowBadgesLeakBannerPackagingWarningsAndFixesEligibleItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val objId = UUID.randomUUID()
+        val actorId = UUID.randomUUID()
         val selected = SimObject(localId = 201L, fullId = objId)
         val defaultNameBox = ObjectInspectInfo(
             objectId = objId,
             name = "Object",
-            ownerId = null,
+            ownerId = actorId,
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
         )
         val leakScript = TaskInventoryItem(
@@ -71,6 +74,9 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
             invType = 10,
             ownerMask = ObjectPermissionsLogic.PERM_ALL,
             nextOwnerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+            baseMask = ObjectPermissionsLogic.PERM_ALL,
+            ownerId = actorId,
+            creatorId = actorId,
         )
         val readOnlyItem = TaskInventoryItem(
             itemId = UUID.randomUUID(),
@@ -88,6 +94,7 @@ class BuildStudioContentsPreflightComposeRobolectricTest {
         val backend = recordingLiveBackend(
             delegate = LiveSessionBuildBackend(app.host.session, disconnectedMessage = "Disconnected"),
             recorded = recorded,
+            actorId = actorId,
         )
 
         composeRule.setContent {
