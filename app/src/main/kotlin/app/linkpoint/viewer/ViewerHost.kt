@@ -3133,7 +3133,11 @@ class ViewerHost(
                 session.wearFolderOutfitItemsResult(folderId)
             }
         },
-        messages = BoxUnpackMessages(),
+        messages = BoxUnpackMessages(
+            unpackedItemFallback = { app.getString(R.string.unpack_fallback_item) },
+            unpackedObjectFallback = { app.getString(R.string.unpack_fallback_object) },
+            itemFallback = { app.getString(R.string.notecard_asset_type_item) },
+        ),
         onUnpackSucceeded = {
             playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         },
@@ -3282,6 +3286,9 @@ class ViewerHost(
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
+
+    /** Avatar physics simulation detail (`0f..1f`, matching SL `RenderAvatarPhysicsLODFactor`). */
+    val avatarPhysicsDetail = MutableStateFlow(prefs.avatarPhysicsDetail)
 
     /** Always render friends in full detail even above the global ARC ceiling (default false). */
     val alwaysShowFriends = MutableStateFlow(prefs.alwaysShowFriends)
@@ -9985,6 +9992,9 @@ class ViewerHost(
                 }
             },
             openAltMonitor = { openAltMonitorSheet() },
+            residentFallback = app.getString(R.string.notif_fallback_resident),
+            conferenceFallback = app.getString(R.string.notif_fallback_conference),
+            groupFallback = app.getString(R.string.notif_fallback_group),
         )
         if (deepLink.reconnect) {
             when (session.state.value) {
@@ -12496,6 +12506,11 @@ class ViewerHost(
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
+    }
+
+    fun setAvatarPhysicsDetail(detail: Float) {
+        prefs.avatarPhysicsDetail = detail
+        avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
     }
 
     fun setAlwaysShowFriends(enabled: Boolean) {
@@ -15047,6 +15062,9 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("max_avatar_complexity")) {
             maxAvatarComplexity.value = prefs.maxAvatarComplexity
         }
+        if (!prefs.hasPersistedKey("avatar_physics_detail")) {
+            avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
+        }
         if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
             shadowResolutionScale.value = prefs.shadowResolutionScale
         }
@@ -15209,6 +15227,7 @@ class ViewerHost(
         vramBudgetMb = vramBudgetMb.value,
         maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
+        avatarPhysicsDetail = avatarPhysicsDetail.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
@@ -15235,6 +15254,7 @@ class ViewerHost(
         setVramBudgetMb(s.vramBudgetMb)
         setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setAvatarPhysicsDetail(s.avatarPhysicsDetail)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)

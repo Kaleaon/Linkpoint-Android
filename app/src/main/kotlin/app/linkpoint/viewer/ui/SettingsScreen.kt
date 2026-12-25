@@ -529,6 +529,7 @@ internal fun SettingsScreen(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -585,6 +586,7 @@ internal fun SettingsScreen(
             vramBudgetMb,
             maxTextureDimension,
             maxArc,
+            avatarPhysicsDetail,
             antiAliasingMode,
             ssaoQuality,
             ssrEnabled,
@@ -603,6 +605,7 @@ internal fun SettingsScreen(
                 gpuSkinningEnabled = gpuSkinning,
                 vramBudgetMb = vramBudgetMb,
                 maxAvatarComplexity = maxArc,
+                avatarPhysicsDetail = avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,

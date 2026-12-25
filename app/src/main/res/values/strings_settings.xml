@@ -1360,6 +1360,10 @@
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
+    <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
+    <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
+    <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
+    <string name="settings_graphics_avatar_physics_summary_scaled">Active — automatically scaled down under battery saver or thermal limits.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_title">Fresnel Reveal</string>
     <string name="settings_graphics_avatar_silhouette_off_summary">Show avatar parts and attachments directly as they arrive</string>
@@ -1966,6 +1970,23 @@
     <string name="settings_outfits_appearance_no_inventory_textures">No textures loaded in inventory yet. Open your Textures folder or paste a texture UUID below.</string>
     <string name="settings_outfits_appearance_no_modify_hint">No-modify item — use Save As Copy</string>
     <string name="settings_outfits_appearance_outfits">Outfits</string>
+    <string name="settings_outfits_appearance_physics_cat_belly_bounce">Belly Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_bounce">Breast Bounce</string>
+    <string name="settings_outfits_appearance_physics_cat_breast_cleavage_sway">Breast Cleavage &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_cat_butt_bounce_sway">Butt Bounce &amp; Sway</string>
+    <string name="settings_outfits_appearance_physics_collapse_cd">Collapse %1$s</string>
+    <string name="settings_outfits_appearance_physics_expand_cd">Expand %1$s</string>
+    <string name="settings_outfits_appearance_physics_reset_status">Reset physics sliders to defaults</string>
+    <string name="settings_outfits_appearance_physics_reset_undo">Physics sliders reset to defaults</string>
+    <string name="settings_outfits_appearance_physics_search_empty">No physics sliders match “%1$s”.</string>
+    <plurals name="settings_outfits_appearance_physics_search_placeholder">
+        <item quantity="one">Search %1$d physics slider…</item>
+        <item quantity="other">Search %1$d physics sliders…</item>
+    </plurals>
+    <plurals name="settings_outfits_appearance_physics_slider_count">
+        <item quantity="one">%1$d slider</item>
+        <item quantity="other">%1$d sliders</item>
+    </plurals>
     <string name="settings_outfits_appearance_pick">Pick</string>
     <string name="settings_outfits_appearance_pick_texture_title">Pick %1$s</string>
     <string name="settings_outfits_appearance_readonly_title">%1$s (No Modify)</string>
