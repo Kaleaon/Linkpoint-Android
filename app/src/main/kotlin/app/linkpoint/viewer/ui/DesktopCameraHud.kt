@@ -294,7 +294,7 @@ internal fun DesktopCameraHud(
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isSharpBevel) null else hudChrome.shadowElevation,
+        shadowElevationOverride = if (isSharpBevel) null else 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
