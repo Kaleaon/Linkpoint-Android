@@ -359,7 +359,6 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.layout.LayoutPackStateController
-import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -450,7 +449,6 @@ import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.MultiHudPersistenceController
 import app.linkpoint.viewer.world.MultiHudState
-import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -1475,8 +1473,6 @@ class ViewerHost(
      */
     internal val cacheTopologyEpoch = java.util.concurrent.atomic.AtomicLong(0L)
     internal val cacheOverviewLock = Any()
-
-    internal fun currentCacheTopologyEpoch(): Long = cacheTopologyEpoch.get()
 
     private fun advanceCacheTopologyEpoch(): Long = synchronized(cacheOverviewLock) {
         cacheTopologyEpoch.incrementAndGet()
@@ -3250,20 +3246,6 @@ class ViewerHost(
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
 
-    /** Build a snapshot of current graphics, power, V-Sync, and backend preferences for Linkpoint Worlds. */
-    fun currentPlanetRenderSettings(): PlanetRenderSettings = PlanetRenderSettings(
-        drawDistanceMeters = drawDistanceMeters.value,
-        maxDrawnObjects = maxDrawnObjects.value,
-        lodFactor = lodFactor.value,
-        dynamicResolutionEnabled = dynamicResolutionEnabled.value,
-        antiAliasingMode = antiAliasingMode.value,
-        batterySaverEnabled = batterySaverEnabled.value,
-        vsyncMode = vsyncMode.value,
-        frameRateCap = frameRateCap.value,
-        renderEngineBackend = renderEngineBackend.value,
-        filamentGraphicsApi = filamentGraphicsApi.value,
-    )
-
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
 
@@ -3853,14 +3835,6 @@ class ViewerHost(
                 current.copy(showWornHudsOnExternalDisplay = show)
             }
         }
-    }
-
-    fun toggleExternalDisplayShowWornHuds() {
-        setExternalDisplayShowWornHuds(!_externalPresentationState.value.showWornHudsOnExternalDisplay)
-    }
-
-    fun selectExternalPresentationDisplay(displayId: Int) {
-        setTheaterModeEnabled(enabled = true, displayId = displayId)
     }
 
     internal fun updateExternalPresentationSurfaceReady(
@@ -8549,10 +8523,6 @@ class ViewerHost(
         prefs.customCameraSnapRaw = angle.serialize()
     }
 
-    fun clearCustomCameraSnap() {
-        prefs.customCameraSnapRaw = ""
-    }
-
     fun clearSavedPasswordFor(gridKey: String, name: String) {
         prefs.clearSavedPassword(gridKey, name)
         savedPasswordCount.value = prefs.savedPasswordCount()
@@ -9685,10 +9655,6 @@ class ViewerHost(
 
     private fun isAutoReconnectActive(): Boolean = isAutoReconnectStateActive(autoReconnectState.value)
 
-    private fun updateForegroundServiceStatus(status: String) {
-        syncForegroundService(statusOverride = status)
-    }
-
     private fun stopViewerService() {
         clearForegroundServiceTimeoutState()
         backgroundKeepaliveScheduler.cancel()
@@ -9696,10 +9662,6 @@ class ViewerHost(
         powerAndWifiLocks.releaseAll()
         ViewerService.markStopPending()
         val _ = runCatching { app.stopService(Intent(app, ViewerService::class.java)) }
-    }
-
-    private fun startOrUpdateViewerService(statusText: String = "Connected") {
-        syncForegroundService(statusOverride = statusText)
     }
 
     /**
@@ -11831,10 +11793,6 @@ class ViewerHost(
         inventoryPaneCoordinator.disposeAllSecondaryPanes()
     }
 
-    fun dockLayoutPanel(panelId: String, slot: LpDockSlot) {
-        layoutPackController.dockPanel(panelId, slot)
-    }
-
     fun toggleLayoutPanelShaded(panelId: String) {
         layoutPackController.togglePanelShaded(panelId)
     }
@@ -12021,8 +11979,6 @@ class ViewerHost(
     fun setPrivacyShieldManualEnabled(enabled: Boolean) {
         privacyShieldController.setManualEnabled(enabled)
     }
-
-    fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
 
     fun onScreenRecordingStateChanged(
         sourceToken: Any,
@@ -13001,10 +12957,6 @@ class ViewerHost(
         }
     }
 
-    fun clearPendingHandoffSession() {
-        _pendingHandoffSession.value = null
-    }
-
     fun setCellularDataSaverMode(mode: CellularDataSaverMode) {
         prefs.cellularDataSaverModeKey = mode.key
         cellularDataSaverMode.value = mode
@@ -13838,27 +13790,6 @@ class ViewerHost(
     fun applySavedLookPreset(preset: SavedLookPreset) = auroraWeatherController.applySavedLookPreset(preset)
 
     fun deleteSavedLookPreset(id: String) = auroraWeatherController.deleteSavedLookPreset(id)
-
-    // ---- Lovense Local Bridge (Opt-In, strictly OFF by default) ----
-    fun updateLovenseConfig(next: LovenseConfig) {
-        val clamped = next.copy(
-            host = next.host.trim().ifBlank { LovenseConfig.DEFAULT_HOST },
-            httpPort = next.httpPort.coerceIn(1, 65535),
-            httpsPort = next.httpsPort.coerceIn(1, 65535),
-            intensityCap = next.intensityCap.coerceIn(LovenseConfig.MIN_INTENSITY_CAP, LovenseConfig.MAX_INTENSITY_CAP),
-        ).normalized()
-        prefs.lovenseEnabled = clamped.enabled
-        prefs.lovenseHost = clamped.host
-        prefs.lovenseHttpPort = clamped.httpPort
-        prefs.lovenseHttpsPort = clamped.httpsPort
-        prefs.lovenseUseHttps = clamped.useHttps
-        prefs.lovenseIntensityCap = clamped.intensityCap
-        prefs.saveLovenseTrustedOwners(clamped.trustedOwners)
-        lovenseConfig.value = clamped
-        session.configureLovense(clamped)
-    }
-
-    fun lovenseResume() = resumeLovense()
 
     // ---- Black Dragon–Inspired Avatar Poser Studio (delegated to ViewerHostAvatarPoserController) ----
     val canUndoAvatarPose: StateFlow<Boolean>
@@ -15576,11 +15507,6 @@ class ViewerHost(
         quickTouchEnabled.value = enabled
     }
 
-    fun setRadialPieMenuEnabled(enabled: Boolean) {
-        prefs.radialPieMenuEnabled = enabled
-        radialPieMenuEnabled.value = enabled
-    }
-
     fun setHapticFeedbackEnabled(enabled: Boolean) = hapticsController.setHapticFeedbackEnabled(enabled)
     fun setWorldHapticsEnabled(enabled: Boolean) = hapticsController.setWorldHapticsEnabled(enabled)
     fun setGamepadRumbleEnabled(enabled: Boolean) = hapticsController.setGamepadRumbleEnabled(enabled)
@@ -15632,12 +15558,6 @@ class ViewerHost(
         mouselookSelfVisibility.value = mode
         hideSelfInMouselook.value = mode != MouselookSelfVisibility.SHOW_ALL
         renderDebugFilter.value = renderDebugFilter.value.copy(mouselookSelfVisibility = mode)
-    }
-
-    fun setHideSelfInMouselook(enabled: Boolean) {
-        setMouselookSelfVisibility(
-            if (enabled) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL,
-        )
     }
 
     fun setShowHudsInMouselook(enabled: Boolean) {
@@ -16935,8 +16855,6 @@ class ViewerHost(
         return ok
     }
 
-    fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
-
     fun deleteOutfitLookbookEntry(folderId: UUID) {
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
@@ -17477,10 +17395,6 @@ class ViewerHost(
         ChatLogStore.DEFAULT_DISPLAY_WINDOW
     }
 
-    suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
-        chatLogStore.loadAll(activeAccountKey(), legacyActiveAccountKey())
-    }
-
     suspend fun loadChatLogWindow(
         query: String = "",
         channelKey: String = ChatLogStore.CHANNEL_ALL,
@@ -17998,8 +17912,6 @@ class ViewerHost(
         aoController.selectedIndexForSlot(slot)
     }
 
-    fun cycleAoStandNow() = stepAoSlotNow(AoStepDirection.NEXT)
-
     // ---- Unified Beat Clock, Dance Deck & Synced Group Dance -----------------------------------
 
     fun setDanceDeckVisible(visible: Boolean) = danceDeckController.setDanceDeckVisible(visible)
@@ -18015,8 +17927,6 @@ class ViewerHost(
     fun playDanceNow(assetId: UUID) = danceDeckController.playDanceNow(assetId)
 
     fun toggleDanceDeckPlayback() = danceDeckController.togglePlayback()
-
-    fun setDanceDeckPlaying(playing: Boolean) = danceDeckController.setPlaying(playing)
 
     fun tapDanceTempo() = danceDeckController.recordTapTempo()
 
@@ -18216,10 +18126,6 @@ class ViewerHost(
         outboxReviewSheetOpen.value = false
     }
 
-    fun clearOutboxSyncNotice() {
-        outboxSyncNotice.value = null
-    }
-
     fun discardPendingOutboxItem(itemId: String) {
         val accountScope = activeAccountKey()
         scope.launch(Dispatchers.IO) {
@@ -18230,22 +18136,6 @@ class ViewerHost(
                 if (remaining.isEmpty()) {
                     outboxReviewBannerVisible.value = false
                     outboxReviewSheetOpen.value = false
-                }
-            }
-        }
-    }
-
-    fun restorePendingOutboxItem(item: OfflineOutboxItem) {
-        val accountScope = activeAccountKey()
-        if (OfflineOutboxStore.sanitizeScope(item.accountScope) != OfflineOutboxStore.sanitizeScope(accountScope)) {
-            return
-        }
-        scope.launch(Dispatchers.IO) {
-            val result = offlineOutboxStore.restoreItem(accountScope, item)
-            if (result is OfflineOutboxResult.Ok) {
-                val remaining = offlineOutboxStore.loadItems(accountScope)
-                if (activeAccountKey() == accountScope) {
-                    pendingOutboxItems.value = remaining
                 }
             }
         }
