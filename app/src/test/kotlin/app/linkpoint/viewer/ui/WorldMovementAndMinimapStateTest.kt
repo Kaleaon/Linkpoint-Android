@@ -273,7 +273,7 @@ class WorldMovementAndMinimapStateTest {
         assertTrue(
             "syncWorldRenderState must update isLifecycleResumed and stop renderer when hidden",
             "isLifecycleResumed = resumed" in worldScreen &&
-                !"val shouldWarmInBackground =" in worldScreen &&
+                "val shouldWarmInBackground =" !in worldScreen &&
                 "renderer.stop()" in worldScreen,
         )
 
