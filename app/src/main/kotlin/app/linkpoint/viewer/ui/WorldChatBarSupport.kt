@@ -28,6 +28,8 @@ import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
+import app.linkpoint.viewer.theme.hudRecessedOverlayColors
+import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
@@ -60,7 +62,28 @@ internal fun resolveWorldChatBarSurfaceConfig(
     look: ResolvedLook,
     inputFocused: Boolean,
     glassEnabled: Boolean,
+    colorScheme: ColorScheme? = null,
+    recessed: Boolean = false,
 ): WorldChatBarSurfaceConfig {
+    if (recessed && colorScheme != null) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val shape = when {
+            worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+            navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
+            else -> look.inputShape
+        }
+        return WorldChatBarSurfaceConfig(
+            shape = shape,
+            containerColor = recessedColors.surface,
+            border = look.borderStroke(
+                color = recessedColors.border,
+                width = look.hudOverlayBorderWidth,
+            ),
+            applySurfaceTreatment = false,
+            contentColor = recessedColors.content,
+            liquidGlassBorderColor = null,
+        )
+    }
     val defaultBorder = if (
         navChrome == NavChrome.WINAMP_CLASSIC || navChrome == NavChrome.WIN95_CLASSIC
     ) {
@@ -210,7 +233,7 @@ internal fun resolveWorldChatBarBorder(
     pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    pack.navChrome == NavChrome.STARGATE_COMMAND -> null
+    pack.navChrome == NavChrome.STARGATE_COMMAND || pack.navChrome == NavChrome.LEFT_RAIL -> null
 
     pack.navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
 
@@ -427,7 +450,30 @@ internal fun resolveWorldChatBarContentColors(
     look: ResolvedLook,
     extra: LinkpointColors,
     glassEnabled: Boolean,
+    recessed: Boolean = false,
 ): WorldChatBarContentColors {
+    if (recessed) {
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedPrimary = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.primary,
+            surfaceBackground = recessedColors.surface,
+        )
+        val recessedError = colorScheme.hudRecessedOverlayContentColor(
+            look = look,
+            baseColor = colorScheme.error,
+            surfaceBackground = recessedColors.surface,
+        )
+        return WorldChatBarContentColors(
+            inputText = recessedColors.content,
+            placeholder = recessedColors.secondaryContent,
+            cursor = recessedPrimary,
+            activeIcon = recessedPrimary,
+            inactiveIcon = recessedColors.secondaryContent,
+            listeningIcon = recessedError,
+            disabledSendIcon = recessedColors.secondaryContent,
+        )
+    }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val envelope = resolveWorldChatBarGlossEnvelope(
             colorScheme = colorScheme,

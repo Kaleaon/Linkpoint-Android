@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1257,7 +1258,7 @@ class StargateTacticalFramingComposeRobolectricTest {
 
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
-        var overlayScale by mutableStateOf(1f)
+        var overlayScale by mutableFloatStateOf(1f)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = layout) {

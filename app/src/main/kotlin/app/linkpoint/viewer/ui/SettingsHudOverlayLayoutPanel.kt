@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.voice.setVoiceLiveCaptionsEnabled
 
 @Composable
 internal fun SettingsHudOverlayLayoutPanel(
@@ -61,6 +62,11 @@ internal fun SettingsHudOverlayLayoutPanel(
             onChatBarScaleChange = host::setHudChatBarScale,
             onMinimapScaleChange = host::setHudMinimapScale,
             onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
+            onDesktopCameraHudScaleChange = host::setHudDesktopCameraHudScale,
+            onMacroStripScaleChange = host::setHudMacroStripScale,
+            onVoiceCaptionsScaleChange = host::setHudVoiceCaptionsScale,
+            onHopItineraryScaleChange = host::setHudHopItineraryScale,
+            onSoundRadarScaleChange = host::setHudSoundRadarScale,
             onHorizontalPaddingChange = host::setHudHorizontalPadding,
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
@@ -82,6 +88,11 @@ internal fun SettingsHudOverlayLayoutPanel(
             onMiniMapVisibleChange = host::setMiniMapVisible,
             onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
             onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
+            onDesktopCameraHudVisibleChange = host::setDesktopCameraHudVisible,
+            onMacroStripVisibleChange = host::setHudMacroStripVisible,
+            onVoiceCaptionsVisibleChange = host::setVoiceLiveCaptionsEnabled,
+            onHopItineraryVisibleChange = host::setHudHopItineraryVisible,
+            onSoundRadarVisibleChange = host::setSoundRadarVisible,
             onShowAllClusters = host::showAllHudClusters,
         )
     }

@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -708,6 +709,22 @@ internal class OfflineSceneBuildBackend(
             label = "Click Action",
         ) {
             scene.updateObjectLocal(localId) { it.copy(clickAction = clickAction) }
+        }
+    }
+
+    override fun updateObjectMaterial(
+        localId: Long,
+        material: Int,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val normalized = material and PhysicalMaterial.MASK
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Physical Material",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
         }
     }
 
