@@ -1158,9 +1158,7 @@ private fun Win95MenuBarStrip(
                     onDismissRequest = { openMenu = null },
                     shape = RectangleShape,
                     containerColor = cs.surface,
-                    modifier = Modifier
-                        .bevel3DFrame(sunken = false)
-                        .testTag("win95_menu_${section.testTagKey}_dropdown"),
+                    modifier = Modifier.testTag("win95_menu_${section.testTagKey}_dropdown"),
                 ) {
                     when (section) {
                         Win95MenuSection.FILE -> {

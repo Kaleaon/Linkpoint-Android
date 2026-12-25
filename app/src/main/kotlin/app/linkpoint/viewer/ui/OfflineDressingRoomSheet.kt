@@ -304,8 +304,10 @@ internal fun OfflineDressingRoomSheet(
         activeRenderer?.updateSettings(renderSettings)
     }
 
-    DisposableEffect(activeRenderer) {
+    DisposableEffect(host, activeRenderer) {
+        activeRenderer?.let(host::registerActiveRenderEngine)
         onDispose {
+            activeRenderer?.let(host::unregisterActiveRenderEngine)
             activeRenderer?.destroy()
         }
     }
