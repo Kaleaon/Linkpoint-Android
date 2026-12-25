@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatHistoryHydrator
@@ -793,7 +794,7 @@ fun ChatLogHistorySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val initialDisplayLimit = remember(host.deviceTier) { host.defaultChatLogDisplayWindow() }
-    var displayLimit by remember { mutableStateOf(initialDisplayLimit) }
+    var displayLimit by remember { mutableIntStateOf(initialDisplayLimit) }
     var window by remember {
         mutableStateOf(
             ChatLogWindow(
@@ -1357,6 +1358,9 @@ fun AltAccountSwitcherDialog(
     onDismiss: () -> Unit,
 ) {
     val accounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val maxCompanionSessions = remember(deviceTier) { host.companionSessionManager.maxCompanionSessions() }
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
@@ -1367,6 +1371,54 @@ fun AltAccountSwitcherDialog(
     val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
+
+    fun runWithBiometricGate(
+        profile: SavedAccountProfile,
+        hasSavedPwd: Boolean,
+        onGranted: () -> Unit,
+    ) {
+        biometricSwitchError = null
+        val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+            enabled = biometricUnlockEnabled,
+            hasSavedCredential = hasSavedPwd,
+            capability = BiometricGate.capability(context),
+        )
+        when (decision) {
+            GateDecision.AllowDirectly,
+            is GateDecision.FallbackUnavailable,
+            -> onGranted()
+
+            GateDecision.RequirePrompt -> {
+                BiometricGate.authenticate(
+                    context = context,
+                    title = context.getString(R.string.social_alt_switch_biometric_title),
+                    subtitle = context.getString(
+                        R.string.social_alt_switch_biometric_subtitle,
+                        profile.residentName,
+                    ),
+                ) { authResult ->
+                    when (authResult) {
+                        BiometricAuthResult.Succeeded,
+                        is BiometricAuthResult.NotAvailable,
+                        -> onGranted()
+
+                        BiometricAuthResult.Cancelled -> {
+                            biometricSwitchError = context.getString(
+                                R.string.social_alt_switch_biometric_cancelled,
+                            )
+                        }
+
+                        is BiometricAuthResult.Failed -> {
+                            biometricSwitchError = context.getString(
+                                R.string.social_alt_switch_biometric_failed,
+                                authResult.message,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.social_presence_and_logs_presence_switch_alt),
@@ -1472,6 +1524,10 @@ fun AltAccountSwitcherDialog(
                     val isActive =
                         profile.gridKey.equals(activeGrid, ignoreCase = true) &&
                             profile.residentName.equals(activeName, ignoreCase = true)
+                    val accountScope = profile.normalizedIdentity()
+                    val isMonitored = companionAlts.any { it.accountScope == accountScope }
+                    val monitorDisabled =
+                        !isMonitored && companionAlts.size >= maxCompanionSessions
                     val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
                     val hasSavedPwd =
                         host.prefs
@@ -1483,56 +1539,53 @@ fun AltAccountSwitcherDialog(
                         profile = profile,
                         gridLabel = gridLabel,
                         isActive = isActive,
+                        isMonitored = isMonitored,
+                        monitorDisabled = monitorDisabled,
                         hasSavedPassword = hasSavedPwd,
                         cardShape = MaterialTheme.shapes.medium,
                         borderWidth = layout.borderWidth,
-                        onSwitch = {
-                            biometricSwitchError = null
-                            val decision = BiometricGatePolicy.evaluateSavedAccountGate(
-                                enabled = biometricUnlockEnabled,
-                                hasSavedCredential = hasSavedPwd,
-                                capability = BiometricGate.capability(context),
-                            )
-                            when (decision) {
-                                GateDecision.AllowDirectly,
-                                is GateDecision.FallbackUnavailable,
-                                -> {
-                                    onDismiss()
-                                    host.switchToSavedAccount(profile)
-                                }
-
-                                GateDecision.RequirePrompt -> {
-                                    BiometricGate.authenticate(
-                                        context = context,
-                                        title = context.getString(R.string.social_alt_switch_biometric_title),
-                                        subtitle = context.getString(
-                                            R.string.social_alt_switch_biometric_subtitle,
-                                            profile.residentName,
-                                        ),
-                                    ) { authResult ->
-                                        when (authResult) {
-                                            BiometricAuthResult.Succeeded,
-                                            is BiometricAuthResult.NotAvailable,
-                                            -> {
-                                                onDismiss()
-                                                host.switchToSavedAccount(profile)
-                                            }
-
-                                            BiometricAuthResult.Cancelled -> {
-                                                biometricSwitchError = context.getString(
-                                                    R.string.social_alt_switch_biometric_cancelled,
-                                                )
-                                            }
-
-                                            is BiometricAuthResult.Failed -> {
-                                                biometricSwitchError = context.getString(
-                                                    R.string.social_alt_switch_biometric_failed,
-                                                    authResult.message,
-                                                )
-                                            }
+                        onMonitor = {
+                            if (isMonitored) {
+                                onDismiss()
+                                host.openAltMonitorSheet(accountScope)
+                            } else {
+                                runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
+                                    when (host.startCompanionAccount(profile)) {
+                                        is CompanionStartResult.Started,
+                                        is CompanionStartResult.AlreadyActive,
+                                        -> {
+                                            onDismiss()
+                                            host.openAltMonitorSheet(accountScope)
                                         }
+
+                                        is CompanionStartResult.LimitReached -> {
+                                            biometricSwitchError = companionAltLimitMessage(
+                                                context = context,
+                                                limit = maxCompanionSessions,
+                                            )
+                                        }
+
+                                        CompanionStartResult.MissingSavedPassword -> {
+                                            biometricSwitchError = context.getString(
+                                                R.string.social_alt_monitor_password_required,
+                                            )
+                                        }
+
+                                        CompanionStartResult.TermsNotAccepted -> {
+                                            biometricSwitchError = context.getString(
+                                                R.string.social_alt_monitor_tos_required,
+                                            )
+                                        }
+
+                                        CompanionStartResult.MatchesPrimaryAccount -> onDismiss()
                                     }
                                 }
+                            }
+                        },
+                        onSwitch = {
+                            runWithBiometricGate(profile = profile, hasSavedPwd = hasSavedPwd) {
+                                onDismiss()
+                                host.switchToSavedAccount(profile)
                             }
                         },
                         onRemove = { pendingRemoveProfile = profile to gridLabel },
@@ -1567,82 +1620,125 @@ private fun SavedAccountRow(
     profile: SavedAccountProfile,
     gridLabel: String,
     isActive: Boolean,
+    isMonitored: Boolean,
+    monitorDisabled: Boolean,
     hasSavedPassword: Boolean,
     cardShape: androidx.compose.ui.graphics.Shape,
     borderWidth: androidx.compose.ui.unit.Dp,
+    onMonitor: () -> Unit,
     onSwitch: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         shape = cardShape,
-        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant, width = borderWidth),
+        containerColor = when {
+            isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+            isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            else -> cs.surfaceContainerHigh.copy(alpha = 0.7f)
+        },
+        border = LocalLinkpointLook.current.borderStroke(
+            color = when {
+                isActive -> cs.primary
+                isMonitored -> cs.secondary
+                else -> cs.outlineVariant
+            },
+            width = borderWidth,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
+        Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.listSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = profile.residentName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isActive) {
-                            stringResource(R.string.social_accounts_grid_active, gridLabel)
-                        } else {
-                            gridLabel
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) cs.primary else cs.onSurfaceVariant,
+                        text = profile.residentName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (hasSavedPassword) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.AuthKey,
-                            contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
-                            tint = cs.primary,
-                            modifier = Modifier.size(12.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = if (isActive) {
+                                stringResource(R.string.social_accounts_grid_active, gridLabel)
+                            } else {
+                                gridLabel
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isActive) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (hasSavedPassword) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.AuthKey,
+                                contentDescription = stringResource(R.string.social_accounts_saved_password_cd),
+                                tint = cs.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                     }
+                }
+                ThemedIconButton(
+                    onClick = onRemove,
+                    modifier =
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Trash,
+                        contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
+                        tint = cs.onSurfaceVariant,
+                    )
                 }
             }
             if (!isActive) {
-                ThemedEntityActionButton(
-                    actionLabel = stringResource(R.string.social_presence_and_logs_switch),
-                    entityName = profile.residentName,
-                    style = EntityActionButtonStyle.TONAL,
-                    icon = Icons.Filled.SwapHoriz,
-                    onClick = onSwitch,
-                    modifier = Modifier.testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onRemove,
-                modifier =
-                Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("alt_remove_${profile.gridKey}_${profile.residentName}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Trash,
-                    contentDescription = stringResource(R.string.social_accounts_remove_resident_cd, profile.residentName),
-                    tint = cs.onSurfaceVariant,
-                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(
+                            if (isMonitored) {
+                                R.string.social_presence_and_logs_monitoring
+                            } else {
+                                R.string.social_presence_and_logs_monitor
+                            },
+                        ),
+                        entityName = profile.residentName,
+                        style = if (isMonitored) EntityActionButtonStyle.TONAL else EntityActionButtonStyle.OUTLINED,
+                        icon = LinkpointIcons.Action.VisibilityOn,
+                        enabled = !monitorDisabled,
+                        onClick = onMonitor,
+                        modifier = Modifier.testTag("alt_monitor_${profile.gridKey}_${profile.residentName}"),
+                    )
+                    ThemedEntityActionButton(
+                        actionLabel = stringResource(R.string.social_presence_and_logs_switch),
+                        entityName = profile.residentName,
+                        style = EntityActionButtonStyle.TONAL,
+                        icon = Icons.Filled.SwapHoriz,
+                        onClick = onSwitch,
+                        modifier = Modifier.testTag("alt_switch_${profile.gridKey}_${profile.residentName}"),
+                    )
+                }
             }
         }
     }

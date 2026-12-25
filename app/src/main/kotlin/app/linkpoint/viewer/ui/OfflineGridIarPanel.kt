@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.sim.IarImportSummary
 import app.linkpoint.core.sim.IarInspectResult
 import app.linkpoint.core.sim.IarLimitExceededException
@@ -41,6 +45,7 @@ import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridServerNotRunningException
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.mapTrimMemoryLevel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -54,15 +59,17 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.UUID
 
 @Composable
 internal fun OfflineGridIarPanel(
-    localStatus: LocalGridStatus = LocalGridStatus.Stopped,
     modifier: Modifier = Modifier,
+    localStatus: LocalGridStatus = LocalGridStatus.Stopped,
     inspector: (InputStream, IarReadLimits) -> IarInspectResult = LocalGridRuntime::inspectIar,
     importer: (IarInspectResult, Set<UUID>?) -> IarImportSummary = LocalGridRuntime::importParsedIar,
 ) {
@@ -73,19 +80,63 @@ internal fun OfflineGridIarPanel(
     var inspectedIar by remember { mutableStateOf<IarInspectResult?>(null) }
     var selectedFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var iarNotice by remember { mutableStateOf<String?>(null) }
+    var inspectionGeneration by remember { mutableStateOf(0L) }
+    var inspectionJob by remember { mutableStateOf<Job?>(null) }
+
+    fun releaseInspection() {
+        inspectionGeneration++
+        if (inspectionJob != null) {
+            inspectionJob?.cancel()
+            inspectionJob = null
+            iarWorking = false
+        }
+        inspectedIar = null
+        selectedFolderIds = emptySet()
+        inspectedFileName = null
+    }
+
+    DisposableEffect(ctx) {
+        val callbackContext = ctx.applicationContext ?: ctx
+        val trimCallbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                val tier = mapTrimMemoryLevel(
+                    level = level,
+                    deviceTier = LocalGridRuntime.resolveDeviceTierDefaults(callbackContext).tier,
+                )
+                if (tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE) {
+                    releaseInspection()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Android ComponentCallbacks")
+            override fun onLowMemory() {
+                releaseInspection()
+            }
+        }
+        callbackContext.registerComponentCallbacks(trimCallbacks)
+        onDispose {
+            callbackContext.unregisterComponentCallbacks(trimCallbacks)
+            inspectionJob?.cancel()
+        }
+    }
 
     val inspectIarLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        releaseInspection()
+        val generation = inspectionGeneration
         iarWorking = true
         iarNotice = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
+        inspectionJob = scope.launch {
+            val result = runInterruptible(Dispatchers.IO) {
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
+                    val readLimits = LocalGridRuntime.resolveDeviceTierDefaults(ctx).iarReadLimits
                     val parsed = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        inspector(input, IarReadLimits())
+                        inspector(input, readLimits)
                     } ?: error(ctx.getString(R.string.offline_grid_iar_open_failed))
                     Result.success(fileName to parsed)
                 } catch (e: CancellationException) {
@@ -94,6 +145,8 @@ internal fun OfflineGridIarPanel(
                     Result.failure(e)
                 }
             }
+            if (generation != inspectionGeneration) return@launch
+            inspectionJob = null
             iarWorking = false
             result.fold(
                 onSuccess = { (fileName, parsed) ->
@@ -148,6 +201,9 @@ internal fun OfflineGridIarPanel(
                 iarWorking = false
                 result.fold(
                     onSuccess = { summary ->
+                        inspectedIar = null
+                        selectedFolderIds = emptySet()
+                        inspectedFileName = null
                         iarNotice = ctx.getString(
                             R.string.offline_grid_iar_imported,
                             LocaleFormatters.formatInteger(summary.importedFolderCount),
@@ -175,8 +231,8 @@ internal fun OfflineGridIarPanelContent(
     onToggleFolder: (UUID) -> Unit,
     onInspectIarClick: () -> Unit,
     onImportSelectedClick: () -> Unit,
-    serverRunning: Boolean = true,
     modifier: Modifier = Modifier,
+    serverRunning: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -312,6 +368,7 @@ internal fun OfflineGridIarPanelContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_iar_inspect_button"),
                 variant = if (inspectedIar == null) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                selected = inspectedIar != null,
             ) {
                 Icon(LinkpointIcons.Inventory.FolderArchive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
@@ -381,6 +438,16 @@ internal fun formatIarImportError(context: Context, error: Throwable): String {
 
             IarLimitType.MAX_ITEMS -> context.getString(
                 R.string.offline_grid_iar_limit_items,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_BYTES -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_bytes,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_COUNT -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_count,
                 LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
             )
         }

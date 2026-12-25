@@ -451,6 +451,7 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA をエクスポートするための空き容量が不足しています（最低 %1$s 必要、利用可能 %2$s）。端末の空き容量を確保するかアプリのキャッシュを削除して再試行してください。</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -498,19 +499,14 @@
     <string name="offline_build_shape_prism">プリズム</string>
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
-    <string name="offline_build_studio_alpha">アルファ</string>
-    <string name="offline_build_studio_blank_texture">無地</string>
-    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
-    <string name="offline_build_studio_position_section">位置 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d プリム · %2$d 選択中</item>
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
-    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>
@@ -562,6 +558,8 @@
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
@@ -947,6 +945,9 @@
     <string name="service_live_update_rally_content_short">集合 · %1$d/%2$d 到着</string>
     <string name="service_region_restart_content">リージョン再起動中</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">%1$d人のアルトがオンライン</item>
+    </plurals>
     <string name="service_status_connected">接続済み</string>
     <string name="service_status_connecting_grid">グリッドに接続中…</string>
     <string name="service_status_connecting_region">%1$s に接続中…</string>
@@ -1246,6 +1247,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · オンライン</string>
     <string name="shell_crystal_loader_content_description">読み込み中</string>
     <string name="shell_crystal_logo_content_description">Linkpointクリスタルロゴ</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d フレーム/秒</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">オフライン</string>
+    <string name="shell_cyberpunk_telemetry_status_online">オンライン</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">再接続中</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">シミュレーター遅延</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">シミュレーター正常</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">シミュレーター警告</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">接続中</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">フレームレート: %1$s、状態: %2$s、リージョン: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">利用不可</string>
     <string name="shell_design_pack_chevron">シェブロン %1$s・%2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s・%2$s // ロック</string>
     <string name="shell_design_pack_link">リンク</string>

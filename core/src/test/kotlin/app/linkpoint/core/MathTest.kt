@@ -3,12 +3,27 @@ package app.linkpoint.core
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
+import app.linkpoint.core.scene.computeNormalMatrix3x3
 import app.linkpoint.core.scene.computeSmoothNormals
+import app.linkpoint.core.scene.flipTriangleWinding
+import app.linkpoint.core.scene.identityMat4
+import app.linkpoint.core.scene.isIdentityMat4
+import app.linkpoint.core.scene.mat4Determinant3x3
+import app.linkpoint.core.scene.mat4FromRowMajor
+import app.linkpoint.core.scene.multiplyMat4
 import app.linkpoint.core.scene.normalizeVec3Array
+import app.linkpoint.core.scene.rotationAxisAngleMat4
+import app.linkpoint.core.scene.scaleMat4
 import app.linkpoint.core.scene.smoothstep
+import app.linkpoint.core.scene.transformNormals
+import app.linkpoint.core.scene.transformPositions
+import app.linkpoint.core.scene.translationMat4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sqrt
@@ -246,5 +261,59 @@ class MathTest {
         assertEquals(negW.rotate(v).x, reconstructed.rotate(v).x, 1e-4f)
         assertEquals(negW.rotate(v).y, reconstructed.rotate(v).y, 1e-4f)
         assertEquals(negW.rotate(v).z, reconstructed.rotate(v).z, 1e-4f)
+    }
+
+    @Test
+    fun mat4UtilitiesHandleMultiplyRowMajorNormalTransformAndNegativeDeterminant() {
+        val id = identityMat4()
+        assertTrue(isIdentityMat4(id))
+
+        val t = translationMat4(10f, 20f, 30f)
+        assertFalse(isIdentityMat4(t))
+        val r = rotationAxisAngleMat4(0f, 0f, 1f, (PI / 2.0).toFloat())
+        val s = scaleMat4(2f, 3f, 4f)
+
+        val tr = multiplyMat4(t, r)
+        val trs = multiplyMat4(tr, s)
+        val expectedTrs = composeTrsMatrix(Vec3(10f, 20f, 30f), Quat.aroundZ((PI / 2.0).toFloat()), 2f, 3f, 4f)
+        assertArrayEquals(expectedTrs, trs, 1e-5f)
+
+        // Aliased output produces the same result.
+        val aliased = t.copyOf()
+        val ret = multiplyMat4(aliased, r, out = aliased)
+        assertSame(aliased, ret)
+        assertArrayEquals(tr, aliased, 1e-5f)
+
+        // Row-major COLLADA matrix transposes cleanly to column-major.
+        val rowMajor = FloatArray(16)
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                rowMajor[row * 4 + col] = expectedTrs[col * 4 + row]
+            }
+        }
+        assertArrayEquals(expectedTrs, mat4FromRowMajor(rowMajor), 1e-6f)
+
+        // Determinant and position/normal transforms under positive and negative non-uniform scale.
+        assertEquals(24f, mat4Determinant3x3(trs), 1e-4f)
+        val pts = transformPositions(floatArrayOf(1f, 0f, 0f), trs)
+        assertArrayEquals(floatArrayOf(10f, 22f, 30f), pts, 1e-4f)
+
+        val mirrored = scaleMat4(-2f, 1f, 1f)
+        assertEquals(-2f, mat4Determinant3x3(mirrored), 1e-5f)
+        val mirroredNorm = transformNormals(floatArrayOf(1f, 0f, 0f, 0.6f, 0.8f, 0f), mirrored)
+        assertEquals(-1f, mirroredNorm[0], 1e-5f)
+        assertEquals(0f, mirroredNorm[1], 1e-5f)
+        assertEquals(0f, mirroredNorm[2], 1e-5f)
+        // Normal (0.6, 0.8, 0) under diag(-2, 1, 1): inverse-transpose gives (-0.3, 0.8, 0), normalized.
+        val expectedLen = sqrt(0.3f * 0.3f + 0.8f * 0.8f)
+        assertEquals(-0.3f / expectedLen, mirroredNorm[3], 1e-5f)
+        assertEquals(0.8f / expectedLen, mirroredNorm[4], 1e-5f)
+        assertEquals(0f, mirroredNorm[5], 1e-5f)
+
+        // Singular matrix returns null from computeNormalMatrix3x3.
+        assertNull(computeNormalMatrix3x3(scaleMat4(1f, 0f, 1f)))
+
+        // Winding flip swaps indices 1 and 2 of each triangle.
+        assertArrayEquals(intArrayOf(0, 2, 1, 3, 5, 4), flipTriangleWinding(intArrayOf(0, 1, 2, 3, 4, 5)))
     }
 }

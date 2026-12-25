@@ -283,6 +283,115 @@ class ProfileEstateAndMeshUploadTest {
     }
 
     @Test
+    fun avatarPropertiesBomSentinelImagesMaskedLikeNull() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val avatarId = UUID.randomUUID()
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val bomHead = UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun reply(image: UUID, flImage: UUID): Incoming.AvatarProperties {
+            val body = WireWriter()
+                .uuid(agentId).uuid(avatarId).uuid(image).uuid(flImage)
+                .uuid(Messages.NULL_UUID).str2("").str1("").str1("").str1("")
+                .bin1(byteArrayOf()).u32(0L).toByteArray()
+            return Messages.parse(Msg.AvatarPropertiesReply, body) as Incoming.AvatarProperties
+        }
+        // BoM sentinels name no profile/FL texture: masked like null inbound.
+        val masked = reply(bomUpper, bomHead)
+        assertEquals(Messages.NULL_UUID, masked.imageId)
+        assertEquals(Messages.NULL_UUID, masked.flImageId)
+        // Blank/invisible stay real.
+        val kept = reply(invisible, invisible)
+        assertEquals(invisible, kept.imageId)
+        assertEquals(invisible, kept.flImageId)
+
+        val update = Messages.avatarPropertiesUpdate(
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = bomUpper,
+            flImageId = invisible,
+            aboutText = "",
+        )
+        val ur = WireReader(update.body)
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
+        assertEquals(Messages.NULL_UUID, ur.uuid())
+        assertEquals(invisible, ur.uuid())
+    }
+
+    @Test
+    fun mapAndScriptDialogBomSentinelImagesMaskedLikeNull() {
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun dialog(image: UUID): Incoming.ScriptDialog {
+            val body = WireWriter()
+                .uuid(UUID.randomUUID()).str1("Owner").str1("Name").str1("Object")
+                .str2("Pick one").s32(7).uuid(image).u8(1).str1("OK")
+                .toByteArray()
+            return Messages.parse(Msg.ScriptDialog, body) as Incoming.ScriptDialog
+        }
+        // BoM sentinel names no dialog texture: masked like null. Blank/invisible stay real.
+        assertEquals(Messages.NULL_UUID, dialog(bomUpper).imageId)
+        assertEquals(invisible, dialog(invisible).imageId)
+
+        fun blocks(mapImage: UUID): Incoming.MapBlocks {
+            val body = WireWriter()
+                .uuid(UUID.randomUUID()).u32(0L).u8(1)
+                .u16(1000).u16(1000).str1("Region").u8(13).u32(0L).u8(20).u8(3)
+                .uuid(mapImage)
+                .toByteArray()
+            return Messages.parse(Msg.MapBlockReply, body) as Incoming.MapBlocks
+        }
+        assertEquals(Messages.NULL_UUID, blocks(bomUpper).blocks.single().mapImageId)
+        assertEquals(invisible, blocks(invisible).blocks.single().mapImageId)
+    }
+
+    @Test
+    fun parcelMediaBomSentinelIdMaskedLikeNull() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun update(media: UUID): Incoming.ParcelMediaUpdate {
+            val body = WireWriter()
+                .str1("https://example.org/media").uuid(media).u8(1)
+                .str1("text/html").str1("").s32(512).s32(512).u8(0)
+                .toByteArray()
+            return Messages.parse(Msg.ParcelMediaUpdate, body) as Incoming.ParcelMediaUpdate
+        }
+        // BoM sentinel names no parcel media texture: masked like null. Blank/invisible stay real.
+        assertEquals(Messages.NULL_UUID, update(bomUpper).mediaId)
+        assertEquals(invisible, update(invisible).mediaId)
+
+        fun encodedMedia(media: UUID): UUID {
+            val msg = Messages.parcelPropertiesUpdate(
+                agentId = agentId, sessionId = sessionId, localId = 7,
+                updateFlags = 0L, parcelFlags = 0L, salePrice = 0,
+                name = "Parcel", description = "", musicUrl = "",
+                mediaUrl = "https://example.org/media", mediaId = media,
+            )
+            val r = WireReader(msg.body)
+            assertEquals(agentId, r.uuid())
+            assertEquals(sessionId, r.uuid())
+            r.s32()
+            r.u32()
+            r.u32()
+            r.s32()
+            r.str1()
+            r.str1()
+            r.str1()
+            r.str1()
+            return r.uuid()
+        }
+        assertEquals(Messages.NULL_UUID, encodedMedia(bomUpper))
+        assertEquals(invisible, encodedMedia(invisible))
+    }
+
+    @Test
     fun pickAndClassifiedUpdateMessagesEncodeFullDesktopParityFields() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()

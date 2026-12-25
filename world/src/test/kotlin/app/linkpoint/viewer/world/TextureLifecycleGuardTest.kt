@@ -23,7 +23,24 @@ class TextureLifecycleGuardTest {
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -79,8 +96,8 @@ class TextureLifecycleGuardTest {
             "bindWaterEnvironmentMap forwards to waterPrimRenderer",
             src.contains("waterPrimRenderer.bindEnvironmentMap(texture)"),
         )
-        val syncEnvStart = src.indexOf("private fun syncEnvironment(")
-        val syncEnvEnd = src.indexOf("private fun syncSunShadows(")
+        val syncEnvStart = src.indexOf("fun syncEnvironment(")
+        val syncEnvEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         val syncEnv = src.substring(syncEnvStart, syncEnvEnd)
         val unbindEnvAt = syncEnv.indexOf("bindWaterEnvironmentMap(null)")
@@ -138,9 +155,9 @@ class TextureLifecycleGuardTest {
             "WorldRenderer wires gpuTextures.collectActiveTextureIds",
             src.contains("gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds"),
         )
-        val collectorStart = src.indexOf("private fun collectActiveTextureIds(): Set<UUID>")
+        val collectorStart = src.indexOf("fun collectActiveTextureIds(): Set<UUID> {")
         assertTrue("collectActiveTextureIds located", collectorStart >= 0)
-        val collectorEnd = src.indexOf("private fun reclaimRetiredGeometry()", collectorStart)
+        val collectorEnd = src.indexOf("fun reclaimRetiredGeometry() {", collectorStart)
         assertTrue("reclaimRetiredGeometry located after collectActiveTextureIds", collectorEnd > collectorStart)
         val collectorBody = src.substring(collectorStart, collectorEnd)
         assertTrue("collector gathers drawn.applied", collectorBody.contains("d.applied"))
@@ -157,7 +174,7 @@ class TextureLifecycleGuardTest {
             collectorBody.contains("particleBatches") && collectorBody.contains("active += slot.textureId"),
         )
 
-        val destroyDrawnStart = src.indexOf("internal fun destroyDrawn(d: Drawn)")
+        val destroyDrawnStart = src.indexOf("fun destroyDrawn(d: Drawn) {")
         assertTrue("destroyDrawn located", destroyDrawnStart >= 0)
         val destroyDrawnBody = src.substring(destroyDrawnStart, destroyDrawnStart + 200)
         assertTrue("destroyDrawn touches bound textures before removal", destroyDrawnBody.contains("touchDrawnTextures(d)"))

@@ -577,7 +577,7 @@ internal class WorldScreenState(
     var effectiveShowVoiceCaptionBubbles by mutableStateOf(false)
     var effectiveShowEdgeVoiceCaptionPills by mutableStateOf(false)
     var rlvaCanReceiveChat by mutableStateOf(true)
-    var chatBubbleOpacity by mutableStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
+    var chatBubbleOpacity by mutableFloatStateOf(Prefs.DEFAULT_CHAT_BUBBLE_OPACITY)
     var rlvaCanAlwaysRun by mutableStateOf(true)
     var rlvaCanFly by mutableStateOf(true)
     var rlvaCanSitGround by mutableStateOf(true)
@@ -698,6 +698,7 @@ internal class WorldScreenState(
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
+        cameraPassthroughState.active ||
         showSnapshotPreview ||
         capturing360 ||
         pendingMacroDraftHit != null ||
@@ -2226,7 +2227,9 @@ internal fun WorldScreenState.SyncDisplayPowerTelemetry() {
 @Composable
 internal fun WorldScreenState.SyncAvatarPoseState() {
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
+    LaunchedEffect(renderer, multiAvatarPoseState) { renderer.multiAvatarPoseState = multiAvatarPoseState }
     this.avatarPoseState = avatarPoseState
 }
 

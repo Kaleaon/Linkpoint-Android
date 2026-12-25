@@ -134,6 +134,13 @@ class ArSpatialInspectorRenderer(
     private var cameraState: BuildStudioCameraState = defaultOrbitCameraFor(subject)
 
     private val pendingTrim = PendingTrimSignal()
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { started && !paused && frameScheduled },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
+    )
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -208,6 +215,8 @@ class ArSpatialInspectorRenderer(
     private var attachedHolder: SurfaceHolder? = null
     private var width: Int = 1
     private var height: Int = 1
+
+    @Volatile
     private var frameScheduled: Boolean = false
 
     private val pendingSwapChainDrainRunnable: Runnable = Runnable {
@@ -286,6 +295,7 @@ class ArSpatialInspectorRenderer(
         if (paused) {
             cancelScheduledFrame()
             deactivateArCoreSession()
+            trimDispatcher.onStopped()
         } else if (started && !destroyed) {
             scheduleNextFrame()
         }
@@ -359,8 +369,7 @@ class ArSpatialInspectorRenderer(
     }
 
     override fun trimMemory(tier: MemoryTrimTier) {
-        if (destroyed) return
-        pendingTrim.request(tier)
+        trimDispatcher.requestTrim(tier)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -383,6 +392,7 @@ class ArSpatialInspectorRenderer(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
         swapChainCoordinator.onSurfaceDestroyed()
+        trimDispatcher.onStopped()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -395,7 +405,7 @@ class ArSpatialInspectorRenderer(
         }
         lastFrameNanos = frameTimeNanos
 
-        drainPendingTrim()
+        drainPendingTrim(fromStoppedHandler = false)
         val _ = swapChainCoordinator.drainPending()
         if (subjectGeometryDirty) {
             subjectGeometryDirty = false
@@ -406,6 +416,11 @@ class ArSpatialInspectorRenderer(
         val activeRenderer = renderer
         val activeView = view
         if (swapChain != null && activeRenderer != null && activeView != null) {
+            val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = textureLoadJob?.isActive == true || textureLoadQueue.isBatchRunning,
+                startTextureLoad = ::enqueueSubjectTextures,
+            )
             if (arModeRequested) {
                 stepArCoreFrame(dt)
             } else {
@@ -424,6 +439,7 @@ class ArSpatialInspectorRenderer(
         destroyed = true
         started = false
         cancelScheduledFrame()
+        trimDispatcher.cancel()
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
@@ -464,6 +480,7 @@ class ArSpatialInspectorRenderer(
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
                 colorGrading = null
+                true
             },
             abandonResourcesCpuOnly = {
                 subjectEntities.clear()
@@ -1385,19 +1402,23 @@ class ArSpatialInspectorRenderer(
         }
     }
 
-    private fun drainPendingTrim() {
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        if (tier.isAggressive) {
-            destroy()
-            return
-        }
-        val _ = trimCoordinator.executeNormalTrim(
+        val _ = executeArSpatialInspectorTrim(
+            tier = tier,
+            fromStoppedHandler = fromStoppedHandler,
+            hasVisibleActiveSurface = started && !paused && swapChainCoordinator.windowSwapChain != null,
+            trimCoordinator = trimCoordinator,
+            textureBudgetController = textureBudgetController,
+            textureLoadQueue = textureLoadQueue,
+            trimDispatcher = trimDispatcher,
             cancelTextureLoad = {
                 textureLoadQueue.clearPendingAndInFlight()
                 textureLoadJob?.cancel()
                 textureLoadJob = null
             },
-            clearPrimScene = ::clearSubjectGeometry,
+            clearSubjectGeometry = ::clearSubjectGeometry,
             flushAndWait = {
                 flushFilamentEngineBounded(
                     timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -1413,25 +1434,30 @@ class ArSpatialInspectorRenderer(
             destroyTexture = { tex ->
                 engine.destroyTexture(tex)
             },
-            reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+            trimMaterials = { aggressive ->
+                materials?.trimCaches(aggressive = aggressive)
             },
-            trimMaterials = {
+            reclaimRetiredMaterials = {
                 val _ = materials?.reclaimUnusedRetired(emptySet())
             },
             clearStagingPool = {
                 stagingBufferPool.clear()
             },
-            clearSessionCaches = {},
             releaseScratchBuffers = {
                 Geometry.releaseScratchBuffers()
+            },
+            onAggressiveTrimCompleted = {
+                if (arCoreSessionActive || arCoreEglBridge != null) {
+                    deactivateArCoreSession()
+                }
+                clearArHdrIndirectLight()
+                arLightingOverrideActive = false
+                lightingDirty = true
             },
             markSceneGeometryDirty = {
                 subjectGeometryDirty = true
             },
-            requestActiveFrameIfVisible = {
-                scheduleNextFrame()
-            },
+            requestActiveFrame = ::scheduleNextFrame,
         )
     }
 
@@ -1482,4 +1508,55 @@ class ArSpatialInspectorRenderer(
             return BuildStudioCameraState.reset().focusOn(center, radius)
         }
     }
+}
+
+internal fun <T : Any> executeArSpatialInspectorTrim(
+    tier: MemoryTrimTier,
+    fromStoppedHandler: Boolean,
+    hasVisibleActiveSurface: Boolean,
+    trimCoordinator: BuildStudioTrimCoordinator<T>,
+    textureBudgetController: BuildStudioTextureBudgetController<T>,
+    textureLoadQueue: BuildStudioTextureLoadQueue,
+    trimDispatcher: RenderThreadTrimDispatcher,
+    cancelTextureLoad: () -> Unit,
+    clearSubjectGeometry: () -> Unit,
+    flushAndWait: () -> Boolean,
+    onBeforeDestroyTexture: (T) -> Unit,
+    destroyTexture: (T) -> Unit,
+    trimMaterials: (aggressive: Boolean) -> Unit,
+    reclaimRetiredMaterials: () -> Unit,
+    clearStagingPool: () -> Unit,
+    releaseScratchBuffers: () -> Unit,
+    onAggressiveTrimCompleted: () -> Unit,
+    markSceneGeometryDirty: () -> Unit,
+    requestActiveFrame: () -> Unit,
+): BuildStudioTrimResult {
+    val result = trimCoordinator.executeNormalTrim(
+        cancelTextureLoad = cancelTextureLoad,
+        clearPrimScene = clearSubjectGeometry,
+        flushAndWait = flushAndWait,
+        onBeforeDestroyTexture = onBeforeDestroyTexture,
+        destroyTexture = destroyTexture,
+        trimMaterials = { trimMaterials(tier.isAggressive) },
+        reclaimRetiredMaterials = reclaimRetiredMaterials,
+        clearStagingPool = clearStagingPool,
+        clearSessionCaches = {},
+        releaseScratchBuffers = releaseScratchBuffers,
+        markSceneGeometryDirty = markSceneGeometryDirty,
+        requestActiveFrameIfVisible = {
+            if (!fromStoppedHandler && hasVisibleActiveSurface) {
+                requestActiveFrame()
+            }
+        },
+    )
+    if (result.completed && tier.isAggressive) {
+        onAggressiveTrimCompleted()
+    }
+    textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+    if (!result.completed) {
+        val _ = trimDispatcher.scheduleRetry(tier)
+    } else {
+        trimDispatcher.resetRetries()
+    }
+    return result
 }

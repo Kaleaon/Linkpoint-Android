@@ -51,14 +51,16 @@ class SettingsAssetFetcher(
     /** Reactive stream of [completionVersion] for UI observers. */
     val completionRevision: StateFlow<Long> get() = cache.completionRevision
 
-    // The null UUID and the blank/invisible/BoM texture sentinels can never
-    // name a settings asset (CapabilityAssetCache already fails closed on
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never name a settings asset (CapabilityAssetCache
+    // already fails closed on
     // the null UUID alone): a settings slot carrying one (corrupt or
     // hand-edited data) has no asset to fetch, so never download, cache, or
     // record a failure for it, and never serve a poisoned entry.
     private fun isSentinelSettingsId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     /** The parsed settings asset if already cached in memory, null while pending, failed, or unavailable. */

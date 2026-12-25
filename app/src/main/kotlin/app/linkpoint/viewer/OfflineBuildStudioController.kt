@@ -83,6 +83,9 @@ internal class OfflineBuildStudioController(
     private val _persistenceState = MutableStateFlow(OfflineBuildStudioPersistenceState())
     val persistenceState: StateFlow<OfflineBuildStudioPersistenceState> = _persistenceState.asStateFlow()
 
+    private val _retainedAssetsVersion = MutableStateFlow(0)
+    val retainedAssetsVersion: StateFlow<Int> = _retainedAssetsVersion.asStateFlow()
+
     private val ioMutex = Mutex()
     private val dirty = AtomicBoolean(false)
     private val userEditedBeforeInit = AtomicBoolean(false)
@@ -96,8 +99,20 @@ internal class OfflineBuildStudioController(
 
     @Volatile
     private var retainedManifest: PfsManifest? = null
+
+    @Volatile
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
+
+    @Volatile
     private var retainedNonTextureAssets: Map<UUID, PfsBundledAsset> = emptyMap()
+
+    fun retainedPbrMaterial(materialId: UUID): GltfMaterial? = retainedPbrMaterials[materialId]
+
+    fun retainedNonTextureAsset(assetId: UUID): PfsBundledAsset? = retainedNonTextureAssets[assetId]
+
+    fun retainedPbrMaterialsSnapshot(): Map<UUID, GltfMaterial> = retainedPbrMaterials
+
+    fun retainedNonTextureAssetsSnapshot(): Map<UUID, PfsBundledAsset> = retainedNonTextureAssets
 
     init {
         state.setOnSceneMutatedListener {
@@ -340,8 +355,8 @@ internal class OfflineBuildStudioController(
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
                     val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
-                    val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     retainProjectMetadata(imported.project)
+                    val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     dirty.set(true)
                     val store = projectStore()
                     var saveError: String? = null
@@ -483,6 +498,7 @@ internal class OfflineBuildStudioController(
         retainedManifest = project.manifest
         retainedPbrMaterials = project.pbrMaterials.toMap()
         retainedNonTextureAssets = project.assets.filterValues { it.kind != PfsAssetKind.TEXTURE }
+        _retainedAssetsVersion.update { it + 1 }
     }
 
     private suspend fun restoreProjectIntoState(
@@ -512,8 +528,10 @@ internal class OfflineBuildStudioController(
         }
     }
 
-    private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = state.buildLocalScenePrims()
+    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
+        val prims = withContext(mainDispatcher) {
+            state.buildLocalScenePrims()
+        }
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,

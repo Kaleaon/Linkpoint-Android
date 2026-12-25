@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
+import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,9 +37,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +85,8 @@ import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -119,6 +125,7 @@ import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
+import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
@@ -134,6 +141,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -232,6 +240,26 @@ internal fun formatOfflineColladaExportSuccess(
     return baseMessage + warningSuffix
 }
 
+internal fun queryColladaExportAllocatableSpaceBytes(
+    context: Context,
+    dir: File,
+): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    val resolved = target ?: context.cacheDir
+    val androidReported = runCatching {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+        } else {
+            StatFs(resolved.absolutePath).availableBytes
+        }
+    }.getOrElse {
+        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+    }
+    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+}
+
 internal fun formatOfflineColladaExportError(
     resources: Resources,
     error: Throwable,
@@ -241,6 +269,12 @@ internal fun formatOfflineColladaExportError(
         error.primName,
         error.faceCount,
         error.maxFaces,
+    )
+
+    is InsufficientColladaStorageException -> resources.getString(
+        R.string.offline_build_collada_insufficient_storage_error,
+        AssetCacheManager.formatBytes(error.requiredBytes),
+        AssetCacheManager.formatBytes(error.availableBytes),
     )
 
     else -> resources.getString(
@@ -272,6 +306,7 @@ internal fun OfflineBuildStudioScreen(
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     localAssetStore: StudioLocalAssetStore? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
+    colladaAvailableSpaceBytesProvider: ((File) -> Long)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -332,13 +367,69 @@ internal fun OfflineBuildStudioScreen(
     val assetDisplayNames: Map<UUID, String> = remember(localTextureEntries) {
         localTextureEntries.associate { it.id to it.displayName }
     }
+    var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
+    var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
+    var fallbackRetainedAssetsVersion by remember { mutableIntStateOf(0) }
+    val controllerRetainedAssetsVersion by if (controller != null) {
+        controller.retainedAssetsVersion.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableIntStateOf(0) }
+    }
+    val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
+    val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
+    val currentFallbackNonTextureAssets by rememberUpdatedState(fallbackRetainedNonTextureAssets)
+    val currentDeviceTier by rememberUpdatedState(deviceTier)
+
+    val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = remember(controller) {
+        { matId: UUID ->
+            controller?.retainedPbrMaterial(matId) ?: currentFallbackPbrMaterials[matId]
+        }
+    }
+    val projectMeshBytesProvider: (UUID) -> ByteArray? = remember(controller) {
+        { assetId: UUID ->
+            val asset = controller?.retainedNonTextureAsset(assetId)
+                ?: currentFallbackNonTextureAssets[assetId]
+            asset?.takeIf { it.kind == PfsAssetKind.MESH }?.bytes
+        }
+    }
+    val projectSculptBytesProvider: (UUID) -> ByteArray? = remember(controller) {
+        { assetId: UUID ->
+            val asset = controller?.retainedNonTextureAsset(assetId)
+                ?: currentFallbackNonTextureAssets[assetId]
+            asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
+        }
+    }
+    val studioAssetResolver = remember(
+        controller,
+        host,
+        gridKey,
+        projectBaseMaterialProvider,
+        projectMeshBytesProvider,
+        projectSculptBytesProvider,
+    ) {
+        val effectiveGrid = GridCacheKey.sanitize(gridKey)
+        BuildStudioAsyncAssetResolver(
+            projectBaseMaterialProvider = projectBaseMaterialProvider,
+            projectMeshBytesProvider = projectMeshBytesProvider,
+            projectSculptBytesProvider = projectSculptBytesProvider,
+            assetCacheManager = host?.caches,
+            effectiveGridKeyProvider = { effectiveGrid },
+            deviceTierProvider = { currentDeviceTier },
+        )
+    }
+
     val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
-        offlineBaseMaterialLookup ?: remember(host, gridKey) {
-            val cache = host?.caches ?: return@remember null
+        offlineBaseMaterialLookup ?: remember(controller, host, gridKey, projectBaseMaterialProvider) {
+            val cache = host?.caches
             val effectiveGrid = GridCacheKey.sanitize(gridKey)
             val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
-                val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
-                bytes?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+                projectBaseMaterialProvider(matId)
+                    ?: cache?.let { caches ->
+                        withContext(Dispatchers.IO) {
+                            caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                                ?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+                        }
+                    }
             }
             lookup
         }
@@ -357,8 +448,12 @@ internal fun OfflineBuildStudioScreen(
         host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
     }
 
-    val studioSession = remember(state) {
-        OfflineBuildStudioSession(scene = state.scene)
+    val studioSession = remember(state, studioAssetResolver) {
+        OfflineBuildStudioSession(
+            scene = state.scene,
+            localMeshResolver = studioAssetResolver::peekMesh,
+            localSculptResolver = studioAssetResolver::peekSculpt,
+        )
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
@@ -373,11 +468,11 @@ internal fun OfflineBuildStudioScreen(
     var isExportingCollada by remember { mutableStateOf(false) }
     var stagedExportPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportFormat by rememberSaveable { mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE) }
-    var stagedExportPrimCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportGeometryCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportTriangleCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportFileCount by rememberSaveable { mutableStateOf(0) }
-    var stagedExportWarningCount by rememberSaveable { mutableStateOf(0) }
+    var stagedExportPrimCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportGeometryCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportTriangleCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportFileCount by rememberSaveable { mutableIntStateOf(0) }
+    var stagedExportWarningCount by rememberSaveable { mutableIntStateOf(0) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
     var pfsWorking by remember { mutableStateOf(false) }
@@ -413,6 +508,11 @@ internal fun OfflineBuildStudioScreen(
                                 )
                                 val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
                                 withContext(Dispatchers.Main.immediate) {
+                                    fallbackRetainedPbrMaterials = parsed.project.pbrMaterials.toMap()
+                                    fallbackRetainedNonTextureAssets = parsed.project.assets.filterValues {
+                                        it.kind != PfsAssetKind.TEXTURE
+                                    }
+                                    fallbackRetainedAssetsVersion++
                                     state.replaceSceneObjects(
                                         prims = restored.objects,
                                         clearHistory = true,
@@ -651,6 +751,22 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
+    LaunchedEffect(stagedExportPath, host) {
+        val staged = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, stagedExportPath)
+        if (staged != null) {
+            OfflineColladaExportHelper.registerActiveStagedFile(staged)
+            host?.activeColladaStagedExportPath = staged.absolutePath
+        }
+    }
+
+    fun releaseActiveStagedExportProtection(path: String?) {
+        if (path.isNullOrBlank()) return
+        OfflineColladaExportHelper.unregisterActiveStagedFile(path)
+        if (host?.activeColladaStagedExportPath == path) {
+            host.activeColladaStagedExportPath = null
+        }
+    }
+
     fun clearStagedExport(deleteFile: Boolean) {
         val pathToDelete = stagedExportPath
         stagedExportPath = null
@@ -660,8 +776,9 @@ internal fun OfflineBuildStudioScreen(
         stagedExportFileCount = 0
         stagedExportWarningCount = 0
         if (deleteFile && !pathToDelete.isNullOrBlank()) {
+            releaseActiveStagedExportProtection(pathToDelete)
             val _ = scope.launch(Dispatchers.IO) {
-                val _ = File(pathToDelete).delete()
+                OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, pathToDelete)
             }
         }
     }
@@ -682,13 +799,14 @@ internal fun OfflineBuildStudioScreen(
         val _ = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val stagedFile = path?.takeIf { it.isNotBlank() }?.let(::File)
+                    val stagedFile = OfflineColladaExportHelper.resolveStagedFile(ctx.cacheDir, path)
                     if (stagedFile == null || !stagedFile.isFile || !stagedFile.canRead()) {
                         try {
                             val _ = DocumentsContract.deleteDocument(ctx.contentResolver, uri)
                         } catch (_: Exception) {
                             // Best-effort cleanup of empty SAF document when staged cache file is gone.
                         }
+                        releaseActiveStagedExportProtection(path)
                         Result.failure(
                             FileNotFoundException(
                                 ctx.getString(R.string.shell_saf_open_destination_failed),
@@ -707,7 +825,8 @@ internal fun OfflineBuildStudioScreen(
                                 summary
                             }
                         } finally {
-                            val _ = stagedFile.delete()
+                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
+                            releaseActiveStagedExportProtection(path)
                         }
                     }
                 }
@@ -726,6 +845,11 @@ internal fun OfflineBuildStudioScreen(
                     },
                 )
             } finally {
+                // Also retire the stage if cancellation occurred before the IO block started.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, path)
+                    releaseActiveStagedExportProtection(path)
+                }
                 isExportingCollada = false
             }
         }
@@ -978,6 +1102,9 @@ internal fun OfflineBuildStudioScreen(
                 isExportingCollada = true
                 statusBanner = null
                 val _ = scope.launch {
+                    val spaceProvider: (File) -> Long = colladaAvailableSpaceBytesProvider
+                        ?: { dir -> queryColladaExportAllocatableSpaceBytes(ctx, dir) }
+                    var producedStage: OfflineStagedColladaExport? = null
                     val stagedResult = try {
                         val staged = withContext(Dispatchers.IO) {
                             OfflineColladaExportHelper.stageExportToCacheFile(
@@ -985,11 +1112,17 @@ internal fun OfflineBuildStudioScreen(
                                 format = format,
                                 cacheDir = ctx.cacheDir,
                                 faceLimitPolicy = policy,
-                                localTexturePngReader = effectiveLocalAssetStore::readPngBytes,
-                            )
+                                localTextureExists = effectiveLocalAssetStore::hasPng,
+                                localTexturePngStreamer = effectiveLocalAssetStore::streamPngTo,
+                                availableSpaceBytesProvider = spaceProvider,
+                            ).also { producedStage = it }
                         }
+                        host?.activeColladaStagedExportPath = staged.file.absolutePath
                         Result.success(staged)
                     } catch (ce: CancellationException) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            OfflineColladaExportHelper.discardStagedFile(ctx.cacheDir, producedStage?.file?.absolutePath)
+                        }
                         throw ce
                     } catch (t: Throwable) {
                         Result.failure(t)
@@ -1092,9 +1225,14 @@ internal fun OfflineBuildStudioScreen(
                 assetCacheManager = host?.caches,
                 localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
+                projectBaseMaterialProvider = projectBaseMaterialProvider,
+                projectMeshBytesProvider = projectMeshBytesProvider,
+                projectSculptBytesProvider = projectSculptBytesProvider,
+                assetResolver = studioAssetResolver,
                 lightingPreset = lightingPreset,
                 sceneGeometryVersion = state.sceneGeometryVersion,
                 sceneTransformVersion = state.sceneTransformVersion,
+                projectAssetsVersion = retainedAssetsVersion,
                 paused = arInspectorSubject != null,
                 forceFallback = force2DFallback,
                 requestedBackend = requestedBackend,
@@ -1584,7 +1722,7 @@ internal fun OfflineBuildStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("offline_build_toolbar_busy_indicator"),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(
@@ -2596,7 +2734,7 @@ private fun OfflineColladaExportDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.offline_build_collada_inspecting_faces),

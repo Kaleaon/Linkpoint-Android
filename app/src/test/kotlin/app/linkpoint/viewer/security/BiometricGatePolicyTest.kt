@@ -295,8 +295,9 @@ class BiometricGatePolicyTest {
         )
 
         val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
-        assertTrue(settingsSrc.contains("settings_security_panel"))
-        assertTrue(settingsSrc.contains("settings_biometric_payment_toggle"))
-        assertTrue(settingsSrc.contains("settings_biometric_account_unlock_toggle"))
+        assertTrue(
+            "SettingsScreen must mount SecurityBiometricSettingsPanel",
+            settingsSrc.contains("SecurityBiometricSettingsPanel("),
+        )
     }
 }

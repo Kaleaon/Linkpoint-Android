@@ -2046,6 +2046,7 @@ class OfflineDressingRoomRenderer(
                 cameraPos = cameraState.eyePosition(),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+                gpuMorphTargetsSupported = false,
             )
             rebuildAvatarAndAttachments(loaded, readyAttachmentIds)
         }
@@ -2624,6 +2625,7 @@ class OfflineDressingRoomRenderer(
                 uploadedTextures.destroyAll { tex ->
                     engine.destroyTexture(tex)
                 }
+                true
             },
             abandonResourcesCpuOnly = {
                 abandonDressingRoomResourcesCpuOnly()

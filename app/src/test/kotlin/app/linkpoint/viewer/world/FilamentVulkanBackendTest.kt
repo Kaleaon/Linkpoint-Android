@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineAsyncTuning
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_APP_VERSION
 import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_DETAIL
 import app.linkpoint.viewer.data.KEY_VULKAN_AUTO_FALLBACK_REASON
@@ -1042,6 +1043,31 @@ class FilamentVulkanBackendTest {
                 message = "Native Crash (SIG6)",
             ),
         )
+        val issue4350Tombstone = """
+            SIGABRT
+            SI_QUEUEr
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition\12in createVkSurfaceKHR:682\12reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            ServiceThread
+            /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so
+            /apex/com.android.runtime/lib64/bionic/libc.so
+        """.trimIndent()
+        assertTrue(
+            "Issue #4350 createVkSurfaceKHR / vkCreateAndroidSurfaceKHR tombstone without libvulkan frame must classify as Vulkan crash",
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = issue4350Tombstone,
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "in createVkSurfaceKHR:682",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "vkCreateAndroidSurfaceKHR failed with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR",
+            ),
+        )
         assertTrue(
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "VulkanCommands::flush vkQueueSubmit failed",
@@ -1056,6 +1082,12 @@ class FilamentVulkanBackendTest {
             RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
                 stackTrace = "SIGSEGV in /system/lib64/libhwui.so",
                 message = "Native Crash (SIG11)",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGABRT in /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so\n/vendor/lib64/egl/libGLES_mali.so",
+                message = "Native Crash (SIG6)",
             ),
         )
         assertFalse(
@@ -1921,5 +1953,186 @@ class FilamentVulkanBackendTest {
                 vulkanRuntimeFallbackLatch = latched,
             ).activeFilamentApi,
         )
+    }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt steps Auto Vulkan crash down to Filament OpenGL ES with NATIVE_CRASH latch`() {
+        val backingSp = InMemorySharedPreferences()
+        val fingerprint = "google/husky/husky:15/AP3A.241005.015/1234567:user/release-keys"
+        val appVersion = "1.5.0:150"
+        val eligibleCap = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 35)
+
+        // Session 1: Filament Auto resolved to Vulkan and crashed before first frame.
+        val prefs1 = Prefs(backingSp)
+        prefs1.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs1.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
+        prefs1.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.AUTO,
+            resolvedApi = FilamentBackendApi.VULKAN,
+        )
+
+        // Session 2: next-launch recovery steps down to Filament OpenGL ES with NATIVE_CRASH latch.
+        val prefs2 = Prefs(backingSp)
+        val revertedApi = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs2,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertNull(revertedApi)
+        assertEquals("", prefs2.renderAttemptMarker)
+        assertEquals(RenderEngineBackend.FILAMENT.key, prefs2.renderEngineBackendKey)
+        assertEquals(FilamentGraphicsApi.AUTO.key, prefs2.filamentGraphicsApiKey)
+        assertEquals("", prefs2.renderCrashRecoveryNotice)
+
+        val latch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs2,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.NATIVE_CRASH,
+                detail = RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL,
+            ),
+            latch,
+        )
+
+        val preFlight = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.byKey(prefs2.renderEngineBackendKey),
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.byKey(prefs2.filamentGraphicsApiKey),
+            vulkanCapability = eligibleCap,
+            vulkanRuntimeFallbackLatch = latch,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, preFlight.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, preFlight.activeFilamentApi)
+        assertTrue(preFlight.fallbackOccurred)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed(RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL),
+            preFlight.fallbackReason,
+        )
+        assertEquals(VulkanAutoSelectionReason.RuntimeCrashLatched, preFlight.autoSelectionReason)
+    }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt steps explicit Vulkan down to Auto and reverts second Filament OpenGL ES crash to legacy GLES`() {
+        val backingSp = InMemorySharedPreferences()
+        val fingerprint = "samsung/a53x/a53x:16/BP2A.250605.031.A3/1:user/release-keys"
+        val appVersion = "1.5.0:150"
+        val eligibleCap = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 35)
+
+        // Crash #1: Explicit Vulkan crashes natively at startup.
+        val prefs1 = Prefs(backingSp)
+        prefs1.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs1.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs1.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.VULKAN,
+        )
+
+        // Launch #2: steps explicit Vulkan down to Auto with NATIVE_CRASH latch so Filament GLES runs.
+        val prefs2 = Prefs(backingSp)
+        val firstRecovery = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs2,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertNull(firstRecovery)
+        assertEquals(RenderEngineBackend.FILAMENT.key, prefs2.renderEngineBackendKey)
+        assertEquals(FilamentGraphicsApi.AUTO.key, prefs2.filamentGraphicsApiKey)
+        assertEquals("", prefs2.renderCrashRecoveryNotice)
+        assertEquals("", prefs2.renderAttemptMarker)
+        assertNotNull(
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = prefs2,
+                currentFingerprint = fingerprint,
+                currentAppVersion = appVersion,
+            ),
+        )
+
+        // Crash #2: Filament OpenGL ES also crashes natively during startup.
+        prefs2.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.AUTO,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+
+        // Launch #3: reverts to legacy OpenGL ES with persistent crash-recovery notice while keeping Vulkan latch.
+        val prefs3 = Prefs(backingSp)
+        val secondRecovery = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs3,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertEquals(FilamentGraphicsApi.AUTO, secondRecovery)
+        assertEquals(RenderEngineBackend.OPENGL_ES.key, prefs3.renderEngineBackendKey)
+        assertEquals(
+            FilamentGraphicsApi.AUTO,
+            RenderBackendProbe.decodeCrashRecoveryNotice(prefs3.renderCrashRecoveryNotice),
+        )
+        assertEquals("", prefs3.renderAttemptMarker)
+
+        // Re-selecting Filament in Graphics Settings while latched stays on Filament OpenGL ES instead of retrying Vulkan.
+        val retainedLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs3,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertEquals(VulkanAutoFallbackLatchCategory.NATIVE_CRASH, retainedLatch?.category)
+        val reselectedFilament = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.byKey(prefs3.filamentGraphicsApiKey),
+            vulkanCapability = eligibleCap,
+            vulkanRuntimeFallbackLatch = retainedLatch,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, reselectedFilament.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, reselectedFilament.activeFilamentApi)
+        assertEquals(VulkanAutoSelectionReason.RuntimeCrashLatched, reselectedFilament.autoSelectionReason)
+    }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt preserves legacy two-part Auto marker revert to legacy GLES`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.AUTO.key
+        prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.AUTO)
+
+        val revertedApi = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentFingerprint = "test/fp:15",
+            currentAppVersion = "1.5.0:150",
+        )
+        assertEquals(FilamentGraphicsApi.AUTO, revertedApi)
+        assertEquals(RenderEngineBackend.OPENGL_ES.key, prefs.renderEngineBackendKey)
+        assertEquals(
+            FilamentGraphicsApi.AUTO,
+            RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice),
+        )
+        assertEquals("", prefs.renderAttemptMarker)
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
+    }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt respects explicit Vulkan request that actually ran GLES`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+
+        val revertedApi = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentFingerprint = "test/fp:15",
+            currentAppVersion = "1.5.0:150",
+        )
+        assertEquals(FilamentGraphicsApi.VULKAN, revertedApi)
+        assertEquals(RenderEngineBackend.OPENGL_ES.key, prefs.renderEngineBackendKey)
+        assertEquals(FilamentGraphicsApi.VULKAN, RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice))
+        assertEquals("", prefs.renderAttemptMarker)
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
     }
 }

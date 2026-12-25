@@ -132,6 +132,19 @@ internal fun WorldCameraPassthroughOverlay(
     val densityTokens = look.densityTokens
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
     val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = backSoftKeyLabel,
+            onInvoke = onExitPassthrough,
+        ),
+    )
 
     val statusTitle = formatArHudLabel(resolveArPassthroughStatusTitle(state), look)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {

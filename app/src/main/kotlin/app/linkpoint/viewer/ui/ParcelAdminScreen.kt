@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
@@ -948,11 +949,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
 
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        modifier = Modifier.testTag("parcel_hero_actions_row"),
-                    ) {
+                    val parcelHeroActions: @Composable () -> Unit = {
                         ThemedButton(
                             onClick = {
                                 val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
@@ -1011,6 +1008,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .testTag("parcel_action_about_region"),
                         ) {
                             Text(stringResource(R.string.parcel_action_about_region))
+                        }
+                    }
+                    if (currentEffectiveFontScale() >= 1.5f) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_hero_actions_row"),
+                        ) {
+                            parcelHeroActions()
+                        }
+                    } else {
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
+                            modifier = Modifier.testTag("parcel_hero_actions_row"),
+                        ) {
+                            parcelHeroActions()
                         }
                     }
 

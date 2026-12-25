@@ -162,6 +162,7 @@ fun NotificationBellButton(
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
     minSize: Dp = 48.dp,
+    playInteractionSound: Boolean = false,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -229,6 +230,7 @@ fun NotificationBellButton(
                 containerColor = floatingColors.container,
                 contentColor = floatingColors.content,
             ),
+            playInteractionSound = playInteractionSound,
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -239,6 +241,7 @@ fun NotificationBellButton(
         ThemedIconButton(
             onClick = onClick,
             minSize = minSize,
+            playInteractionSound = playInteractionSound,
             modifier = modifier
                 .defaultMinSize(minWidth = minSize, minHeight = minSize)
                 .semantics { contentDescription = accessibilityDesc }
@@ -534,7 +537,7 @@ fun AlertToastHost(
             }
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
+                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
                 contentColor = cs.onSurface,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
@@ -1344,18 +1347,21 @@ private fun NotificationHubContent(
         }
     }
 
-    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val look = LocalLinkpointLook.current
+    val listSpacing = look.densityTokens.listSpacing
+    val cardStackSpacing = look.cardStackSpacing
+    val headerExtraBottomSpace = (listSpacing - cardStackSpacing).coerceAtLeast(0.dp)
     val summaryExtraBottomSpace = if (currentEffectiveFontScale() >= 1.5f) {
-        0.dp
+        headerExtraBottomSpace
     } else {
-        (10.dp - listSpacing).coerceAtLeast(0.dp)
+        (10.dp - cardStackSpacing).coerceAtLeast(0.dp)
     }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_hub_list"),
         contentPadding = if (fullScreen) PaddingValues().withShellOverlayBottom() else PaddingValues(),
-        verticalArrangement = Arrangement.spacedBy(listSpacing),
+        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
     ) {
         item(key = "notification_summary_banner") {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1399,20 +1405,25 @@ private fun NotificationHubContent(
                         label = stringResource(tab.labelRes),
                     )
                 }
-                ThemedSegmentedSubViewBar(
-                    entries = filterEntries,
-                    selectedId = selectedFilter.name.lowercase(),
-                    onSelect = { id ->
-                        NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
-                            if (selectedFilter != tab) {
-                                selectedFilter = tab
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSegmentedSubViewBar(
+                        entries = filterEntries,
+                        selectedId = selectedFilter.name.lowercase(),
+                        onSelect = { id ->
+                            NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                                if (selectedFilter != tab) {
+                                    selectedFilter = tab
+                                }
                             }
-                        }
-                    },
-                    compact = true,
-                    hideOnLcars = false,
-                    testTagProvider = { entry -> "notification_filter_${entry.id}" },
-                )
+                        },
+                        compact = true,
+                        hideOnLcars = false,
+                        testTagProvider = { entry -> "notification_filter_${entry.id}" },
+                    )
+                    if (headerExtraBottomSpace > 0.dp) {
+                        Spacer(Modifier.height(headerExtraBottomSpace))
+                    }
+                }
             }
         }
 

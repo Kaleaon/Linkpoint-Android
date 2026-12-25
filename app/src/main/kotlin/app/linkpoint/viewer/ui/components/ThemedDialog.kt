@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -509,11 +510,12 @@ fun ThemedModalDialog(
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                val dialogView = LocalView.current
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !rememberImeVisible()
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -942,6 +944,7 @@ internal fun ThemedDialog(
                         effectiveMaxHeight
                     }
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+                    val dialogView = LocalView.current
                     val baseModifier = modifier
                         .safeAreaChromePadding()
                         .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
@@ -965,7 +968,7 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -1097,11 +1100,22 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            content = dialogColumn,
-                        )
+                        FrostedBackdropScope(
+                            active = resolveChromeSurfaceDecorationKind(
+                                pack = pack,
+                                glassEnabled = glassEnabled,
+                            ) == ChromeSurfaceDecorationKind.FROSTED,
+                            containerTint = cs.surfaceContainerHigh,
+                            rawContentColor = resolvedContentColor,
+                            glassAlpha = 0.88f,
+                            refractionStrength = 0.95f,
+                        ) {
+                            PanelSpineContainer(
+                                spine = style.spine,
+                                accentColor = accentColor,
+                                content = dialogColumn,
+                            )
+                        }
                     }
                 }
             }

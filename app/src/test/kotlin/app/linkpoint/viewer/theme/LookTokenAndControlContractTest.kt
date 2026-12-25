@@ -2011,24 +2011,51 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
 
-                if (layout.look.seg == SegStyle.PIVOT) {
-                    assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
-                    assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
-                    assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
-                    assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
-                    assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
-                    assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
-                    assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                } else {
-                    assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
-                    assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
-                    assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
-                    assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                when (layout.look.seg) {
+                    SegStyle.PIVOT -> {
+                        assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
+                        assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
+                        assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
+                        assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                    }
+
+                    SegStyle.TEXT -> {
+                        assertEquals("$tag text tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertTrue("$tag text tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals(
+                            "$tag text tab dividerColor must use headerDividerColor at segmentedDividerAlpha",
+                            resolved.headerDividerColor.copy(alpha = resolved.segmentedDividerAlpha),
+                            tabRowStyle.dividerColor,
+                        )
+                        assertEquals("$tag text tab dividerColor must be opaque", 1.0f, tabRowStyle.dividerColor.alpha, 0.0001f)
+                        assertEquals("$tag text tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertEquals("$tag text tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag text tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag text tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag text tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag text tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast(
+                            "$tag text tab divider",
+                            ColorContrast.compositeOver(tabRowStyle.dividerColor, scheme.surface),
+                            scheme.surface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+
+                    SegStyle.FILL -> {
+                        assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                        assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                    }
                 }
             }
         }
@@ -4111,6 +4138,16 @@ class LookTokenAndControlContractTest {
                 } else {
                     assertEquals("$tag non-SWISS_HAIRLINE preview must have 0dp top rule", 0.dp, previewTopRule)
                 }
+                if (look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS) {
+                    assertNull(
+                        "$tag FRUTIGER_AERO_GLOSS preview must suppress duplicate surface border with glass enabled",
+                        previewCardBorder(look, scheme, pack, glassEnabled = true),
+                    )
+                    assertNull(
+                        "$tag FRUTIGER_AERO_GLOSS preview must suppress duplicate surface border with glass disabled",
+                        previewCardBorder(look, scheme, pack, glassEnabled = false),
+                    )
+                }
             }
         }
     }
@@ -4476,7 +4513,9 @@ class LookTokenAndControlContractTest {
 
                     val wc = resolvedLook.desktopAdaptation.windowChrome
                     val sweep = resolvedLook.desktopAdaptation.sweep
-                    val isSweepDesk = (pack.look.head == HeadStyle.SWEEP || wc.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) &&
+                    val isLcarsSplitFrame = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME
+                    val isSweepDesk = isLcarsSplitFrame &&
+                        (pack.look.head == HeadStyle.SWEEP || wc.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) &&
                         pack.look.card != CardStyle.CHAMFER
                     val isTitlebarChrome = pack.look.head == HeadStyle.TITLEBAR
                     assertEquals(isSweepDesk, chrome.isSweepDesk)
@@ -4576,8 +4615,12 @@ class LookTokenAndControlContractTest {
                         }
                     }
 
-                    val expectedElbowVisible = (isSweepDesk && (pack.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-                        (sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER)
+                    val expectedShowElbowBar = isLcarsSplitFrame && sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER
+                    assertEquals(expectedShowElbowBar, chrome.showElbowBar)
+                    val expectedElbowVisible = isLcarsSplitFrame && (
+                        (isSweepDesk && (pack.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
+                            (sweep.showElbowBar && pack.look.card != CardStyle.CHAMFER)
+                        )
                     assertEquals(expectedElbowVisible, chrome.elbowBadge.visible)
                     if (isSweepDesk) {
                         assertEquals(if (isActive) "LCARS" else "SYS", chrome.elbowBadge.label)
@@ -5659,6 +5702,7 @@ class LookTokenAndControlContractTest {
     fun linearProgressStyleUsesButtCapsAndSuppressesStopIndicatorForRectangleTracks() {
         val palette = Palettes.ALL.first()
         var rectangleCount = 0
+        var chamferedCount = 0
         var roundedCount = 0
 
         for (pack in LayoutPacks.ALL) {
@@ -5667,32 +5711,37 @@ class LookTokenAndControlContractTest {
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
             val style = resolveThemedLinearProgressStyle(look.progressTrackShape)
 
-            if (look.progressTrackShape == RectangleShape) {
-                rectangleCount++
-                assertEquals("${pack.key} sharp progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
-                assertEquals("${pack.key} sharp progress track must use 0.dp gap", 0.dp, style.gapSize)
-                assertTrue("${pack.key} sharp progress track must suppress stop indicator", style.suppressStopIndicator)
+            if (look.progressTrackShape == RectangleShape || look.progressTrackShape is CutCornerShape) {
+                if (look.progressTrackShape == RectangleShape) {
+                    rectangleCount++
+                } else {
+                    chamferedCount++
+                }
+                assertEquals("${pack.key} angular progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
+                assertEquals("${pack.key} angular progress track must use 0.dp gap", 0.dp, style.gapSize)
+                assertTrue("${pack.key} angular progress track must suppress stop indicator", style.suppressStopIndicator)
             } else {
                 if (look.progressTrackShape is RoundedCornerShape) {
                     roundedCount++
                 }
                 assertEquals(
-                    "${pack.key} non-rectangle progress track must keep Material 3 stroke cap",
+                    "${pack.key} rounded progress track must keep Material 3 stroke cap",
                     ProgressIndicatorDefaults.LinearStrokeCap,
                     style.strokeCap,
                 )
                 assertNull(
-                    "${pack.key} non-rectangle progress track must keep Material 3 default gap size",
+                    "${pack.key} rounded progress track must keep Material 3 default gap size",
                     style.gapSize,
                 )
                 assertFalse(
-                    "${pack.key} non-rectangle progress track must preserve Material 3 stop indicator",
+                    "${pack.key} rounded progress track must preserve Material 3 stop indicator",
                     style.suppressStopIndicator,
                 )
             }
         }
 
         assertTrue("Expected at least one RectangleShape progress track pack", rectangleCount > 0)
+        assertTrue("Expected at least one CutCornerShape progress track pack", chamferedCount > 0)
         assertTrue("Expected at least one RoundedCornerShape progress track pack", roundedCount > 0)
 
         val swissScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
@@ -5703,6 +5752,20 @@ class LookTokenAndControlContractTest {
         assertEquals(StrokeCap.Butt, swissStyle.strokeCap)
         assertEquals(0.dp, swissStyle.gapSize)
         assertTrue(swissStyle.suppressStopIndicator)
+
+        val cyberpunkScheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkScheme)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra, palette.effects, palette.desktopAdaptation)
+        assertTrue("CYBERPUNK progressTrackShape must be CutCornerShape", cyberpunkLook.progressTrackShape is CutCornerShape)
+        val cyberpunkStyle = resolveThemedLinearProgressStyle(cyberpunkLook.progressTrackShape)
+        assertEquals(StrokeCap.Butt, cyberpunkStyle.strokeCap)
+        assertEquals(0.dp, cyberpunkStyle.gapSize)
+        assertTrue(cyberpunkStyle.suppressStopIndicator)
+
+        val customChamferStyle = resolveThemedLinearProgressStyle(CutCornerShape(8.dp))
+        assertEquals(StrokeCap.Butt, customChamferStyle.strokeCap)
+        assertEquals(0.dp, customChamferStyle.gapSize)
+        assertTrue(customChamferStyle.suppressStopIndicator)
     }
 
     @Test
@@ -5747,7 +5810,7 @@ class LookTokenAndControlContractTest {
 
             val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = look.desktopAdaptation,
-                isBevel = false,
+                isSharpBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
             )
             assertEquals("METRO/${palette.key} cameraHud panelRadius must be 0.dp", 0.dp, hudChrome.panelRadius)
@@ -7096,6 +7159,121 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun brutalistOverlayAndBannerTokensResolveToOpaqueAcrossAll128PaletteModes() {
+        val brutalistPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BRUTALIST }
+        val auditedModes = listOf(
+            "standard" to brutalistPack,
+            "void" to LayoutPacks.LCARS,
+        )
+        var checkedModes = 0
+        for (palette in Palettes.ALL) {
+            for ((modeName, schemeLayout) in auditedModes) {
+                checkedModes++
+                val scheme = buildLinkpointColorScheme(palette, schemeLayout)
+                val extra = buildLinkpointExtraColors(palette, schemeLayout, scheme)
+                val look = LookResolver.resolve(brutalistPack, scheme, extra)
+                val label = "${palette.key} ($modeName)"
+
+                assertEquals("hudOverlaySurfaceAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudOverlaySurfaceAlpha, 0.0001f)
+                assertEquals("hudBannerSurfaceAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudBannerSurfaceAlpha, 0.0001f)
+                assertEquals("hudOverlayBorderAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudOverlayBorderAlpha, 0.0001f)
+                assertEquals("hudBannerBorderAlpha must be 1.0f in Brutalist ($label)", 1.0f, look.hudBannerBorderAlpha, 0.0001f)
+
+                val overlaySurface = scheme.hudOverlaySurface(look)
+                assertEquals("hudOverlaySurface must resolve opaque in Brutalist ($label)", 1.0f, overlaySurface.alpha, 0.0001f)
+                assertTrue(
+                    "onSurface text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "onSurfaceVariant text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurfaceVariant, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "primary text contrast < 4.5:1 on Brutalist hudOverlaySurface ($label)",
+                    ColorContrast.contrastRatio(scheme.primary, overlaySurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+
+                val lensSurface = scheme.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha)
+                val heroBadgeSurface = scheme.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
+                val errorBannerSurface = scheme.errorContainer.copy(alpha = look.hudBannerSurfaceAlpha)
+                assertEquals("lensSurface must be opaque in Brutalist ($label)", 1.0f, lensSurface.alpha, 0.0001f)
+                assertEquals("heroBadgeSurface must be opaque in Brutalist ($label)", 1.0f, heroBadgeSurface.alpha, 0.0001f)
+                assertEquals("errorBannerSurface must be opaque in Brutalist ($label)", 1.0f, errorBannerSurface.alpha, 0.0001f)
+
+                val overlayBorders = listOf(
+                    "outlineVariant" to scheme.hudOverlayBorderColor(look, surfaceBackground = overlaySurface),
+                    "primary" to scheme.hudOverlayBorderColor(look, baseColor = scheme.primary, surfaceBackground = overlaySurface),
+                    "warn" to scheme.hudOverlayBorderColor(look, baseColor = extra.warn, surfaceBackground = overlaySurface),
+                    "bannerPrimary" to scheme.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = scheme.primary,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = overlaySurface,
+                    ),
+                    "bannerError" to scheme.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = scheme.error,
+                        minAlpha = look.hudBannerBorderAlpha,
+                        surfaceBackground = heroBadgeSurface,
+                    ),
+                )
+                for ((borderName, borderColor) in overlayBorders) {
+                    assertEquals(
+                        "$borderName border must be opaque in Brutalist ($label)",
+                        1.0f,
+                        borderColor.alpha,
+                        0.0001f,
+                    )
+                    val bg = if (borderName == "bannerError") heroBadgeSurface else overlaySurface
+                    assertTrue(
+                        "$borderName border contrast < 3.0:1 in Brutalist ($label)",
+                        ColorContrast.contrastRatio(borderColor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+        assertTrue("Expected at least 128 canonical palette modes checked, got $checkedModes", checkedModes >= 128)
+    }
+
+    @Test
+    fun nonBrutalistOverlayTokensPreserveTranslucencyAndWcagAaContrast() {
+        val translucentPacks = LayoutPacks.ALL.filter {
+            it.navChrome != NavChrome.BRUTALIST && it.navChrome != NavChrome.CYBERPUNK
+        }
+        assertTrue("Expected non-Brutalist packs to exist", translucentPacks.isNotEmpty())
+        val samplePalettes = listOf(Palettes.ALL.first(), Palettes.byKey("lcars"), Palettes.ALL.last())
+        for (pack in translucentPacks) {
+            for (palette in samplePalettes) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val label = "${pack.key}/${palette.key}"
+
+                assertTrue("Expected translucent hudOverlaySurfaceAlpha < 1.0f ($label)", look.hudOverlaySurfaceAlpha < 1.0f)
+                assertEquals(
+                    "Expected HUD_OVERLAY_SURFACE_ALPHA banner surface alpha ($label)",
+                    HUD_OVERLAY_SURFACE_ALPHA,
+                    look.hudBannerSurfaceAlpha,
+                    0.0001f,
+                )
+
+                val overlaySurface = scheme.hudOverlaySurface(look)
+                val overBlack = ColorContrast.compositeOver(overlaySurface, Color.Black)
+                val overWhite = ColorContrast.compositeOver(overlaySurface, Color.White)
+                assertTrue(
+                    "onSurface contrast < 4.5:1 over black ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overBlack) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "onSurface contrast < 4.5:1 over white ($label)",
+                    ColorContrast.contrastRatio(scheme.onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
     fun metroResolvesDesktopAdaptationAndContrastSafeFloaterChromeAcrossAll64Palettes() {
         val metroPack = LayoutPacks.METRO
         val metroDa = metroPack.desktopAdaptation
@@ -7335,6 +7513,119 @@ class LookTokenAndControlContractTest {
                 assertNull("$rTag CardStyle.FLAT radar must omit 4-sided border", style.border)
                 assertNull("$rTag CardStyle.FLAT radar must omit borderColor", style.borderColor)
                 assertEquals("$rTag CardStyle.FLAT radar accentBarColor", expectedAccentBarColor, style.accentBarColor)
+            }
+        }
+    }
+
+    @Test
+    fun lcarsFloaterChromeIsStrictlyGatedAcrossAll21LayoutsAnd64PalettesPlusNullAdaptation() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        assertEquals(64, Palettes.ALL.size)
+        assertFalse(
+            "DesktopAdaptation.DEFAULT.sweep.showElbowBar must be false",
+            DesktopAdaptation.DEFAULT.sweep.showElbowBar,
+        )
+        assertFalse(
+            "CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION.sweep.showElbowBar must be false",
+            CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION.sweep.showElbowBar,
+        )
+        assertFalse(
+            "FRUTIGER_AERO desktopAdaptation must disable sweep.showElbowBar",
+            LayoutPacks.FRUTIGER_AERO.desktopAdaptation.sweep.showElbowBar,
+        )
+        assertFalse(
+            "LIQUID_GLASS desktopAdaptation must disable sweep.showElbowBar",
+            LayoutPacks.LIQUID_GLASS.desktopAdaptation.sweep.showElbowBar,
+        )
+        assertTrue(
+            "LCARS desktopAdaptation must keep sweep.showElbowBar enabled",
+            LayoutPacks.LCARS.desktopAdaptation.sweep.showElbowBar,
+        )
+
+        val lcarsForcedAdaptation = DesktopAdaptation.DEFAULT.copy(
+            windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+            ),
+            sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = true),
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val isLcars = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                for (usePaletteAdaptation in listOf(true, false)) {
+                    val paletteAdaptation = if (usePaletteAdaptation) palette.desktopAdaptation else null
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = scheme,
+                        extra = extra,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = paletteAdaptation,
+                    )
+                    val mode = if (usePaletteAdaptation) "paletteAdaptation" else "nullAdaptation"
+                    if (!isLcars) {
+                        assertFalse(
+                            "${pack.key} × ${palette.key} ($mode) must not propagate sweep.showElbowBar",
+                            look.desktopAdaptation.sweep.showElbowBar,
+                        )
+                        assertNotEquals(
+                            "${pack.key} × ${palette.key} ($mode) must not propagate LCARS_ELBOW headerStyle",
+                            DesktopHeaderStyle.LCARS_ELBOW,
+                            look.desktopAdaptation.windowChrome.headerStyle,
+                        )
+                    }
+                    for (isActive in listOf(true, false)) {
+                        for (isShaded in listOf(true, false)) {
+                            val tag = "${pack.key} × ${palette.key} ($mode) active=$isActive shaded=$isShaded"
+                            val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                            if (isLcars) {
+                                assertTrue("$tag LCARS must enable isSweepDesk", chrome.isSweepDesk)
+                                assertTrue("$tag LCARS must enable showElbowBar", chrome.showElbowBar)
+                                assertTrue("$tag LCARS must show elbowBadge", chrome.elbowBadge.visible)
+                                assertEquals(
+                                    "$tag LCARS elbowBadge label",
+                                    if (isActive) "LCARS" else "SYS",
+                                    chrome.elbowBadge.label,
+                                )
+                                assertEquals(
+                                    "$tag LCARS pill action buttons",
+                                    FloaterActionButtonStyle.PILL,
+                                    chrome.actionButtonStyle,
+                                )
+                            } else {
+                                assertFalse("$tag non-LCARS must not enable isSweepDesk", chrome.isSweepDesk)
+                                assertFalse("$tag non-LCARS must not enable showElbowBar", chrome.showElbowBar)
+                                assertFalse("$tag non-LCARS must not show elbowBadge", chrome.elbowBadge.visible)
+                                assertNotEquals(
+                                    "$tag non-LCARS must not resolve LCARS_ELBOW headerStyle",
+                                    DesktopHeaderStyle.LCARS_ELBOW,
+                                    chrome.headerStyle,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isLcars) {
+                val samplePalette = Palettes.byKey("lcars")
+                val sampleScheme = buildLinkpointColorScheme(samplePalette, pack)
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val direct = LookResolver.resolveFloaterChrome(
+                            layout = pack,
+                            colorScheme = sampleScheme,
+                            isActive = isActive,
+                            isShaded = isShaded,
+                            desktopAdaptation = lcarsForcedAdaptation,
+                        )
+                        val tag = "${pack.key} direct LCARS adaptation active=$isActive shaded=$isShaded"
+                        assertFalse("$tag must not enable isSweepDesk", direct.isSweepDesk)
+                        assertFalse("$tag must not enable showElbowBar", direct.showElbowBar)
+                        assertFalse("$tag must not show elbowBadge", direct.elbowBadge.visible)
+                    }
+                }
             }
         }
     }

@@ -71,6 +71,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -79,6 +80,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -110,7 +112,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -1519,7 +1520,13 @@ fun NonModalPanelFocusEffect(
     focusKey: Any? = Unit,
 ) {
     LaunchedEffect(focusKey) {
-        val _ = runCatching { panelFocusRequester.requestFocus() }
+        // Sheet/modal containers can attach (and steal focus) a few frames after this
+        // effect first runs; a single request is silently lost in that window.
+        // Re-request across the opening frames so the heading ends up focused.
+        repeat(30) {
+            val _ = runCatching { panelFocusRequester.requestFocus() }
+            withFrameNanos { }
+        }
     }
     DisposableEffect(restoreFocusRequester) {
         onDispose {
@@ -1739,6 +1746,7 @@ fun LinkpointInlineTextField(
                 },
                 modifier = Modifier
                     .weight(1f)
+                    .autoWorldTextInputFocus()
                     .defaultMinSize(minHeight = 48.dp)
                     .linkpointFieldLabel(fieldLabel)
                     .then(
@@ -2192,12 +2200,89 @@ internal class WorldTextInputFocusHandle(
 }
 
 /**
+ * CompositionLocal exposing the active [WorldInputController] so text inputs (such as
+ * `ThemedTextField` and raw `BasicTextField` inputs) automatically guard hardware soft keys
+ * and 3D movement hotkeys while focused without threading `host.worldInput` manually.
+ */
+val LocalWorldInputController = staticCompositionLocalOf<WorldInputController?> { null }
+
+/**
  * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
  * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
  * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
  * focus handoffs with a reference counter.
  */
 fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+
+/**
+ * Automatically tracks focus on a Compose text input against [LocalWorldInputController] and
+ * [app.linkpoint.viewer.ui.LocalSoftKeyRegistry] so soft-key interception and 3D movement keys
+ * are blocked whenever the field holds focus.
+ */
+@Composable
+fun Modifier.autoWorldTextInputFocus(): Modifier {
+    val worldInput = LocalWorldInputController.current
+    val softKeyHost = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    var resolved = this
+    if (worldInput != null) {
+        resolved = resolved.worldTextInputFocus(worldInput)
+    }
+    if (softKeyHost != null) {
+        resolved = resolved then SoftKeyTextInputFocusElement(softKeyHost = softKeyHost)
+    }
+    return resolved
+}
+
+private data class SoftKeyTextInputFocusElement(
+    val softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : ModifierNodeElement<SoftKeyTextInputFocusNode>() {
+
+    override fun create(): SoftKeyTextInputFocusNode = SoftKeyTextInputFocusNode(softKeyHost = softKeyHost)
+
+    override fun update(node: SoftKeyTextInputFocusNode) {
+        node.update(softKeyHost = softKeyHost)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "softKeyTextInputFocus"
+        properties["softKeyHost"] = softKeyHost
+    }
+}
+
+private class SoftKeyTextInputFocusNode(
+    private var softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : Modifier.Node(),
+    FocusEventModifierNode {
+
+    private var focused: Boolean = false
+
+    fun update(softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost) {
+        if (this.softKeyHost !== softKeyHost) {
+            if (focused) {
+                this.softKeyHost.releaseTextInputFocus()
+                softKeyHost.acquireTextInputFocus()
+            }
+            this.softKeyHost = softKeyHost
+        }
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        val nextFocused = focusState.isFocused
+        if (nextFocused == focused) return
+        focused = nextFocused
+        if (nextFocused) {
+            softKeyHost.acquireTextInputFocus()
+        } else {
+            softKeyHost.releaseTextInputFocus()
+        }
+    }
+
+    override fun onDetach() {
+        if (!focused) return
+        focused = false
+        softKeyHost.releaseTextInputFocus()
+    }
+}
 
 private data class WorldTextInputFocusElement(
     val worldInput: WorldInputController,
@@ -3189,6 +3274,7 @@ fun ThemedLabeledSlider(
     var draftText by remember { mutableStateOf("") }
     var hadFocus by remember(editing) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(editing) {
         if (editing) {
@@ -3200,6 +3286,9 @@ fun ThemedLabeledSlider(
         if (!editing) return
         val config = numericInputConfig ?: return
         val parsed = AccessibleControlsDefaults.parseSliderNumericInput(draftText, config.mode)
+        // Clear focus explicitly: removing the field from composition does not
+        // reliably blur it, which left worldInput.textInputFocused stuck true.
+        focusManager.clearFocus(force = true)
         editing = false
         if (parsed != null) {
             config.onNumericCommit(parsed)
@@ -3902,7 +3991,6 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {
@@ -3950,7 +4038,6 @@ fun ThemedEntityFilterChip(
                 text = label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clearAndSetSemantics {},
             )
         },
         modifier = modifier

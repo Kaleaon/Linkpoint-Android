@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.CommandPaletteCategory
 import app.linkpoint.core.mcp.CommandPaletteRegistry
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -1124,6 +1125,205 @@ class CommandPaletteComposeRobolectricTest {
             "Expected zero sibling overlap or slot input touch-target violations, got:\n" +
                 slotViolations.joinToString("\n") { it.detail },
             slotViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun categoryTabsAreGroupedInsideSelectableGroupWithTabSemantics() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = {},
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hasSelectableGroupAncestor: (SemanticsNode) -> Boolean = { node ->
+            var current = node.parent
+            var found = false
+            while (current != null) {
+                if (SemanticsProperties.SelectableGroup in current.config) {
+                    found = true
+                    break
+                }
+                current = current.parent
+            }
+            found
+        }
+
+        for (category in CommandPaletteCategory.entries) {
+            val tag = "command_palette_category_${category.name.lowercase()}"
+            val node = composeRule.onNodeWithTag(tag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .fetchSemanticsNode()
+            assertTrue(
+                "Category tab $tag must expose Selected semantics",
+                SemanticsProperties.Selected in node.config,
+            )
+            assertTrue(
+                "Category tab $tag must be nested inside a selectableGroup()",
+                hasSelectableGroupAncestor(node),
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsNotSelected()
+    }
+
+    @Test
+    fun migratedCommandPaletteControlsDispatchExpectedAudioCuesAndKeepVoiceStartSilent() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val recognizer = FakeSpeechRecognizerClient()
+        val mic = FakeVoiceMicCoordinator(sessionActive = false, muted = false)
+        val dictation = ChatVoiceDictationController(
+            clientFactory = { recognizer },
+            voiceMicCoordinator = mic,
+        )
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = perms,
+                        killSwitchEngaged = killed,
+                        pendingApprovals = pending,
+                        recentIds = listOf("tool:set_weather"),
+                        canUndo = false,
+                        dictationController = dictation,
+                        speechRecognitionAvailable = true,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = {},
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 1. Category tabs: re-tapping selected tab stays silent; switching tab emits SELECTION_TICK.
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Re-tapping already selected category tab must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Switching category tab must emit SELECTION_TICK",
+            listOf(UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        // 2. Routine row and action row emit BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("command_palette_row_routine:photo_studio").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "CommandRoutineRow tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_row_tool:set_weather").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "CommandActionRow tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        // 3. Slot radio chips emit SELECTION_TICK on change and stay silent on re-tap.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather rain")
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Selecting an unselected slot chip must emit SELECTION_TICK",
+            listOf(UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Re-tapping an already selected slot chip must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        // 4. Clear button emits BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("command_palette_clear_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Clear button tap must emit BUTTON_TAP",
+            listOf(UiInteractionSound.BUTTON_TAP),
+            capturedSounds,
+        )
+        capturedSounds.clear()
+
+        // 5. Voice button: silent when starting capture, TOGGLE_OFF when stopping capture.
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected voice capture to start", recognizer.listening)
+        assertEquals(
+            "Starting voice capture must stay silent",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Expected voice capture to stop", recognizer.listening)
+        assertEquals(
+            "Stopping voice capture must emit TOGGLE_OFF",
+            listOf(UiInteractionSound.TOGGLE_OFF),
+            capturedSounds,
         )
     }
 }

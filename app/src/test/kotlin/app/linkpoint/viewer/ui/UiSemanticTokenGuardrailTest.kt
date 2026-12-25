@@ -79,16 +79,17 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Ratcheted per-file allowlist of existing sub-[HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`)
-     * translucent `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
+     * Ratcheted per-file allowlist of existing translucent (`< 1.0f`)
+     * `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
      * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
-     * `viewer/ui/` (verified non-text decorative, sheet, or legacy fills).
+     * `viewer/ui/` (verified non-text decorative, sheet, skin-gated chrome, or legacy fills).
      *
      * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
      * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
-     * mode) to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over
-     * `#000000` and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or
-     * remove entries as remaining usages are migrated.
+     * mode) or `look.hudBannerSurfaceAlpha` to preserve >= 4.5:1 WCAG 2.1 AA contrast across all
+     * 128 canonical palette modes over `#000000` and `#FFFFFF` scenes and ensure opaque `1.0f`
+     * panels in Brutalist mode. Do not add new files or increase ceilings here; lower or remove
+     * entries as remaining usages are migrated.
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
@@ -98,28 +99,19 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt" to 1,
         "ChatRichContent.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
-        "EstateTerrainTab.kt" to 2,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 2,
         "GridSearchScreen.kt" to 1,
         "GridSplashPanel.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 1,
-        "HudPrecisionLoupeOverlay.kt" to 1,
-        "MapScreen.kt" to 1,
-        "PhototoolsEnvironmentTab.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
-        "Root.kt" to 2,
-        "ScriptDebugConsoleSheet.kt" to 3,
+        "Root.kt" to 1,
         "ShapeXmlImportPreviewSheet.kt" to 1,
-        "SnapshotPreviewSheet.kt" to 1,
         "SoundRadarOverlay.kt" to 1,
-        "StylusHoverReticleOverlay.kt" to 1,
         "WorldChatBar.kt" to 1,
         "WorldGesturesSheet.kt" to 2,
         "WorldPhototoolsOverlay.kt" to 1,
         "components/SkinNativeControls.kt" to 6,
-        "components/TeleportHistoryDropdown.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 2,
     )
 
     /**
@@ -127,14 +119,13 @@ class UiSemanticTokenGuardrailTest {
      * on translucent `(primary|secondary|tertiary|error)Container.copy(alpha = ...)` fills.
      *
      * Active HUD banners, badges, and buttons must use `ColorScheme.opaqueContainerColors(...)`
-     * (`1.0f` alpha) so live 3D viewport backdrops cannot bleed through and drop contrast below
-     * WCAG 2.1 AA. Do not add new HUD overlays here; remove entries as remaining exemptions are
-     * verified or migrated.
+     * (`1.0f` alpha) or `look.hudBannerSurfaceAlpha` so live 3D viewport backdrops cannot bleed
+     * through and drop contrast below WCAG 2.1 AA. Do not add new HUD overlays here; remove
+     * entries as remaining exemptions are verified or migrated.
      */
     private val verifiedContainerAlphaExemptionFiles = setOf(
         "LslScriptEditorDialog.kt",
         "WorldMovementPadOverlay.kt",
-        "crystal/TeleportModalSheet.kt",
     )
     private val selfTintedSemanticFillRegex = Regex(
         """\b(?:lp\.(?:ok|warn)|cs\.error)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
@@ -1833,7 +1824,7 @@ class UiSemanticTokenGuardrailTest {
 
         generateSequence(hudOverlaySurfaceCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
             val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
-            if (alpha <= 0.0f || alpha >= HUD_OVERLAY_SURFACE_ALPHA) return@forEach
+            if (alpha <= 0.0f || alpha >= 1.0f) return@forEach
             if (borderRanges.any { match.range.first in it }) return@forEach
 
             val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
@@ -1896,12 +1887,13 @@ class UiSemanticTokenGuardrailTest {
         )
 
         assertTrue(
-            "Found translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
-                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills below " +
-                "HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) or raw look.hudOverlaySurfaceAlpha/" +
-                "look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
-                "(use cs.hudOverlaySurface(look) or cs.hudDisabledOverlaySurface(look) on floating HUD " +
-                "overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes):\n" +
+            "Found hardcoded translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
+                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills (< 1.0f) or raw " +
+                "look.hudOverlaySurfaceAlpha/look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
+                "(use cs.hudOverlaySurface(look), cs.hudDisabledOverlaySurface(look), or " +
+                "look.hudBannerSurfaceAlpha on floating overlays so Brutalist mode resolves to opaque 1.0f " +
+                "and non-Brutalist packs preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical " +
+                "palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1931,25 +1923,29 @@ class UiSemanticTokenGuardrailTest {
             "    alpha = 0.90f,",
             ")",
             "*/",
-            "val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+            "val m = cs.surfaceContainerLowest.copy(alpha = 0.88f)",
             "val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
-            "val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
-            "val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
-            "val q = cs.hudDisabledOverlaySurface(look)",
+            "val o = cs.surfaceContainer.copy(alpha = 0.97f)",
+            "val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+            "val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            "val r = cs.hudDisabledOverlaySurface(look)",
+            "val s = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)",
         )
         val violations = findSubFloorHudSurfaceFillViolations("SampleOverlay.kt", sampleLines)
         assertEquals(
-            "Expected exactly 9 sub-floor surface fill violations, got: $violations",
+            "Expected exactly 11 hardcoded translucent or raw-token surface fill violations, got: $violations",
             listOf(
                 "SampleOverlay.kt:1: val a = cs.surface.copy(alpha = 0.90f)",
                 "SampleOverlay.kt:2: val b = cs.surfaceContainer.copy(alpha = 0.92f)",
                 "SampleOverlay.kt:3: val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
                 "SampleOverlay.kt:4: val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
+                "SampleOverlay.kt:6: val f = cs.surfaceContainer.copy(alpha = 0.95f)",
                 "SampleOverlay.kt:14: val k = cs.surfaceContainer.copy(",
-                "SampleOverlay.kt:22: val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+                "SampleOverlay.kt:22: val m = cs.surfaceContainerLowest.copy(alpha = 0.88f)",
                 "SampleOverlay.kt:23: val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
-                "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
-                "SampleOverlay.kt:25: val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+                "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = 0.97f)",
+                "SampleOverlay.kt:25: val p = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+                "SampleOverlay.kt:26: val q = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
             ),
             violations,
         )
@@ -4676,5 +4672,104 @@ class UiSemanticTokenGuardrailTest {
             listOf(1, 2, 3, 4),
             hits.map { it.first },
         )
+    }
+
+    private val themedSurfaceCallRegex = Regex("""\bThemedSurface\s*\(""")
+    private val panelSurfaceRoleRegex = Regex("""\brole\s*=\s*ThemedSurfaceRole\.PANEL\b""")
+    private val panelSurfaceOverrideArgRegex = Regex("""\b(shape|borderColor)\s*=""")
+
+    private fun findRootPanelSurfaceOverrideViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        var idx = 0
+        while (idx < lines.size) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                idx++
+                continue
+            }
+            val match = themedSurfaceCallRegex.find(lines[idx])
+            if (match == null) {
+                idx++
+                continue
+            }
+            var parenDepth = 0
+            var endIdx = idx
+            var sawOpenParen = false
+            loop@ while (endIdx < lines.size) {
+                val scanLine = lines[endIdx]
+                for (ch in scanLine) {
+                    if (ch == '(') {
+                        parenDepth++
+                        sawOpenParen = true
+                    } else if (ch == ')') {
+                        parenDepth--
+                        if (sawOpenParen && parenDepth == 0) {
+                            break@loop
+                        }
+                    }
+                }
+                endIdx++
+            }
+            val blockEnd = endIdx.coerceAtMost(lines.lastIndex)
+            val isPanelRole = (idx..blockEnd).any { panelSurfaceRoleRegex.find(lines[it]) != null }
+            if (isPanelRole) {
+                for (lineIdx in idx..blockEnd) {
+                    val lineTrimmed = lines[lineIdx].trim()
+                    if (lineTrimmed.startsWith("//") || lineTrimmed.startsWith("*")) continue
+                    val overrideMatch = panelSurfaceOverrideArgRegex.find(lines[lineIdx])
+                    if (overrideMatch != null) {
+                        violations += "$relPath:${lineIdx + 1}: ${overrideMatch.groupValues[1]} override on PANEL ThemedSurface ($lineTrimmed)"
+                    }
+                }
+            }
+            idx = blockEnd + 1
+        }
+        return violations
+    }
+
+    @Test
+    fun wardrobeHygieneDrawerRootPanelUsesPackTokensWithoutShapeOrBorderOverrides() {
+        val uiDir = resolveUiDir()
+        val drawerFile = File(uiDir, "WardrobeHygieneDrawer.kt")
+        assertTrue("Expected WardrobeHygieneDrawer.kt to exist", drawerFile.isFile)
+        val lines = readSourceLines(drawerFile)
+        assertTrue(
+            "Expected WardrobeHygieneDrawer.kt to render a root ThemedSurface with ThemedSurfaceRole.PANEL",
+            lines.any { panelSurfaceRoleRegex.find(it) != null },
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", lines)
+        assertTrue(
+            "WardrobeHygieneDrawer.kt must let ThemedSurface(role = ThemedSurfaceRole.PANEL) resolve " +
+                "look.panelShape and look.panelBorder from the active layout pack instead of overriding " +
+                "shape or borderColor:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rootPanelSurfaceOverrideGuardrailFlagsShapeAndBorderColorOverridesOnlyOnPanelRole() {
+        val sampleLines = listOf(
+            "ThemedSurface(",
+            "    role = ThemedSurfaceRole.PANEL,",
+            "    shape = MaterialTheme.shapes.large,",
+            "    borderColor = cs.outlineVariant.copy(alpha = 0.45f),",
+            ") {",
+            "    ThemedSurface(",
+            "        shape = LocalLinkpointLook.current.badgeShape,",
+            "        containerColor = cs.tertiaryContainer,",
+            "    ) {}",
+            "}",
+        )
+        val violations = findRootPanelSurfaceOverrideViolations("WardrobeHygieneDrawer.kt", sampleLines)
+        assertEquals(
+            "Expected only lines 3 and 4 on the PANEL ThemedSurface to be flagged, got: $violations",
+            2,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("WardrobeHygieneDrawer.kt:3: shape override"))
+        assertTrue(violations[1].startsWith("WardrobeHygieneDrawer.kt:4: borderColor override"))
     }
 }
