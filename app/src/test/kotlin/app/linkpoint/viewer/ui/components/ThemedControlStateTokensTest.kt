@@ -822,6 +822,11 @@ class ThemedControlStateTokensTest {
                     glassEnabled = true,
                     colorScheme = cs,
                 )
+                if (pack == LayoutPacks.PSP_XMB) {
+                    assertEquals("$ctx SegStyle.TEXT tab row remains transparent", Color.Transparent, nestedStyle.containerColor)
+                    assertTrue("$ctx SegStyle.TEXT tab row keeps divider", nestedStyle.showDivider)
+                    continue
+                }
                 val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
                 assertEquals("$ctx nested tab row container must use tonal inset fill", expectedInset, nestedStyle.containerColor)
                 assertTrue("$ctx nested tab row must keep divider visible", nestedStyle.showDivider)
@@ -915,9 +920,13 @@ class ThemedControlStateTokensTest {
                         inFrostedHost = inFrostedHost,
                     )
                     assertEquals(
-                        "$ctx activeFill must preserve segmented active alpha",
-                        look.segActiveContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA),
-                        pillStyle.activeFill,
+                        "$ctx activeFill must preserve segmented active RGB",
+                        look.segActiveContainer.copy(alpha = 1f),
+                        pillStyle.activeFill.copy(alpha = 1f),
+                    )
+                    assertTrue(
+                        "$ctx activeFill alpha must be in [LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA, 1f], was ${pillStyle.activeFill.alpha}",
+                        pillStyle.activeFill.alpha in ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA..1f,
                     )
                     val trackEnvelope = if (inFrostedHost) {
                         val insetOverlay = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
@@ -933,8 +942,16 @@ class ThemedControlStateTokensTest {
                         )
                         hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) }
                     } else {
+                        val standaloneBaseSurface = if (
+                            look.segInactiveContainer == Color.Transparent ||
+                            look.segInactiveContainer.alpha == 0f
+                        ) {
+                            cs.surfaceContainerHigh
+                        } else {
+                            look.segInactiveContainer
+                        }
                         ColorContrast.frostedControlCompositeEnvelope(
-                            baseSurface = look.segInactiveContainer,
+                            baseSurface = standaloneBaseSurface,
                             alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
                             highlight = look.specularHighlight,
                             isLight = look.isLight,

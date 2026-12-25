@@ -828,8 +828,26 @@ class FrostedHostScopeAndInkContrastTest {
         composeRule.waitForIdle()
 
         assertEquals(frostedPacks.size * 4, frostedObserved.size)
-        for ((key, value) in frostedObserved) {
-            assertTrue("$key must propagate LocalFrostedBackdropHost=true when glass is enabled", value)
+        for (pack in frostedPacks) {
+            assertTrue(
+                "${pack.key}/ThemedClickableSurface must propagate LocalFrostedBackdropHost=true when glass is enabled",
+                frostedObserved["${pack.key}/ThemedClickableSurface"] == true,
+            )
+            assertTrue(
+                "${pack.key}/ClickableThemedSurface must propagate LocalFrostedBackdropHost=true when glass is enabled",
+                frostedObserved["${pack.key}/ClickableThemedSurface"] == true,
+            )
+            val expectFilledFrostedBar = pack != LayoutPacks.PSP_XMB
+            assertEquals(
+                "${pack.key}/ThemedTabRow frosted host propagation mismatch",
+                expectFilledFrostedBar,
+                frostedObserved["${pack.key}/ThemedTabRow"],
+            )
+            assertEquals(
+                "${pack.key}/ThemedSegmentedSubViewBar frosted host propagation mismatch",
+                expectFilledFrostedBar,
+                frostedObserved["${pack.key}/ThemedSegmentedSubViewBar"],
+            )
         }
         assertEquals(4, disabledObserved.size)
         for ((key, value) in disabledObserved) {

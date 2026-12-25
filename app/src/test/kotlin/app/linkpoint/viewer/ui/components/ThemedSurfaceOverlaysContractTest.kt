@@ -2657,18 +2657,34 @@ class ThemedSurfaceOverlaysContractTest {
     }
 
     private fun countFrostedShaderModifiersInSubtree(root: SemanticsNode): Int {
-        val seenLayoutInfos = mutableSetOf<Any>()
+        val seenLayoutNodes = mutableSetOf<Any>()
         var count = 0
-        fun visit(node: SemanticsNode) {
-            if (seenLayoutInfos.add(node.layoutInfo)) {
-                count += node.layoutInfo.getModifierInfo().count { info ->
-                    val name = info.modifier.javaClass.simpleName
-                    name == "ThemedLiquidGlassElement" || name == "LiquidGlassSurfaceElement"
+        fun visitLayoutNode(layoutNode: Any) {
+            if (!seenLayoutNodes.add(layoutNode)) return
+            val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+                it.name == "getModifierInfo" && it.parameterCount == 0
+            }
+            val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*>
+            if (modifierInfos != null) {
+                for (entry in modifierInfos) {
+                    if (entry == null) continue
+                    val modMethod = entry.javaClass.methods.firstOrNull {
+                        it.name == "getModifier" && it.parameterCount == 0
+                    }
+                    val modifier = modMethod?.invoke(entry) ?: continue
+                    val name = modifier.javaClass.simpleName
+                    if (name == "ThemedLiquidGlassElement" || name == "LiquidGlassSurfaceElement") {
+                        count += 1
+                    }
                 }
             }
-            node.children.forEach(::visit)
+            val childrenMethod = layoutNode.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+            }
+            val children = childrenMethod?.invoke(layoutNode) as? List<*>
+            children?.filterNotNull()?.forEach(::visitLayoutNode)
         }
-        visit(root)
+        visitLayoutNode(root.layoutInfo)
         return count
     }
 

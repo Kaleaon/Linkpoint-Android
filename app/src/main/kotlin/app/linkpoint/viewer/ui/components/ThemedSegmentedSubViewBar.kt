@@ -230,8 +230,16 @@ internal fun resolveFrostedSegmentedPillStyle(
         )
         hostEnvelope + hostEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) }
     } else {
+        val standaloneBaseSurface = if (
+            look.segInactiveContainer == Color.Transparent ||
+            look.segInactiveContainer.alpha == 0f
+        ) {
+            colorScheme.surfaceContainerHigh
+        } else {
+            look.segInactiveContainer
+        }
         ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = look.segInactiveContainer,
+            baseSurface = standaloneBaseSurface,
             alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
             highlight = look.specularHighlight,
             isLight = look.isLight,
@@ -241,23 +249,69 @@ internal fun resolveFrostedSegmentedPillStyle(
             overlayBlendMode = overlayBlendMode,
         )
     }
-    val activeFill = activeContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA)
-    val activePillEnvelope = listOf(activeContainer.copy(alpha = 1f)) +
+    var activeFill = activeContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA)
+    var activePillEnvelope = listOf(activeContainer.copy(alpha = 1f)) +
         trackEnvelope.map { ColorContrast.compositeOver(activeFill, it) }
-    val resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
+    var resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = activeContent,
         backgrounds = activePillEnvelope,
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
+    var resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = activePillEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val meetsAtBaseAlpha = activePillEnvelope.all { bg ->
+        ColorContrast.contrastRatio(resolvedActiveContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(resolvedActiveBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+    }
+    if (!meetsAtBaseAlpha) {
+        var lo = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
+        var hi = 1f
+        repeat(8) {
+            val mid = (lo + hi) * 0.5f
+            val candidateFill = activeContainer.copy(alpha = mid)
+            val candidateEnvelope = listOf(activeContainer.copy(alpha = 1f)) +
+                trackEnvelope.map { ColorContrast.compositeOver(candidateFill, it) }
+            val candidateContent = ColorContrast.ensureMinContrastAgainstAll(
+                fg = activeContent,
+                backgrounds = candidateEnvelope,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val candidateBorder = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = candidateEnvelope,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val ok = candidateEnvelope.all { bg ->
+                ColorContrast.contrastRatio(candidateContent, bg) >= ColorContrast.WCAG_AA_TEXT &&
+                    ColorContrast.contrastRatio(candidateBorder, bg) >= ColorContrast.WCAG_AA_CHROME
+            }
+            if (ok) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        activeFill = activeContainer.copy(alpha = hi)
+        activePillEnvelope = listOf(activeContainer.copy(alpha = 1f)) +
+            trackEnvelope.map { ColorContrast.compositeOver(activeFill, it) }
+        resolvedActiveContent = ColorContrast.ensureMinContrastAgainstAll(
+            fg = activeContent,
+            backgrounds = activePillEnvelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary,
+            backgrounds = activePillEnvelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
     val resolvedInactiveContent = ColorContrast.ensureMinContrastAgainstAll(
         fg = inactiveContent,
         backgrounds = trackEnvelope,
         minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val resolvedActiveBorder = ColorContrast.ensureMinContrastAgainstAll(
-        fg = colorScheme.primary,
-        backgrounds = activePillEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
     )
     return FrostedSegmentedPillStyle(
         activeFill = activeFill,
