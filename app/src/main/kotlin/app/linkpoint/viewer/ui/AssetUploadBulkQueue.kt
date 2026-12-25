@@ -908,9 +908,9 @@ private fun BulkQueueItemThumbnail(
     val lp = LocalLinkpoint.current
     val shape = MaterialTheme.shapes.small
     val borderColor = when {
-        isSkipped -> cs.tertiary.copy(alpha = 0.45f)
-        isFailed -> cs.error.copy(alpha = 0.55f)
-        isUploaded -> lp.ok.copy(alpha = 0.55f)
+        isSkipped -> cs.tertiary
+        isFailed -> cs.error
+        isUploaded -> lp.ok
         else -> cs.outlineVariant
     }
     val boxBg = when {
@@ -1178,8 +1178,8 @@ internal fun BulkUploadBottomTray(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
-            shortfall > 0 || batchQuoteState is BatchUploadQuoteState.Failed -> cs.error.copy(alpha = 0.65f)
-            quotedTotalFee != null -> lp.ok.copy(alpha = 0.5f)
+            shortfall > 0 || batchQuoteState is BatchUploadQuoteState.Failed -> cs.error
+            quotedTotalFee != null -> lp.ok
             else -> cs.outlineVariant
         },
     ) {

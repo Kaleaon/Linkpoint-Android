@@ -7,6 +7,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -215,7 +216,7 @@ class StargateChevronStripComposeRobolectricTest {
     @Test
     fun stargateCommandShell_360dpHighFontScalesKeepStripVisibleAndNonOverlapping() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.5f)
+        var activeFontScale by mutableFloatStateOf(1.5f)
         var selectedDestination by mutableStateOf(NavDestination.PARCEL)
 
         composeRule.setContent {
@@ -277,7 +278,7 @@ class StargateChevronStripComposeRobolectricTest {
     @Test
     fun stargateCommandShell_rtlLayoutMirrorsHeaderOrderWithoutOverlap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
