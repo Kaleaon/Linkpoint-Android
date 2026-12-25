@@ -45,6 +45,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridCapabilityProfile
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -539,13 +541,163 @@ class PipBoyInventoryTerminalUiTest {
     @Test
     fun shouldUseTwoRowPipBoyCommandBarHonorsWidthAndFontScaleThresholds() {
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 360.dp, fontScale = 1.0f))
-        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 479.dp, fontScale = 1.0f))
-        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.0f))
-        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.34f))
-        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.35f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 480.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 540.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 600.dp, fontScale = 1.0f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 679.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.0f))
+        assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.34f))
+        assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 680.dp, fontScale = 1.35f))
         assertFalse(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.0f))
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 1.5f))
         assertTrue(shouldUseTwoRowPipBoyCommandBar(maxWidth = 800.dp, fontScale = 2.0f))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium480dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 480)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium540dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 540)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun medium600dpSubfolderCommandBarUsesTwoRowsWithoutOverflow() {
+        assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp = 600)
+    }
+
+    @Test
+    fun topDockedPipBoyThumbTabsRecordBackAndForwardHistory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInSplitCockpitPane provides true) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(411.dp, 891.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into Gear Locker subfolder, then switch tab via top-docked PipBoyInventoryThumbTabs.
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(outfitsFolderId), host.inventoryNavigation.allPath.value)
+
+        composeRule.onNodeWithTag("inventory_tab_recent").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertTrue(
+            "Expected top-docked tab switch to record Back history",
+            host.inventoryNavigation.history.value.canGoBack,
+        )
+
+        // Back restores the nested Gear Locker folder on the All tab.
+        composeRule.onNodeWithTag("inventory_nav_back").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+        assertEquals(listOf(outfitsFolderId), host.inventoryNavigation.allPath.value)
+        assertTrue(
+            "Expected Forward history to be available after Back",
+            host.inventoryNavigation.history.value.canGoForward,
+        )
+
+        // Forward returns to the Recent tab.
+        composeRule.onNodeWithTag("inventory_nav_forward").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+    }
+
+    @Test
+    fun pipBoyThumbTabsHideAndRedirectMarketplaceOnOpenSimAndLocalWithoutHistoryPollution() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val originalSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+        try {
+            host.inventoryNavigation.reset()
+            setSessionInventory(host.session, sampleState())
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.SECOND_LIFE),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(411.dp, 891.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Second Life keeps Marketplace tab visible and selected.
+            composeRule.onNodeWithTag("inventory_tab_marketplace")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+
+            // Switching to OpenSim hides Marketplace and redirects to "all" without recording history.
+            composeRule.runOnUiThread {
+                setSessionGridCapabilityProfile(
+                    host.session,
+                    GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            assertFalse(
+                "Redirecting from hidden Marketplace on OpenSim must not pollute Back history",
+                host.inventoryNavigation.history.value.canGoBack,
+            )
+            composeRule.onNodeWithTag("inventory_tab_all")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+
+            // Local grid also hides Marketplace and redirects without polluting Back history.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+                setSessionGridCapabilityProfile(
+                    host.session,
+                    GridCapabilityProfile(platform = GridPlatform.LOCAL),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_tab_marketplace").assertDoesNotExist()
+            assertEquals("all", host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY])
+            assertFalse(
+                "Redirecting from hidden Marketplace on Local grid must not pollute Back history",
+                host.inventoryNavigation.history.value.canGoBack,
+            )
+            composeRule.onNodeWithTag("inventory_tab_all")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsSelected()
+        } finally {
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, originalSelection)
+            host.inventoryNavigation.reset()
+        }
     }
 
     @Test
@@ -698,6 +850,75 @@ class PipBoyInventoryTerminalUiTest {
             "Expected two-row layout at 1.5x font scale with overflow (${twoRowOverflow.top}) below breadcrumb (${twoRowBreadcrumb.bottom})",
             twoRowOverflow.top >= twoRowBreadcrumb.bottom - 1.dp,
         )
+    }
+
+    private fun assertTwoRowSubfolderCommandBarAtWidth(paneWidthDp: Int) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryNavigation.reset()
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(paneWidthDp.dp, 800.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Enter subfolder so canNavigateBack = true and breadcrumb displays the full path.
+        composeRule.onNodeWithText("Gear Locker").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_command_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_command_actions").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected readable breadcrumb width >= 200.dp on ${paneWidthDp}dp pane, was ${breadcrumbBounds.width}",
+            breadcrumbBounds.width >= 200.dp,
+        )
+
+        val overflowBounds = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected overflow button right bound (${overflowBounds.right}) to stay within $paneWidthDp.dp",
+            overflowBounds.right <= (paneWidthDp + 1).dp,
+        )
+        assertTrue(
+            "Expected overflow button (${overflowBounds.top}) to sit below breadcrumb (${breadcrumbBounds.bottom}) on ${paneWidthDp}dp pane",
+            overflowBounds.top >= breadcrumbBounds.bottom - 1.dp,
+        )
+    }
+
+    private fun setSessionGridCapabilityProfile(
+        session: ViewerSession,
+        profile: GridCapabilityProfile,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_gridCapabilityProfile")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<GridCapabilityProfile>
+        flow.value = profile
     }
 
     private fun assertNarrowSubfolderCommandBarAtFontScale(fontScale: Float) {
