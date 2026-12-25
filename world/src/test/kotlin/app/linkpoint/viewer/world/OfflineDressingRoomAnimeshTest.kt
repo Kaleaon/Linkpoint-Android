@@ -464,20 +464,20 @@ class OfflineDressingRoomAnimeshTest {
             // Every packed built-in gesture, dance, and locomotion UUID must be available offline.
             for (animId in BundledAnims.MANIFEST.keys) {
                 assertTrue(
-                    "Expected OfflineDressingRoomRenderer.hasCachedAnimation=true for bundled $animId",
-                    OfflineDressingRoomRenderer.hasCachedAnimation(animId, "agni", cache),
+                    "Expected OfflineDressingRoomAssetLoader.hasCachedAnimation=true for bundled $animId",
+                    OfflineDressingRoomAssetLoader.hasCachedAnimation(animId, "agni", cache),
                 )
             }
             // Every direct built-in ANIM_AGENT_EXPRESS_* emote UUID must also be available offline.
             for (emoteId in BundledAnims.EMOTE_MANIFEST.keys) {
                 assertTrue(
-                    "Expected OfflineDressingRoomRenderer.hasCachedAnimation=true for built-in emote $emoteId",
-                    OfflineDressingRoomRenderer.hasCachedAnimation(emoteId, "agni", cache),
+                    "Expected OfflineDressingRoomAssetLoader.hasCachedAnimation=true for built-in emote $emoteId",
+                    OfflineDressingRoomAssetLoader.hasCachedAnimation(emoteId, "agni", cache),
                 )
             }
             // Uncached custom UUID must still report false.
             assertFalse(
-                OfflineDressingRoomRenderer.hasCachedAnimation(UUID.randomUUID(), "agni", cache),
+                OfflineDressingRoomAssetLoader.hasCachedAnimation(UUID.randomUUID(), "agni", cache),
             )
         } finally {
             val _ = tempDir.deleteRecursively()
