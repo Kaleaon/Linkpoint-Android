@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +29,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
@@ -43,7 +46,13 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.WorldChatBar
+import app.linkpoint.viewer.ui.WorldStatsAndPerformanceOverlay
+import app.linkpoint.viewer.ui.WorldTouchCockpit
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
+import app.linkpoint.viewer.ui.resolveTouchCockpitHeaderFrameStyle
+import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -493,5 +502,128 @@ class ArtDecoChromeTest {
             .performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun artDecoTouchCockpitHeaderFrameStyleSuppressesBorderAndUsesRectangleShape() {
+        val fallbackBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
+        val artDecoStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = false,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = true,
+        )
+        assertEquals(RectangleShape, artDecoStyle.shape)
+        assertNull(
+            "Art Deco TouchCockpitHeader must suppress flat fallbackBorder when artDecoSteppedFrame owns perimeter",
+            artDecoStyle.border,
+        )
+        assertEquals(0.dp, artDecoStyle.chamferSize)
+
+        val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = false,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = false,
+        )
+        assertEquals(RectangleShape, defaultStyle.shape)
+        assertEquals(fallbackBorder, defaultStyle.border)
+        assertEquals(0.dp, defaultStyle.chamferSize)
+
+        val stargateStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = true,
+            fallbackBorder = fallbackBorder,
+            isArtDeco = true,
+        )
+        assertEquals(CutCornerShape(6.dp), stargateStyle.shape)
+        assertNull(stargateStyle.border)
+        assertEquals(6.dp, stargateStyle.chamferSize)
+    }
+
+    @Test
+    fun artDecoWorldStatsCompactRenderStripRendersUnderRuleRail() {
+        val statsFlow = MutableStateFlow(
+            WorldStats(
+                fps = 45,
+                drawn = 120,
+                objectsInRegion = 180,
+                avatars = 4,
+                vramUsedMb = 96,
+            ),
+        )
+        val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        var activePaletteKey by mutableStateOf("deco")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(activePaletteKey),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldStatsAndPerformanceOverlay(
+                    perfMonitorEnabled = false,
+                    showRenderStats = true,
+                    latestWorldStatsFlow = statsFlow,
+                    preloadTelemetryFlow = preloadFlow,
+                    vramBudgetMb = 512,
+                    developerMode = false,
+                    onDisablePerfMonitor = {},
+                )
+            }
+        }
+
+        for (paletteKey in listOf("deco", "ink")) {
+            activePaletteKey = paletteKey
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_render_stats_overlay").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun artDecoWorldChatMiniFeedRendersCleanlyUnderRuleRail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = focusRequester,
+                    onOpenFullChat = {},
+                    feedExpanded = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_chat_feed").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+    }
+
+    @Test
+    fun artDecoWorldTouchCockpitRendersCleanlyUnderRuleRail() {
+        val cameraRig = CameraRig()
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                WorldTouchCockpit(
+                    presentationState = ExternalPresentationState(
+                        activeDisplayName = "Theater Display",
+                    ),
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Chat") },
+                    radarContent = { Text("Radar") },
+                    inventoryContent = { Text("Inventory") },
+                    phototoolsContent = { Text("Phototools") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
     }
 }

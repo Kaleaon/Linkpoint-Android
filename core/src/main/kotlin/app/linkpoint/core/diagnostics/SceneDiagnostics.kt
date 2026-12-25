@@ -545,22 +545,25 @@ data class AssetFetcherTelemetry(
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) (ramHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = ramHits + rawRamHits
+            val total = effectiveRamHits + diskHits + rawDiskHits + misses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Fraction of RAM-missed lookups resolved from disk cache in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = diskHits + misses
-            return if (total > 0L) (diskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = diskHits + rawDiskHits
+            val total = effectiveDiskHits + misses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = ramHits + diskHits + misses
-            return if (total > 0L) ((ramHits + diskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = ramHits + rawRamHits + diskHits + rawDiskHits
+            val total = hits + misses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 }
 
@@ -632,25 +635,31 @@ data class AssetPipelineTelemetry(
             ).coerceIn(0f, 1f)
         }
 
+    private val totalRawRamHits: Long get() = textures.rawRamHits + meshes.rawRamHits + materials.rawRamHits + sculpts.rawRamHits
+    private val totalRawDiskHits: Long get() = textures.rawDiskHits + meshes.rawDiskHits + materials.rawDiskHits + sculpts.rawDiskHits
+
     /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
     val ramHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) (totalRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveRamHits = totalRamHits + totalRawRamHits
+            val total = effectiveRamHits + totalDiskHits + totalRawDiskHits + totalMisses
+            return if (total > 0L) (effectiveRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Aggregate disk hit ratio on RAM misses in `[0f, 1f]`, or `null` when unmeasured. */
     val diskHitRate: Float?
         get() {
-            val total = totalDiskHits + totalMisses
-            return if (total > 0L) (totalDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val effectiveDiskHits = totalDiskHits + totalRawDiskHits
+            val total = effectiveDiskHits + totalMisses
+            return if (total > 0L) (effectiveDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
     val overallCacheHitRate: Float?
         get() {
-            val total = totalRamHits + totalDiskHits + totalMisses
-            return if (total > 0L) ((totalRamHits + totalDiskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+            val hits = totalRamHits + totalRawRamHits + totalDiskHits + totalRawDiskHits
+            val total = hits + totalMisses
+            return if (total > 0L) (hits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
         }
 
     val hasAnyActivity: Boolean

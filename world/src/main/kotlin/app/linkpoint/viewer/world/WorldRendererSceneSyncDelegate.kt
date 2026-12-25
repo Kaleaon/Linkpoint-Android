@@ -376,35 +376,24 @@ internal class WorldRendererSceneSyncDelegate(
                     nowNanos = now,
                 )
             }
-            val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
-                session.scene,
-                camPos[0],
-                camPos[1],
-                camPos[2],
-                includeMirrors = false,
-                previousProbeLocalId = enclosingLocalProbeObj?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
-            )
-            enclosingLocalProbeObj = enclosingProbe
-            val nextActiveProbes = ReflectionProbeEvaluator.selectActiveProbes(
+            ReflectionProbeEvaluator.selectActiveProbesInto(
                 scene = session.scene,
                 camX = camPos[0],
                 camY = camPos[1],
                 camZ = camPos[2],
-                culler = frustumCuller,
-                maxDistanceMeters = effectiveDrawDistanceMeters(),
-                previousCameraProbeLocalId = enclosingProbe?.localId,
-                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                out = activeProbeSelectionScratch,
                 maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+                includeMirrors = false,
+                previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
+                hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+                maxDistanceMeters = effectiveDrawDistanceMeters(),
+                culler = frustumCuller,
             )
-            val nextActiveProbeIds = LongArray(nextActiveProbes.size) { idx -> nextActiveProbes[idx].localId }
-            if (!activeLocalProbeIds.contentEquals(nextActiveProbeIds)) {
-                activeLocalProbes = nextActiveProbes
-                activeLocalProbeIds = nextActiveProbeIds
-                preparedStaticCandidateCache.clear()
+            val enclosingProbe = activeProbeSelectionScratch.enclosingProbe
+            enclosingLocalProbeObj = enclosingProbe
+            activeLocalProbes = activeProbeSelectionScratch.activeProbes
+            if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
                 forceSync = true
-            } else {
-                activeLocalProbes = nextActiveProbes
             }
             if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
                 val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
@@ -3303,6 +3292,7 @@ internal class WorldRendererSceneSyncDelegate(
             allowTwoPassBlend = allowTwoPassBlend,
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
+            localProbeId = resolveObjectLocalProbeId(o, hud = false),
         )
     }
 
@@ -4167,12 +4157,12 @@ internal class WorldRendererSceneSyncDelegate(
 
     internal fun resolveObjectLocalProbeId(o: SimObject, hud: Boolean): Long = with(host) {
         if (hud || activeLocalProbes.isEmpty()) return@with 0L
-        val worldPos = session.scene.worldTransform(o)?.first ?: return@with 0L
+        if (!session.scene.worldPosition(o, objectLocalProbePosScratch)) return@with 0L
         ReflectionProbeEvaluator.findEnclosingProbeAmong(
             scene = session.scene,
-            pointX = worldPos.x,
-            pointY = worldPos.y,
-            pointZ = worldPos.z,
+            pointX = objectLocalProbePosScratch[0],
+            pointY = objectLocalProbePosScratch[1],
+            pointZ = objectLocalProbePosScratch[2],
             candidates = activeLocalProbes,
             boxOnly = true,
         )?.localId ?: 0L

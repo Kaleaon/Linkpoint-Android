@@ -519,7 +519,7 @@ private fun MeshLodTrailingControl(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
                 color = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                borderColor = cs.primary.copy(alpha = 0.55f),
+                borderColor = cs.primary,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("mesh_lod_file_$tierTag"),
