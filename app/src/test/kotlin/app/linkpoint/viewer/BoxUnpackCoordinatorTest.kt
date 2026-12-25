@@ -738,8 +738,8 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackBoxItemRollsBackEmptyFolderOnZeroDeliveryTimeoutEvenWhenRollbackThrows() = runTest {
-        for (rollbackThrows in listOf(false, true)) {
+    fun unpackBoxItemPreservesNoCopyDestinationButRollsBackCopyOnlyOnZeroDeliveryTimeout() = runTest {
+        for ((hasNoCopy, rollbackThrows) in listOf(false to false, false to true, true to false)) {
             val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
             val rezzedFullId = UUID.randomUUID()
             val rezzedObj = SimObject(
@@ -748,7 +748,7 @@ class BoxUnpackCoordinatorTest {
                 ownerId = selfId,
                 position = Vec3(128f, 128f, 30f),
             )
-            val mixedItems = sampleTaskItems(count = 3, noCopyIndex = 1)
+            val mixedItems = sampleTaskItems(count = 3, noCopyIndex = if (hasNoCopy) 1 else -1)
             gateway.onRez = {
                 gateway.sceneObjects += rezzedObj
                 gateway.props[rezzedFullId] = ObjectPropertiesInfo(
@@ -775,13 +775,15 @@ class BoxUnpackCoordinatorTest {
             advanceTimeBy(1_000)
             runCurrent()
             val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
-            assertNotNull("Expected pre-transfer confirmation", pending)
-            pending!!.respond(true)
+            if (hasNoCopy) {
+                assertNotNull("Expected pre-transfer confirmation", pending)
+                pending!!.respond(true)
+            }
             advanceUntilIdle()
 
             assertEquals(
-                "Zero-delivery timeout must attempt to delete empty destination folder (rollbackThrows=$rollbackThrows)",
-                listOf(destFolderId),
+                "Preserve no-copy destination for late delivery; roll back copy-only folder",
+                if (hasNoCopy) emptyList<UUID>() else listOf(destFolderId),
                 gateway.removeFolderCalls,
             )
             assertTrue("Must keep box in-world on zero-delivery timeout", gateway.takeCalls.isEmpty())
@@ -789,8 +791,9 @@ class BoxUnpackCoordinatorTest {
             assertTrue("Expected Unconfirmed state, got $state", state is UnpackProgressState.Unconfirmed)
             val unconfirmed = state as UnpackProgressState.Unconfirmed
             assertEquals(506L, unconfirmed.boxLocalId)
-            assertTrue(
+            assertEquals(
                 "hasNoCopyContents must still be derived from resolvedContents",
+                hasNoCopy,
                 unconfirmed.hasNoCopyContents,
             )
             assertEquals(
@@ -2295,6 +2298,31 @@ class BoxUnpackCoordinatorTest {
             UiText.PluralResource(R.plurals.unpack_moved_into_folder, 1, 1, "No-Copy Box"),
             done.summary,
         )
+    }
+
+    @Test
+    fun unpackRezzedObjectPreservesNoCopyDestinationOnZeroDeliveryTimeout() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 8032L, fullId = objFullId, ownerId = selfId)
+        gateway.sceneObjects += obj
+        gateway.props[objFullId] = ObjectPropertiesInfo(objectId = objFullId, name = "Delayed Box", ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2, noCopyIndex = 1))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { _, _ -> }
+        val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+
+        coordinator.unpackRezzedObject(obj, displayName = "Delayed Box")
+        advanceTimeBy(1_000)
+        runCurrent()
+        val pending = (coordinator.unpackProgress.value as? UnpackProgressState.Working)?.moveConfirmation
+        assertNotNull("Expected pre-transfer confirmation", pending)
+        pending!!.respond(true)
+        advanceUntilIdle()
+
+        assertEquals(2, gateway.copyCalls.size)
+        assertTrue("Preserve the destination for a late no-copy delivery", gateway.removeFolderCalls.isEmpty())
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Error)
     }
 
     @Test

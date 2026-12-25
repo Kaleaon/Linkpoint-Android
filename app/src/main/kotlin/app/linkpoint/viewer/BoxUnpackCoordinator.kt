@@ -612,7 +612,8 @@ internal class BoxUnpackCoordinator(
                 }
                 onUnpackSucceeded()
             } else {
-                if (verification.verifiedCount == 0) {
+                // A timed-out no-copy move can arrive after verification stops. Never remove its destination.
+                if (verification.verifiedCount == 0 && movedItemCount == 0) {
                     try {
                         gateway.removeInventoryFolderAsync(destFolderId)
                     } catch (err: CancellationException) {
@@ -765,12 +766,15 @@ internal class BoxUnpackCoordinator(
         )
 
         if (verification.verifiedCount == 0) {
-            try {
-                gateway.removeInventoryFolderAsync(destFolderId)
-            } catch (err: CancellationException) {
-                throw err
-            } catch (_: Exception) {
-                // Best-effort rollback; preserve the original unpack error below.
+            // A late no-copy delivery may still target this folder; deleting it risks item loss.
+            if (movedItemCount == 0) {
+                try {
+                    gateway.removeInventoryFolderAsync(destFolderId)
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    // Best-effort rollback; preserve the original unpack error below.
+                }
             }
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
