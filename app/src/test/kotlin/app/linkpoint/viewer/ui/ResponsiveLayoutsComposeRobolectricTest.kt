@@ -571,7 +571,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w720dp-h900dp-port")
-    fun appearancePickerRendersAs720dpTrailingSheetAt720dp() {
+    fun appearancePickerRendersAsCenteredModalAt720dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        assertNodeWidthAtMost("adaptive_centered_modal", 612f)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun appearancePickerRendersAsTrailingSheetWithClearanceAt840dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -580,7 +594,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
-        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 720f)
+        assertNodeWidthAtMost("adaptive_trailing_side_sheet", 630f)
     }
 
     @Test

@@ -83,6 +83,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -471,6 +472,7 @@ fun PoseCaptureDialog(
             isRecordingState.value = false
             onDismiss()
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         confirmButton = {
             if (isLive) {
                 if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
