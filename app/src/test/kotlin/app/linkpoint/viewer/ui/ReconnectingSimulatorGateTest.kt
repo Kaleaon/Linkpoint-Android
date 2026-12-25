@@ -410,84 +410,8 @@ class ReconnectingSimulatorGateTest {
             "ChatScreen must surface localized shell_reconnecting_action_unavailable message",
             chat.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
         )
-        // Drafts are cleared only through recordSentAndClearDraft (sent-history
-        // record + clear), and only in a success branch: a successful
-        // runConnectedSessionAction send, or a successful outbound-queue
-        // enqueue. Disconnected (onDisconnected) and queue-full paths set an
-        // error and must leave the draft untouched.
-        assertTrue(
-            "ChatScreen recordSentAndClearDraft must record sent history then clear the draft",
-            chat.contains(
-                listOf(
-                    "internal fun recordSentAndClearDraft(",
-                    "    host: ViewerHost,",
-                    "    key: ChatDraftKey,",
-                    "    outgoingText: String,",
-                    ") {",
-                    "    host.chatSentHistory.record(key, outgoingText)",
-                    "    host.chatDrafts.clear(key)",
-                    "}",
-                ).joinToString("\n"),
-            ),
-        )
-        assertTrue(
-            "ChatScreen IM composer must preserve draft unless runConnectedSessionAction succeeds",
-            chat.contains(
-                listOf(
-                    "        } else if (runConnectedSessionAction(",
-                    "                session = host.session,",
-                    "                disconnectedMessage = disconnectedMsg,",
-                    "                onDisconnected = onImErrorChange,",
-                    "            ) {",
-                    "                host.session.sendInstantMessage(id, payload, peerName = openName)",
-                    "            }",
-                    "        ) {",
-                    "            onImErrorChange(null)",
-                    "            recordSentAndClearDraft(host, imDraftKey, outgoingText)",
-                    "        }",
-                ).joinToString("\n"),
-            ) &&
-                chat.contains(
-                    listOf(
-                        "                        val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)",
-                        "                        if (enqueued != null) {",
-                        "                            imError = null",
-                        "                            recordSentAndClearDraft(host, imDraftKey, outgoingText)",
-                        "                        } else {",
-                        "                            imError = queueFullMsg",
-                        "                        }",
-                    ).joinToString("\n"),
-                ),
-        )
-        assertTrue(
-            "ChatScreen Group composer must preserve draft unless runConnectedSessionAction succeeds",
-            chat.contains(
-                listOf(
-                    "                        } else if (runConnectedSessionAction(",
-                    "                                session = host.session,",
-                    "                                disconnectedMessage = disconnectedMsg,",
-                    "                                onDisconnected = { groupError = it },",
-                    "                            ) {",
-                    "                                host.session.sendGroupChat(gid, payload)",
-                    "                            }",
-                    "                        ) {",
-                    "                            groupError = null",
-                    "                            recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
-                    "                        }",
-                ).joinToString("\n"),
-            ) &&
-                chat.contains(
-                    listOf(
-                        "                            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)",
-                        "                            if (enqueued != null) {",
-                        "                                groupError = null",
-                        "                                recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
-                        "                            } else {",
-                        "                                groupError = queueFullMsg",
-                        "                            }",
-                    ).joinToString("\n"),
-                ),
-        )
+        // Draft settlement is exercised through the real IM and group composer send controls
+        // in ChatDraftScopingRobolectricTest, including disconnected and full-queue attempts.
         assertTrue(
             "ChatScreen must gate group session startup on isConnected",
             chat.contains("LaunchedEffect(gid, isConnected)"),
