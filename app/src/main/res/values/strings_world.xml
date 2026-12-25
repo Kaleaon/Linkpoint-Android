@@ -951,12 +951,14 @@
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_inspect_attachments">Inspect Attachments</string>
+    <string name="world_action_inspect_picked_attachment">Inspect Attachment</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Resident Actions</string>
     <string name="world_action_resident_blocked">Resident blocked</string>
     <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
@@ -4061,8 +4063,10 @@
     <string name="world_radial_pie_cancel">Cancel</string>
     <string name="world_radial_pie_cancel_cd">Cancel actions for %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Dismiss radial menu</string>
+    <string name="world_radial_pie_inspect_attachment">Inspect Attachment</string>
     <string name="world_radial_pie_menu_cd">Object actions for %1$s</string>
     <string name="world_radial_pie_more_actions">More Actions</string>
+    <string name="world_radial_pie_resident">Resident</string>
     <string name="world_radial_pie_slice_inspect">INSPECT</string>
     <string name="world_radial_pie_slice_mute">MUTE</string>
     <string name="world_radial_pie_slice_pay">PAY</string>

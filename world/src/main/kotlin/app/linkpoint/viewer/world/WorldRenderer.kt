@@ -1305,6 +1305,9 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    /** When true, Build Studio object selection is active and picks preserve raw attachment targeting. */
+    @Volatile override var buildPickModeActive: Boolean = false
+
     /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
     @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
 
@@ -2115,6 +2118,8 @@ class WorldRenderer(
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
+        sharedMediaEnabledProvider = { sharedMediaEnabled },
+        isBuildPickModeProvider = { buildPickModeActive },
     )
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
