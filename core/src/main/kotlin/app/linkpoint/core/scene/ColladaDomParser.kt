@@ -32,6 +32,7 @@ internal object ColladaDomParser {
             private set
         var totalVertices: Int = 0
             private set
+        private var totalIndices: Int = 0
 
         fun recordNodeVisit(format: String) {
             visits++
@@ -42,13 +43,18 @@ internal object ColladaDomParser {
             }
         }
 
-        fun recordPrimitiveEmission(vertexCount: Int, format: String) {
+        fun recordPrimitiveEmission(vertexCount: Int, format: String, indexCount: Int = 0) {
             emittedPrimitives++
             if (emittedPrimitives > maxPrimitives) {
                 throw IllegalArgumentException(
                     "$format model exceeds maximum submesh limit ($maxPrimitives)",
                 )
             }
+            recordVertices(vertexCount, format)
+            recordIndices(indexCount, format)
+        }
+
+        fun recordVertices(vertexCount: Int, format: String) {
             val safeVertexCount = vertexCount.coerceAtLeast(0)
             if (safeVertexCount > maxTotalVertices - totalVertices) {
                 throw IllegalArgumentException(
@@ -56,6 +62,13 @@ internal object ColladaDomParser {
                 )
             }
             totalVertices += safeVertexCount
+        }
+
+        fun recordIndices(indexCount: Int, format: String) {
+            require(indexCount in 0..(MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES - totalIndices)) {
+                "$format model exceeds maximum total index limit (${MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES})"
+            }
+            totalIndices += indexCount
         }
     }
 
@@ -148,7 +161,7 @@ internal object ColladaDomParser {
     private fun validateRawPrimitivesBudget(primitives: List<ParsedPrimitive>) {
         val budget = SceneGraphBudget()
         for (prim in primitives) {
-            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada", prim.indices.size)
         }
     }
 
@@ -278,7 +291,7 @@ internal object ColladaDomParser {
                         val geomPrims = geometriesById[geomId] ?: continue
                         val bindMap = parseBindMaterialMap(child)
                         for (prim in geomPrims) {
-                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada")
+                            budget.recordPrimitiveEmission(prim.positions.size / 3, "Collada", prim.indices.size)
                             val resolvedSymbol = bindMap[prim.materialSymbol] ?: prim.materialSymbol
                             val bakedPositions = if (isIdentity) {
                                 prim.positions.copyOf()
@@ -347,6 +360,7 @@ internal object ColladaDomParser {
     }
 
     private fun parseGeometriesIndexed(doc: Document): IndexedGeometries {
+        val rawBudget = SceneGraphBudget()
         val primitives = ArrayList<ParsedPrimitive>()
         val byId = LinkedHashMap<String, List<ParsedPrimitive>>()
         val geometries = doc.getElementsByTagName("geometry")
@@ -458,13 +472,20 @@ internal object ColladaDomParser {
 
                 // Expand and fan-triangulate polylist / triangles into indexed vertices
                 val cornerCount = rawIndices.size / stride
-                val triCorners = ArrayList<Int>(cornerCount)
+                val triCorners = ArrayList<Int>(minOf(cornerCount, 4_096))
                 if (vcountList.isEmpty()) {
-                    for (c in 0 until cornerCount - (cornerCount % 3)) triCorners += c
+                    val indexCount = cornerCount - (cornerCount % 3)
+                    rawBudget.recordIndices(indexCount, "Collada source")
+                    for (c in 0 until indexCount) triCorners += c
                 } else {
                     var cursor = 0
                     for (vc in vcountList) {
-                        if (vc < 0 || cursor + vc > cornerCount) break
+                        if (vc < 0 || vc > cornerCount - cursor) break
+                        val fanIndexCount = (vc.toLong() - 2L).coerceAtLeast(0L) * 3L
+                        require(fanIndexCount <= MeshUploadEncoder.MAX_MODEL_TOTAL_INDICES) {
+                            "Collada source polygon exceeds maximum total index limit"
+                        }
+                        rawBudget.recordIndices(fanIndexCount.toInt(), "Collada source")
                         for (k in 1 until vc - 1) {
                             triCorners += cursor
                             triCorners += cursor + k
@@ -474,6 +495,7 @@ internal object ColladaDomParser {
                     }
                 }
                 if (triCorners.size < 3) continue
+                rawBudget.recordPrimitiveEmission(0, "Collada source")
 
                 val vertKeyMap = LinkedHashMap<String, Int>()
                 val outPos = ArrayList<Float>()
@@ -488,6 +510,7 @@ internal object ColladaDomParser {
                     val ui = if (uvOffset >= 0) rawIndices[base + uvOffset] else -1
                     val key = "$pi/$ni/$ui"
                     val mapped = vertKeyMap.getOrPut(key) {
+                        rawBudget.recordVertices(1, "Collada source")
                         val idx = vertKeyMap.size
                         val pStride = posData.second
                         outPos += posData.first.getOrElse(pi * pStride) { 0f }
