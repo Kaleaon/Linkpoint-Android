@@ -546,8 +546,10 @@ internal class OfflineBuildStudioController(
         }
     }
 
-    private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = state.buildLocalScenePrims()
+    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
+        val prims = withContext(mainDispatcher) {
+            state.buildLocalScenePrims()
+        }
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,

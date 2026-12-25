@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Singolo .dae</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Controllo limiti di facce dei prim…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Spazio libero insufficiente per esportare in COLLADA (richiesti almeno %1$s liberi, %2$s disponibili). Libera spazio sul dispositivo o svuota la cache dell\'app e riprova.</string>
     <string name="offline_build_collada_policy_fail">Errore (&gt;8 facce)</string>
     <string name="offline_build_collada_policy_remap">Rimappa eccesso</string>
     <string name="offline_build_collada_policy_split">Dividi mesh</string>

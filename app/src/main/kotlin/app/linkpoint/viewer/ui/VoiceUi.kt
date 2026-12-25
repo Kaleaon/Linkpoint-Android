@@ -1231,6 +1231,17 @@ fun VoiceControlsSheet(
     ) {
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
+        if (!failure.isNullOrBlank()) {
+            Text(
+                text = failure.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("voice_failure_message"),
+            )
+        }
+
         VoiceIncomingCallSection(
             host = host,
             scope = scope,
@@ -1572,17 +1583,6 @@ fun VoiceControlsSheet(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-
-        if (!failure.isNullOrBlank()) {
-            Text(
-                text = failure.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_failure_message"),
             )
         }
 

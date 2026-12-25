@@ -487,6 +487,7 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Недостаточно свободного места для экспорта COLLADA (требуется не менее %1$s, доступно %2$s). Освободите место на устройстве или очистите кеш приложения и повторите попытку.</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>

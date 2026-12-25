@@ -1057,85 +1057,36 @@ data class ResolvedLook(
     fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
     /**
-     * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], and
-     * an optional [containerColor] (composited over [cardContrastSurface] when translucent),
+     * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
      * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
      * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
-     * When [clampOpaque] is `true` (default when [containerColor] is non-null), opaque borders
-     * that fall below `3.0:1` are also lightness-clamped.
      */
     fun resolveInteractiveBorderColor(
         color: Color,
         enforceContrast: Boolean = true,
-        containerColor: Color? = null,
-        clampOpaque: Boolean = containerColor != null,
-    ): Color {
-        if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
-            return color
-        }
-        val resolvedContainerBackground = containerColor
-            ?.takeIf {
-                it != Color.Transparent &&
-                    it != Color.Unspecified &&
-                    it.alpha > 0f &&
-                    it != cardSurface &&
-                    it != cardContrastSurface &&
-                    it != panelSurface
-            }
-            ?.let { fill ->
-                if (fill.alpha < 1f) {
-                    ColorContrast.compositeOver(fill, cardContrastSurface)
-                } else {
-                    fill.copy(alpha = 1f)
-                }
-            }
-        val backgrounds = if (resolvedContainerBackground != null) {
-            listOf(resolvedContainerBackground, cardContrastSurface, panelSurface)
-        } else {
-            listOf(cardContrastSurface, panelSurface)
-        }
-        val resolved = ColorContrast.resolveInteractiveBorderColor(
+    ): Color = if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
+        color
+    } else {
+        ColorContrast.resolveInteractiveBorderColor(
             borderColor = color,
-            backgrounds = backgrounds,
+            backgrounds = listOf(cardContrastSurface, panelSurface),
             minRatio = ColorContrast.WCAG_AA_CHROME,
-            clampOpaque = clampOpaque,
         )
-        if (
-            resolvedContainerBackground != null &&
-            (clampOpaque || color.alpha < 1f) &&
-            color.alpha > 0f &&
-            ColorContrast.compositedContrastRatio(resolved, resolvedContainerBackground) < ColorContrast.WCAG_AA_CHROME
-        ) {
-            return ColorContrast.resolveInteractiveBorderColor(
-                borderColor = color,
-                backgrounds = listOf(resolvedContainerBackground),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-                clampOpaque = clampOpaque,
-            )
-        }
-        return resolved
     }
 
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` against [cardContrastSurface],
-     * [panelSurface], and an optional [containerColor] unless [enforceContrast] is `false`.
+     * Translucent active border colors are clamped to at least `3.0:1` against
+     * [cardContrastSurface] and [panelSurface] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
         width: Dp = controlBorderWidth,
         enforceContrast: Boolean = true,
-        containerColor: Color? = null,
-        clampOpaque: Boolean = containerColor != null,
     ): BorderStroke = BorderStroke(
         width,
-        resolveInteractiveBorderColor(
-            color = color,
-            enforceContrast = enforceContrast,
-            containerColor = containerColor,
-            clampOpaque = clampOpaque,
-        ),
+        resolveInteractiveBorderColor(color, enforceContrast = enforceContrast),
     )
 
     /**
@@ -1427,9 +1378,7 @@ object LookResolver {
             -> NearbyChatToastSurfacePolicy.STANDARD
         }
         val toastBorderPolicy = when (navChrome) {
-            NavChrome.M3_EXPRESSIVE,
             NavChrome.STARGATE_COMMAND,
-            NavChrome.LEFT_RAIL,
             -> NearbyChatToastBorderPolicy.NONE
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
@@ -1442,6 +1391,8 @@ object LookResolver {
 
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
+            NavChrome.M3_EXPRESSIVE,
+            NavChrome.LEFT_RAIL,
             NavChrome.BOTTOM_DOCK,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
@@ -3374,9 +3325,7 @@ object LookResolver {
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
         val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
         val isAquaPorcelainTreatment = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-        val isLcarsSplitFrame = layout.navChrome == NavChrome.LCARS_SPLIT_FRAME
-        val isSweepDesk = isLcarsSplitFrame &&
-            !isEditorialPress &&
+        val isSweepDesk = !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
             (
@@ -3742,14 +3691,8 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = effectiveTitleCapRadius.coerceAtMost(24.dp)
-        val showElbowBar = isLcarsSplitFrame &&
-            !isEditorialPress &&
-            !isSwissGrid &&
-            !isBrutalist &&
-            sweep.showElbowBar &&
-            layout.look.card != CardStyle.CHAMFER
-        val elbowBadgeVisible = isLcarsSplitFrame &&
-            !isEditorialPress &&
+        val showElbowBar = !isEditorialPress && !isSwissGrid && !isBrutalist && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val elbowBadgeVisible = !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
             (
@@ -3868,7 +3811,7 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val rawDesktopAdaptation = if (
+        val resolvedDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
@@ -3877,32 +3820,6 @@ object LookResolver {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
-        }
-        val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
-            rawDesktopAdaptation
-        } else {
-            val sanitizedWindowChrome = if (rawDesktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.LCARS_ELBOW) {
-                rawDesktopAdaptation.windowChrome.copy(
-                    headerStyle = layout.desktopAdaptation.windowChrome.headerStyle.takeUnless {
-                        it == DesktopHeaderStyle.LCARS_ELBOW
-                    } ?: DesktopHeaderStyle.STANDARD,
-                )
-            } else {
-                rawDesktopAdaptation.windowChrome
-            }
-            val sanitizedSweep = if (rawDesktopAdaptation.sweep.showElbowBar) {
-                rawDesktopAdaptation.sweep.copy(showElbowBar = false)
-            } else {
-                rawDesktopAdaptation.sweep
-            }
-            if (sanitizedWindowChrome == rawDesktopAdaptation.windowChrome && sanitizedSweep == rawDesktopAdaptation.sweep) {
-                rawDesktopAdaptation
-            } else {
-                rawDesktopAdaptation.copy(
-                    windowChrome = sanitizedWindowChrome,
-                    sweep = sanitizedSweep,
-                )
-            }
         }
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f

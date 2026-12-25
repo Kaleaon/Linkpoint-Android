@@ -41,7 +41,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchCategories
 import app.linkpoint.core.model.GridSearchDirectory
-import app.linkpoint.core.model.GridSearchEventDateMode
 import app.linkpoint.core.model.GridSearchFilter
 import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchPlaceCategory
@@ -96,33 +95,8 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
-import java.time.Clock
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-
-internal val SECOND_LIFE_TIME_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
-
-internal fun stepEventDayOffset(currentOffset: Int, deltaDays: Int): Int = (currentOffset + deltaDays).coerceIn(
-    GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-    GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-)
-
-internal fun formatEventSearchDateSlt(
-    dayOffset: Int,
-    clock: Clock = Clock.system(SECOND_LIFE_TIME_ZONE),
-    locale: Locale = Locale.getDefault(),
-): String {
-    val safeOffset = dayOffset.coerceIn(
-        GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-        GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-    )
-    val sltDate = LocalDate.now(clock.withZone(SECOND_LIFE_TIME_ZONE)).plusDays(safeOffset.toLong())
-    return DateTimeFormatter.ofPattern("EEE, MMM d", locale).format(sltDate)
-}
 
 @StringRes
 private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
@@ -148,8 +122,6 @@ private class GridSearchScreenState(
     includeAdultState: MutableState<Boolean>,
     placeCategoryState: MutableIntState,
     eventCategoryState: MutableIntState,
-    eventDateModeState: MutableState<GridSearchEventDateMode>,
-    eventDayOffsetState: MutableIntState,
     classifiedCategoryState: MutableIntState,
     landTypeState: MutableState<GridSearchLandType>,
     maxPriceTextState: MutableState<String>,
@@ -174,8 +146,6 @@ private class GridSearchScreenState(
     var includeAdult by includeAdultState
     var placeCategory by placeCategoryState
     var eventCategory by eventCategoryState
-    var eventDateMode by eventDateModeState
-    var eventDayOffset by eventDayOffsetState
     var classifiedCategory by classifiedCategoryState
     var landType by landTypeState
     var maxPriceText by maxPriceTextState
@@ -225,8 +195,6 @@ private class GridSearchScreenState(
         adult: Boolean = includeAdult,
         placesCat: Int = placeCategory,
         eventsCat: Int = eventCategory,
-        targetEventDateMode: GridSearchEventDateMode = eventDateMode,
-        targetEventDayOffset: Int = eventDayOffset,
         classifiedsCat: Int = classifiedCategory,
         targetLandType: GridSearchLandType = landType,
         targetMaxPrice: Int? = maxPriceText.toIntOrNull(),
@@ -242,8 +210,6 @@ private class GridSearchScreenState(
             includeAdult = adult && adultAllowed,
             placeCategory = placesCat,
             eventCategory = eventsCat,
-            eventDateMode = targetEventDateMode,
-            eventDayOffset = targetEventDayOffset,
             classifiedCategory = classifiedsCat,
             landType = targetLandType,
             maxPrice = targetMaxPrice,
@@ -319,8 +285,6 @@ fun GridSearchScreen(host: ViewerHost) {
     val includeAdultState = rememberSaveable { mutableStateOf(searchState.filter.includeAdult) }
     val placeCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.placeCategory) }
     val eventCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.eventCategory) }
-    val eventDateModeState = rememberSaveable { mutableStateOf(searchState.filter.eventDateMode) }
-    val eventDayOffsetState = rememberSaveable { mutableIntStateOf(searchState.filter.eventDayOffset) }
     val classifiedCategoryState = rememberSaveable { mutableIntStateOf(searchState.filter.classifiedCategory) }
     val landTypeState = rememberSaveable { mutableStateOf(searchState.filter.landType) }
     val maxPriceTextState = rememberSaveable { mutableStateOf(searchState.filter.maxPrice?.toString().orEmpty()) }
@@ -361,8 +325,6 @@ fun GridSearchScreen(host: ViewerHost) {
             includeAdultState = includeAdultState,
             placeCategoryState = placeCategoryState,
             eventCategoryState = eventCategoryState,
-            eventDateModeState = eventDateModeState,
-            eventDayOffsetState = eventDayOffsetState,
             classifiedCategoryState = classifiedCategoryState,
             landTypeState = landTypeState,
             maxPriceTextState = maxPriceTextState,
@@ -388,8 +350,6 @@ fun GridSearchScreen(host: ViewerHost) {
             adultAllowed,
             placeCategory,
             eventCategory,
-            eventDateMode,
-            eventDayOffset,
             classifiedCategory,
             landType,
             maxPriceText,
@@ -402,8 +362,6 @@ fun GridSearchScreen(host: ViewerHost) {
                 includeAdult = includeAdult && adultAllowed,
                 placeCategory = placeCategory,
                 eventCategory = eventCategory,
-                eventDateMode = eventDateMode,
-                eventDayOffset = eventDayOffset,
                 classifiedCategory = classifiedCategory,
                 landType = landType,
                 maxPrice = maxPriceText.toIntOrNull(),
@@ -1054,144 +1012,6 @@ private fun GridSearchScreenState.FilterControlsSection(
                 )
             }
         }
-
-        if (tab == GridSearchTab.EVENTS) {
-            val eventDateSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("grid_search_event_date_controls"),
-                verticalArrangement = Arrangement.spacedBy(eventDateSpacing),
-            ) {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(eventDateSpacing),
-                    verticalArrangement = Arrangement.spacedBy(eventDateSpacing, Alignment.CenterVertically),
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.commerce_grid_search_event_date_mode_upcoming),
-                        selected = eventDateMode == GridSearchEventDateMode.UPCOMING,
-                        role = Role.RadioButton,
-                        enabled = !searchState.searching,
-                        onClick = {
-                            val changed = eventDateMode != GridSearchEventDateMode.UPCOMING
-                            eventDateMode = GridSearchEventDateMode.UPCOMING
-                            if (changed && isConnected) {
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.UPCOMING,
-                                    targetEventDayOffset = eventDayOffset,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_event_date_mode_upcoming"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.commerce_grid_search_event_date_mode_by_date),
-                        selected = eventDateMode == GridSearchEventDateMode.BY_DATE,
-                        role = Role.RadioButton,
-                        enabled = !searchState.searching,
-                        onClick = {
-                            val changed = eventDateMode != GridSearchEventDateMode.BY_DATE
-                            eventDateMode = GridSearchEventDateMode.BY_DATE
-                            if (changed && isConnected) {
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = eventDayOffset,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_event_date_mode_by_date"),
-                    )
-                    if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                        val sltDateText = remember(eventDayOffset) {
-                            formatEventSearchDateSlt(eventDayOffset)
-                        }
-                        Text(
-                            text = stringResource(
-                                R.string.commerce_grid_search_event_date_slt,
-                                LocaleFormatters.isolateBidi(sltDateText),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .testTag("grid_search_event_date_readout"),
-                        )
-                    }
-                }
-
-                if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                    val canStepDays = isConnected && !searchState.searching
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("grid_search_event_day_row"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.commerce_grid_search_event_day_yesterday),
-                            selected = eventDayOffset == -1,
-                            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_yesterday"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.commerce_grid_search_event_day_today),
-                            selected = eventDayOffset == 0,
-                            enabled = canStepDays,
-                            onClick = {
-                                eventDayOffset = 0
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = 0,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_today"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.commerce_grid_search_event_day_tomorrow),
-                            selected = eventDayOffset == 1,
-                            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_tomorrow"),
-                        )
-                    }
-                }
-            }
-        }
     }
 
     statusMessage?.let { msg ->
@@ -1308,6 +1128,57 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         supportsAdvancedFilters = supportsAdvancedFilters,
                         activeAdvancedFilterCount = activeAdvancedFilterCount,
                     )
+                }
+            }
+
+            if (showPaginationBar) {
+                item(key = "grid_search_pagination_bar") {
+                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("grid_search_pagination_bar"),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = prevStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_prev_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_previous_page))
+                        }
+                        Text(
+                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("grid_search_page_label"),
+                        )
+                        ThemedButton(
+                            onClick = {
+                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
+                                submitSearch(targetQueryStart = nextStart)
+                            },
+                            enabled = isConnected && !searchState.searching && searchState.hasMore,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_next_page"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_next_page))
+                        }
+                    }
                 }
             }
 
@@ -1773,56 +1644,6 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
             }
 
-            if (showPaginationBar) {
-                item(key = "grid_search_pagination_bar") {
-                    val pageNumber = GridSearchDirectory.pageNumber(searchState.queryStart, tab)
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .testTag("grid_search_pagination_bar"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                val prevStart = GridSearchDirectory.previousQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = prevStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.queryStart > 0,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_prev_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_previous_page))
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_page_label"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val nextStart = GridSearchDirectory.nextQueryStart(searchState.queryStart, tab)
-                                submitSearch(targetQueryStart = nextStart)
-                            },
-                            enabled = isConnected && !searchState.searching && searchState.hasMore,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_next_page"),
-                        ) {
-                            Text(stringResource(R.string.commerce_grid_search_next_page))
-                        }
-                    }
-                }
-            }
         }
     }
 }

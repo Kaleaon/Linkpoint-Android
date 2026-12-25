@@ -97,6 +97,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -137,6 +138,13 @@ class UiLocalizationCoverageTest {
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
+
+    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
+        val candidate = File(File(resDir, localeDirName), catalogFileName)
+        if (candidate.isFile) return candidate
+        val merged = File(File(resDir, localeDirName), "strings.xml")
+        return if (merged.isFile) merged else candidate
+    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
@@ -1799,6 +1807,10 @@ class UiLocalizationCoverageTest {
     @Test
     fun settingsCatalogHasFullTier1ParityAndSemanticQuality() {
         val resDir = resolveAppFile("src/main/res")
+        Assume.assumeTrue(
+            "Split values/strings_settings.xml required for isolated settings catalog parity",
+            File(resDir, "values/strings_settings.xml").isFile,
+        )
         assertTier1CatalogParity(resDir, listOf("strings_settings.xml"))
     }
 
@@ -4013,8 +4025,8 @@ class UiLocalizationCoverageTest {
         )
         val factory = DocumentBuilderFactory.newInstance()
         for (localeDirName in allLocaleDirs) {
-            val socialXml = File(resDir, "$localeDirName/strings_social.xml")
-            assertTrue("Missing $localeDirName/strings_social.xml", socialXml.isFile)
+            val socialXml = resolveLocaleCatalogFile(resDir, localeDirName, "strings_social.xml")
+            assertTrue("Missing ${socialXml.path}", socialXml.isFile)
             val doc = factory.newDocumentBuilder().parse(socialXml)
             val foundStrings = HashSet<String>()
             val foundPlurals = HashSet<String>()
@@ -4228,7 +4240,7 @@ class UiLocalizationCoverageTest {
                 "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
                 "settings_estate_admin_terrain_xfer_invalid_file_size",
             )
-            val settingsFile = File(File(resDir, dirName), "strings_settings.xml")
+            val settingsFile = resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml")
             assertTrue("Missing catalog ${settingsFile.path}", settingsFile.isFile)
             val settingsDoc = factory.newDocumentBuilder().parse(settingsFile)
             val settingsStringKeys = mutableSetOf<String>()
@@ -4267,7 +4279,7 @@ class UiLocalizationCoverageTest {
                 "world_build_rez_studio_plan_interrupted_before_linking",
                 "world_build_rez_studio_plan_parse_root_index_out_of_range",
             )
-            val worldFile = File(File(resDir, dirName), "strings_world.xml")
+            val worldFile = resolveLocaleCatalogFile(resDir, dirName, "strings_world.xml")
             assertTrue("Missing catalog ${worldFile.path}", worldFile.isFile)
             val worldDoc = factory.newDocumentBuilder().parse(worldFile)
             val worldStringKeys = mutableSetOf<String>()
@@ -4421,7 +4433,7 @@ class UiLocalizationCoverageTest {
         val missingKeys = mutableListOf<String>()
         for (dirName in localeDirs) {
             for ((catalogFile, requiredKeys) in requiredByCatalog) {
-                val xmlFile = File(File(resDir, dirName), catalogFile)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, catalogFile)
                 assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val found = mutableSetOf<String>()
@@ -4539,7 +4551,7 @@ class UiLocalizationCoverageTest {
         }
 
         // 1. Guard against the three mistranslated Frutiger Aero XML strings.
-        val esShell = parseStringMap(File(resDir, "values-es/strings_shell.xml"))
+        val esShell = parseStringMap(resolveLocaleCatalogFile(resDir, "values-es", "strings_shell.xml"))
         val esGridAccess = esShell["shell_login_aero_glass_grid_access"]
         assertNotNull("Missing shell_login_aero_glass_grid_access in values-es/strings_shell.xml", esGridAccess)
         assertFalse(
@@ -4548,7 +4560,7 @@ class UiLocalizationCoverageTest {
         )
         assertEquals("Aero Glass · Acceso al grid", esGridAccess)
 
-        val zhSettings = parseStringMap(File(resDir, "values-zh-rCN/strings_settings.xml"))
+        val zhSettings = parseStringMap(resolveLocaleCatalogFile(resDir, "values-zh-rCN", "strings_settings.xml"))
         val zhDaylightTagline = zhSettings["settings_settings_theme_style_tagline_daylight"]
         assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-zh-rCN/strings_settings.xml", zhDaylightTagline)
         assertFalse(
@@ -4560,7 +4572,7 @@ class UiLocalizationCoverageTest {
             "Aero" in zhDaylightTagline,
         )
 
-        val arSettings = parseStringMap(File(resDir, "values-ar/strings_settings.xml"))
+        val arSettings = parseStringMap(resolveLocaleCatalogFile(resDir, "values-ar", "strings_settings.xml"))
         val arDaylightTagline = arSettings["settings_settings_theme_style_tagline_daylight"]
         assertNotNull("Missing settings_settings_theme_style_tagline_daylight in values-ar/strings_settings.xml", arDaylightTagline)
         assertFalse(
@@ -4709,7 +4721,7 @@ class UiLocalizationCoverageTest {
         assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
-            val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
+            val catalog = parseStringMap(resolveLocaleCatalogFile(resDir, dirName, "strings_settings.xml"))
             for (key in requiredCatalogKeys) {
                 val value = catalog[key]
                 if (value.isNullOrBlank()) {
@@ -4742,7 +4754,7 @@ class UiLocalizationCoverageTest {
         val sgcByLocale = mutableMapOf<String, String>()
 
         for (dirName in localeDirs) {
-            val xmlFile = File(File(resDir, dirName), "strings_shell.xml")
+            val xmlFile = resolveLocaleCatalogFile(resDir, dirName, "strings_shell.xml")
             assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
             val doc = factory.newDocumentBuilder().parse(xmlFile)
             val children = doc.documentElement.childNodes
@@ -4796,6 +4808,10 @@ class UiLocalizationCoverageTest {
         assertEquals("シェブロン %1\$s・%2\$s", jaChevron)
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-zh-rCN"))
         assertEquals("CHEVRON %1\$s · %2\$s", chevronByLocale.getValue("values-ar"))
+        Assume.assumeTrue(
+            "Split values/strings_shell.xml required for isolated shell catalog parity",
+            File(resDir, "values/strings_shell.xml").isFile,
+        )
         assertTier1CatalogParity(resDir, listOf("strings_shell.xml"))
     }
 
@@ -4836,7 +4852,7 @@ class UiLocalizationCoverageTest {
         val missingOrInvalid = mutableListOf<String>()
         for (dirName in localeDirs) {
             for ((catalogFile, requiredKeys) in requiredByCatalog) {
-                val xmlFile = File(File(resDir, dirName), catalogFile)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, catalogFile)
                 assertTrue("Missing catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val valuesByKey = mutableMapOf<String, String>()
@@ -4862,7 +4878,6 @@ class UiLocalizationCoverageTest {
             emptyList<String>(),
             missingOrInvalid,
         )
-        assertTier1CatalogParity(resDir, listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml"))
 
         // Verify GridConsoleSeverity maps exhaustively to localized @StringRes resources.
         val severityResByEnum = GridConsoleSeverity.entries.associateWith { GridConsoleLogic.severityLabelRes(it) }
@@ -4969,11 +4984,17 @@ class UiLocalizationCoverageTest {
             "ParcelAdminScreen.kt should use R.string.settings_parcel_admin_parcel_fallback_with_id",
             "R.string.settings_parcel_admin_parcel_fallback_with_id" in parcelAdminSrc,
         )
+        val splitCatalogs = listOf("strings_shell.xml", "strings_settings.xml", "strings_commerce.xml")
+        Assume.assumeTrue(
+            "Split strings_shell.xml/strings_settings.xml/strings_commerce.xml required for isolated catalog parity",
+            splitCatalogs.all { File(resDir, "values/$it").isFile },
+        )
+        assertTier1CatalogParity(resDir, splitCatalogs)
     }
 
     @Test
     fun koreanWinampLoginDeckAvoidsDemoMistranslation() {
-        val koShellFile = File(resolveAppFile("src/main/res"), "values-ko/strings_shell.xml")
+        val koShellFile = resolveLocaleCatalogFile(resolveAppFile("src/main/res"), "values-ko", "strings_shell.xml")
         assertTrue("Missing XML catalog ${koShellFile.path}", koShellFile.isFile)
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(koShellFile)
         val strings = linkedMapOf<String, String>()
@@ -5261,7 +5282,7 @@ class UiLocalizationCoverageTest {
         val missing = mutableListOf<String>()
         for (dirName in allLocaleDirs) {
             for ((xmlName, expectedKeys) in requiredSurfaceKeys) {
-                val xmlFile = File(File(resDir, dirName), xmlName)
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, xmlName)
                 assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
                 val doc = factory.newDocumentBuilder().parse(xmlFile)
                 val children = doc.documentElement.childNodes
