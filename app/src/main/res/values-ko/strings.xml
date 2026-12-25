@@ -1861,7 +1861,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">깨진 링크 %1$d개를 제거하고</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s %2$s?</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s 그리고 %2$s?</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">빈 의상 폴더 %1$d개를 휴지통으로 이동하시겠습니까?</item>
     </plurals>
