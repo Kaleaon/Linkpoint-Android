@@ -739,7 +739,7 @@
     <string name="roleplay_dice_roll_action">Lancer</string>
     <string name="roleplay_dice_tray_toggle_cd">Afficher ou masquer le plateau de dés personnalisé</string>
     <string name="roleplay_export_ic_log_cd">Exporter le journal de chat IC</string>
-    <string name="roleplay_ooc_placeholder">Message OOC...</string>
+    <string name="roleplay_ooc_placeholder">Message OOC…</string>
     <string name="roleplay_persona_active_badge">Actif</string>
     <string name="roleplay_persona_ao_section">Ensemble AO</string>
     <string name="roleplay_persona_cancel_action">Annuler</string>
@@ -3062,7 +3062,11 @@
     <string name="world_inspector_linkset_owner_value">Propriétaire : %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Racine</string>
-    <string name="world_inspector_linkset_show_more">Afficher plus (%1$d restantes)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Afficher plus (%1$d restante)</item>
+        <item quantity="many">Afficher plus (%1$d restantes)</item>
+        <item quantity="other">Afficher plus (%1$d restantes)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Réduire les pièces de l\'ensemble lié</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Développer les pièces de l\'ensemble lié</string>
     <string name="world_inspector_perm_copy_short">COPIE</string>
@@ -3452,7 +3456,6 @@
     <string name="world_map_legend_reset">Réinitialiser</string>
     <string name="world_map_legend_title">Légende et calques</string>
     <string name="world_map_mini_bookmark">Signet</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Téléportation</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Plus récent</string>

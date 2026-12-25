@@ -754,7 +754,7 @@
     <string name="roleplay_dice_roll_action">رمي</string>
     <string name="roleplay_dice_tray_toggle_cd">تبديل درج النرد المخصص</string>
     <string name="roleplay_export_ic_log_cd">تصدير سجل دردشة IC</string>
-    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية...</string>
+    <string name="roleplay_ooc_placeholder">رسالة خارج الشخصية…</string>
     <string name="roleplay_persona_active_badge">نشط</string>
     <string name="roleplay_persona_ao_section">مجموعة AO</string>
     <string name="roleplay_persona_cancel_action">إلغاء</string>
@@ -3401,7 +3401,14 @@
     <string name="world_inspector_linkset_owner_value">المالك: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">الجذر</string>
-    <string name="world_inspector_linkset_show_more">عرض المزيد (يتبقى %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="zero">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="one">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="two">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="few">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="many">عرض المزيد (يتبقى %1$d)</item>
+        <item quantity="other">عرض المزيد (يتبقى %1$d)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">طي أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_linkset_toggle_expand_cd">توسيع أجزاء المجموعة المرتبطة</string>
     <string name="world_inspector_perm_copy_short">نسخ</string>
@@ -3827,7 +3834,6 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
     <string name="world_map_mini_recenter">أحدث</string>

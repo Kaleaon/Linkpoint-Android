@@ -3514,6 +3514,58 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
+        val violations = mutableListOf<String>()
+
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            val lines = file.readLines()
+            var inBlockComment = false
+            for (idx in lines.indices) {
+                val trimmed = lines[idx].trim()
+                if (inBlockComment) {
+                    if ("*/" in trimmed) {
+                        inBlockComment = false
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("/*")) {
+                    if ("*/" !in trimmed) {
+                        inBlockComment = true
+                    }
+                    continue
+                }
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue
+                if (!indicationNullRegex.containsMatchIn(trimmed)) continue
+
+                val windowStart = maxOf(0, idx - 20)
+                val windowEnd = minOf(lines.lastIndex, idx + 8)
+                val window = (windowStart..windowEnd).joinToString("\n") { lines[it] }
+                val hasFocusRingGuard = "linkpointFocusRing" in window || "linkpointFocusable" in window
+                if (!hasFocusRingGuard) {
+                    violations += "$relPath:${idx + 1}: unguarded indication = null without linkpointFocusRing or linkpointFocusable"
+                }
+            }
+        }
+
+        assertEquals(
+            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
     fun themedButtonStateSemanticsExposesToggleSelectionRoleAndStateDescription() {
         assertNull(buildThemedButtonStateSemantics())
 

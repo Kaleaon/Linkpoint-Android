@@ -35,6 +35,7 @@ data class SoftKeyEntry(
  */
 class SoftKeyHost(
     private val isInterceptBlocked: () -> Boolean = { false },
+    private val isExternalTextInputFocused: () -> Boolean = { false },
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
@@ -152,9 +153,11 @@ class SoftKeyHost(
         action: Int,
         repeatCount: Int = 0,
         isTextEditorFocused: Boolean = false,
+        ignoreTextInputLock: Boolean = false,
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
-        if (isInterceptBlocked() || isTextInputFocused || isTextEditorFocused) return false
+        val textInputLocked = !ignoreTextInputLock && (isTextInputFocused || isExternalTextInputFocused())
+        if (isInterceptBlocked() || textInputLocked || isTextEditorFocused) return false
         val targetAction = synchronized(lock) {
             val top = stack.lastOrNull() ?: return false
             when (keyCode) {

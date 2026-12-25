@@ -20,8 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +40,7 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 fun SoftKeyHost.dispatchComposeKeyEvent(
     event: ComposeKeyEvent,
     focusedView: View? = null,
+    ignoreTextInputLock: Boolean = false,
 ): Boolean {
     val native = event.nativeKeyEvent
     return dispatchKeyEvent(
@@ -49,6 +48,7 @@ fun SoftKeyHost.dispatchComposeKeyEvent(
         action = native.action,
         repeatCount = native.repeatCount,
         isTextEditorFocused = focusedView?.findFocus()?.onCheckIsTextEditor() == true,
+        ignoreTextInputLock = ignoreTextInputLock,
     )
 }
 
@@ -277,15 +277,13 @@ internal fun SoftKeyBar(
     val rightLabel = activeEntry?.right?.label.orEmpty()
     val slotSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
+    // No bar-level stateDescription: the three label Texts below already expose
+    // each soft-key label to TalkBack, so a joined description here would make
+    // every label announce twice during traversal.
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("${tagPrefix}_bar")
-            .semantics {
-                stateDescription = listOf(leftLabel, centerLabel, rightLabel)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" | ")
-            },
+            .testTag("${tagPrefix}_bar"),
         containerColor = containerColor,
         contentColor = foregroundColor,
         tonalElevation = 0.dp,

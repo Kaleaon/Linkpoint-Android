@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
@@ -1008,6 +1009,12 @@ object OfflineColladaExportHelper {
 
     private fun isLegacyLodTempDir(file: File): Boolean = isDirectoryNoFollow(file) && file.name.startsWith(LOD_TEMP_DIR_PREFIX)
 
+    // Production callers pass an allocatable-bytes provider
+    // (OfflineBuildStudioScreen.queryColladaExportAllocatableSpaceBytes,
+    // StorageManager.getAllocatableBytes); this default is the pure-JVM
+    // fallback for tests/callers without a Context, mirroring
+    // BulkUploadSpooler. Lint cannot see the provider across files.
+    @SuppressLint("UsableSpace")
     private fun defaultUsableSpaceBytes(dir: File): Long {
         var candidate: File? = dir
         while (candidate != null && !candidate.exists()) {

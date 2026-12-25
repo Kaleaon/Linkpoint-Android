@@ -744,7 +744,7 @@
     <string name="roleplay_dice_roll_action">Бросить</string>
     <string name="roleplay_dice_tray_toggle_cd">Показать или скрыть панель броска костей</string>
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
-    <string name="roleplay_ooc_placeholder">OOC-сообщение...</string>
+    <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
@@ -3175,7 +3175,12 @@
     <string name="world_inspector_linkset_owner_value">Владелец: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Корень</string>
-    <string name="world_inspector_linkset_show_more">Показать ещё (осталось %1$d)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Показать ещё (осталось %1$d)</item>
+        <item quantity="few">Показать ещё (осталось %1$d)</item>
+        <item quantity="many">Показать ещё (осталось %1$d)</item>
+        <item quantity="other">Показать ещё (осталось %1$d)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Свернуть части связки</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Развернуть части связки</string>
     <string name="world_inspector_perm_copy_short">КОП</string>
@@ -3577,7 +3582,6 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
     <string name="world_map_mini_recenter">По центру</string>

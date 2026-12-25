@@ -736,7 +736,7 @@
     <string name="roleplay_export_ic_log_cd">Export IC chat log</string>
     <string name="roleplay_mode_ic" translatable="false">IC</string>
     <string name="roleplay_mode_ooc" translatable="false">OOC</string>
-    <string name="roleplay_ooc_placeholder">OOC message...</string>
+    <string name="roleplay_ooc_placeholder">OOC message…</string>
     <string name="roleplay_persona_active_badge">Active</string>
     <string name="roleplay_persona_ao_section">AO set</string>
     <string name="roleplay_persona_cancel_action">Cancel</string>
@@ -2976,7 +2976,10 @@
     <string name="world_inspector_linkset_owner_value">Owner: %1$s</string>
     <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
     <string name="world_inspector_linkset_root_badge">Root</string>
-    <string name="world_inspector_linkset_show_more">Show more (%1$d remaining)</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="one">Show more (%1$d remaining)</item>
+        <item quantity="other">Show more (%1$d remaining)</item>
+    </plurals>
     <string name="world_inspector_linkset_toggle_collapse_cd">Collapse linkset parts</string>
     <string name="world_inspector_linkset_toggle_expand_cd">Expand linkset parts</string>
     <string name="world_inspector_perm_copy_short">COPY</string>
@@ -3356,7 +3359,6 @@
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>
     <string name="world_map_mini_north">N</string>
     <string name="world_map_mini_recenter">Recenter</string>
