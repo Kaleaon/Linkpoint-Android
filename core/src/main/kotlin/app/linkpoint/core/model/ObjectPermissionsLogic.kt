@@ -504,11 +504,20 @@ object ObjectPermissionsLogic {
         }
 
         if ((item.ownerMask and PERM_COPY) == 0L) {
-            return if (isGroupOwnedPrim || isGroupOwnedItem) {
-                TaskItemCopyEligibility.NO_COPY_PERMISSION
-            } else {
-                TaskItemCopyEligibility.ELIGIBLE_MOVE
+            if (isGroupOwnedPrim || isGroupOwnedItem) {
+                return TaskItemCopyEligibility.NO_COPY_PERMISSION
             }
+            // A no-copy transfer removes the original. The permissive metadata-pending
+            // fallback for ordinary copies must not authorize that irreversible operation.
+            val resolvedObjectOwner = objectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+                ?: objectOwnerId?.takeIf { it != ZERO_UUID }
+            val resolvedItemOwner = item.ownerId?.takeIf { it != ZERO_UUID }
+            if (agentId == null || agentId == ZERO_UUID ||
+                (resolvedItemOwner != agentId && resolvedObjectOwner != agentId)
+            ) {
+                return TaskItemCopyEligibility.NOT_OWNER
+            }
+            return TaskItemCopyEligibility.ELIGIBLE_MOVE
         }
 
         return TaskItemCopyEligibility.ELIGIBLE
