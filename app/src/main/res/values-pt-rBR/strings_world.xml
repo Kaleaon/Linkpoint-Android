@@ -1476,6 +1476,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Este terreno não permite criar objetos aqui.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconecte-se a uma região antes de materializar um plano de estúdio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plano de estúdio não contém prims para materializar.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">A extensão do linkset (%1$.1f m) excede o máximo permitido (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">A contagem de prims do linkset (%1$d) excede o máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Aguardando sua posição na região antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Aguardando detalhes do terreno ativo do simulador.</string>
@@ -2413,6 +2414,8 @@
         <item quantity="other">%1$d correspondências. Melhor resultado: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Nenhum comando correspondente</string>
+    <string name="world_command_palette_routine_busy">Outra rotina já está em execução. Pare-a ou aguarde ela terminar.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s já está em execução. Pare-a ou aguarde ela terminar.</string>
     <string name="world_command_palette_routine_started">Rotina iniciada: %1$s</string>
     <string name="world_command_palette_run">Executar</string>
     <string name="world_command_palette_run_cd">Executar %1$s</string>
@@ -2423,6 +2426,8 @@
     <string name="world_command_palette_section_recent">Recentes</string>
     <string name="world_command_palette_shortcut_triggered">Aberto: %1$s</string>
     <string name="world_command_palette_title">Paleta de comandos</string>
+    <string name="world_command_palette_tool_failed">Falha ao executar %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Falha ao executar %1$s: %2$s</string>
     <string name="world_command_palette_undo">Desfazer</string>
     <string name="world_command_palette_undone">Ambiente e configurações anteriores restaurados.</string>
     <string name="world_command_palette_voice_cd">Comando de voz</string>
@@ -3019,11 +3024,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profundidade máxima de #include (%1$d) excedida ao incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Máximo total de expansões #include (%1$d) excedido ao incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Máximo de expansões de macro (%1$d) excedido ao expandir %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">O tamanho do script pré-processado (%1$d byte) excede o limite de envio de %2$d bytes (64 KiB)</item>
+        <item quantity="many">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</item>
+        <item quantity="other">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Rótulo default: duplicado em switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Esperado \'{\' após switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloco switch não encerrado (\'}\' ausente)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expressão switch(...) não encerrada</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expressão switch(…) não encerrada</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inesperado sem #if correspondente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inesperado sem #if correspondente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inesperado sem #if correspondente</string>

@@ -1421,6 +1421,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Diese Parzelle erlaubt dir nicht, hier Objekte zu erstellen.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Verbinde dich erneut mit einer Region, bevor du einen Studio-Plan rezzt.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Dieser Studio-Plan enthält keine Prims zum Rezzen.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Die Spannweite des Linksets (%1$.1f m) überschreitet das zulässige Maximum (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Die Prim-Anzahl des Linksets (%1$d) überschreitet das zulässige Maximum (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
@@ -2320,6 +2321,8 @@
         <item quantity="other">%1$d Treffer. Bester Treffer: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">Keine passenden Befehle</string>
+    <string name="world_command_palette_routine_busy">Eine andere Routine läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s läuft bereits. Stoppe sie oder warte, bis sie abgeschlossen ist.</string>
     <string name="world_command_palette_routine_started">Routine gestartet: %1$s</string>
     <string name="world_command_palette_run">Ausführen</string>
     <string name="world_command_palette_run_cd">%1$s ausführen</string>
@@ -2330,6 +2333,8 @@
     <string name="world_command_palette_section_recent">Zuletzt verwendet</string>
     <string name="world_command_palette_shortcut_triggered">Geöffnet: %1$s</string>
     <string name="world_command_palette_title">Befehlspalette</string>
+    <string name="world_command_palette_tool_failed">Ausführen von %1$s fehlgeschlagen.</string>
+    <string name="world_command_palette_tool_failed_detail">Ausführen von %1$s fehlgeschlagen: %2$s</string>
     <string name="world_command_palette_undo">Rückgängig</string>
     <string name="world_command_palette_undone">Vorherige Umgebung und Einstellungen wiederhergestellt.</string>
     <string name="world_command_palette_voice_cd">Sprachbefehl</string>
@@ -2907,11 +2912,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximale #include-Tiefe (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximale Gesamtanzahl an #include-Expansionen (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximale Anzahl Makroexpansionen (%1$d) beim Expandieren von %2$s überschritten</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Vorverarbeitete Skriptgröße (%1$d Byte) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+        <item quantity="other">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(...)-Ausdruck</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(…)-Ausdruck</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unerwartetes #elif ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unerwartetes #else ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unerwartetes #endif ohne passendes #if</string>

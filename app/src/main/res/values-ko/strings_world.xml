@@ -1366,6 +1366,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">이 구획에서는 오브젝트를 생성할 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">링크셋 거리(%1$.1f m)가 허용된 최대치(%2$.0f m)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
@@ -2227,6 +2228,8 @@
         <item quantity="other">%1$d개 일치. 최상위 결과: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">일치하는 명령 없음</string>
+    <string name="world_command_palette_routine_busy">다른 루틴이 이미 실행 중입니다. 중지하거나 완료될 때까지 기다리세요.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s 루틴이 이미 실행 중입니다. 중지하거나 완료될 때까지 기다리세요.</string>
     <string name="world_command_palette_routine_started">루틴 시작됨: %1$s</string>
     <string name="world_command_palette_run">실행</string>
     <string name="world_command_palette_run_cd">%1$s 실행</string>
@@ -2237,6 +2240,8 @@
     <string name="world_command_palette_section_recent">최근 항목</string>
     <string name="world_command_palette_shortcut_triggered">열림: %1$s</string>
     <string name="world_command_palette_title">명령 팔레트</string>
+    <string name="world_command_palette_tool_failed">%1$s 실행에 실패했습니다.</string>
+    <string name="world_command_palette_tool_failed_detail">%1$s 실행에 실패했습니다: %2$s</string>
     <string name="world_command_palette_undo">실행 취소</string>
     <string name="world_command_palette_undone">이전 환경 및 설정을 복원했습니다.</string>
     <string name="world_command_palette_voice_cd">음성 명령</string>
@@ -2795,11 +2800,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">\"%2$s\" 포함 중 최대 #include 깊이(%1$d)를 초과했습니다</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">\"%2$s\" 포함 중 전체 #include 확장 횟수 한도(%1$d)를 초과했습니다</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">%2$s 확장 중 최대 매크로 확장 횟수(%1$d)를 초과했습니다</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">전처리된 스크립트 크기(%1$d바이트)가 업로드 제한 %2$d바이트(64 KiB)를 초과합니다</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">전처리된 스크립트 크기(%1$d바이트)가 업로드 제한 %2$d바이트(64 KiB)를 초과합니다</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s)에 중복된 default: 레이블이 있습니다</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 뒤에 \'{\'가 필요합니다</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">종료되지 않은 switch 블록입니다(\'}\' 누락)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">종료되지 않은 switch(...) 식입니다</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">종료되지 않은 switch(…) 식입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">일치하는 #if가 없는 예기치 않은 #elif입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_else">일치하는 #if가 없는 예기치 않은 #else입니다</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">일치하는 #if가 없는 예기치 않은 #endif입니다</string>

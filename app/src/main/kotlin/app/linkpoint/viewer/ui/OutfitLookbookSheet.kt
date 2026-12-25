@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -311,7 +313,7 @@ fun OutfitLookbookSheet(
     var showColorMatcher by remember { mutableStateOf(false) }
     var hygieneOpen by rememberSaveable { mutableStateOf(false) }
     var isHygieneCleaning by remember { mutableStateOf(false) }
-    var hygieneRefreshRevision by remember { mutableStateOf(0) }
+    var hygieneRefreshRevision by remember { mutableIntStateOf(0) }
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
@@ -613,12 +615,13 @@ fun OutfitLookbookSheet(
         }
 
         if (visibleOutfits.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("outfit_lookbook_empty"),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -631,6 +634,20 @@ fun OutfitLookbookSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
+                if (outfitFolders.isEmpty() && !pinnedOnly) {
+                    ThemedButton(
+                        onClick = {
+                            host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+                            host.requestAppNavigation(tab = "OUTFITS", clearMoreScreen = true)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lookbook_choose_starter_button"),
+                    ) {
+                        Text(stringResource(R.string.outfits_choose_starter_avatar))
+                    }
+                }
             }
         } else {
             LazyVerticalGrid(
@@ -930,7 +947,7 @@ fun OutfitLookbookSheet(
                         try {
                             val res = host.session.deleteInventoryLinksAsync(entries.map { it.linkItem })
                             status = if (res.failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_broken, res.succeededCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken, res.succeededCount, res.succeededCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -961,7 +978,7 @@ fun OutfitLookbookSheet(
                                 }
                             }
                             status = if (failedCount == 0) {
-                                OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleaned_empty, deletedCount), isError = false)
+                                OutfitStatusMessage(ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty, deletedCount, deletedCount), isError = false)
                             } else {
                                 OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
                             }
@@ -999,7 +1016,11 @@ fun OutfitLookbookSheet(
                             }
                             status = if (failed == 0) {
                                 OutfitStatusMessage(
-                                    ctx.getString(R.string.outfits_hygiene_cleaned_combined, brokenCleaned, emptyDeleted),
+                                    ctx.getString(
+                                        R.string.outfits_hygiene_cleaned_combined,
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_broken_fragment, brokenCleaned, brokenCleaned),
+                                        ctx.resources.getQuantityString(R.plurals.outfits_hygiene_cleaned_empty_fragment, emptyDeleted, emptyDeleted),
+                                    ),
                                     isError = false,
                                 )
                             } else {

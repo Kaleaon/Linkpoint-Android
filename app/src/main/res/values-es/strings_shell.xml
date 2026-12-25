@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Comprobando límites de caras de prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">No hay suficiente espacio libre para exportar COLLADA (se necesitan al menos %1$s libres, %2$s disponibles). Libera espacio en el dispositivo o borra la caché de la app e inténtalo de nuevo.</string>
     <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
     <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
     <string name="offline_build_collada_policy_split">Dividir mallas</string>
@@ -593,6 +594,8 @@
     <string name="offline_grid_iar_limit_entries">El archivo supera el límite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Una entrada supera el límite de tamaño (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">El archivo supera el límite de carpetas (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidad del almacén local de recursos alcanzada (%1$s); se conservan los recursos existentes</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Límite de recursos locales alcanzado (%1$s); se conservan los recursos existentes</string>
     <string name="offline_grid_iar_limit_items">El archivo supera el límite de objetos (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
@@ -1649,6 +1652,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_biometric_failed_lockout">demasiados intentos. Espera un momento o introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_failed_timeout">la solicitud caducó. Inténtalo de nuevo o introduce tu contraseña manualmente.</string>
     <string name="shell_login_biometric_not_found">No se encontró una contraseña guardada para esta cuenta. Introduce tu contraseña manualmente.</string>
+    <string name="shell_login_biometric_readiness_not_enrolled">Desbloqueo biométrico sin registrar</string>
+    <string name="shell_login_biometric_readiness_off">Desbloqueo biométrico desactivado</string>
+    <string name="shell_login_biometric_readiness_ready">Desbloqueo biométrico listo</string>
+    <string name="shell_login_biometric_readiness_security_update">Se requiere actualización de seguridad biométrica</string>
+    <string name="shell_login_biometric_readiness_unavailable">Desbloqueo biométrico no disponible</string>
     <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
     <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>
     <string name="shell_login_biometric_unavailable">El desbloqueo biométrico no está disponible. Introduce tu contraseña manualmente.</string>
@@ -1694,6 +1702,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_home">Inicio</string>
+    <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última ubicación</string>
@@ -1742,6 +1751,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_remove_profile">Eliminar</string>
     <string name="shell_login_reset_password">Reiniciar contraseña</string>
     <string name="shell_login_save_password_encrypted">Guardar contraseña (cifrada)</string>
+    <string name="shell_login_save_profile">Guardar perfil</string>
+    <string name="shell_login_save_profile_name_required">Introduce un nombre de residente antes de guardar un perfil.</string>
+    <string name="shell_login_save_profile_saved">Perfil guardado para %1$s en %2$s.</string>
     <string name="shell_login_saved_accounts">Cuentas ahorradas</string>
     <string name="shell_login_send_bug_report_cd">Enviar informe de error a GitHub o ver informes de fallos guardados</string>
     <plurals name="shell_login_send_bug_report_saved">

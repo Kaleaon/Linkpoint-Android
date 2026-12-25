@@ -4,6 +4,8 @@
     <string name="alt_monitor_close_cd">Alt-Monitor schließen</string>
     <string name="alt_monitor_decline">Ablehnen</string>
     <string name="alt_monitor_disconnect">Trennen</string>
+    <string name="alt_monitor_disconnect_confirm_body">%1$s von der Hintergrundüberwachung abmelden? Du kannst diesen Alt jederzeit unter Alts verwalten wieder verbinden.</string>
+    <string name="alt_monitor_disconnect_confirm_title">Begleit-Alt trennen?</string>
     <string name="alt_monitor_empty_alts">Keine Begleit-Alts verbunden. Tippe auf Alts verwalten, um bis zu 2 Alts im Hintergrund zu überwachen.</string>
     <string name="alt_monitor_empty_inbox">Noch keine aktuellen IMs, Zahlungen, Hinweise oder Angebote für %1$s.</string>
     <string name="alt_monitor_group_notice">Gruppenhinweis</string>
@@ -11,12 +13,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s hat „%2$s“ angeboten</string>
     <string name="alt_monitor_just_now">Gerade eben</string>
     <string name="alt_monitor_manage_alts">Alts verwalten</string>
+    <string name="alt_monitor_offer_accept_failed">Inventarangebot konnte nicht angenommen werden. Stelle sicher, dass dieser Alt verbunden ist, und versuche es erneut.</string>
+    <string name="alt_monitor_offer_decline_failed">Inventarangebot konnte nicht abgelehnt werden. Stelle sicher, dass dieser Alt verbunden ist, und versuche es erneut.</string>
     <string name="alt_monitor_payment_received">Zahlung erhalten</string>
     <string name="alt_monitor_payment_sent">Zahlung gesendet</string>
     <string name="alt_monitor_promote_to_3d">In 3D wechseln</string>
+    <string name="alt_monitor_reconnect_failed">Dieser Alt konnte gerade nicht wieder verbunden werden. Öffne Alts verwalten, um den Status zu prüfen.</string>
+    <string name="alt_monitor_reconnect_matches_primary">Dieser Alt ist bereits als dein primäres 3D-Konto angemeldet.</string>
+    <string name="alt_monitor_reconnect_missing_password">Das gespeicherte Passwort wurde entfernt. Öffne Alts verwalten, um Anmeldedaten zu speichern und wieder zu verbinden.</string>
+    <string name="alt_monitor_reply_failed">Nachricht konnte nicht gesendet werden. Stelle sicher, dass dieser Alt verbunden ist, und versuche es erneut.</string>
     <string name="alt_monitor_reply_no_thread">Tippe auf eine IM, um als %1$s zu antworten</string>
     <string name="alt_monitor_reply_placeholder">Als %1$s antworten…</string>
     <string name="alt_monitor_reply_to_hint">Antwort an %1$s</string>
+    <string name="alt_monitor_retry_connect">Verbindung wiederholen</string>
     <string name="alt_monitor_send_cd">Nachricht senden</string>
     <string name="alt_monitor_status_connecting">Verbinde…</string>
     <string name="alt_monitor_status_offline">Offline</string>
@@ -977,7 +986,6 @@
     <string name="social_info_new_name">Neuer Name</string>
     <string name="social_info_new_notecard_here">Neue Notizkarte hier</string>
     <string name="social_info_no_archived_notices_returned_by">Keine archivierten Benachrichtigungen, die vom Simulator zurückgegeben werden.</string>
-    <string name="social_info_no_group_notices_received_during">Keine Gruppenbenachrichtigungen während dieser Sitzung erhalten.</string>
     <string name="social_info_no_matching_destination_folders">Keine übereinstimmenden Zielordner.</string>
     <string name="social_info_notice_added_item">%1$s hinzugefügt.</string>
     <string name="social_info_notice_added_to_point">%1$s an %2$s angehängt.</string>

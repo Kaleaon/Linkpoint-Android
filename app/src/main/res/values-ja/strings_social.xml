@@ -4,6 +4,8 @@
     <string name="alt_monitor_close_cd">アルトモニターを閉じる</string>
     <string name="alt_monitor_decline">辞退</string>
     <string name="alt_monitor_disconnect">切断</string>
+    <string name="alt_monitor_disconnect_confirm_body">%1$sをバックグラウンド監視からログアウトしますか？アルト管理からいつでも再接続できます。</string>
+    <string name="alt_monitor_disconnect_confirm_title">コンパニオンアルトを切断しますか？</string>
     <string name="alt_monitor_empty_alts">接続中のアルトはありません。「アルト管理」から最大2つまでバックグラウンド監視できます。</string>
     <string name="alt_monitor_empty_inbox">%1$sの最近のIM、支払い、グループ通知、アイテム提供はまだありません。</string>
     <string name="alt_monitor_group_notice">グループ通知</string>
@@ -11,12 +13,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$sが「%2$s」を提供しました</string>
     <string name="alt_monitor_just_now">たった今</string>
     <string name="alt_monitor_manage_alts">アルト管理</string>
+    <string name="alt_monitor_offer_accept_failed">インベントリのオファーを受け入れられませんでした。このアルトが接続中か確認してもう一度お試しください。</string>
+    <string name="alt_monitor_offer_decline_failed">インベントリのオファーを辞退できませんでした。このアルトが接続中か確認してもう一度お試しください。</string>
     <string name="alt_monitor_payment_received">支払いを受領</string>
     <string name="alt_monitor_payment_sent">支払いを送信</string>
     <string name="alt_monitor_promote_to_3d">3Dへ切替</string>
+    <string name="alt_monitor_reconnect_failed">現在このアルトに再接続できません。アルト管理を開いて状態を確認してください。</string>
+    <string name="alt_monitor_reconnect_matches_primary">このアルトはすでにメインの3Dアカウントとしてサインインしています。</string>
+    <string name="alt_monitor_reconnect_missing_password">保存されたパスワードが削除されました。アルト管理を開いて認証情報を保存し、再接続してください。</string>
+    <string name="alt_monitor_reply_failed">メッセージを送信できませんでした。このアルトが接続中か確認してもう一度お試しください。</string>
     <string name="alt_monitor_reply_no_thread">IMをタップして%1$sとして返信</string>
     <string name="alt_monitor_reply_placeholder">%1$sとして返信…</string>
     <string name="alt_monitor_reply_to_hint">%1$sへの返信</string>
+    <string name="alt_monitor_retry_connect">接続を再試行</string>
     <string name="alt_monitor_send_cd">メッセージを送信</string>
     <string name="alt_monitor_status_connecting">接続中…</string>
     <string name="alt_monitor_status_offline">オフライン</string>
@@ -930,7 +939,6 @@
     <string name="social_info_new_name">お名前 (必須)</string>
     <string name="social_info_new_notecard_here">新しいノートカードはこちら</string>
     <string name="social_info_no_archived_notices_returned_by">シミュレータが返した通知はアーカイブしません。</string>
-    <string name="social_info_no_group_notices_received_during">セッション中にグループ通知が届かない場合</string>
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
     <string name="social_info_notice_added_item">%1$s を追加しました。</string>
     <string name="social_info_notice_added_to_point">%1$s を %2$s に追加しました。</string>

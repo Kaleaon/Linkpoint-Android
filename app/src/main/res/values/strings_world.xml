@@ -951,12 +951,14 @@
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
     <string name="world_action_inspect_attachments">Inspect Attachments</string>
+    <string name="world_action_inspect_picked_attachment">Inspect Attachment</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
+    <string name="world_action_resident_actions">Resident Actions</string>
     <string name="world_action_resident_blocked">Resident blocked</string>
     <string name="world_action_resident_unblocked">Resident unblocked</string>
     <string name="world_action_scan_sign">Scan Sign</string>
@@ -1426,6 +1428,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">Linkset span (%1$.1f m) exceeds the maximum allowed (%2$.0f m).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
@@ -2326,6 +2329,8 @@
         <item quantity="other">%1$d matches. Top match: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">No matching commands</string>
+    <string name="world_command_palette_routine_busy">Another routine is already running. Stop it or wait for it to finish.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s is already running. Stop it or wait for it to finish.</string>
     <string name="world_command_palette_routine_started">Started routine: %1$s</string>
     <string name="world_command_palette_run">Run</string>
     <string name="world_command_palette_run_cd">Run %1$s</string>
@@ -2336,6 +2341,8 @@
     <string name="world_command_palette_section_recent">Recent</string>
     <string name="world_command_palette_shortcut_triggered">Opened: %1$s</string>
     <string name="world_command_palette_title">Command Palette</string>
+    <string name="world_command_palette_tool_failed">Failed to run %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Failed to run %1$s: %2$s</string>
     <string name="world_command_palette_undo">Undo</string>
     <string name="world_command_palette_undone">Restored previous environment and settings.</string>
     <string name="world_command_palette_voice_cd">Voice command</string>
@@ -2915,11 +2922,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximum #include depth (%1$d) exceeded while including \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximum total #include expansions (%1$d) exceeded while including \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximum macro expansions (%1$d) exceeded while expanding %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Preprocessed script size (%1$d byte) exceeds the %2$d-byte (64 KiB) upload limit</item>
+        <item quantity="other">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Duplicate default: label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Expected \'{\' after switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Unterminated switch block (missing \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(...) expression</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(…) expression</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unexpected #elif without matching #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unexpected #else without matching #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unexpected #endif without matching #if</string>
@@ -2995,7 +3005,7 @@
     <string name="world_lsl_script_editor_lint_missing_semicolon">Missing \';\' at end of statement</string>
     <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
     <string name="world_lsl_script_editor_lint_severity_warning">WARNING</string>
-    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end" tools:ignore="PluralsCandidate">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Unclosed \'%1$s\' block (missing \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unexpected \'end\' without a matching block opener</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unexpected \'until\' without matching \'repeat\'</string>
@@ -4058,8 +4068,10 @@
     <string name="world_radial_pie_cancel">Cancel</string>
     <string name="world_radial_pie_cancel_cd">Cancel actions for %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Dismiss radial menu</string>
+    <string name="world_radial_pie_inspect_attachment">Inspect Attachment</string>
     <string name="world_radial_pie_menu_cd">Object actions for %1$s</string>
     <string name="world_radial_pie_more_actions">More Actions</string>
+    <string name="world_radial_pie_resident">Resident</string>
     <string name="world_radial_pie_slice_inspect">INSPECT</string>
     <string name="world_radial_pie_slice_mute">MUTE</string>
     <string name="world_radial_pie_slice_pay">PAY</string>

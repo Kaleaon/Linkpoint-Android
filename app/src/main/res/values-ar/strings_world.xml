@@ -1641,6 +1641,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">لا تسمح هذه القطعة بإنشاء كائنات هنا.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_distance">امتداد المجموعة المرتبطة (%1$.1f م) يتجاوز الحد الأقصى المسموح به (%2$.0f م).</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
@@ -2692,6 +2693,8 @@
         <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
+    <string name="world_command_palette_routine_busy">هناك إجراء آخر قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
+    <string name="world_command_palette_routine_busy_named">الإجراء %1$s قيد التشغيل بالفعل. أوقفه أو انتظر حتى ينتهي.</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
     <string name="world_command_palette_run_cd">تشغيل %1$s</string>
@@ -2702,6 +2705,8 @@
     <string name="world_command_palette_section_recent">الأخيرة</string>
     <string name="world_command_palette_shortcut_triggered">تم الفتح: %1$s</string>
     <string name="world_command_palette_title">لوحة الأوامر</string>
+    <string name="world_command_palette_tool_failed">تعذر تشغيل %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">تعذر تشغيل %1$s: %2$s</string>
     <string name="world_command_palette_undo">تراجع</string>
     <string name="world_command_palette_undone">تمت استعادة البيئة والإعدادات السابقة.</string>
     <string name="world_command_palette_voice_cd">أمر صوتي</string>
@@ -3355,11 +3360,18 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">تم تجاوز الحد الأقصى لعمق #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">تم تجاوز الحد الأقصى لإجمالي توسيعات #include (%1$d) أثناء تضمين \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">تم تجاوز الحد الأقصى لتوسيعات الماكرو (%1$d) أثناء توسيع %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="zero">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="one">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="two">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="few">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="many">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+        <item quantity="other">حجم النص البرمجي بعد المعالجة المسبقة (%1$d بايت) يتجاوز حد الرفع البالغ %2$d بايت (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">تسمية default: مكررة في switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">كان متوقعًا \'{\' بعد switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">كتلة switch غير مكتملة (ينقص \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">تعبير switch(...) غير مكتمل</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">تعبير switch(…) غير مكتمل</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">توجيه #elif غير متوقع بدون #if مطابق</string>
     <string name="world_lsl_preproc_diag_unexpected_else">توجيه #else غير متوقع بدون #if مطابق</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">توجيه #endif غير متوقع بدون #if مطابق</string>

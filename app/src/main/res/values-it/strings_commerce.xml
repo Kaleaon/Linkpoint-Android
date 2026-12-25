@@ -77,6 +77,11 @@
     <string name="commerce_grid_search_creator_profile">Profilo creatore</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Coordinate di destinazione non disponibili per %1$s</string>
     <string name="commerce_grid_search_duration_minutes">%1$s minuti</string>
+    <string name="commerce_grid_search_event_date_mode_by_date">Per data</string>
+    <string name="commerce_grid_search_event_date_mode_upcoming">In programma</string>
+    <string name="commerce_grid_search_event_day_next">Giorno successivo</string>
+    <string name="commerce_grid_search_event_day_previous">Giorno precedente</string>
+    <string name="commerce_grid_search_event_day_today">Oggi</string>
     <string name="commerce_grid_search_event_details_unavailable">Dettagli dell\'evento non disponibili per %1$s</string>
     <string name="commerce_grid_search_fallback_classified">Annuncio</string>
     <string name="commerce_grid_search_fallback_event">Evento n. %1$s</string>
