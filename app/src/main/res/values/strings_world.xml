@@ -2328,6 +2328,8 @@
         <item quantity="other">%1$d matches. Top match: %2$s</item>
     </plurals>
     <string name="world_command_palette_no_matches_announcement">No matching commands</string>
+    <string name="world_command_palette_routine_busy">Another routine is already running. Stop it or wait for it to finish.</string>
+    <string name="world_command_palette_routine_busy_named">%1$s is already running. Stop it or wait for it to finish.</string>
     <string name="world_command_palette_routine_started">Started routine: %1$s</string>
     <string name="world_command_palette_run">Run</string>
     <string name="world_command_palette_run_cd">Run %1$s</string>
@@ -2338,6 +2340,8 @@
     <string name="world_command_palette_section_recent">Recent</string>
     <string name="world_command_palette_shortcut_triggered">Opened: %1$s</string>
     <string name="world_command_palette_title">Command Palette</string>
+    <string name="world_command_palette_tool_failed">Failed to run %1$s.</string>
+    <string name="world_command_palette_tool_failed_detail">Failed to run %1$s: %2$s</string>
     <string name="world_command_palette_undo">Undo</string>
     <string name="world_command_palette_undone">Restored previous environment and settings.</string>
     <string name="world_command_palette_voice_cd">Voice command</string>

@@ -62,7 +62,7 @@ class SharedViewportPickCoordinator(
     private val isHeadRiggedMesh: (UUID) -> Boolean = { false },
     private val buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
     private val onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
-    private val isBuildPickModeProvider: () -> Boolean = { false },
+    private val isBuildModeSelectionActive: () -> Boolean = { false },
     private val isSharedMediaInteractiveOnFirstClick: (PickHit, SimObject) -> Boolean = { _, _ -> false },
 ) {
     constructor(
@@ -93,7 +93,7 @@ class SharedViewportPickCoordinator(
         buildPickCandidateFilterProvider: () -> ((SimObject, Vec3) -> Boolean)? = { null },
         onBuildPickFilteredOutProvider: () -> ((PickHit) -> Unit)? = { null },
         sharedMediaEnabledProvider: () -> Boolean = { true },
-        isBuildPickModeProvider: () -> Boolean = { false },
+        isBuildModeSelectionActive: () -> Boolean = { false },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -126,7 +126,7 @@ class SharedViewportPickCoordinator(
         isHeadRiggedMesh = isHeadRiggedMesh,
         buildPickCandidateFilterProvider = buildPickCandidateFilterProvider,
         onBuildPickFilteredOutProvider = onBuildPickFilteredOutProvider,
-        isBuildPickModeProvider = isBuildPickModeProvider,
+        isBuildModeSelectionActive = isBuildModeSelectionActive,
         isSharedMediaInteractiveOnFirstClick = { hit, liveObj ->
             val targetId = hit.fullId ?: liveObj.fullId
             val mediaImpl = targetId?.let { session.mediaImplFor(it, hit.faceIndex) }
@@ -227,6 +227,7 @@ class SharedViewportPickCoordinator(
             )
             val blacklist = assetBlacklistProvider()
             val activeBuildFilter = buildPickCandidateFilterProvider()
+            val buildModeSelectionActive = isBuildModeSelectionActive() || activeBuildFilter != null
             val candidateFilter: ((SimObject) -> Boolean)? = activeBuildFilter?.let { filter ->
                 { obj -> obj.isAvatar || filter(obj, ray.origin) }
             }
@@ -242,12 +243,13 @@ class SharedViewportPickCoordinator(
                 selfAvatarId = selfAvatarIdProvider(),
                 mouselookSelfVisibility = selfVisibility,
                 candidateFilter = candidateFilter,
+                ignoreClickActionIgnore = !buildModeSelectionActive,
             )
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 if (hit != null) {
                     val anchoredHit = normalizeWorldPickHit(
                         hit = hit.copy(screenX = tapX, screenY = tapY),
-                        bypassAvatarPromotion = isBuildPickModeProvider() || activeBuildFilter != null,
+                        bypassAvatarPromotion = buildModeSelectionActive,
                     )
                     postToMainThread {
                         if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
@@ -512,6 +514,7 @@ class SharedViewportPickCoordinator(
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
             mouselookSelfVisibility = resolveMouselookSelfVisibilitySnapshot(),
+            ignoreClickActionIgnore = true,
         )?.let { normalizeWorldPickHit(it) }
     }
 
@@ -798,6 +801,7 @@ class SharedViewportPickCoordinator(
                 aspect = eyeMap.aspect,
             )
             val blacklist = assetBlacklistProvider()
+            val buildModeSelectionActive = isBuildModeSelectionActive() || buildPickCandidateFilterProvider() != null
             val hit = WorldPicker.pick(
                 ray = ray,
                 scene = scene,
@@ -809,10 +813,14 @@ class SharedViewportPickCoordinator(
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
                 mouselookSelfVisibility = selfVisibility,
+                ignoreClickActionIgnore = !buildModeSelectionActive,
             )
             if (!isDestroyed() && hoverGeneration.get() == gen) {
                 val target = hit?.let { rawHit ->
-                    val resolvedHit = normalizeWorldPickHit(rawHit)
+                    val resolvedHit = normalizeWorldPickHit(
+                        hit = rawHit,
+                        bypassAvatarPromotion = buildModeSelectionActive,
+                    )
                     ViewportHoverTarget(
                         label = resolveWorldLabel(resolvedHit),
                         screenX = hoverX,
@@ -894,7 +902,7 @@ class SharedViewportPickCoordinator(
 
     private fun normalizeWorldPickHit(
         hit: PickHit,
-        bypassAvatarPromotion: Boolean = isBuildPickModeProvider(),
+        bypassAvatarPromotion: Boolean = isBuildModeSelectionActive(),
     ): PickHit {
         if (bypassAvatarPromotion) return hit
         return AttachmentPickResolver.resolvePickHit(
