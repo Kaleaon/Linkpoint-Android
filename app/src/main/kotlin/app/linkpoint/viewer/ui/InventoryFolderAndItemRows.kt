@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -52,6 +53,7 @@ internal fun FolderRow(
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
+    onFocused: (() -> Unit)? = null,
 ) {
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
@@ -63,7 +65,12 @@ internal fun FolderRow(
     val isUserProtected = inv.isUserProtectedFolder(folder.id)
     val showSuitcaseBadge = isOpenSimGrid && folder.isSuitcase
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
-    val rowInteractionModifier = (
+    val focusModifier = if (isPipBoy && !isMultiSelectMode && !busy && onFocused != null) {
+        Modifier.onFocusChanged { state -> if (state.isFocused) onFocused() }
+    } else {
+        Modifier
+    }
+    val rowInteractionModifier = focusModifier.then(
         if (isMultiSelectMode) {
             Modifier.audioToggleable(
                 value = isSelected,
@@ -85,8 +92,8 @@ internal fun FolderRow(
                 onClick = onOpen,
                 onLongClick = onEnterMultiSelect,
             )
-        }
-        ).then(highlightTagModifier)
+        },
+    ).then(highlightTagModifier)
         .then(if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_inverted_row") else Modifier)
 
     if (isPipBoy) {
