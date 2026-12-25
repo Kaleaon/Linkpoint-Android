@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -115,52 +116,47 @@ class BundledAnimsTest {
     }
 
     @Test
-    fun `All built-in ANIM_AGENT_EXPRESS emotes synthesize locally and blend Bento facial joints`() = runBlocking {
+    fun `All built-in ANIM_AGENT_EXPRESS emotes synthesize locally and blend Bento facial joints`() = runTest {
         val http = CountingHttp { HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val fetcher = AnimFetcher(http, scope, capability = { null })
-            assertEquals("Expected all 19 canonical ANIM_AGENT_EXPRESS_* emotes", 19, BundledAnims.EMOTE_MANIFEST.size)
+        val fetcher = AnimFetcher(http, backgroundScope, capability = { null })
+        assertEquals("Expected all 19 canonical ANIM_AGENT_EXPRESS_* emotes", 19, BundledAnims.EMOTE_MANIFEST.size)
 
-            val workspace = AvatarPoseWorkspace()
-            for ((emoteId, spec) in BundledAnims.EMOTE_MANIFEST) {
-                assertTrue("BundledAnims.contains must be true for ${spec.emoteName} ($emoteId)", BundledAnims.contains(emoteId))
-                val deferred = fetcher.request(emoteId)
-                assertNotNull("Expected non-null Deferred for emote ${spec.emoteName}", deferred)
-                val anim = deferred!!.await().getOrThrow()
-                assertEquals(spec.emoteName, anim.emoteName)
-                assertTrue("Expected positive duration for ${spec.emoteName}", anim.duration > 0f)
-                assertNotNull(
-                    "Expected non-null resolvedEmotePose for ${spec.emoteName} ($emoteId)",
-                    anim.resolvedEmotePose,
-                )
-                assertSame("peek($emoteId) must return cached synthesized emote", anim, fetcher.peek(emoteId))
-                assertNull("failure($emoteId) must be null for built-in emote", fetcher.failure(emoteId))
-
-                val player = AnimationPlayer()
-                player.syncActiveSequenced(listOf(emoteId to 1), nowSec = 0f)
-                AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
-                val applied = player.evaluateInto(nowSec = 0.5f, workspace = workspace) { fetcher.peek(it) }
-                assertTrue("evaluateInto must apply Bento facial pose for ${spec.emoteName}", applied)
-
-                val pose = anim.resolvedEmotePose!!
-                val hasFaceRot = pose.rotJointNames.any { name ->
-                    name.startsWith("mFace") &&
-                        kotlin.math.abs(workspace.localRot[AvatarRig.JOINT_INDEX.getValue(name) * 4 + 3]) < 0.99999f
-                }
-                val hasFacePos = (0 until workspace.animPosCount).any { i ->
-                    AvatarRig.JOINTS[workspace.animPosJointIndices[i]].name.startsWith("mFace")
-                }
-                assertTrue("Expected Bento mFace* joint change for ${spec.emoteName}", hasFaceRot || hasFacePos)
-            }
-
-            assertTrue(
-                "Built-in emotes must never issue ViewerAsset HTTP requests, got ${http.requestedUrls}",
-                http.requestedUrls.isEmpty(),
+        val workspace = AvatarPoseWorkspace()
+        for ((emoteId, spec) in BundledAnims.EMOTE_MANIFEST) {
+            assertTrue("BundledAnims.contains must be true for ${spec.emoteName} ($emoteId)", BundledAnims.contains(emoteId))
+            val deferred = fetcher.request(emoteId)
+            assertNotNull("Expected non-null Deferred for emote ${spec.emoteName}", deferred)
+            val anim = deferred!!.await().getOrThrow()
+            assertEquals(spec.emoteName, anim.emoteName)
+            assertTrue("Expected positive duration for ${spec.emoteName}", anim.duration > 0f)
+            assertNotNull(
+                "Expected non-null resolvedEmotePose for ${spec.emoteName} ($emoteId)",
+                anim.resolvedEmotePose,
             )
-        } finally {
-            scope.cancel()
+            assertSame("peek($emoteId) must return cached synthesized emote", anim, fetcher.peek(emoteId))
+            assertNull("failure($emoteId) must be null for built-in emote", fetcher.failure(emoteId))
+
+            val player = AnimationPlayer()
+            player.syncActiveSequenced(listOf(emoteId to 1), nowSec = 0f)
+            AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
+            val applied = player.evaluateInto(nowSec = 0.5f, workspace = workspace) { fetcher.peek(it) }
+            assertTrue("evaluateInto must apply Bento facial pose for ${spec.emoteName}", applied)
+
+            val pose = anim.resolvedEmotePose!!
+            val hasFaceRot = pose.rotJointNames.any { name ->
+                name.startsWith("mFace") &&
+                    kotlin.math.abs(workspace.localRot[AvatarRig.JOINT_INDEX.getValue(name) * 4 + 3]) < 0.99999f
+            }
+            val hasFacePos = (0 until workspace.animPosCount).any { i ->
+                AvatarRig.JOINTS[workspace.animPosJointIndices[i]].name.startsWith("mFace")
+            }
+            assertTrue("Expected Bento mFace* joint change for ${spec.emoteName}", hasFaceRot || hasFacePos)
         }
+
+        assertTrue(
+            "Built-in emotes must never issue ViewerAsset HTTP requests, got ${http.requestedUrls}",
+            http.requestedUrls.isEmpty(),
+        )
     }
 
     @Test
