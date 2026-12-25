@@ -2875,7 +2875,8 @@ fun ThemedTab(
                             Modifier
                                 .clip(look.navIndicatorShape)
                                 .roundedTactileBevel(
-                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                    cornerRadius = layout.navIndicatorRadius.topStart,
+                                    bottomCornerRadius = layout.navIndicatorRadius.bottomStart,
                                     raised = !selected && !isTabPressed,
                                     drawRim = true,
                                 )

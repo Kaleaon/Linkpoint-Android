@@ -2199,7 +2199,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="split_detail_empty_transactions">Sélectionnez une transaction pour inspecter son reçu et ses actions.</string>
     <string name="split_detail_inventory_rename_failed">Impossible de renommer « %1$s »</string>
     <string name="split_detail_inventory_renamed_notice">Renommé en « %1$s »</string>
-    <string name="split_detail_inventory_restore_failed">Impossible de restaurer « %1$s »</string>
     <string name="split_detail_inventory_restored_notice">« %1$s » restauré</string>
     <string name="split_detail_inventory_rez_failed">Impossible de déployer « %1$s »</string>
     <string name="split_detail_inventory_rezzed_notice">« %1$s » déployé</string>
