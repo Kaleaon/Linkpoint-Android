@@ -496,8 +496,6 @@
     <string name="settings_audio_voice_3d_ambient_title">Sons ambientes 3D</string>
     <string name="settings_audio_voice_head_tracked_summary_off">Espacialização estéreo fixa sem rastreamento de cabeça</string>
     <string name="settings_audio_voice_head_tracked_summary_on">Áudio espacial com rastreamento de cabeça ativado para fones compatíveis</string>
-    <string name="settings_audio_voice_listen_only_summary">Ouvir canais de voz sem transmitir seu microfone</string>
-    <string name="settings_audio_voice_listen_only_title">Modo somente ouvir</string>
     <string name="settings_audio_voice_master_note">Controla o áudio do mundo, a música e a mídia do terreno.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mixer de som ao vivo</string>
