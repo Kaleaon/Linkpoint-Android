@@ -277,8 +277,8 @@ class WorldMovementAndMinimapStateTest {
                 worldScreen.contains("renderer.stop()"),
         )
 
-        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs()")
-        val ownerLine = worldScreen.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
+        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs(")
+        val ownerLine = worldScreen.indexOf("DisposableEffect(owner, isActive, renderer", haltFnStart)
         assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
         val haltBody = worldScreen.substring(haltFnStart, ownerLine)
         for (expected in listOf(
@@ -312,8 +312,10 @@ class WorldMovementAndMinimapStateTest {
             worldScreen.contains("LaunchedEffect(isActive, renderer)"),
         )
         assertTrue(
-            "movementPulses and actions collectors must be keyed on (host.worldInput, isWorldResumed, renderer)",
-            worldScreen.contains("LaunchedEffect(host.worldInput, isWorldResumed, renderer)"),
+            "movementPulses and actions collectors must be keyed on (host.worldInput, isWorldInputActive, renderer)",
+            worldScreen.contains("LaunchedEffect(host.worldInput, isWorldInputActive, renderer)") &&
+                worldScreen.contains("val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(") &&
+                worldScreen.contains("isWorldResumed = isWorldResumed,"),
         )
         assertFalse(
             "movementPulses and actions collectors must not be keyed on (host.worldInput, isActive, renderer)",
