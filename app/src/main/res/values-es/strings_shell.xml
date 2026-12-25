@@ -594,10 +594,10 @@
     <string name="offline_grid_iar_limit_entries">El archivo supera el límite de entradas (%1$s)</string>
     <string name="offline_grid_iar_limit_entry_size">Una entrada supera el límite de tamaño (%1$s)</string>
     <string name="offline_grid_iar_limit_folders">El archivo supera el límite de carpetas (%1$s)</string>
-    <string name="offline_grid_iar_limit_items">El archivo supera el límite de objetos (%1$s)</string>
-    <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
     <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidad del almacén local de recursos alcanzada (%1$s); se conservan los recursos existentes</string>
     <string name="offline_grid_iar_limit_imported_asset_count">Límite de recursos locales alcanzado (%1$s); se conservan los recursos existentes</string>
+    <string name="offline_grid_iar_limit_items">El archivo supera el límite de objetos (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">El archivo supera el límite total descomprimido (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">El archivo contiene una ruta no segura o mal formada.</string>
     <string name="offline_grid_iar_open_failed">No se pudo abrir el archivo .iar seleccionado.</string>
     <string name="offline_grid_iar_select_folders">Selecciona carpetas para importar</string>
