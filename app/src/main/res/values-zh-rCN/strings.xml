@@ -11,6 +11,8 @@
     <string name="alt_monitor_close_cd">关闭小号监控</string>
     <string name="alt_monitor_decline">拒绝</string>
     <string name="alt_monitor_disconnect">断开连接</string>
+    <string name="alt_monitor_disconnect_confirm_body">要将 %1$s 从后台监控中退出登录吗？你可以随时在管理小号中重新连接此小号。</string>
+    <string name="alt_monitor_disconnect_confirm_title">断开伴随小号连接？</string>
     <string name="alt_monitor_empty_alts">尚未连接小号。点击“管理小号”可在后台同时监控最多 2 个小号。</string>
     <string name="alt_monitor_empty_inbox">%1$s 暂无新的私聊、付款、群公告或物品赠送。</string>
     <string name="alt_monitor_group_notice">群公告</string>
@@ -18,12 +20,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s 赠送了“%2$s”</string>
     <string name="alt_monitor_just_now">刚刚</string>
     <string name="alt_monitor_manage_alts">管理小号</string>
+    <string name="alt_monitor_offer_accept_failed">无法接受物品栏赠送。请确认此小号已连接后重试。</string>
+    <string name="alt_monitor_offer_decline_failed">无法拒绝物品栏赠送。请确认此小号已连接后重试。</string>
     <string name="alt_monitor_payment_received">收到付款</string>
     <string name="alt_monitor_payment_sent">已付款</string>
     <string name="alt_monitor_promote_to_3d">切换到 3D</string>
+    <string name="alt_monitor_reconnect_failed">暂时无法重新连接此小号。请打开管理小号查看状态。</string>
+    <string name="alt_monitor_reconnect_matches_primary">此小号已作为你的主 3D 账号登录。</string>
+    <string name="alt_monitor_reconnect_missing_password">已保存的密码已被移除。请打开管理小号保存凭据后再重新连接。</string>
+    <string name="alt_monitor_reply_failed">消息发送失败。请确认此小号已连接后重试。</string>
     <string name="alt_monitor_reply_no_thread">点击一条私聊以 %1$s 身份回复</string>
     <string name="alt_monitor_reply_placeholder">以 %1$s 身份回复…</string>
     <string name="alt_monitor_reply_to_hint">正在回复 %1$s</string>
+    <string name="alt_monitor_retry_connect">重试连接</string>
     <string name="alt_monitor_send_cd">发送消息</string>
     <string name="alt_monitor_status_connecting">正在连接…</string>
     <string name="alt_monitor_status_offline">离线</string>
@@ -4428,7 +4437,7 @@
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_active_resident_label">当前居民：%1$s</string>
     <string name="offline_grid_asset_add_btn">添加</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">通过 NewFileAgentInventory 将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">通过库存上传服务将 %1$s（%2$s）上传到 Second Life 将收取 L$%3$d。</string>
     <string name="offline_grid_asset_fee_confirm_body_free">在此网格上将 %1$s（%2$s）上传到 Second Life 免费（L$0）。</string>
     <string name="offline_grid_asset_fee_confirm_title">确认上传到 Second Life</string>
     <string name="offline_grid_asset_quoting">正在请求 Second Life 上传费用报价…</string>
@@ -4443,7 +4452,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供 NewFileAgentInventory 上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
@@ -10115,6 +10124,7 @@
     <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
     <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
     <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
+    <string name="sound_notif_vip_dnd_status_unknown">忽略勿扰模式：—</string>
     <string name="sound_preview_pack_switch_cue">布局包切换提示音</string>
     <string name="sound_preview_tab_drawer_cue">标签页与抽屉提示音</string>
     <string name="sound_spoken_readout_channel_group_chat">群组与会议</string>

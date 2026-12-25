@@ -11,6 +11,8 @@
     <string name="alt_monitor_close_cd">إغلاق مراقب الحسابات البديلة</string>
     <string name="alt_monitor_decline">رفض</string>
     <string name="alt_monitor_disconnect">قطع الاتصال</string>
+    <string name="alt_monitor_disconnect_confirm_body">تسجيل خروج %1$s من المراقبة في الخلفية؟ يمكنك إعادة توصيل هذا الحساب في أي وقت من إدارة الحسابات البديلة.</string>
+    <string name="alt_monitor_disconnect_confirm_title">قطع اتصال الحساب البديل؟</string>
     <string name="alt_monitor_empty_alts">لا توجد حسابات بديلة متصلة. اضغط على إدارة الحسابات البديلة لمراقبة ما يصل إلى حسابين في الخلفية.</string>
     <string name="alt_monitor_empty_inbox">لا توجد رسائل فورية أو مدفوعات أو إشعارات أو عروض حديثة لحساب %1$s بعد.</string>
     <string name="alt_monitor_group_notice">إشعار مجموعة</string>
@@ -18,12 +20,19 @@
     <string name="alt_monitor_inventory_offer_body">عرض %1$s «%2$s»</string>
     <string name="alt_monitor_just_now">الآن</string>
     <string name="alt_monitor_manage_alts">إدارة الحسابات البديلة</string>
+    <string name="alt_monitor_offer_accept_failed">تعذر قبول عرض المخزون. تأكد من أن هذا الحساب متصل ثم حاول مرة أخرى.</string>
+    <string name="alt_monitor_offer_decline_failed">تعذر رفض عرض المخزون. تأكد من أن هذا الحساب متصل ثم حاول مرة أخرى.</string>
     <string name="alt_monitor_payment_received">تم استلام دفعة</string>
     <string name="alt_monitor_payment_sent">تم إرسال دفعة</string>
     <string name="alt_monitor_promote_to_3d">ترقية إلى 3D</string>
+    <string name="alt_monitor_reconnect_failed">تعذرت إعادة توصيل هذا الحساب الآن. افتح إدارة الحسابات البديلة للتحقق من حالته.</string>
+    <string name="alt_monitor_reconnect_matches_primary">هذا الحساب مسجل دخوله بالفعل كحسابك الأساسي ثلاثي الأبعاد.</string>
+    <string name="alt_monitor_reconnect_missing_password">تمت إزالة كلمة المرور المحفوظة. افتح إدارة الحسابات البديلة لحفظ بيانات الاعتماد وإعادة الاتصال.</string>
+    <string name="alt_monitor_reply_failed">تعذر إرسال الرسالة. تأكد من أن هذا الحساب متصل ثم حاول مرة أخرى.</string>
     <string name="alt_monitor_reply_no_thread">اضغط على رسالة فورية للرد باسم %1$s</string>
     <string name="alt_monitor_reply_placeholder">الرد باسم %1$s…</string>
     <string name="alt_monitor_reply_to_hint">الرد على %1$s</string>
+    <string name="alt_monitor_retry_connect">إعادة محاولة الاتصال</string>
     <string name="alt_monitor_send_cd">إرسال الرسالة</string>
     <string name="alt_monitor_status_connecting">جارٍ الاتصال…</string>
     <string name="alt_monitor_status_offline">غير متصل</string>
@@ -5103,7 +5112,7 @@
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_active_resident_label">المقيم النشط: %1$s</string>
     <string name="offline_grid_asset_add_btn">إضافة</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم ⁦L$%3$d⁩ عبر NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">سيؤدي رفع %1$s (%2$s) إلى Second Life إلى خصم ⁦L$%3$d⁩ عبر خدمة رفع المخزون.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">رفع %1$s (%2$s) إلى Second Life مجاني على هذه الشبكة (⁦L$0⁩).</string>
     <string name="offline_grid_asset_fee_confirm_title">تأكيد الرفع إلى Second Life</string>
     <string name="offline_grid_asset_quoting">جارٍ طلب عرض رسوم الرفع في Second Life…</string>
@@ -5118,7 +5127,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية الرفع NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>
@@ -11640,6 +11649,7 @@
     <string name="sound_notif_vip_dnd_open_settings">السماح بتجاوز عدم الإزعاج</string>
     <string name="sound_notif_vip_dnd_status_off">تجاوز وضع عدم الإزعاج: متوقف — فعّله في إعدادات قناة Android</string>
     <string name="sound_notif_vip_dnd_status_on">تجاوز وضع عدم الإزعاج: مفعّل</string>
+    <string name="sound_notif_vip_dnd_status_unknown">تجاوز وضع عدم الإزعاج: —</string>
     <string name="sound_preview_pack_switch_cue">إشارة تبديل الحزمة</string>
     <string name="sound_preview_tab_drawer_cue">إشارة التبويب والدرج</string>
     <string name="sound_spoken_readout_channel_group_chat">المجموعات والمؤتمرات</string>

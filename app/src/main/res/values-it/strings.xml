@@ -11,6 +11,8 @@
     <string name="alt_monitor_close_cd">Chiudi monitor alt</string>
     <string name="alt_monitor_decline">Rifiuta</string>
     <string name="alt_monitor_disconnect">Disconnetti</string>
+    <string name="alt_monitor_disconnect_confirm_body">Disconnettere %1$s dal monitoraggio in background? Puoi riconnettere questo alt in qualsiasi momento da Gestisci alt.</string>
+    <string name="alt_monitor_disconnect_confirm_title">Disconnettere l’alt secondario?</string>
     <string name="alt_monitor_empty_alts">Nessun alt secondario connesso. Tocca Gestisci alt per monitorare fino a 2 alt in background.</string>
     <string name="alt_monitor_empty_inbox">Nessun IM, pagamento, avviso o offerta recente per %1$s.</string>
     <string name="alt_monitor_group_notice">Avviso di gruppo</string>
@@ -18,12 +20,19 @@
     <string name="alt_monitor_inventory_offer_body">%1$s ha offerto «%2$s»</string>
     <string name="alt_monitor_just_now">Adesso</string>
     <string name="alt_monitor_manage_alts">Gestisci alt</string>
+    <string name="alt_monitor_offer_accept_failed">Impossibile accettare l’offerta di inventario. Assicurati che questo alt sia connesso e riprova.</string>
+    <string name="alt_monitor_offer_decline_failed">Impossibile rifiutare l’offerta di inventario. Assicurati che questo alt sia connesso e riprova.</string>
     <string name="alt_monitor_payment_received">Pagamento ricevuto</string>
     <string name="alt_monitor_payment_sent">Pagamento inviato</string>
     <string name="alt_monitor_promote_to_3d">Passa al 3D</string>
+    <string name="alt_monitor_reconnect_failed">Impossibile riconnettere questo alt in questo momento. Apri Gestisci alt per controllarne lo stato.</string>
+    <string name="alt_monitor_reconnect_matches_primary">Questo alt è già connesso come account 3D principale.</string>
+    <string name="alt_monitor_reconnect_missing_password">La password salvata è stata rimossa. Apri Gestisci alt per salvare le credenziali e riconnettere.</string>
+    <string name="alt_monitor_reply_failed">Impossibile inviare il messaggio. Assicurati che questo alt sia connesso e riprova.</string>
     <string name="alt_monitor_reply_no_thread">Tocca un IM per rispondere come %1$s</string>
     <string name="alt_monitor_reply_placeholder">Rispondi come %1$s…</string>
     <string name="alt_monitor_reply_to_hint">Risposta a %1$s</string>
+    <string name="alt_monitor_retry_connect">Riprova connessione</string>
     <string name="alt_monitor_send_cd">Invia messaggio</string>
     <string name="alt_monitor_status_connecting">Connessione…</string>
     <string name="alt_monitor_status_offline">Offline</string>
@@ -4698,7 +4707,7 @@
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
     <string name="offline_grid_active_resident_label">Residente attivo: %1$s</string>
     <string name="offline_grid_asset_add_btn">AGGIUNGI</string>
-    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_fee_confirm_body_fee">Caricare %1$s (%2$s) su Second Life costerà L$%3$d tramite il servizio di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_fee_confirm_body_free">Caricare %1$s (%2$s) su Second Life è gratuito su questa grid (L$0).</string>
     <string name="offline_grid_asset_fee_confirm_title">Conferma caricamento su Second Life</string>
     <string name="offline_grid_asset_quoting">Richiesta preventivo tariffa Second Life…</string>
@@ -4713,7 +4722,7 @@
     <string name="offline_grid_asset_type_sound">Suono</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">CARICA SU SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento NewFileAgentInventory.</string>
+    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento dell\'inventario.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara risorse locali e caricale in una sessione attiva di Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro risorse locali e caricamento SL</string>
     <string name="offline_grid_asset_upload_failed">Caricamento risorsa non riuscito: %1$s</string>
@@ -10725,6 +10734,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_notif_vip_dnd_open_settings">Consenti Ignora Non disturbare</string>
     <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignora Non disturbare: —</string>
     <string name="sound_preview_pack_switch_cue">Segnale cambio pacchetto</string>
     <string name="sound_preview_tab_drawer_cue">Segnale scheda e pannello</string>
     <string name="sound_spoken_readout_channel_group_chat">Gruppi e conferenze</string>
