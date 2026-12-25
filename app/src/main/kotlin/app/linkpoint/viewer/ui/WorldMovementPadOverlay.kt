@@ -57,6 +57,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
@@ -130,6 +132,10 @@ internal fun BoxScope.WorldMovementPadOverlay(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
     WorldMovementPadContainer(
@@ -163,6 +169,15 @@ internal fun BoxScope.WorldMovementPadOverlay(
                 .alpha(padAlpha),
         ) {
             if (bottomSlots.autoHideWhenIdle && !movementPadRevealed) {
+                val revealBorderModifier = if (drawExplicitBorder) {
+                    Modifier.themedBorder(
+                        color = cs.hudOverlayBorderColor(look),
+                        width = layout.borderWidth.coerceAtLeast(1.dp),
+                        shape = look.buttonShape,
+                    )
+                } else {
+                    Modifier
+                }
                 ThemedFilledTonalIconButton(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -177,11 +192,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     modifier = Modifier
                         .size(movementButtonSize)
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .themedBorder(
-                            color = cs.hudOverlayBorderColor(look),
-                            width = layout.borderWidth.coerceAtLeast(1.dp),
-                            shape = look.buttonShape,
-                        )
+                        .then(revealBorderModifier)
                         .testTag("world_movement_reveal_button"),
                 ) {
                     Icon(
@@ -192,6 +203,15 @@ internal fun BoxScope.WorldMovementPadOverlay(
                 }
             } else {
                 val styleToggleButton: @Composable () -> Unit = {
+                    val styleToggleBorderModifier = if (drawExplicitBorder) {
+                        Modifier.themedBorder(
+                            color = cs.hudOverlayBorderColor(look),
+                            width = layout.borderWidth.coerceAtLeast(1.dp),
+                            shape = look.buttonShape,
+                        )
+                    } else {
+                        Modifier
+                    }
                     // Non-overlapping 48dp tonal toggle above the movement pad
                     ThemedFilledTonalIconButton(
                         onClick = {
@@ -212,11 +232,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         modifier = Modifier
                             .size(movementButtonSize)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .themedBorder(
-                                color = cs.hudOverlayBorderColor(look),
-                                width = layout.borderWidth.coerceAtLeast(1.dp),
-                                shape = look.buttonShape,
-                            )
+                            .then(styleToggleBorderModifier)
                             .testTag("world_movement_style_toggle"),
                     ) {
                         Icon(
@@ -259,6 +275,23 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             R.string.world_joystick_mode_turn
                         },
                     )
+                    val horizontalModeBorderModifier = if (drawExplicitBorder) {
+                        Modifier.themedBorder(
+                            color = if (isStrafe) {
+                                cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = cs.primary,
+                                    surfaceBackground = cs.primaryContainer,
+                                )
+                            } else {
+                                cs.hudOverlayBorderColor(look)
+                            },
+                            width = layout.borderWidth.coerceAtLeast(1.dp),
+                            shape = look.buttonShape,
+                        )
+                    } else {
+                        Modifier
+                    }
                     ThemedFilledTonalIconButton(
                         onClick = {
                             if (!isMouselookStrafeLocked) {
@@ -290,19 +323,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         modifier = Modifier
                             .size(movementButtonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .themedBorder(
-                                color = if (isStrafe) {
-                                    cs.hudOverlayBorderColor(
-                                        look = look,
-                                        baseColor = cs.primary,
-                                        surfaceBackground = cs.primaryContainer,
-                                    )
-                                } else {
-                                    cs.hudOverlayBorderColor(look)
-                                },
-                                width = layout.borderWidth.coerceAtLeast(1.dp),
-                                shape = look.buttonShape,
-                            )
+                            .then(horizontalModeBorderModifier)
                             .semantics {
                                 stateDescription = modeStateText
                             }
@@ -553,6 +574,10 @@ internal fun AlwaysRunToggleButton(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = LocalGlassEffectsEnabled.current,
+    )
     val stateTokens = rememberThemedControlStateTokens()
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
@@ -562,6 +587,26 @@ internal fun AlwaysRunToggleButton(
             else -> R.string.world_always_run_state_off
         },
     )
+    val alwaysRunBorderModifier = if (drawExplicitBorder) {
+        Modifier.themedBorder(
+            color = when {
+                !enabled -> stateTokens.hudDisabledBorderColor
+
+                alwaysRun -> cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.primary,
+                    surfaceBackground = cs.primaryContainer,
+                )
+
+                else -> cs.hudOverlayBorderColor(look)
+            },
+            width = layout.borderWidth.coerceAtLeast(1.dp),
+            shape = look.buttonShape,
+            enforceContrast = enabled,
+        )
+    } else {
+        Modifier
+    }
     Box(modifier = modifier.size(effectiveSize)) {
         ThemedFilledTonalIconButton(
             onClick = onToggle,
@@ -576,22 +621,7 @@ internal fun AlwaysRunToggleButton(
             modifier = Modifier
                 .size(effectiveSize)
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                .themedBorder(
-                    color = when {
-                        !enabled -> stateTokens.hudDisabledBorderColor
-
-                        alwaysRun -> cs.hudOverlayBorderColor(
-                            look = look,
-                            baseColor = cs.primary,
-                            surfaceBackground = cs.primaryContainer,
-                        )
-
-                        else -> cs.hudOverlayBorderColor(look)
-                    },
-                    width = layout.borderWidth.coerceAtLeast(1.dp),
-                    shape = look.buttonShape,
-                    enforceContrast = enabled,
-                )
+                .then(alwaysRunBorderModifier)
                 .semantics {
                     stateDescription = runStateText
                 }
