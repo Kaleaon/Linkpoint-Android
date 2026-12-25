@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1467,
+  "import_build_file_count": 1468,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
@@ -33,19 +33,16 @@
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
-    "wear/src/test/",
-    "wear/src/androidTest/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
-    "tools/ci/raw_material_icons_allowlist/",
-    "tools/ci/test_"
+    "tools/ci/raw_material_icons_allowlist/"
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "24b5dba47a4c9ec3bbda697386a64cf841bb240c",
-  "tests_only_file_count": 3271,
-  "tests_only_total_files": 3272
+  "source_sha": "ba6dc07e471f14e9c67b2463441c6abe8c76bd03",
+  "tests_only_file_count": 3221,
+  "tests_only_total_files": 3222
 }
